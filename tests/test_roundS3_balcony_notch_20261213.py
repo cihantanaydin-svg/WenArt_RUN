@@ -1,0 +1,163 @@
+"""13 Dec 2026, round S3 (real19's corner balconies): an open-air region is closed by the drawn OUTER LINE of the slab.
+
+real19's balconies are ~2 x 2 m notches in the plan's corners, closed by a thin outer line of the slab. The line is drawn on the
+wall layer and runs on from the walls' outer faces, so the wall mask consumed it as a wall stroke and ``close_region`` (which got the
+other strokes only) never saw it: the balcony fell back to "a rectangle in the inner corner" (0.87 x 3.25 m, 1.45 m past the slab) and
+no room wall faced it, so no balcony door was inferred (10 M10 criticals on the built model). The rule (all general, generated plans,
+no project words): ``close_region(outer=...)`` closes a label that no other pass closes with those strokes and the facade, checks the
+area against the written one (``confirmed`` / ``differs`` / ``no_written_area``), keeps the plan crop box; a rectangle built in an inner
+corner is cut to the outline's oriented bounding box; a balcony door may sit 0.10 m from the corner its face ends in.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from shapely.geometry import Polygon, box
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+from wenart import building as B  # noqa: E402
+from wenart.ingest import completion as CP  # noqa: E402
+from wenart.levels import outdoor as OD  # noqa: E402
+from wenart.schema import contracts as CT  # noqa: E402
+
+
+def facade_with_notch(size=2.0):
+    """A 10 x 8 m building with a ``size`` m square notch cut out of its NE corner."""
+    return box(0, 0, 10, 8).difference(box(10 - size, 8 - size, 10, 8))
+
+
+def outer_lines(size=2.0, layer="WALL", skip=0.0):
+    """The slab's thin outer line round the notch: two single lines, the east one and the north one."""
+    return [{"id": "LINE:e", "pts": [(10.0, 8.0 - size), (10.0, 8.0)], "layer": layer, "closed": False},
+            {"id": "LINE:n", "pts": [(10.0, 8.0), (10.0 - size + skip, 8.0)], "layer": layer, "closed": False}]
+
+
+def label(text="BALKON", at=(9.0, 7.0)):
+    return {"id": "sa1", "label_raw": text, "label": text, "anchor": at}
+
+
+def test_a_notch_closed_only_by_the_walls_outer_line_closes_with_it_and_the_old_call_does_not():
+    area = label("BALKON 4 m2")
+    assert OD.read_outline(dict(area), [], facade_with_notch()) is None, "the strokes the reader passed hold no line of the notch"
+    rec = OD.read_outline(dict(area), [], facade_with_notch(), outer_lines())
+    assert rec is not None and rec["pass"] == "outer_line" and rec["method"] == "strokes" and rec["inferred"]
+    assert rec["area_m2"] == pytest.approx(4.0, abs=0.05)
+    ol = rec["outer_line"]
+    assert ol["area_check"] == "confirmed" and ol["off"] < 0.01 and set(ol["edge_ids"]) == {"LINE:e", "LINE:n"}
+    assert ol["facade_m"] >= OD.SPACE["railing_facade_min_m"] and ol["gap_m"] == 0.0
+    x0, y0, x1, y1 = ol["crop_box_m"]
+    assert x0 < 8.0 and x1 > 10.0 and y0 < 6.0 and y1 > 8.0, "the crop box shows the whole notch with a margin"
+    assert not CT.check_outer_line(ol, "t")
+
+
+def test_the_drawn_line_beats_the_written_area_up_to_the_wide_tolerance_and_no_further():
+    f, lines = facade_with_notch(), outer_lines()
+    near = OD.read_outline(label("BALKON 5.2 m2"), [], f, lines)          # 4.0 vs 5.2: 23 % off the text
+    assert near is not None and near["outer_line"]["area_check"] == "differs" and "the drawn line is the source" in near["reason"]
+    assert OD.read_outline(label("BALKON 8 m2"), [], f, lines) is None, "50 % off the text: another region than the one written"
+    assert OD.read_outline(label("BALKON 4.3 m2"), [], f, lines)["outer_line"]["area_check"] == "confirmed"
+
+
+def test_no_written_area_needs_a_region_of_a_balcony_size():
+    f = facade_with_notch()
+    rec = OD.read_outline(label(), [], f, outer_lines())
+    assert rec is not None and rec["outer_line"]["area_check"] == "no_written_area" and rec["off"] is None
+    big = facade_with_notch(4.0)                                           # a 16 m2 notch: over the named range
+    assert OD.read_outline(label(at=(8.0, 6.0)), [], big, outer_lines(4.0)) is None
+    lo, hi = OD.SPACE["outer_line_unstated_m2"]
+    assert (lo, hi) == (1.5, 12.0)
+
+
+def test_free_ends_are_bridged_up_to_the_named_gap_only():
+    f = facade_with_notch()
+    gap = OD.SPACE["outer_line_gap_m"]
+    ok = OD.read_outline(label("BALKON 4 m2"), [], f, outer_lines(skip=gap - 0.1))
+    assert ok is not None and ok["outer_line"]["gap_m"] == pytest.approx(gap - 0.1, abs=0.02)
+    assert OD.read_outline(label("BALKON 4 m2"), [], f, outer_lines(skip=gap + 0.3)) is None
+
+
+def test_the_pass_needs_a_facade_a_wall_layer_and_a_space_label():
+    f = facade_with_notch()
+    assert OD.read_outline(label("BALKON 4 m2"), [], None, outer_lines()) is None, "no building outline to lean on"
+    assert OD.read_outline(label("SALON"), [], f, outer_lines()) is None, "an indoor label never gets here"
+    assert OD.read_outline(label("BALKON 4 m2"), [], f, outer_lines(layer="TEXT")) is None, "a layer that never closes a space"
+    # a region that does not lean on the facade (a free-standing box far off): no balcony of the building
+    far = [{"id": f"LINE:{k}", "pts": a, "layer": "WALL", "closed": False}
+           for k, a in enumerate([[(20, 0), (22, 0)], [(22, 0), (22, 2)], [(22, 2), (20, 2)], [(20, 2), (20, 0)]])]
+    assert OD.read_outline(label("BALKON 4 m2", (21, 1)), [], f, far) is None
+
+
+def test_another_pass_that_closes_the_label_still_wins():
+    """The outer-line pass is the last one: a balcony drawn on its own layer is closed as before."""
+    f = facade_with_notch()
+    own = [{"id": "B:1", "pts": [(8.0, 6.0), (8.0, 8.0)], "layer": "BALKON", "closed": False},
+           {"id": "B:2", "pts": [(8.0, 8.0), (10.0, 8.0)], "layer": "BALKON", "closed": False},
+           {"id": "B:3", "pts": [(10.0, 8.0), (10.0, 6.0)], "layer": "BALKON", "closed": False}]
+    rec = OD.read_outline(label("BALKON 4 m2"), own, f, outer_lines())
+    assert rec is not None and rec["pass"] != "outer_line" and "outer_line" not in rec
+
+
+def test_the_reading_step_passes_the_wall_strokes_as_the_outer_lines_and_notes_the_reason():
+    from wenart.ingest.generic import core
+
+    st = lambda i, pts, layer: SimpleNamespace(id=i, pts=pts, layer=layer, closed=False)
+    wall_lines = [st(d["id"], d["pts"], d["layer"]) for d in outer_lines()]
+    ex = SimpleNamespace(notes=[], report={})
+    site = {"areas": [{"id": "sa_L0_balkon", "label": "BALKON", "label_raw": "BALKON", "polygon": None, "anchor": (9.0, 7.0),
+                       "stated_area_m2": 4.0, "area_text": "4.0m2"}]}
+    core._outdoor_outlines(ex, "p1", site, [], facade_with_notch(), None, None, wall_lines)
+    rec = site["areas"][0]["outline_inferred"]
+    assert rec["pass"] == "outer_line" and rec["outer_line"]["area_check"] == "confirmed"
+    assert any("outer line of the slab" in n for n in ex.notes), ex.notes
+    site2 = {"areas": [dict(site["areas"][0], outline_inferred=None)]}
+    ex2 = SimpleNamespace(notes=[], report={})
+    core._outdoor_outlines(ex2, "p1", site2, [], facade_with_notch(), None, None, None)      # the old call: nothing closes it
+    assert not site2["areas"][0].get("outline_inferred") and "no drawn outline closes" in ex2.notes[0]
+
+
+def test_the_outdoor_space_carries_the_outer_line_record_into_the_level_model():
+    rec = OD.read_outline(label("BALKON 4 m2"), [], facade_with_notch(), outer_lines())
+    area = dict(label("BALKON 4 m2"), polygon=None, outline_inferred=rec, level_id="L0", stated_area_m2=4.0, area_text="4 m2")
+    building = {"site": {"areas": [area]}, "levels": [], "walls": [], "rooms": [], "furniture": []}
+    levels = [{"id": "L0", "elevation": 0.0, "order": 0}]
+    warnings, inferred = [], []
+    out = OD.outdoor_spaces(building, levels, {"L0": [list(p) for p in facade_with_notch().exterior.coords][:-1]}, [], [],
+                            lambda x, y: 0.0, inferred, warnings)
+    assert len(out) == 1 and out[0]["method"] == "strokes"
+    assert out[0]["outline"]["outer_line"]["area_check"] == "confirmed" and not [w for w in warnings if "contract" in w]
+
+
+def test_the_contract_names_what_a_consumer_reads():
+    good = OD.read_outline(label("BALKON 4 m2"), [], facade_with_notch(), outer_lines())["outer_line"]
+    assert CT.check_outer_line(good, "x") == []
+    for key, bad in (("edge_ids", []), ("facade_m", 0), ("area_check", "maybe"), ("gap_m", -1), ("crop_box_m", [0, 0, 0, 1]),
+                     ("inferred", False), ("reason", " ")):
+        assert CT.check_outer_line(dict(good, **{key: bad}), "x"), key
+    assert CT.check_outer_line(dict(good, stated_m2=None), "x"), "a checked area needs the written one"
+    assert CT.check_outer_line(dict(good, area_check="no_written_area", stated_m2=None, off=None), "x") == []
+    with pytest.raises(CT.ContractError):
+        CT.enforce(CT.check_outer_line({}, "x"), "t")
+
+
+def _levels_block():
+    import yaml
+
+    from wenart.levels.rules import BUILTIN_PARAMS, READING_TIME_KEYS
+
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    return data["levels"], BUILTIN_PARAMS, READING_TIME_KEYS
+
+
+def test_the_outer_line_thresholds_are_one_value_in_the_defaults_the_builtin_and_the_module():
+    yaml_levels, builtin, reading_keys = _levels_block()
+    for k in ("outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off", "outer_line_unstated_m2"):
+        assert yaml_levels[k] == builtin[k] and k in reading_keys, k
+    for k in ("outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off"):
+        assert OD.SPACE[k] == builtin[k], k
+    assert tuple(OD.SPACE["outer_line_unstated_m2"]) == tuple(builtin["outer_line_unstated_m2"])

@@ -510,7 +510,8 @@ def test_cause4_the_checks_read_the_wall_partner_numbers_from_the_level_rules_an
 def test_cause4_a_brief_value_of_a_key_the_drawings_reading_takes_from_the_defaults_is_not_used_and_says_so():
     from wenart.levels.rules import BUILTIN_PARAMS, READING_TIME_KEYS, level_params
 
-    assert set(READING_TIME_KEYS) == {"railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m"}
+    # round S3 (13 Dec 2026) added keys the drawing's reading takes from the defaults (outer_line_*, slab_box_tol_m, balcony_door_edge_m): the four of round R5 stay
+    assert {"railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m"} <= set(READING_TIME_KEYS)
     p = level_params({"levels": {"railing_height_m": 1.2, "partner_overlap_m": 0.3, "tread": 0.31}})
     assert p["railing_height_m"] == BUILTIN_PARAMS["railing_height_m"] and "railing_height_m" not in p["_from_brief"]
     assert [w for w in p["_warnings"] if "railing_height_m" in w and "not used in this run" in w], p["_warnings"]

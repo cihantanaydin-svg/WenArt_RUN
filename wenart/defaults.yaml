@@ -192,6 +192,10 @@ levels:
   railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
+  outer_line_gap_m: 0.5            # round S3 (13 Dec 2026): an open-air region (balcony notch) is closed by the drawn outer line of the slab (the thin line the walls were read from, any layer that draws walls) and the building's outline; its free ends are bridged up to this
+  outer_line_area_tol: 0.15        # ... its area is `confirmed` when within this share of the area the plan writes for it
+  outer_line_area_max_off: 0.35    # ... drawn geometry beats the text: a closed region up to this share off the written area is kept as `differs` (reason in the record), a larger one is no match
+  outer_line_unstated_m2: [1.5, 12.0]   # ... with no written area the closed region must be within this range (m2)
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

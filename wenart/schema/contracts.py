@@ -566,6 +566,44 @@ def _is_line(v) -> bool:
         isinstance(q, (list, tuple)) and len(q) >= 2 and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in q[:2]) for q in v)
 
 
+OUTER_LINE_CHECKS = ("confirmed", "differs", "no_written_area")
+
+
+def check_outer_line(rec, where: str) -> list:
+    """The ``outer_line`` record of an outdoor region closed by the drawn outer line of the slab (round S3, 13 Dec 2026;
+    ``levels.outdoor._close_outer`` writes it into the reading's ``outline_inferred`` of a site area, ``levels.outdoor.outdoor_spaces``
+    copies it into the space's ``outline`` record, the reports and the model review read it): ``edge_ids`` (the ids of the drawn strokes
+    that close it, at least one), ``facade_m`` (how far its ring runs along the facade, above 0), ``area_check`` (``confirmed`` within the
+    tolerance of the written area, ``differs`` beyond it but within the wide one, ``no_written_area``), ``gap_m`` (the widest bridged gap,
+    0 or more), ``crop_box_m`` (the plan crop that shows it: ``[x0, y0, x1, y1]``, page metres, x1 > x0 and y1 > y0), ``inferred`` true
+    and a ``reason`` text; ``stated_m2`` and ``off`` are numbers when ``area_check`` is not ``no_written_area``."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is not a record"]
+    out = []
+    ids = rec.get("edge_ids")
+    if not (isinstance(ids, list) and ids and all(isinstance(x, str) and x for x in ids)):
+        out.append(f"{where}: edge_ids is {ids!r}, not a list of the drawn strokes' ids (at least one)")
+    fm = rec.get("facade_m")
+    if not (_num(fm) and fm > 0):
+        out.append(f"{where}: facade_m is {fm!r}, not a length above 0 along the facade")
+    chk = rec.get("area_check")
+    if chk not in OUTER_LINE_CHECKS:
+        out.append(f"{where}: area_check is {chk!r}, not one of {OUTER_LINE_CHECKS}")
+    elif chk != "no_written_area" and not (_num(rec.get("stated_m2")) and _num(rec.get("off"))):
+        out.append(f"{where}: area_check {chk} needs stated_m2 and off as numbers")
+    gap = rec.get("gap_m")
+    if not (_num(gap) and gap >= 0):
+        out.append(f"{where}: gap_m is {gap!r}, not a length of 0 or more")
+    box = rec.get("crop_box_m")
+    if not (isinstance(box, (list, tuple)) and len(box) == 4 and all(_num(v) for v in box) and box[2] > box[0] and box[3] > box[1]):
+        out.append(f"{where}: crop_box_m is {box!r}, not [x0, y0, x1, y1] with x1 > x0 and y1 > y0")
+    if rec.get("inferred") is not True:
+        out.append(f"{where}: inferred is {rec.get('inferred')!r}, not true (the region is the reading's, never a drawn face)")
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: reason is empty (what closed it and how its area stands to the written one)")
+    return out
+
+
 def check_strip_effect(strip, where: str) -> list:
     """The ``strip`` record of a ``room_add`` effect (round R7, cause 3: an open strip of the facade closed by drawn lines; ``verify.v_room_add_box``
     writes it from ``agent_build.strip_face``'s ``info``, ``agent_build.add_room`` writes it into the room's evidence): ``strokes`` (the ids of the

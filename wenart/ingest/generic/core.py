@@ -298,13 +298,17 @@ OUTDOOR_TWIN_REACH_M = 1.5      # 20 Nov 2026 (R09-1): an outdoor space's mirror
 
 
 def _outdoor_outlines(ex, where: str, site: dict, strokes: list, outline, walls: Optional[list] = None,
-                      blocks: Optional[list] = None) -> None:
+                      blocks: Optional[list] = None, wall_lines: Optional[list] = None) -> None:
     """The outline of every labelled outdoor space without a closed face, closed from the drawn strokes around its
     label (page metres; ``wenart.levels.outdoor.read_outline``), as ``outline_inferred`` on its site area; never
     silent (a note per space). 3 Nov 2026 (real09, user: "are you showing the balkons here?"; the drafter named the
     balcony of one flat only): on a plan of two mirrored halves (``facade.mirror_axis`` of ``walls``) a read outdoor
     space with no label at its mirror gets a twin there, read from the strokes around the mirrored anchor the same
-    way (its label the twin's, ``label_inferred``)."""
+    way (its label the twin's, ``label_inferred``).
+
+    13 Dec 2026 (round S3, real19's corner balconies): ``wall_lines`` are the strokes the wall mask consumed; the thin outer line of a
+    slab that closes a balcony notch is one of them, so ``strokes`` (the others) never held it: ``OD.read_outline`` closes a label
+    that no other pass closes with them and the facade (pass ``outer_line``)."""
     import copy as _copy
 
     from wenart.levels import outdoor as OD
@@ -315,9 +319,11 @@ def _outdoor_outlines(ex, where: str, site: dict, strokes: list, outline, walls:
         return
     lines = [{"id": st.id, "pts": [tuple(p) for p in st.pts], "layer": st.layer, "closed": st.closed}
              for st in strokes if st.pts and len(st.pts) >= 2]
+    outer = [{"id": st.id, "pts": [tuple(p) for p in st.pts], "layer": st.layer, "closed": st.closed}
+             for st in (wall_lines or []) if st.pts and len(st.pts) >= 2]
     facade = outline if outline is not None and not outline.is_empty else None
     for a in areas:
-        rec = OD.read_outline(a, lines, facade)
+        rec = OD.read_outline(a, lines, facade, outer)
         ex.notes.append(f"{where}: outdoor space '{a.get('label')}': " + (
             rec["reason"] + (f"; {rec['steps']['reason']}" if rec.get("steps") else "") if rec is not None else
             "no drawn outline closes around the label (the level inference infers one)"))
@@ -350,7 +356,7 @@ def _outdoor_outlines(ex, where: str, site: dict, strokes: list, outline, walls:
         twin["note"] = (f"the mirror twin of outdoor space {a.get('id')} across the plan's axis ({axis[0]} = "
                         f"{axis[1]:.2f}): the drawing names one of the two mirrored halves only")
         twin["label_raw"] = a.get("label_raw") or a.get("label")
-        rec = OD.read_outline(twin, lines, facade) if a.get("outline_inferred") else None
+        rec = OD.read_outline(twin, lines, facade, outer) if a.get("outline_inferred") else None
         twin["label_raw"] = None
         if a.get("outline_inferred") and rec is None:
             continue                                        # its twin closed from the strokes, the mirror does not
@@ -6082,7 +6088,8 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
     outline = TP.building_outline(bwalls, b_openings)
     # 26 Oct 2026 (real06's VERANDA and BALKON: no walls around them, nothing built): a labelled outdoor space without
     # a closed face is closed from the drawn strokes around its label (wenart.levels.outdoor.read_outline)
-    _outdoor_outlines(ex, where, site, non_wall, outline, bwalls, blocks)
+    _outdoor_outlines(ex, where, site, non_wall, outline, bwalls, blocks,
+                      [st for st in strokes_m if st.id in wall_strokes])
     # 3 Nov 2026 (real09, user: "each duplex flat has its inner stair and a 'galeri' void over the floor below"): the
     # voids the plan labels (galeri, boşluk, void, open to below ...) with their drawn outlines (generic.voids)
     from wenart.ingest.generic import voids as VD
