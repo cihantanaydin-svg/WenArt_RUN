@@ -430,6 +430,7 @@ reading_agent:
   glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
   tag_span_slack_m: 0.5           # round S6 (cause 3): a size tag WIDER than the line it stands on covers it (its extent, centred on its place) within this: the tag names a run of panes, the whole line is glazed
   glazed_door_max_width_m: 1.8     # round S6 (cause 3): a size tag whose code says window and that is wider than this is a window however high (floor-level glass, a shop front); up to this width a tag as high as a door stays a door's (round R4)
+  glazed_open_air_m: 0.8            # round S6 (review 1): a room of the open air (balcony, terrace, loggia) this close to a glazed wall makes its door-high window-coded tag the door onto it (the ingest's own rule, tag_binding._door_may)
   room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)
   room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
   room_open_end_count: 6           # ... at most this many, nearest first

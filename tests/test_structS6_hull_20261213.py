@@ -31,11 +31,11 @@ def test_s6_cause1_a_tag_whose_code_stands_under_its_numbers_is_one_tag():
 from types import SimpleNamespace
 
 
-def _glaze_cx(rows, layer="TAGS"):
+def _glaze_cx(rows, layer="TAGS", rooms=()):
     from wenart.reading_agent import params as RAP
 
     src = SimpleNamespace(texts_in=lambda f, b, limit=0: [dict(r) for r in rows], to_building=lambda lid, at: tuple(at),
-                        reading=SimpleNamespace(of_level=lambda kind, lid: []))
+                        reading=SimpleNamespace(of_level=lambda kind, lid: [dict(r) for r in rooms] if kind == "rooms" else []))
     return SimpleNamespace(p=RAP(), src=src)
 
 
@@ -43,6 +43,20 @@ def _line_thing(x1):
     from wenart.reading_agent import source as SRC
 
     return SRC.Thing(id="ls1", kind="line_set", level="L0", file="f.dxf", mpu=1.0, box=(0.0, -0.1, x1, 0.1), data={})
+
+
+def test_s6_review_s5_a_door_high_window_coded_tag_onto_a_balcony_stays_the_door_onto_it():
+    from wenart.reading_agent import verify as VF
+
+    win = _parts(("P6", 1.0, 0.25), ("205", 0.8, 0.3), ("240", 1.25, 0.3), h=0.15)
+    balcony = {"id": "r1", "level_id": "L0", "label": "Balcony", "room_type": "balcony", "polygon": [[0, -0.1], [2.05, -0.1], [2.05, -1.5], [0, -1.5]]}
+    cx, t = _glaze_cx(win, rooms=[balcony]), _line_thing(2.05)
+    ops, _ = VF.glazed_openings(cx, t, ((0.0, 0.0), (2.05, 0.0)), "L0")
+    assert ops and ops[0]["type"] == "door", ops
+    inside = dict(balcony, label="Salon", room_type="living", polygon=[[0, -0.1], [2.05, -0.1], [2.05, -3.5], [0, -3.5]])        # a room, not the open air
+    cx, t = _glaze_cx(win, rooms=[inside]), _line_thing(2.05)
+    ops, _ = VF.glazed_openings(cx, t, ((0.0, 0.0), (2.05, 0.0)), "L0")
+    assert ops and ops[0]["type"] == "window", ops
 
 
 def test_s6_cause3_a_tag_wider_than_its_line_that_covers_it_makes_the_whole_line_glazed():
@@ -323,7 +337,7 @@ def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
     from wenart.reading_agent import BUILTIN
 
     data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
-    for k in ("tag_span_slack_m", "room_face_gap_m"):
+    for k in ("tag_span_slack_m", "room_face_gap_m", "glazed_door_max_width_m", "glazed_open_air_m"):
         assert data["reading_agent"][k] == BUILTIN[k], k
     assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]
     assert data["complete"]["hull_side_probe_m"] == C.BUILTIN["hull_side_probe_m"]

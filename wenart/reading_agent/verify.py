@@ -1187,6 +1187,24 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     return out, notes
 
 
+def open_air_beside(cx: Ctx, lid, line) -> bool:
+    """Round S6 (review 1, S5): a room of the open air (balcony, terrace, loggia, porch: ``complete.hulls._open_air``) of the level lies within
+    ``glazed_open_air_m`` of the line: the glass door of a wall onto it is the way out, never a window."""
+    from shapely.geometry import LineString, Polygon
+
+    from wenart.blender.complete import hulls as HU
+
+    ls = LineString([tuple(line[0]), tuple(line[1])])
+    reach = float(cx.p["glazed_open_air_m"])
+    for r in cx.src.reading.of_level("rooms", lid):
+        try:
+            if len(r.get("polygon") or []) >= 3 and HU._open_air(r) and Polygon(r["polygon"]).distance(ls) <= reach:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     """``(openings, notes)``: one opening per drawn size tag beside the wall's line, as ``opening_add`` evidence demands (round R4, cause 4):
     the type is the tag's (``tag_kind``: a tag as high as a door is a door's, one under a window's, else the code's or words'), the width and
@@ -1204,13 +1222,15 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     wall_h = heights[len(heights) // 2] if heights else p["build_wall_height_m"]
     margin = p["build_opening_margin_m"]
     existing = [o for o in things_of_the_draft(cx, lid, "openings") if o.get("center")]       # an opening a decision made (a pinned one) is no opening of the draft
+    air = open_air_beside(cx, lid, line)
     out: list = []
     last = None
     for tg in tags:
         s_ = tg["tag"]
         kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
-        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"]:
-            kind = "window"        # round S6 (cause 3): a tag whose code says window and that is wider than any door leaf pair is floor-level glass (a shop front), never a door
+        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"] and not air:
+            kind = "window"        # round S6 (cause 3): a tag whose code says window and that is wider than any door leaf pair is floor-level glass (a shop front), never a door;
+            #                        with a balcony or terrace outside it stays the door onto it, as the ingest's own rule keeps it (``tag_binding._door_may``)
         if kind is None:
             notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
             continue
