@@ -131,6 +131,7 @@ from shapely.strtree import STRtree
 
 from wenart import building as B
 from wenart.ingest import tag_grammar as TG
+from wenart.ingest.generic import walls as WL
 from wenart.ingest.generic.model import Stroke
 from wenart.ingest.model import DOOR_SWING_PROBE, OpeningItem, WallItem
 
@@ -162,6 +163,7 @@ CONTINUOUS_RADIUS_ANY_M = 0.6       # ... on any other layer from this (a corner
 CONTINUOUS_WINDOW_M = 0.4
 END_POINT_TOL_M = 0.02
 AXIS_TOL_DEG = 3.0
+ANGLED_SMALL_BIN_DEG = 0.25     # S2: the frames within ``ANGLED_DEG`` of the plan's own are this fine (a wall 2.2 deg off is read in 2.2)
 # Fix round after P6b (23 Oct 2026): a thinner wall along one face through a run gap (a lined gap) ...
 LINING_THINNER_M = 0.05         # ... is at least this much thinner than the run (MIN_WALL_M of walls.py) ...
 LINING_SHARE = 0.5              # ... its pieces fill at least this share of the gap ...
@@ -268,13 +270,57 @@ class Piece:
         return ((self.c - h, pos), (self.c + h, pos))
 
 
+def _off_deg(a: float, ref: float) -> float:
+    """The angle between a direction ``a`` and the frame ``ref`` (degrees, mod 90): 0 .. 45."""
+    d = (a - ref) % 90.0
+    return min(d, 90.0 - d)
+
+
+def _wall_deg(w: WallItem) -> float:
+    return math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
+
+
+def at_angle(w: WallItem, ref: float) -> bool:
+    """S2 (13 Dec 2026): whether a wall is built at its drawn angle off the frame ``ref`` and no piece of it: the one
+    test of every wall kind (``walls.angled_enough``: above ``ANGLED_DEG`` always, below ``ANGLED_MIN_OFF_DEG`` never,
+    between the two when an axis rectangle would drift past ``ANGLED_DRIFT_SHARE`` of its thickness over its length).
+    Off with the rule ``angled_wall``: the legacy test (more than ``AXIS_TOL_DEG`` off the frame). Pure."""
+    from wenart.ingest import rule_guards as RG
+
+    length = math.dist(w.start, w.end)
+    off = _off_deg(_wall_deg(w), ref)
+    if not RG.active("angled_wall"):
+        return off > AXIS_TOL_DEG
+    ev = w.evidence if isinstance(w.evidence, dict) else {}
+    if isinstance(ev.get("angled"), dict) and off >= WL.ANGLED_MIN_OFF_DEG - 1e-9:
+        return True                              # built at its angle by the wall reader (``walls.angled_face_walls``)
+    return length > 1e-9 and WL.angled_enough(off, length, float(w.thickness))
+
+
+def in_frame(w: WallItem, ang: float, plan: float) -> bool:
+    """S2: whether a wall belongs to the frame ``ang`` of a plan whose own frame is ``plan``. The plan's frame takes the
+    walls that are no angled walls (``at_angle``); a frame within ``ANGLED_DEG`` of it takes the walls built at their
+    angle that lie within half its bin (``ANGLED_SMALL_BIN_DEG``) of it; a frame beyond ``ANGLED_DEG`` takes the walls
+    within ``AXIS_TOL_DEG`` of it that lie more than ``ANGLED_DEG`` off the plan's frame (as before). Pure."""
+    off_frame = _off_deg(_wall_deg(w), ang)
+    if _off_deg(ang, plan) < WL.ANGLED_MIN_OFF_DEG - 1e-9:
+        return off_frame <= AXIS_TOL_DEG and not at_angle(w, ang)
+    if _off_deg(ang, plan) < WL.ANGLED_DEG - 1e-9:
+        return off_frame <= ANGLED_SMALL_BIN_DEG / 2.0 + 1e-6 and at_angle(w, plan)
+    return off_frame <= AXIS_TOL_DEG and _off_deg(_wall_deg(w), plan) > WL.ANGLED_DEG
+
+
 def pieces_of(walls: list[WallItem], theta: float) -> tuple[list[Piece], list[int]]:
-    """Axis pieces in the aligned frame and the indices of walls at other angles."""
+    """Axis pieces in the aligned frame and the indices of walls at other angles (S2: the walls of the frame ``theta``
+    by ``in_frame``, the plan's frame being the walls' dominant direction)."""
     out, others = [], []
+    plan = dominant_angle(walls) if walls else theta
     for k, w in enumerate(walls):
         s, e = _rot(w.start, -theta), _rot(w.end, -theta)
         ang = math.degrees(math.atan2(e[1] - s[1], e[0] - s[0])) % 180.0
-        if min(ang, 180.0 - ang) <= AXIS_TOL_DEG:
+        if not in_frame(w, theta, plan):
+            others.append(k)
+        elif min(ang, 180.0 - ang) <= AXIS_TOL_DEG:
             a, b = sorted((s[0], e[0]))
             out.append(Piece(k, "h", (s[1] + e[1]) / 2.0, w.thickness, a, b, w))
         elif abs(ang - 90.0) <= AXIS_TOL_DEG:
@@ -2254,26 +2300,37 @@ OPENING_SAME_M = 0.3            # ... an opening of an angled pass this near an 
 
 
 def angled_frames(walls: list[WallItem], theta: float) -> list[float]:
-    """R35 (20 Nov 2026): the wall directions (mod 90, in (-45, 45]) off the frame ``theta`` by more than
-    ``AXIS_TOL_DEG`` with at least ``ANGLED_FRAME_MIN_M`` of wall, longest first (pure)."""
-    bins: dict[int, float] = {}
+    """R35 (20 Nov 2026): the wall directions (mod 90, in (-45, 45]) off the frame ``theta`` that are built at their angle
+    (``at_angle``) with at least ``ANGLED_FRAME_MIN_M`` of wall, longest first (pure). S2 (13 Dec 2026): a direction within
+    ``ANGLED_DEG`` of ``theta`` is binned ``ANGLED_SMALL_BIN_DEG`` wide and read at the length-weighted mean angle of its
+    walls (a wall 2.2 deg off is read at 2.2, not at 2); a direction farther off is binned ``ANGLED_FRAME_BIN_DEG`` wide."""
+    bins: dict = {}
+    small: dict = {}
     for w in walls:
         length = math.dist(w.start, w.end)
-        if length <= 0:
+        if length <= 0 or not at_angle(w, theta):
             continue
-        ang = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
-        d = (ang - theta) % 90.0
-        if min(d, 90.0 - d) <= AXIS_TOL_DEG:
+        ang = _wall_deg(w)
+        off = _off_deg(ang, theta)
+        if off < WL.ANGLED_DEG - 1e-9:
+            signed = (ang - theta + 45.0) % 90.0 - 45.0                    # the wall's offset from the frame, signed
+            row = small.setdefault(int(round(signed / ANGLED_SMALL_BIN_DEG)), [0.0, 0.0])
+            row[0] += length
+            row[1] += length * signed
             continue
         k = int(round(ang / ANGLED_FRAME_BIN_DEG)) % int(round(90.0 / ANGLED_FRAME_BIN_DEG))
         bins[k] = bins.get(k, 0.0) + length
-    out = []
-    for k, total in sorted(bins.items(), key=lambda kv: -kv[1]):
+    found: list[tuple[float, float]] = []
+    for total, moment in small.values():
+        if total >= ANGLED_FRAME_MIN_M:
+            d = theta + moment / total
+            found.append((total, d - 90.0 if d > 45.0 else d))
+    for k, total in bins.items():
         if total < ANGLED_FRAME_MIN_M:
             continue
         ang = k * ANGLED_FRAME_BIN_DEG
-        out.append(ang - 90.0 if ang > 45.0 else ang)
-    return out
+        found.append((total, ang - 90.0 if ang > 45.0 else ang))
+    return [a for _t, a in sorted(found, key=lambda r: -r[0])]
 
 
 def gaps_and_openings(walls: list[WallItem], strokes_m: list[Stroke], file_rel: str, page_no: int,
@@ -2404,13 +2461,12 @@ RECESS_BEHIND_M = 1.0           # R35: an outdoor label this far from an angled 
 def _host_along(o: OpeningItem, walls: list[WallItem], ang: float):
     """``(index, along, ux, uy)`` of the wall of the frame ``ang`` carrying the opening ``o`` (its centre within the
     wall's band and length), or None (pure)."""
+    plan = dominant_angle(walls) if walls else ang
     for k, w in enumerate(walls):
         length = math.dist(w.start, w.end)
         if length <= 1e-9:
             continue
-        a = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
-        d = (a - ang) % 90.0
-        if min(d, 90.0 - d) > AXIS_TOL_DEG:
+        if not in_frame(w, ang, plan):
             continue
         ux, uy = (w.end[0] - w.start[0]) / length, (w.end[1] - w.start[1]) / length
         rx, ry = o.center[0] - w.start[0], o.center[1] - w.start[1]
@@ -2466,13 +2522,12 @@ def _fits_angled_host(o: OpeningItem, walls: list[WallItem], ang: float, tol: fl
     if getattr(o, "virtual", False):
         return True
     half = float(o.width) / 2.0
+    plan = dominant_angle(walls) if walls else ang
     for w in walls:
         length = math.dist(w.start, w.end)
         if length <= 1e-9:
             continue
-        a = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
-        d = (a - ang) % 90.0
-        if min(d, 90.0 - d) > AXIS_TOL_DEG:
+        if not in_frame(w, ang, plan):
             continue
         ux, uy = (w.end[0] - w.start[0]) / length, (w.end[1] - w.start[1]) / length
         rx, ry = o.center[0] - w.start[0], o.center[1] - w.start[1]
@@ -2492,13 +2547,12 @@ def _extend_angled_host(o: OpeningItem, walls: list[WallItem], ang: float) -> Op
     wall (any direction, within ``JAMB_REACH_M``); the index of the wall extended (in place), else None."""
     from wenart.ingest.generic import topology as TP
     half = float(o.width) / 2.0
+    plan = dominant_angle(walls) if walls else ang
     for k, w in enumerate(walls):
         length = math.dist(w.start, w.end)
         if length <= 1e-9:
             continue
-        a = math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 90.0
-        d = (a - ang) % 90.0
-        if min(d, 90.0 - d) > AXIS_TOL_DEG:
+        if not in_frame(w, ang, plan):
             continue
         ux, uy = (w.end[0] - w.start[0]) / length, (w.end[1] - w.start[1]) / length
         rx, ry = o.center[0] - w.start[0], o.center[1] - w.start[1]
@@ -4304,6 +4358,9 @@ def _merged_wall(seg: list[Piece], ctx: _Ctx, extended: dict, joined: Optional[d
                     rule=rules.pop() if len(rules) == 1 else None)
     if notes:
         ev["note"] = "; ".join(notes)
+    flagged = [q.wall.evidence["angled"] for q in seg if isinstance(q.wall.evidence.get("angled"), dict)]
+    if flagged:
+        ev["angled"] = dict(flagged[0])          # S2: the wall reader's record of an angled wall survives its pass
     return WallItem(start=(round(s[0], 4), round(s[1], 4)), end=(round(e[0], 4), round(e[1], 4)),
                     thickness=round(t, 4), box=ctx.box(corners), entity=entity, evidence=ev,
                     status=seg[0].wall.status)

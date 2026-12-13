@@ -466,3 +466,17 @@ reading_agent:
   finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
   finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
   loop_title_reach_m: 2.5          # round R8 (cause 2): a loop point beyond the plan reach but within this of the plan lies on the plan's title area: it counts as on the plan (its place is kept, the ring is drawn), the evidence reach test is still waived
+
+# Structure round S2 (13 Dec 2026): a wall drawn a little off the plan's axes is built on its drawn angle. The thresholds of
+# wenart/ingest/generic/walls.py (ANGLED_*) and openings.py (ANGLED_SMALL_BIN_DEG); tests/test_structure_s2_20261213.py pins
+# the copies. One test for every wall kind: above angled_deg a wall is always angled, below min_off_deg never, between them
+# when an axis rectangle over its length would drift by more than drift_share of its thickness.
+angled_walls:
+  angled_deg: 3.0              # a wall this far off the plan's axes is always built at its drawn angle
+  min_off_deg: 0.5             # a wall less than this far off is snapped to the axis
+  drift_share: 0.5             # between the two: angled when length * sin(off) exceeds this share of its thickness
+  join_angle_deg: 0.5          # pieces of one drawn line: directions within this ...
+  join_off_m: 0.02             # ... centre lines within this of each other ...
+  join_overlap_m: 0.02         # a wall within angled_deg of the axes meeting another such wall runs on this far into its face (not to the centre line)
+  join_gap_m: 0.60             # ... and overlapping or at most this far apart along the line (a crossing wall) are one wall
+  small_bin_deg: 0.25          # the openings reader's frames within angled_deg of the plan's own are this fine

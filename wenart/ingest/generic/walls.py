@@ -94,7 +94,17 @@ SNAP_M = 0.02                  # a face snaps to an outline stroke this close ..
 SNAP_COVER = 0.5               # ... running along this share of the face
 THICKNESS_ROUND_M = 0.005
 THICKNESS_CLASS_M = 0.015
-ANGLED_DEG = 3.0
+ANGLED_DEG = 3.0               # a wall this far off the plan's axes is always built at its drawn angle ...
+ANGLED_MIN_OFF_DEG = 0.5       # S2 (13 Dec 2026): ... a wall less than this far off is snapped to the axis; between the two
+ANGLED_DRIFT_SHARE = 0.5       # ... it is built at its angle when its axis rectangle would drift over its length by more than
+                               # this share of its thickness (a 2.2 deg facade of 12.5 m drifts 0.49 m: one angled wall, not
+                               # eight axis stubs with 3-5 cm steps). The one test of every wall kind (face pair, filled band)
+ANGLED_JOIN_ANGLE_DEG = 0.5    # S2: pieces of one drawn line (angles within this) ...
+ANGLED_JOIN_OFF_M = 0.02       # ... whose centre lines lie this near each other ...
+ANGLED_JOIN_OVERLAP_M = 0.02   # S2: a near-axis wall (within ANGLED_DEG of the axes) runs on this far into the face it meets
+                               # (a 2 deg facade leaves a wedge of 3-7 mm to a wall across it: the rooms close with an overlap)
+ANGLED_JOIN_GAP_M = 0.60       # ... and that overlap or stop at most this far apart along the line (a crossing wall's thickness,
+                               # ``PAIR_WIDTH_M``: a face pair is cut there) are one wall; a door's gap is not
 SEGMENT_ANGLE_TOL_DEG = 1.0
 
 # Walls drawn as face lines (docs/milestone10.md §3.1 item 11, found on real02)
@@ -3202,9 +3212,10 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     m_all = m.copy()                    # round G3 (W2): the whole material, for the decomposition per drawn direction
     # 20 Nov 2026 (rule R35, ``angled_wall``): a face-pair wall drawn at an angle off the plan's axes is one wall at its
     # angle; its pixels leave the mask, so the axis decomposition no longer cuts it into stubs along the axes
-    angled = angled_face_walls(prims, theta, file_rel, page_no, units_to_m)
+    angled, angled_prims, kept_axis = angled_face_walls(prims, theta, file_rel, page_no, units_to_m)
+    info["notes"].extend(kept_axis)
     if angled:
-        for k, _w in angled:
+        for k in angled_prims:
             m &= index != k
         info["angled_walls"] = len(angled)
         info["notes"].append(f"{len(angled)} face-pair wall(s) drawn at an angle off the plan's axes kept at their "
@@ -3316,9 +3327,15 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     walls = []
     for r in sorted(rects, key=lambda r: (r.axis, round(r.y0, 3), round(r.x0, 3))):
         walls.append(_wall_item(r, prims, theta, file_rel, page_no, units_to_m))
+    if angled:
+        # S2 (13 Dec 2026): the angled walls of one drawn line are one wall (collinear pieces joined)
+        angled, n_joined = join_collinear_angled(angled)
+        if n_joined:
+            info["notes"].append(f"{n_joined} collinear angled wall piece(s) joined into the wall of their drawn line "
+                                 f"(S2)")
     walls += [w for _k, w in angled]
     if angled:
-        joined = join_angled_ends(walls, [w for _k, w in angled])
+        joined = join_angled_ends(walls, [w for _k, w in angled], theta)
         if joined:
             info["notes"].append(f"{joined} wall end(s) run on to the angled wall they stopped short of by <= "
                                  f"{ANGLED_JOIN_M:.2f} m (R35)")
@@ -3331,11 +3348,22 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
 ANGLED_FILL_MIN = 0.9          # R35: a face-pair piece fills at least this share of its smallest rectangle (a clean band)
 
 
-def angled_piece(polygon, theta: float) -> Optional[dict]:
-    """R35 (20 Nov 2026): ``{"start", "end", "thickness", "angle_deg", "off_deg"}`` of a wall band drawn at an angle
-    off the plan's axes (``theta`` and ``theta`` + 90 degrees, by more than ``ANGLED_DEG``), or None (pure, page
-    metres): a clean band (``ANGLED_FILL_MIN`` of its smallest rectangle) whose short side is a wall's thickness
-    (``PAIR_WIDTH_M``) and whose long side is at least twice it; the centre line joins the short sides' midpoints."""
+def angled_enough(off_deg: float, length: float, thickness: float) -> bool:
+    """S2 (13 Dec 2026): the one test of every wall kind, whether a wall ``off_deg`` degrees off the plan's axes, ``length``
+    long and ``thickness`` thick is built at its drawn angle: always above ``ANGLED_DEG``; never below ``ANGLED_MIN_OFF_DEG``;
+    between the two when an axis rectangle over its length would drift past ``ANGLED_DRIFT_SHARE`` of its thickness
+    (``length * sin(off)``). Pure."""
+    if off_deg > ANGLED_DEG:
+        return True
+    if off_deg < ANGLED_MIN_OFF_DEG:
+        return False
+    return length * math.sin(math.radians(off_deg)) > thickness * ANGLED_DRIFT_SHARE
+
+
+def band_geometry(polygon) -> Optional[dict]:
+    """``{"start", "end", "thickness", "angle_deg", "length", "corners"}`` of a clean wall band (``ANGLED_FILL_MIN`` of its
+    smallest rectangle) whose short side is a wall's thickness (``PAIR_WIDTH_M``) and whose long side is at least twice it;
+    the centre line joins the short sides' midpoints; else None (pure, page metres)."""
     try:
         poly = Polygon(polygon)
         if not poly.is_valid:
@@ -3356,56 +3384,188 @@ def angled_piece(polygon, theta: float) -> Optional[dict]:
     if not (PAIR_WIDTH_M[0] <= t <= PAIR_WIDTH_M[1]) or length < 2.0 * t:
         return None
     ang = math.degrees(math.atan2(direction[1], direction[0])) % 180.0
-    d = (ang - float(theta)) % 90.0
-    off = min(d, 90.0 - d)
-    if off <= ANGLED_DEG:
-        return None
     start = ((a[0][0] + a[1][0]) / 2.0, (a[0][1] + a[1][1]) / 2.0)
     end = ((b[0][0] + b[1][0]) / 2.0, (b[0][1] + b[1][1]) / 2.0)
-    return {"start": start, "end": end, "thickness": t, "angle_deg": ang, "off_deg": off, "corners": c}
+    return {"start": start, "end": end, "thickness": t, "angle_deg": ang, "length": length, "corners": c}
+
+
+def _dir_deg(w: WallItem) -> float:
+    return math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0])) % 180.0
+
+
+def _off_axes(ang: float, theta: float) -> float:
+    d = (ang - float(theta)) % 90.0
+    return min(d, 90.0 - d)
+
+
+def angled_piece(polygon, theta: float, span: Optional[float] = None) -> Optional[dict]:
+    """R35 (20 Nov 2026): ``{"start", "end", "thickness", "angle_deg", "off_deg"}`` of a wall band drawn at an angle off the
+    plan's axes (``theta`` and ``theta`` + 90 degrees), or None (pure, page metres): a clean band (``band_geometry``)
+    that ``angled_enough`` says is angled over ``span`` (S2: the length of the drawn line it lies on; default its own
+    length)."""
+    g = band_geometry(polygon)
+    if g is None:
+        return None
+    off = _off_axes(g["angle_deg"], theta)
+    if not angled_enough(off, span if span else g["length"], g["thickness"]):
+        return None
+    g["off_deg"] = off
+    return g
+
+
+def _along_gap(a: tuple, b: tuple) -> Optional[float]:
+    """The gap along their line between two centre-line segments ``(start, end, thickness)`` that lie on one drawn line (angles
+    within ``ANGLED_JOIN_ANGLE_DEG``, thicknesses within ``THICKNESS_CLASS_M``, ends within ``ANGLED_JOIN_OFF_M`` of the
+    other's line), negative when they overlap; None when they are not collinear (pure)."""
+    ax, ay = a[1][0] - a[0][0], a[1][1] - a[0][1]
+    bx, by = b[1][0] - b[0][0], b[1][1] - b[0][1]
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if la <= 1e-9 or lb <= 1e-9 or abs(float(a[2]) - float(b[2])) > THICKNESS_CLASS_M:
+        return None
+    dang = abs(math.degrees(math.atan2(ax * by - ay * bx, ax * bx + ay * by)))
+    if min(dang, 180.0 - dang) > ANGLED_JOIN_ANGLE_DEG:
+        return None
+    ux, uy = ax / la, ay / la
+    if any(abs((q[0] - a[0][0]) * uy - (q[1] - a[0][1]) * ux) > ANGLED_JOIN_OFF_M for q in (b[0], b[1])):
+        return None
+    sa = sorted((q[0] - a[0][0]) * ux + (q[1] - a[0][1]) * uy for q in (a[0], a[1]))
+    sb = sorted((q[0] - a[0][0]) * ux + (q[1] - a[0][1]) * uy for q in (b[0], b[1]))
+    return max(sa[0], sb[0]) - min(sa[1], sb[1])
+
+
+def _lines_of(segs: list) -> list[list[int]]:
+    """Groups of the indices of the centre-line segments ``(start, end, thickness)`` that lie on one drawn line and
+    overlap or stop at most ``ANGLED_JOIN_GAP_M`` apart (``_along_gap``), transitively (pure)."""
+    parent = list(range(len(segs)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(len(segs)):
+        for j in range(i + 1, len(segs)):
+            gap = _along_gap(segs[i], segs[j])
+            if gap is not None and gap <= ANGLED_JOIN_GAP_M:
+                parent[find(j)] = find(i)
+    groups: dict = {}
+    for i in range(len(segs)):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def _extremes(segs: list) -> tuple:
+    """The two farthest ends of collinear centre-line segments, ordered along the first one's direction (pure)."""
+    a = segs[0]
+    ax, ay = a[1][0] - a[0][0], a[1][1] - a[0][1]
+    la = math.hypot(ax, ay)
+    ux, uy = ax / la, ay / la
+    pts = [q for sg in segs for q in (sg[0], sg[1])]
+    return (min(pts, key=lambda q: (q[0] - a[0][0]) * ux + (q[1] - a[0][1]) * uy),
+            max(pts, key=lambda q: (q[0] - a[0][0]) * ux + (q[1] - a[0][1]) * uy))
+
+
+def join_collinear_angled(items: list) -> tuple[list, int]:
+    """S2 (13 Dec 2026): the angled walls (``[(primitive number, WallItem)]``) of one drawn line are one wall: walls that
+    lie on one line (``_along_gap``) and overlap or stop at most ``ANGLED_JOIN_GAP_M`` apart become one wall from the
+    farthest end to the farthest end (the drawn ends kept, the evidence and the entities of all, the first's primitive
+    number, the length-weighted thickness). ``(items, joins)``; pure."""
+    segs = [(w.start, w.end, w.thickness) for _k, w in items]
+    out, joins = [], 0
+    for grp in _lines_of(segs):
+        grp = sorted(grp)
+        if len(grp) == 1:
+            out.append(items[grp[0]])
+            continue
+        members = [items[g] for g in grp]
+        first = members[0][1]
+        a, b = _extremes([segs[g] for g in grp])
+        lens = [math.dist(w.start, w.end) for _k, w in members]
+        t = round(round(sum(float(w.thickness) * ln for (_k, w), ln in zip(members, lens)) / sum(lens)
+                        / THICKNESS_ROUND_M) * THICKNESS_ROUND_M, 4)
+        entities: list[str] = []
+        for _k, w in members:
+            for part in str(w.entity).split(","):
+                if part and part not in entities:
+                    entities.append(part)
+        boxes = [w.box for _k, w in members if w.box]
+        box = [min(v[0] for v in boxes), min(v[1] for v in boxes), max(v[2] for v in boxes),
+               max(v[3] for v in boxes)] if boxes else []
+        ev = dict(first.evidence or {})
+        ev["note"] = ((ev.get("note") + "; ") if ev.get("note") else "") + (
+            f"S2: joined with {len(members) - 1} collinear angled piece(s) of its drawn line (one line, one wall)")
+        out.append((members[0][0], WallItem(start=(round(a[0], 4), round(a[1], 4)), end=(round(b[0], 4), round(b[1], 4)),
+                                            thickness=t, box=box, entity=",".join(entities), evidence=ev)))
+        joins += len(members) - 1
+    return out, joins
 
 
 def angled_face_walls(prims: list[WallPrim], theta: float, file_rel: str, page_no: int,
-                      units_to_m: Optional[float]) -> list[tuple[int, WallItem]]:
+                      units_to_m: Optional[float]) -> tuple[list[tuple[int, WallItem]], list[int], list[str]]:
     """R35 (20 Nov 2026, ``rule_guards`` ``angled_wall``; real20's street facade 16 degrees off the plan's axes was cut
-    into axis stubs and its rooms stayed open): ``[(primitive number, WallItem)]`` of the face-pair pieces drawn at an
-    angle off the plan's axes (``angled_piece``), each one wall at its own angle with the face-pair evidence. Off when
-    the rule is switched off (``WENART_RULES_OFF``)."""
+    into axis stubs and its rooms stayed open): ``(walls, prim numbers, notes)``. ``walls``: ``[(primitive number,
+    WallItem)]`` of the drawn lines off the plan's axes, each one wall at its own angle with the face-pair evidence; the
+    prim numbers: every face-pair primitive they replace (they leave the mask); ``notes``: the drawn lines
+    ``ANGLED_MIN_OFF_DEG`` or more off the axes that an axis rectangle holds (kept on the axis, with the drift).
+    S2 (13 Dec 2026): the face-pair pieces of one drawn line (``_lines_of``: collinear, at most ``ANGLED_JOIN_GAP_M``
+    apart: a face pair is cut where a wall crosses it) are one wall first, and ``angled_enough`` decides on its whole length,
+    the one test of every wall kind. Off when the rule is switched off (``WENART_RULES_OFF``)."""
     from wenart.ingest import rule_guards as RG
 
     if not RG.active("angled_wall"):
-        return []
-    out = []
+        return [], [], []
+    cands = []
     for k, p in enumerate(prims, start=1):
         if p.kind != "face_pair" or len(p.polygons) != 1:
             continue
-        piece = angled_piece(p.polygons[0], theta)
-        if piece is None:
+        g = band_geometry(p.polygons[0])
+        if g is None or _off_axes(g["angle_deg"], theta) < ANGLED_MIN_OFF_DEG:
             continue
-        xs, ys = [q[0] for q in piece["corners"]], [q[1] for q in piece["corners"]]
+        cands.append((k, p, g))
+    out, used, notes = [], [], []
+    segs = [(g["start"], g["end"], g["thickness"]) for _k, _p, g in cands]
+    for grp in _lines_of(segs):
+        members = [cands[i] for i in sorted(grp)]
+        a, b = _extremes([segs[i] for i in sorted(grp)])
+        length = math.dist(a, b)
+        main = max(members, key=lambda r: r[2]["length"])
+        g = main[2]
+        off = _off_axes(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0, theta)
+        t = round(round(sum(m[2]["thickness"] * m[2]["length"] for m in members) / sum(m[2]["length"] for m in members)
+                        / THICKNESS_ROUND_M) * THICKNESS_ROUND_M, 4)
+        drift = length * math.sin(math.radians(off))
+        if not angled_enough(off, length, t):
+            notes.append(f"a drawn line {length:.2f} m long {off:.2f} deg off the plan's axes drifts {drift:.2f} m, no more "
+                         f"than {ANGLED_DRIFT_SHARE:g} of its {t:.2f} m thickness: kept on the axis (S2)")
+            continue
+        xs = [q[0] for m in members for q in m[2]["corners"]]
+        ys = [q[1] for m in members for q in m[2]["corners"]]
         box = [min(xs), min(ys), max(xs), max(ys)]
         if units_to_m:
             box = [v / units_to_m for v in box]
-        entity = ",".join(sorted(set(p.stroke_ids)))
+        entity = ",".join(sorted({sid for m in members for sid in m[1].stroke_ids}))
+        p = main[1]
         ev = B.evidence(file_rel, p.method, round(float(p.confidence), 3), page=page_no, entity=entity, layer=p.layer,
                         rule="face_pairs")
+        ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0
         ev["note"] = ((p.note + "; ") if p.note else "") + (
-            f"R35: drawn at {piece['angle_deg']:.1f} deg, {piece['off_deg']:.1f} deg off the plan's axes: one wall at "
-            f"its angle")
-        t = round(round(piece["thickness"] / THICKNESS_ROUND_M) * THICKNESS_ROUND_M, 4)
-        start = (round(piece["start"][0], 4), round(piece["start"][1], 4))
-        end = (round(piece["end"][0], 4), round(piece["end"][1], 4))
-        out.append((k, WallItem(start=start, end=end, thickness=t, box=[round(v, 3) for v in box], entity=entity,
-                                evidence=ev)))
-    return out
+            f"R35: drawn at {ang:.1f} deg, {off:.2f} deg off the plan's axes"
+            + (f", {len(members)} collinear face pairs of one drawn line joined (S2)" if len(members) > 1 else "")
+            + f": one wall at its angle (drifts {drift:.2f} m over {length:.2f} m on an axis rectangle)")
+        ev["angled"] = {"off_deg": round(off, 3), "length_m": round(length, 3), "drift_m": round(drift, 3),
+                        "rule": "angled_wall"}
+        out.append((main[0], WallItem(start=(round(a[0], 4), round(a[1], 4)), end=(round(b[0], 4), round(b[1], 4)),
+                                      thickness=t, box=[round(v, 3) for v in box], entity=entity, evidence=ev)))
+        used += [m[0] for m in members]
+    return out, sorted(used), notes
 
 
 BAND_KINDS = ("dxf_hatch", "hatch", "fill", "outline")   # R35: wall material drawn as one filled region
 BAND_EDGE_MIN_M = 0.2          # R35: an angled face of a filled region this long or longer ...
 BAND_PARALLEL_DEG = 1.0        # ... pairs with the nearest face parallel to it within this angle ...
 BAND_MIN_LEN = 2.0             # ... over a shared span of at least this many thicknesses
-BAND_MIN_OFF_DEG = 0.5         # R35 bands: a strip less than ``ANGLED_DEG`` off the axes is angled when its axis rectangle
-                               # would drift past half its thickness over its span (a 3 deg wall over 6 m: 0.31 m)
+BAND_MIN_OFF_DEG = ANGLED_MIN_OFF_DEG   # R35 bands: a face less than ``ANGLED_MIN_OFF_DEG`` off the axes is no angled face;
+                               # from S2 the strip's test is ``angled_enough``, the same as a face pair's
 
 
 def angled_bands(prims: list[WallPrim], theta: float) -> list[tuple[int, dict]]:
@@ -3462,8 +3622,8 @@ def angled_bands(prims: list[WallPrim], theta: float) -> list[tuple[int, dict]]:
                 lo, hi = max(0.0, s[0]), min(la, s[1])
                 if hi - lo < BAND_MIN_LEN * t:
                     continue
-                if off_i <= ANGLED_DEG and (hi - lo) * math.sin(math.radians(off_i)) <= t / 2.0:
-                    continue                        # nearly on the axes: an axis rectangle holds it within half its thickness
+                if not angled_enough(off_i, hi - lo, t):
+                    continue                        # nearly on the axes: an axis rectangle holds it within the drift share
                 pairs.append((t, i, j, lo, hi))
         used: set = set()
         for t, i, j, lo, hi in sorted(pairs):
@@ -3937,12 +4097,15 @@ ANGLED_JOIN_M = 0.35           # R35: a wall end this close (along its own line)
 ANGLED_JOIN_MIN_DEG = 10.0     # ... when the two walls meet at this angle or more
 
 
-def join_angled_ends(walls: list[WallItem], angled: list[WallItem]) -> int:
+def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optional[float] = None) -> int:
     """R35 (20 Nov 2026): every wall end that stops short of a wall it meets at an angle, where one of the two is an
     angled wall, runs on along its own line to the other's centre line, by at most ``ANGLED_JOIN_M`` (the axis
     decomposition leaves the junction pixels to neither, and real20's rooms along its angled facade stayed open by
     4 cm). An end is only lengthened, never shortened, and only where its line meets the other wall within its length
-    (plus half its thickness). Changes ``walls`` in place; returns the ends moved."""
+    (plus half its thickness). S2 (13 Dec 2026): where both walls lie within ``ANGLED_DEG`` of the plan's axes (``theta``)
+    and meet within ``ANGLED_DEG`` of a right angle (a facade 1 or 2 deg off, a partition on the axis: the wedge between
+    them is under 1 cm), the end runs on to just inside the other's face (``ANGLED_JOIN_OVERLAP_M``), as axis walls meet, not to its
+    centre line; a wall already that far in stays. Changes ``walls`` in place; returns the ends moved."""
     angled_ids = {id(w) for w in angled}
     moved = 0
     for w in walls:
@@ -3971,6 +4134,11 @@ def join_angled_ends(walls: list[WallItem], angled: list[WallItem]) -> int:
                 half = float(o.thickness) / 2.0
                 if not (1e-3 < t <= ANGLED_JOIN_M + half) or not (-half <= s <= ol + half):
                     continue
+                if theta is not None and abs(cross) >= math.cos(math.radians(ANGLED_DEG)) \
+                        and _off_axes(_dir_deg(w), theta) <= ANGLED_DEG and _off_axes(_dir_deg(o), theta) <= ANGLED_DEG:
+                    t += ANGLED_JOIN_OVERLAP_M - half     # S2: near-axis walls meet at the face, with a small overlap
+                    if t <= 1e-3:
+                        continue
                 if best is None or t < best:
                     best = t
             if best is None:

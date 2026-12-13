@@ -13748,3 +13748,32 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S2: near-axis walls are built on their drawn angle (13 Dec 2026)
+
+Cause (real19 diagnosis #2, `looks/diag_real19.md`): all 287 walls of real19 were built axis-aligned while the drawn facades are 0.7-2.6 deg off
+(L1 west facade 2.2 deg: x 2.37 -> 2.79 over 12.5 m, built as 8 stubs with 3-5 cm steps). Three places held the same coarse 3 deg test:
+`walls.angled_piece` (a face pair is angled only above `ANGLED_DEG` 3), the openings reader's `pieces_of` and `angled_frames`
+(`AXIS_TOL_DEG` 3: every wall within 3 deg of the frame is an axis piece, rebuilt exactly square, so even a wall the wall reader built
+angled came out square again), and `join_angled_ends`. Only `angled_bands` (filled walls) had the finer test.
+Rule: one test for every wall kind, `walls.angled_enough(off, length, thickness)`: above `ANGLED_DEG` always angled, below
+`ANGLED_MIN_OFF_DEG` (0.5) never, between them angled when `length * sin(off)` exceeds `ANGLED_DRIFT_SHARE` (0.5) of the thickness. The
+face-pair pieces of one drawn line (collinear within 0.5 deg and 2 cm, at most `ANGLED_JOIN_GAP_M` 0.6 apart: a face pair is cut where a wall
+crosses it) are joined first and the test runs on the whole line (`angled_face_walls`, `join_collinear_angled`); lines an axis rectangle holds
+are logged "kept on the axis" with the drift. The wall carries `evidence.angled {off_deg, length_m, drift_m, rule}` (contract
+`check_angled_evidence`), which the openings reader keeps through its passes. The openings reader reads such a wall in its own frame
+(`openings.at_angle`, `in_frame`, `pieces_of`, `angled_frames`: frames within 3 deg of the plan are binned 0.25 deg wide and read at the mean
+angle of their walls, so a 2.2 deg wall is read at 2.2); openings stay on the joined wall at their drawn places. A near-axis wall meeting another
+runs on 2 cm into the other's face (`ANGLED_JOIN_OVERLAP_M`), not to its centre line (the centre-line run-on of R35 moved real17's
+shower-door wall start 10 cm and made the earlier door-word rule take a door the cut-line rule reads, losing its sliding type; the
+face-only variant left rooms open on real19, 259 -> 174 m2 on L0). Rule `angled_wall` of `rule_guards` switches all of it off. Thresholds: `defaults.yaml angled_walls:`
+(pinned by the test).
+Files: `wenart/ingest/generic/walls.py`, `wenart/ingest/generic/openings.py`, `wenart/schema/contracts.py`, `wenart/defaults.yaml`,
+`tests/test_structure_s2_20261213.py` (14 tests; 7 fail on `54d4743e`: the shared test, the 1.5 deg band, the filled-band agreement, the line join, the
+frame tests, the tilted house read end to end, the face-to-face run-on).
+Measured on real19 (CPU reading, before -> after), walls per level L0/L1/L2/L3: 53/77/71/78 -> 39/55/56/56; exterior walls 29/36/35/36 -> 13/15/20/15;
+exterior collinear chains (pieces of one facade line within 15 cm) 2/4/4/4 chains of 16/25/21/25 pieces -> 0/0/2/0 (the L2 two are 2.07 m jogs under the
+drift limit); walls built on their angle 0 -> 2/4/4/4 (L1: 0.8 deg 13.2 m, 2.16 deg 12.5 m, two 2.6 deg walls); rooms 19/22/23/22 -> 20/22/23/22; windows 9/7/10/10 -> 12/7/11/12
+(the east facade windows the square wall had missed; the sizes now 1.8/1.4 m as tagged); self-check verdict unchanged (ready, 0 critical, 2 major RC4 as before; advisory 6 -> 7 major,
+45 -> 46 minor). real17 (1.9 deg outer wall) and real20: regress numbers identical to before. Replay real13,real19: ok.
+Lesson (text for lessons add, the coordinator numbers it): "A drawn wall 0.5-3 degrees off the plan's axes is built on its drawn angle when an axis rectangle would drift over its length by more than half its thickness; the same `angled_enough` test serves the face pairs, the filled bands and the openings reader, the face pieces of one drawn line are joined before the test, and a stage that squares walls within a fixed angle (the openings reader's axis pieces) must use that test, or it undoes the wall reader's work."
