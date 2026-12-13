@@ -41,6 +41,25 @@ BUILTIN_PARAMS = {
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m")
 
 
+def ground_floor_of(levels, level_inference: Optional[dict] = None) -> Optional[dict]:
+    """The ground floor among ``levels`` (pure; 13 Dec 2026, round S5: the one rule every module takes, none keeps its own
+    copy): the street storey the levels model decided when it differs from the title's
+    (``level_inference["street_storey"]`` with ``changed``), else the level of order 0, else the lowest at or above -0.5 m,
+    else the lowest. ``levels`` need not be sorted; None for none."""
+    order = sorted((lv for lv in levels or [] if isinstance(lv, dict) and lv.get("id")),
+                   key=lambda lv: (float(lv.get("elevation") or 0.0), str(lv["id"])))
+    if not order:
+        return None
+    st = (level_inference or {}).get("street_storey") if isinstance(level_inference, dict) else None
+    if isinstance(st, dict) and st.get("changed"):
+        named = [lv for lv in order if lv["id"] == st.get("id")]
+        if named:
+            return named[0]
+    zero = [lv for lv in order if lv.get("order") == 0]
+    up = [lv for lv in order if float(lv.get("elevation") or 0.0) >= -0.5]
+    return (zero or up or order)[0]
+
+
 def _default_params() -> dict:
     out = copy.deepcopy(BUILTIN_PARAMS)
     try:

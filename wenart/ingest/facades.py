@@ -172,8 +172,8 @@ def ground(b: dict, level, lv: dict, edges: list, texts: Optional[list], notes_:
     # the terrain (R24 (c), after R04): the ground points the levels model read (site.ground.points), never a bare
     # level mark beside the facade (a terrace's or a landing's floor mark is no ground: real11)
     for gp in ((b.get("site") or {}).get("ground") or {}).get("points") or []:
-        if not isinstance(gp, dict) or not isinstance(gp.get("z"), (int, float)):
-            continue
+        if not isinstance(gp, dict) or not isinstance(gp.get("z"), (int, float)) or gp.get("used") is False:
+            continue                                 # (13 Dec 2026, round S5: a refused mark is no ground)
         i = facing(level, edges, (float(gp["x"]), float(gp["y"])), TERRAIN_REACH_M)
         if i is not None:
             marks.setdefault(i, []).append((float(gp["z"]), f"ground point {float(gp['z']):+.2f}",

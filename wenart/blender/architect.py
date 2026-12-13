@@ -1535,12 +1535,10 @@ def outer_gaps(building: dict, prep: dict) -> list[dict]:
         return []
     site = prep.get("site") or {}
     terrain = site.get("terrain")
-    # the ground floor (levels.model.ground_level's rule, not imported: the build's import closure stays small):
-    # the level of order 0, else the lowest at or above -0.5 m, else the lowest
-    order = sorted(levels, key=lambda lv: float(lv["elevation"]))
-    zero = [lv for lv in order if lv.get("order") == 0]
-    up = [lv for lv in order if float(lv["elevation"]) >= -0.5]
-    gl = float((zero or up or order)[0]["elevation"])
+    # the ground floor (levels.rules.ground_floor_of, the one rule, not levels.model: the build's import closure stays
+    # small): the street storey the levels model decided, else the level of order 0, else the lowest at or above -0.5 m
+    from wenart.levels.rules import ground_floor_of
+    gl = float(ground_floor_of(levels, building.get("level_inference"))["elevation"])
     gz = (lambda x, y: S.ground_z(terrain, x, y)) if terrain else (lambda x, y: gl)
     outlines = prep.get("outlines") or {}
     out = []

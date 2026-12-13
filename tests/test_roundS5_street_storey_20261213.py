@@ -90,10 +90,12 @@ def test_a_street_door_under_the_pavement_is_not_buried_by_the_terrain_of_the_ma
     assert any("pinned to its threshold" in w for w in b["level_inference"]["warnings"])
 
 
-def test_marks_all_over_the_street_door_give_the_ground_at_its_threshold_by_the_gate():
+def test_pavement_marks_alone_over_the_street_door_give_the_ground_at_its_threshold_by_the_pin():
     b = M.infer_levels(with_marks(*PAVEMENT[:3]))
     terrain, threshold = door_terrain(b, "d_m1_front")
-    assert b["level_inference"]["street_storey"]["id"] == "L-1" and "ground_gate" in b["level_inference"]
+    # the printed +-0.00 is the pavement the door opens onto: the gate does not refuse it, the pin holds the door
+    assert b["level_inference"]["street_storey"]["id"] == "L-1" and "ground_gate" not in b["level_inference"]
+    assert b["site"]["ground"]["source"] == "marks"
     assert terrain == pytest.approx(threshold, abs=0.15)
 
 
@@ -192,3 +194,98 @@ def test_the_contract_names_the_faults_of_a_street_storey_record():
 def test_the_new_thresholds_are_in_the_builtin_and_the_yaml():
     from wenart.levels.rules import BUILTIN_PARAMS
     assert BUILTIN_PARAMS["street_door_tol_m"] == 1.0 and BUILTIN_PARAMS["entrance_pin_reach_m"] == 0.3
+
+
+# ---- review pass 1 of S5 (13 Dec 2026): one rule for the ground floor, the titled storey's own doors, the pavement mark ----
+
+def _title_door_front(b):
+    """the titled storey's door back on the south wall (the street side), like the lower storey's"""
+    d = next(o for o in b["openings"] if o["id"] == "d_front")
+    lo = next(o for o in b["openings"] if o["id"] == "d_m1_front")
+    d["wall_id"] = lo["wall_id"].replace("_m1_", "_", 1)
+    d["center"] = list(lo["center"])
+    return b
+
+
+def test_without_a_pavement_the_titled_storeys_ramp_door_keeps_the_title():
+    b = _title_door_front(two_storeys())
+    b["site"] = {"boundary_walls": [], "areas": [], "decor": [], "openings": [],
+                 "drawn_ramps": [{"door_id": "d_front", "text": "RAMP", "point": [5.0, -1.5]}]}
+    assert M.infer_levels(b)["level_inference"]["street_storey"]["id"] == "L0"
+
+
+def test_without_a_pavement_the_titled_storeys_garage_door_keeps_the_title():
+    b = _title_door_front(two_storeys())
+    d = next(o for o in b["openings"] if o["id"] == "d_front")
+    d["garage"] = True
+    d["kind"] = "garage"
+    d["width"] = 2.5
+    for r in b["rooms"]:
+        if r["level_id"] == "L0":
+            r["room_type"] = "garage"
+    assert M.infer_levels(b)["level_inference"]["street_storey"]["id"] == "L0"
+
+
+def test_a_lower_storeys_ramp_door_is_street_evidence_its_garage_door_is_not():
+    b = with_marks(*PAVEMENT)
+    b["site"] = {"boundary_walls": [], "areas": [], "decor": [], "openings": [],
+                 "drawn_ramps": [{"door_id": "d_m1_front", "text": "RAMP", "point": [5.0, -1.5]}]}
+    st = M.infer_levels(b)["level_inference"]["street_storey"]
+    assert st["id"] == "L-1" and [d["id"] for d in st["doors"]] == ["d_m1_front"]       # the ramp's door counts
+    assert not any(p.get("pinned_by") for p in M.infer_levels(b)["site"]["ground"]["points"])   # ... but is not pinned
+    g = with_marks(*PAVEMENT)
+    door = next(o for o in g["openings"] if o["id"] == "d_m1_front")
+    door["garage"] = True
+    door["kind"] = "garage"
+    door["width"] = 2.5
+    for r in g["rooms"]:
+        if r["level_id"] == "L-1":
+            r["room_type"] = "garage"
+    assert M.infer_levels(g)["level_inference"]["street_storey"]["id"] == "L0"           # a garage door is no street
+
+
+def test_an_outdoor_space_of_the_titled_storey_over_the_street_storey_is_upper_with_no_steps_to_the_ground():
+    area = {"id": "sa_L0_teras", "level_id": "L0", "label": "TERAS", "label_raw": "TERAS", "polygon": None,
+            "anchor": [5.0, 9.5], "kind": "terrace"}
+    b = M.infer_levels(with_marks(*PAVEMENT, areas=[area]))
+    assert b["level_inference"]["street_storey"]["id"] == "L-1"
+    sp = next(s for s in b["site"]["outdoor_spaces"] if s["id"] == "os_L0_teras")
+    assert sp["elevated"] is True and not sp.get("steps")             # before: "ground-floor space over a slope", steps 2.5 m down
+
+
+def test_every_module_takes_the_ground_floor_from_one_rule():
+    from wenart.blender import site as BS
+    from wenart.reading_check import critic_checks as CC, structure as ST
+    from wenart.levels.rules import ground_floor_of
+    b = M.infer_levels(with_marks(*PAVEMENT))
+    assert ground_floor_of(b["levels"], b["level_inference"])["id"] == "L-1" == M.ground_level(b)["id"]
+    assert ground_floor_of(b["levels"], None)["id"] == "L0"            # no record: the title's rule
+    assert CC._ground(b["levels"], b["level_inference"]) == -3.0 and CC.building_facts(b)["ground"] == -3.0
+    assert ST.ground_elevation(b["levels"], b["level_inference"]) == -3.0
+    wells, _w = BS.light_wells(b, M.base_levels(b), M.terrain_for(b, M.base_levels(b), BB.ground_outline(b, M.outlines_of(b)), M.outlines_of(b)),
+                               BB.ground_outline(b, M.outlines_of(b)), M.outlines_of(b))
+    assert not any(w["level_id"] == "L-1" for w in wells)               # the street storey's windows are no basement's
+
+
+def test_the_pavement_mark_is_no_outlier_and_no_gate_victim_and_pins_the_street_doors():
+    # plot side lengths read as ground marks (a median far under the floors) must not refuse the printed +-0.00
+    junk = [F.mark(f"lm_j{i}", z + 2.5, kind="ground_finished", point=(15.0 + i, 20.0), level="L-1",
+                   raw=f"--{-z:.2f}--", z=z) for i, z in enumerate((-30.0, -50.0, -70.0))]
+    b = M.infer_levels(with_marks(PAVEMENT[0], *junk))
+    rows = {p["mark_id"]: p for p in b["site"]["ground"]["points"]}
+    assert rows["lm_p1"]["used"] is True and all(not rows[f"lm_j{i}"]["used"] for i in range(3))
+    assert rows["pin_d_m1_front"]["used"] is True and rows["pin_d_m1_front"]["z"] == -3.0
+    terrain, threshold = door_terrain(b, "d_m1_front")
+    assert terrain == pytest.approx(threshold, abs=0.15)
+
+
+def test_the_readers_skip_the_ground_rows_a_run_refused():
+    from wenart.blender import site as BS
+    site = {"ground": {"points": [{"x": 4.0, "y": 2.0, "z": 9.0, "kind": "ground_finished", "mark_id": "lm_1",
+                                   "used": False, "refused": "a canopy's level"}], "levels": []},
+            "paving": [{"id": "sp_001", "polygon": [[0, 0], [8, 0], [8, 5], [0, 5]], "source": "site_plan", "build": True,
+                        "area_id": "sa_terrace"}], "parking": [], "pools": []}
+    p = next(x for x in BS.platforms(site) if x["id"] == "sp_001")
+    assert p["z_source"] != "level marks" and not p["marks"]
+    site["ground"]["points"][0]["used"] = True
+    assert next(x for x in BS.platforms(site) if x["id"] == "sp_001")["marks"] == ["lm_1"]

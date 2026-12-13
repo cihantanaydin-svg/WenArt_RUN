@@ -716,11 +716,10 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
     wells, warnings = [], []
     ids = {lv["id"] for lv in levels}
     walls = {w["id"]: w for w in building.get("walls") or [] if w.get("level_id") in ids}
-    # the ground floor (levels.model.ground_level's rule): the level of order 0, else the lowest at or above -0.5 m
-    order = sorted(levels, key=lambda x: float(x["elevation"]))
-    ground_floor_z = float(([x for x in order if x.get("order") == 0] or [x for x in order
-                                                                        if float(x["elevation"]) >= -0.5]
-                            or order or [{"elevation": 0.0}])[0]["elevation"])
+    # the ground floor (levels.rules.ground_floor_of, the one rule: the street storey the levels model decided, else the
+    # level of order 0, else the lowest at or above -0.5 m)
+    from wenart.levels.rules import ground_floor_of
+    ground_floor_z = float((ground_floor_of(levels, building.get("level_inference")) or {"elevation": 0.0})["elevation"])
     for o in building.get("openings") or []:
         lv = next((lv for lv in levels if lv["id"] == o.get("level_id")), None)
         wall = walls.get(o.get("wall_id"))
@@ -4789,7 +4788,7 @@ def platforms(site: dict, terrain: Optional[dict] = None, keep_out: Sequence = (
     keep_inner = [q for q in (geom2d.offset_polygon(p, PLATFORM["keep_out_wall"]) for p in keep) if len(q) >= 3]
     ground = site.get("ground") if isinstance(site.get("ground"), dict) else {}
     marks = [m for m in ground.get("points") or [] if isinstance(m, dict) and m.get("z") is not None
-             and str(m.get("kind") or "ground").startswith("ground")]
+             and m.get("used") is not False and str(m.get("kind") or "ground").startswith("ground")]
     reach = PLATFORM["mark_reach"]
 
     def level_of(poly):

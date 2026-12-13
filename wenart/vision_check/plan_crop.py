@@ -379,8 +379,8 @@ def exterior_level(building: dict, exp: dict) -> Optional[str]:
     levels = [lv for lv in building.get("levels") or [] if lv.get("id") in ids] or list(building.get("levels") or [])
     if not levels:
         return None
-    ground = [lv for lv in levels if lv.get("order") == 0]
-    pick = ground[0] if ground else min(levels, key=lambda lv: float(lv.get("elevation") or 0.0))
+    from wenart.levels.rules import ground_floor_of
+    pick = ground_floor_of(levels, building.get("level_inference")) or min(levels, key=lambda lv: float(lv.get("elevation") or 0.0))
     return pick["id"]
 
 

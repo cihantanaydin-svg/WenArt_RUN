@@ -13794,7 +13794,7 @@ a2 -2.18 -> -3.00; plinth top 0.00 -> -3.00 (sides 0.38 to 1.02 m, was up to 2.5
 `plinth_storeys`: L-1 in 5 stretches of 1.8 to 2.9 m -> none; RC9 "terrain off the ground floor" 1 finding (2 of 2 entrances, 2.97 m)
 -> 0. On all 63 stored readings (`infer_levels` before/after, every field of ground, plinth, entrances, RC9 compared): real19 and
 61 others identical; real11 (same canopy marks "+2.50"/"+2.70" at GIRIS SACAK, same shop-storey doors under the ±0.00) changes the
-same way (ground floor L-1, plinth -3.00, RC9 1 finding -> 0, terrain default -3.15 because the ±0.00 stands over the doors).
+same way (ground floor L-1, plinth -3.00, RC9 1 finding -> 0; L-1 is a flat storey whose terrace doors lie at the printed ±0.00, L0's doors are balcony doors).
 `reading_check regress` real13 ok, real19 identical to the base (REGRESSED against the old baseline in the same lines, reader rounds
 7+); `replay run --projects real13,real19` ok (22 ok, 2 warnings each, 0 failed). Tests: 568 passed in the levels, entrance,
 ground-floor, audit-5b, site and contract files.
@@ -13807,3 +13807,21 @@ Lesson (text for lessons add, the coordinator numbers it): "The ground floor is 
 never the storey a title word names: a storey whose outside door lies at the printed ±0.00 is the street; a level mark that equals
 its own plan's floor, or stands at an outdoor space's label on a plan above the street, is that slab's level, never the ground; a
 street door is never under the terrain of the marks."
+
+**Review pass 1 (13 Dec 2026), applied.** (1) One rule for the ground floor: `levels.rules.ground_floor_of(levels, level_inference)`
+(the street storey when changed, else order 0, else the lowest at or above -0.5 m) is taken by `levels.model.ground_level`,
+`levels.outdoor.outdoor_spaces` (real13's L0 porch and non-walkable terrace were "ground-floor spaces over a slope" with 3.1 m and
+3.6 m of steps down; now `elevated: true`, no steps), `blender.site.light_wells`, `blender.architect` (gaps of outer walls),
+`reading_check.critic_checks._ground`, `reading_check.structure.ground_elevation` and `vision_check.plan_crop.exterior_level`.
+(2) The titled storey's own test counts every outside door (garage and ramp doors too); a lower storey's doors count with ramp
+doors (their ramp leads from the pavement), never a garage door; the pins stay on doors without ramp or garage. A door counts
+against the ±0.00 marks within `ground_reach` of it (every mark when none is that close). (3) The printed ±0.00 that decided the
+street storey is exempt from the outlier median and from the ground gate (its doors are pinned instead): real11 keeps lm_025
+(-2.50) and four terrace doors pinned at -3.00 (terrain a TIN, was the D3a default -3.15 flat; its ramp door d_L-1_019 ground -2.5,
+main). (4) The readers `ingest/facades.py` and `blender/site.py:platforms` skip ground rows with `used: false`. (5) The pin loop limit
+is named `ENTRANCE_PIN_ROUNDS`. Measured real13 (pod building): ground L-1, terrain at o_L-1_m1, a1, a2 = -3.00 (thresholds -3.00),
+os_L0_giris_sacagi and os_L0_gezilemeyen_teras `elevated: true`, no steps, plinth top -3.00, no storey clad as plinth, RC9 0;
+real11: L-1 doors -3.00 / -3.00 / -3.00 / -3.00, L0 spaces elevated, plinth -3.00 (0.15 m). `infer_levels` over all 63 stored
+readings: only real11 and real13 change.
+Reader finding (not done here): real11's "--34.55--", "--48.79--", "--98.54--" (plot-boundary side lengths in the parcel outline) are read
+as level marks of kind ground; the reader should type a text between double dashes as a dimension, not a level.
