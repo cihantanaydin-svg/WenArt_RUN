@@ -352,3 +352,12 @@ def test_a_balcony_door_still_counts_where_the_space_is_not_a_dead_end():
 
     assert _cannot_be_entered(building(flat())) == []
 
+
+def test_a_clip_that_takes_the_whole_inner_corner_rectangle_falls_back_to_the_facade_rectangle(monkeypatch):
+    """Review S3 pass 1, finding 6: the reason was "no drawn outline and no facade within 8 m" although a facade is there."""
+    outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (6.0, 6.0), (6.0, 8.0), (0.0, 8.0)]                      # an L: the missing quadrant is NE
+    whole = OD.rectangle_space((8.0, 7.0), outline, None, clip_to_slab=True)
+    assert whole is not None and whole["method"] == "rectangle in the inner corner"
+    monkeypatch.setitem(OD.SPACE, "slab_box_tol_m", -50.0)                # a box that is nothing: the clip takes everything
+    got = OD.rectangle_space((8.0, 7.0), outline, None, clip_to_slab=True)
+    assert got is not None and got["method"] == "rectangle against the facade" and got["area_m2"] > 0

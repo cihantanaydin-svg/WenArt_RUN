@@ -767,8 +767,8 @@ def rectangle_space(anchor: Sequence[float], outline: Sequence[Sequence[float]],
                          "reason": f"the rectangle ran {rect.area - keep0.area:.2f} m² past the slab's edge (the oriented bounding box of "
                                    f"the level's outline widened by {SPACE['slab_box_tol_m']:g} m): cut to it"}
             rect = keep0
-        elif not parts0:
-            return None
+        elif not parts0:                    # review S3 (finding 6): the clip took the whole rectangle: the facade rectangle below, not "nothing built"
+            rect, method = None, None
     if rect is None:
         d, t, e = min(facing, key=lambda x: x[0])
         depth = min(hi_d, max(lo_d, 2.0 * d))
