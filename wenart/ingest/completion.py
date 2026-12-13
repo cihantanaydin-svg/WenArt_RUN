@@ -959,7 +959,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     vetoed = party_vetoes(b, party_by_level)
     if vetoed:
         b["level_inference"]["party_vetoes"] = vetoed
-    if rec and (rec.get("inferred") or rec.get("open_point")):
+    if rec and (rec.get("inferred") or rec.get("open_point") or rec.get("blocks")):   # blocks: S1, the record travels on
         _storeys(build, rec, texts_by_level, party_by_level, drawn_by_level, side_by_level)
     if rec and rec.get("basements_inferred"):
         # 20 Nov 2026 (pre-pod review R03-01): a basement a document lists that no plan draws: the footprint with the
@@ -2159,7 +2159,8 @@ def summary(building: dict) -> dict:
                         "ladder": [{"rung": r.get("rung"), "count": r.get("count"), "note": r.get("note")}
                                    for r in st.get("ladder") or []],
                         "ground_floor": st.get("ground_floor"), "roof": st.get("roof"),
-                        "open_point": st.get("open_point")} if st else None,
+                        "open_point": st.get("open_point"),
+                        "blocks": st.get("blocks")} if st else None,        # round S1 (13 Dec 2026): the plans' blocks
             "openings": per, "window_sizes": wins.get("size_source"),
             "party_walls": {lid: sorted(v) for lid, v in (wins.get("party_walls") or {}).items()},
             "below_ground": sorted(lid for lid, e in (wins.get("levels") or {}).items() if e.get("below_ground")),

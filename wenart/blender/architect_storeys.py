@@ -55,6 +55,9 @@ def review(building: dict) -> Optional[dict]:
     found = (f"{count} storeys from {str(st.get('rule')).replace('_', ' ')} (confidence {st.get('confidence')})"
              + (f", a guess: {st.get('guess_note')}" if st.get("guess") else "")
              + f"; inferred: {', '.join(built) or 'none'}")
+    mixed = _plan_levels_of_blocks(st)
+    if mixed:
+        found += f"; {mixed}"
     if st.get("guess"):
         miss = missing_evidence(st)
         found += (f"; read with low confidence. The documents miss: {'; '.join(miss) or 'no count anywhere'}"
@@ -68,11 +71,32 @@ def review(building: dict) -> Optional[dict]:
     opts += [AA.option("storey_count", f"{n} storeys", count=n) for n in op.get("options") or [] if n != count]
     q["answers"].append({"element": "storeys", "found": found, "change": None, "open": True, "where": None,
                          "options": opts, "default": "keep",
-                         "ask": f"{op.get('question')}. Give the real number in the brief (storeys: N) or answer "
+                         "ask": f"{op.get('question')}{('. ' + mixed[:1].upper() + mixed[1:]) if mixed else ''}. Give the real number in the brief (storeys: N) or answer "
                                 f"{op.get('key')}."})
     _ground_answers(q, st)
     q["status"] = "open"
     return q
+
+
+def _plan_levels_of_blocks(st: dict) -> str:
+    """13 Dec 2026 (structure round S1, review pass 3): where the storey count is the brief's plan-level mapping (rung
+    ``plan_levels``) and the drawing holds the plans of several blocks, the question says so: the count comes from a mapping that
+    put plans of several blocks into one stack, no drawn rung (section, title, area table, zoning) confirms it, and which plans
+    are built, which are another block and which fit no block (with the reason of each) (pure; "" otherwise)."""
+    rec = st.get("blocks")
+    if not isinstance(rec, dict) or st.get("rule") != "plan_levels":
+        return ""
+    parts = []
+    for x in rec.get("plans") or []:
+        if not isinstance(x, dict):
+            continue
+        if x.get("block") not in (None, rec.get("built")) and not x.get("shared"):
+            parts.append(f"{x.get('region')} is block {x.get('block')} ({x.get('reason') or 'another block'})")
+        elif x.get("built") is False:
+            parts.append(f"{x.get('region')} is left out ({x.get('fit_reason') or x.get('reason') or 'fits no block'})")
+    return (f"the count of {st.get('count')} comes from the brief's plan-level mapping, which put plans of several blocks "
+            f"({', '.join(rec.get('tags') or [])}) into one stack; no drawn rung (section, title, area table, zoning) confirms it"
+            + (f"; block {rec.get('built')} is built, " + "; ".join(parts) if parts else f"; block {rec.get('built')} is built"))
 
 
 def _ground_answers(q: dict, st: dict) -> None:
@@ -98,3 +122,52 @@ def act_storey_count(building: dict, key: str, ans: dict, count) -> tuple[bool, 
     st["answer"] = {"count": n, "by": ans.get("by", "user"), "key": key, "reason": ans.get("reason") or ans.get("answer")}
     return True, (f"the building has {n} storeys (was {st.get('count')}): recorded; the storeys are read, so the next "
                   f"reading builds them (brief storeys: {n}, or architect_answers.json {key})")
+
+
+# ------------------------------------------------------------------------------------- the block to build (round S1)
+BLOCK_QUESTION = {"id": "N1b", "topic": "blocks",
+                  "question": "The drawing holds the plans of two or more blocks; their plans cannot be stacked into one house. "
+                              "Which block should be built?",
+                  "why": "plans of two blocks stacked into one house overhang each other and show each storey's own windows"}
+
+
+def review_block(building: dict) -> Optional[dict]:
+    """13 Dec 2026 (structure round S1, ``wenart.sheets.blocks``): the architect's question N1b about the block the reading
+    built (``level_inference.storeys.blocks``): one answer on the element ``block`` with the plans of every block, the block built
+    and why, the options (``keep`` it, or ``build_block`` with another tag) and the question for the user; nothing when the drawing
+    names no two blocks (pure)."""
+    rec = ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+    op = (rec or {}).get("open_point") or {}
+    if not op:
+        return None
+    q = dict(BLOCK_QUESTION, severity=op.get("severity") or "major", answers=[], status="ok")
+    plans = {b["tag"]: b["plans"] for b in rec.get("blocks") or []}
+    found = (f"block {rec['built']} built by {rec['built_by']}: {rec['built_reason']}; plans "
+             + "; ".join(f"block {t}: {', '.join(p)}" for t, p in plans.items())
+             + (f"; not built: {', '.join(n['region'] for n in rec.get('not_built') or [])}" if rec.get("not_built") else ""))
+    answer = rec.get("answer")
+    if answer:
+        q["answers"].append({"element": "block", "found": found, "change": f"answered: block {answer['block']} "
+                             f"({answer.get('by')}); the next reading builds it", "open": False})
+        return q
+    opts = [AA.option("keep", f"keep block {rec['built']}")]
+    opts += [AA.option("build_block", f"build block {t}", block=t) for t in op.get("options") or [] if t != rec["built"]]
+    q["answers"].append({"element": "block", "found": found, "change": None, "open": True, "where": None, "options": opts,
+                         "default": "keep", "ask": f"{op.get('question')}. Give the tag in the brief (blocks: {{build: X}}) or "
+                                                   f"answer {op.get('key')}."})
+    q["status"] = "open"
+    return q
+
+
+def act_build_block(building: dict, key: str, ans: dict, block) -> tuple[bool, str]:
+    """An answer's block recorded on the building (``level_inference.storeys.blocks.answer``); False with the reason for a tag the
+    drawing does not hold. The next reading builds it (it reads the brief's ``blocks.build`` and the project's
+    ``architect_answers.json`` key ``N1b:block``)."""
+    rec = ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+    if not isinstance(rec, dict) or not rec.get("open_point"):
+        return False, "no block to choose"
+    if str(block) not in (rec.get("tags") or []):
+        return False, f"not a block of this drawing: {block!r} (the blocks are {', '.join(rec.get('tags') or [])})"
+    rec["answer"] = {"block": str(block), "by": ans.get("by", "user"), "key": key, "reason": ans.get("reason") or ans.get("answer")}
+    return True, (f"block {block} is to be built (was {rec.get('built')}): recorded; the plans are read, so the next reading builds "
+                  f"it (brief blocks: {{build: {block}}}, or architect_answers.json {key})")

@@ -111,6 +111,7 @@ class Region:
     conflicts: list = field(default_factory=list)
     evidence: list = field(default_factory=list)
     notes: list = field(default_factory=list)  # report lines (not in sheets.json)
+    carried_texts: list = field(default_factory=list)   # room labels of the copies of this typical floor plan (S1: ``blocks.carry_labels``)
 
     @property
     def n_entities(self) -> int:

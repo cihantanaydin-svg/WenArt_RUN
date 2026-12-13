@@ -148,6 +148,7 @@ class PageRecord:
     units_override: Optional[float] = None     # metres per unit of the unit check (DXF/DWG)
     typical_of: Optional[str] = None           # real10: a level a typical floor plan stands for (its base level id)
     region_registration: Optional[dict] = None  # G3 (tie rule review): the region's registration (sheets.json)
+    carried_texts: Optional[list] = None       # S1: room labels of the copies of a typical floor plan, in this region's frame (sheets.json)
     region_title_box: Optional[list] = None    # G3 (tie rule): the box of the region's title text (page units)
     copy_order: int = 0                        # round S1: 0 the plan the sheets stage chose for its level, 1 a copy of it
 
@@ -857,6 +858,7 @@ def _region_record(rec: PageRecord, r: dict, units: dict, base_of: dict) -> Page
     new.base_level_id = base_of.get(new.level_id)
     new.region_transform = r.get("transform_to_building")
     new.region_registration = dict(r["registration"]) if isinstance(r.get("registration"), dict) else None
+    new.carried_texts = [dict(c) for c in r.get("carried_texts") or []] or None
     title = r.get("title")
     new.region_title_box = ([float(v) for v in title["box"]] if isinstance(title, dict) and isinstance(title.get("box"),
                                                                                                      list)

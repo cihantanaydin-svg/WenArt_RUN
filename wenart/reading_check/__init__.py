@@ -126,6 +126,39 @@ def stage_failed_findings(building: dict) -> list:
     return out
 
 
+def block_findings(building: dict) -> list:
+    """13 Dec 2026 (structure round S1, ``wenart.sheets.blocks``): every plan of a block that is not built is an RC6 finding
+    (major, never critical: the open point ``N1b:block`` asks the user which block to build), and every plan the evidence did not
+    place in a block is a minor one (pure)."""
+    rec = ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+    if not isinstance(rec, dict):
+        return []
+    out = []
+    for n in rec.get("not_built") or []:
+        out.append(_finding("RC6", "major", None, f"plan {n.get('region')} ({n.get('level_id')} by the brief) is another block "
+                            f"(block {n.get('block')}), not built: block {rec.get('built')} is built ({rec.get('built_reason')}); open "
+                            f"point {(rec.get('open_point') or {}).get('key')}", region=n.get("region")))
+    size_match = float((rec.get("params") or {}).get("size_match") or 0.10)
+    for x in rec.get("plans") or []:
+        if isinstance(x, dict) and (x.get("outside_built_share") or 0.0) > size_match:
+            out.append(_finding("RC6", "minor", None, f"plan {x.get('region')} is shared by blocks {', '.join(x.get('shared') or [])}: "
+                                f"{x.get('outside_built_reason')}; open point {(rec.get('open_point') or {}).get('key')}",
+                                region=x.get("region")))
+    rows = {x.get("region"): x for x in rec.get("plans") or [] if isinstance(x, dict)}
+    for r in rec.get("undecided") or []:
+        fit = rows.get(r, {})
+        if fit.get("fits_built") is False:     # stacked into the built block without any evidence and its outline does not fit it
+            what = (f"it is left out (not stacked into block {rec.get('built')}; its storey is the typical floor repeated)"
+                    if fit.get("built") is False else f"it is stacked into block {rec.get('built')}")
+            out.append(_finding("RC6", "major", None, f"plan {r}: no block title, area table or outline places it in a block and "
+                                f"{what}; {fit.get('fit_reason')}; open point "
+                                f"{(rec.get('open_point') or {}).get('key')}", region=r))
+        else:
+            out.append(_finding("RC6", "minor", None, f"plan {r}: no block title or area table places it in a block (kept, asked)",
+                                region=r))
+    return out
+
+
 def drawn_for_inferred_ground(building: dict) -> dict:
     """``{inferred ground floor id: drawn storey id}`` (pure; 20 Nov 2026, pre-pod review R21-04 / R20-07): a ground
     floor the storey rule read from the typical plan (``ground_from_typical``; its level has ``storey_inference``) and
@@ -909,6 +942,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         findings.append(_finding("RC1", "critical", f"order {lo.get('order')}", f"level {lo.get('label')} left out "
                                  f"of the model: {lo.get('reason')}", region=lo.get("region_id")))
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
+    findings += block_findings(building)                           # round S1 (13 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
     from wenart import views as _V
@@ -1199,7 +1233,7 @@ def inferred_lines(inf: dict) -> list:
     ops = inf.get("openings") or {}
     wells = inf.get("light_wells") or {}
     names = inf.get("storey_labels") or {}
-    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names:
+    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names and not st.get("blocks"):
         return []
     lines = ["", "## What the reading inferred (the documents are silent)", ""]
     if st.get("inferred"):
@@ -1225,6 +1259,8 @@ def inferred_lines(inf: dict) -> list:
             op = st["open_point"]
             lines.append(f"\nOpen point {op['key']} ({op['severity']}): {op['question']}; default {op['default']}, "
                          f"choices {op['options']} (brief `storeys: N`).")
+    from wenart.sheets import blocks as BK
+    lines += BK.report_lines(st.get("blocks"), "### Blocks (the plans of different blocks are never stacked)")
     if ops:
         lines += ["", f"Windows and doors inferred (the plans draw none; sizes: {inf.get('window_sizes') or '-'}):", "",
                   "| level | windows | doors | party walls (no window) |", "|---|---|---|---|"]

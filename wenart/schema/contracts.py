@@ -1370,6 +1370,144 @@ def check_outdoor_spaces(building, spaces=None) -> list:
     return out
 
 
+# ------------------------------------------------------------------------------------------------------ the blocks
+BLOCK_DECIDED_BY = ("title", "code", "agent", "undecided")
+
+
+def check_carried_texts(texts, where: str = "carried_texts") -> list:
+    """The room labels a typical floor plan region carries from its copies (``sheets.json`` ``regions[].carried_texts``, written by
+    ``sheets.blocks.carry_labels``, read by ``ingest.pipeline._extract_generic``): each has a text, a box in the region's own
+    units, a height, the plan and the entity it comes from, method ``copy_plan``, label ``inferred`` and an evidence with the
+    source plan (S1, 13 Dec 2026)."""
+    out = []
+    for i, c in enumerate(texts or []):
+        w = f"{where}/{i}"
+        if not isinstance(c, dict):
+            out.append(f"{w}: not a record")
+            continue
+        box = c.get("box")
+        if not (_text(c.get("id")) and _text(c.get("text")) and isinstance(box, list) and len(box) == 4
+                and all(_num(v) for v in box) and _num(c.get("height")) and c.get("height") > 0):
+            out.append(f"{w}: needs an id, a text, a box of four numbers and a height")
+        if not (_text(c.get("from_region")) and _text(c.get("from_entity")) and _text(c.get("into_region"))):
+            out.append(f"{w}: needs the plan and the entity it comes from and the plan it goes into")
+        if c.get("method") != "copy_plan" or c.get("label") != "inferred":
+            out.append(f"{w}: method copy_plan and label inferred are required")
+        ev = c.get("evidence")
+        if not (isinstance(ev, dict) and ev.get("method") == "inferred" and ev.get("source_plan") == c.get("from_region")):
+            out.append(f"{w}: the evidence is an inferred record naming the source plan")
+    return out
+
+
+def check_blocks(rec, where: str = "blocks") -> list:
+    """The record of ``wenart.sheets.blocks.resolve`` (round S1, 13 Dec 2026; ``sheets.json`` ``blocks``, ``building.json``
+    ``level_inference.storeys.blocks``; None = the drawing names no two blocks). Consumers: the storeys stage (``levels_count``),
+    ``reading_check`` (``block_findings``, ``inferred_lines``: ``not_built``, ``plans``, ``built``, ``open_point``), the architect's
+    question N1b (``tags``, ``open_point``, ``built``) and the sheets report. Every plan carries its block, ``decided_by`` and
+    margin; every plan left out names its block and the reason."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = []
+    tags = rec.get("tags")
+    if not (isinstance(tags, list) and len(tags) >= 2 and all(_text(t) for t in tags)):
+        out.append(f"{where}: tags {tags!r} are not a list of at least two block tags")
+        tags = []
+    if rec.get("built") not in tags:
+        out.append(f"{where}: built {rec.get('built')!r} is none of the tags")
+    if rec.get("built_by") not in ("brief", "architect", "code"):
+        out.append(f"{where}: built_by {rec.get('built_by')!r} is none of brief, architect, code")
+    if not _text(rec.get("built_reason")):
+        out.append(f"{where}: built_reason is missing")
+    if not _num(rec.get("built_margin")):
+        out.append(f"{where}: built_margin is not a number")
+    plans = rec.get("plans")
+    if not (isinstance(plans, list) and plans):
+        out.append(f"{where}: plans is not a list of plans")
+        plans = []
+    for i, x in enumerate(plans):
+        w = f"{where}/plans/{i}"
+        if not isinstance(x, dict):
+            out.append(f"{w}: not a record")
+            continue
+        if not _text(x.get("region")):
+            out.append(f"{w}: region is missing")
+        if x.get("decided_by") not in BLOCK_DECIDED_BY:
+            out.append(f"{w}: decided_by {x.get('decided_by')!r} is none of {', '.join(BLOCK_DECIDED_BY)}")
+        shared = x.get("shared")
+        if shared is not None:
+            if not (isinstance(shared, list) and len(shared) >= 2 and all(_text(t) for t in shared) and x.get("block") is None
+                    and x.get("decided_by") == "title"):
+                out.append(f"{w}: a shared plan names two or more blocks, has no block of its own and is decided by title")
+        elif (x.get("block") is None) != (x.get("decided_by") == "undecided"):
+            out.append(f"{w}: block {x.get('block')!r} does not fit decided_by {x.get('decided_by')!r}")
+        if x.get("block") is not None and x.get("block") not in tags:
+            out.append(f"{w}: block {x.get('block')!r} is none of the tags")
+        if not _num(x.get("margin")):
+            out.append(f"{w}: margin is not a number")
+        if not _text(x.get("reason")):
+            out.append(f"{w}: reason is missing")
+        if not isinstance(x.get("built"), bool):
+            out.append(f"{w}: built is not true or false")
+        if x.get("decided_by") == "agent" and not (_text(x.get("model")) and x.get("round") is not None):
+            out.append(f"{w}: a plan the agent decided carries the model and the round")
+        if x.get("fits_built") is not None and not isinstance(x.get("fits_built"), bool):
+            out.append(f"{w}: fits_built is not true or false")
+        if x.get("outside_built_m2") is not None and not (_num(x["outside_built_m2"]) and x["outside_built_m2"] >= 0
+                                                          and _num(x.get("outside_built_share")) and _text(x.get("outside_built_reason"))):
+            out.append(f"{w}: the part of a shared plan outside the built block needs its area, share and reason")
+        if x.get("outside_built_unowned_m2") is not None and not (_num(x["outside_built_unowned_m2"]) and x["outside_built_unowned_m2"] > 0):
+            out.append(f"{w}: the part of a shared plan that belongs to no block is a positive area")
+        if x.get("kept_by") is not None and not (x.get("kept_by") in ("brief", "architect") and x.get("truth_role") == "brief_input"):
+            out.append(f"{w}: a plan kept by the user's choice names who kept it (brief or architect) and is a brief input")
+    for i, n in enumerate(rec.get("not_built") or []):
+        if not (isinstance(n, dict) and _text(n.get("region")) and _text(n.get("block"))
+                and all(t in tags or "+" in str(n.get("block")) for t in str(n.get("block")).split("+"))
+                and rec.get("built") not in str(n.get("block")).split("+") and _text(n.get("reason"))):
+            out.append(f"{where}/not_built/{i}: needs a region, a block other than the one built and a reason")
+    regions = {x.get("region") for x in plans if isinstance(x, dict)}
+    for i, m in enumerate(rec.get("merged") or []):
+        if not (isinstance(m, dict) and m.get("region") in regions and m.get("into") in regions and _text(m.get("level_id"))):
+            out.append(f"{where}/merged/{i}: needs a plan, the plan it repeats (both among the plans) and its level")
+    for i, m in enumerate(rec.get("levels_moved") or []):
+        if not (isinstance(m, dict) and m.get("region") in regions and _text(m.get("was")) and _text(m.get("now"))):
+            out.append(f"{where}/levels_moved/{i}: needs a plan among the plans, the level it had and the level it has")
+    for i, lo in enumerate(rec.get("left_out") or []):
+        if not (isinstance(lo, dict) and lo.get("region") in (rec.get("undecided") or []) and _text(lo.get("level_id"))
+                and _text(lo.get("reason"))):
+            out.append(f"{where}/left_out/{i}: needs an undecided plan, its level and a reason")
+    for r in rec.get("undecided") or []:
+        if r not in regions:
+            out.append(f"{where}/undecided: {r!r} is none of the plans")
+    for i, b in enumerate(rec.get("blocks") or []):
+        if not (isinstance(b, dict) and b.get("tag") in tags and isinstance(b.get("plans"), list)
+                and all(r in regions for r in b["plans"])):
+            out.append(f"{where}/blocks/{i}: needs a tag and plans that are among the plans")
+    for i, t in enumerate(rec.get("typical") or []):
+        rp = t.get("representative") if isinstance(t, dict) else None
+        if rp is not None and not (isinstance(rp, dict) and rp.get("region") == t.get("region") and isinstance(rp.get("labelled_rooms"), dict)
+                                   and isinstance(rp.get("tie"), bool) and _text(rp.get("reason"))):
+            out.append(f"{where}/typical/{i}/representative: needs the region, the labelled rooms per plan, the tie flag and a reason")
+        for j, c in enumerate(t.get("carried_labels") or [] if isinstance(t, dict) else []):
+            if not (isinstance(c, dict) and _text(c.get("text")) and c.get("method") == "copy_plan"
+                    and c.get("into_region") == t.get("region") and c.get("from_region") in (t.get("merged") or [])):
+                out.append(f"{where}/typical/{i}/carried_labels/{j}: needs a text, method copy_plan, the plan it goes into and "
+                           f"a merged copy it comes from")
+    for i, t in enumerate(rec.get("typical") or []):
+        if not (isinstance(t, dict) and _text(t.get("region")) and isinstance(t.get("orders"), list) and t["orders"]
+                and _text(t.get("reason"))):
+            out.append(f"{where}/typical/{i}: needs a region, the orders it stands for and a reason")
+    op = rec.get("open_point")
+    if not (isinstance(op, dict) and _text(op.get("key")) and op.get("default") == rec.get("built")
+            and isinstance(op.get("options"), list) and _text(op.get("question"))):
+        out.append(f"{where}/open_point: needs a key, the block built as its default, the options and the question")
+    lc = rec.get("levels_count")
+    if lc is not None and not (isinstance(lc, int) and not isinstance(lc, bool) and 1 <= lc <= 60):
+        out.append(f"{where}: levels_count {lc!r} is not a storey count")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_street_storey(building) -> list:
     """``building["level_inference"]["street_storey"]`` (round S5, 13 Dec 2026; written by ``levels.model.infer_levels``, read by
@@ -1433,6 +1571,8 @@ def check_building(building) -> list:
     out += check_street_storey(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
+    out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
+                        "level_inference/storeys/blocks")
     out += check_completions(building)
     out += check_agent_completions(building)
     out += check_agent_finding_verdicts(building)

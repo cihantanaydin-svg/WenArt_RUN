@@ -74,6 +74,8 @@ def write_report(doc: dict, path: Path, pending: list[str]) -> Path:
             sc = (r.get("features") or {}).get("schedule") or {}
             lines.append(f"| {r['id']} | {_cell(sc.get('caption') or (r.get('title') or {}).get('text'))} | "
                          f"{_cell(sc.get('area_labels'))} | {_cell(sc.get('area_sum_m2'))} | {_cell(sc.get('reason'))} |")
+    from wenart.sheets import blocks as BK
+    lines += BK.report_lines(doc.get("blocks"))                 # 13 Dec 2026 (round S1): the plans of the blocks, the block built
     lines += ["", "## Strays", ""]
     if doc["stray"]:
         lines += ["| File | Entity | Type | Layer | Distance (m) | Reason |", "|---|---|---|---|---|---|"]

@@ -66,6 +66,24 @@ VOID_WORDS = ("void", "open to below", "double height", "luftraum", "vide", "vac
               "doppia altezza")
 
 
+# 13 Dec 2026 (structure round S1): the words that name a block of a project of several blocks in a title text (``A BLOK``,
+# ``BLOCK B``, ``BAU 2``); upper case on ``fold_ascii`` text. ``wenart.sheets.blocks`` builds its title pattern from them.
+BLOCK_TITLE_WORDS = ("BLOK", "BLOCK", "BLOC", "BLOCCO", "BAU", "BUILDING", "BINA", "HAUS", "BATIMENT", "GEBAUDE", "TORRE",
+                     "TOWER", "KULE", "TURM")
+
+
+# 13 Dec 2026 (structure round S1, review pass 4): the words that name a storey in a title text (``KAT 1-2``, ``FLOOR 3``): a number
+# after one is a storey number or range, never a block's tag; upper case on ``fold_ascii`` text.
+STOREY_TITLE_WORDS = ("KAT", "KATI", "FLOOR", "LEVEL", "STOREY", "STOREYS", "STORY", "STORIES", "GESCHOSS", "ETAGE", "NIVEAU",
+                      "PIANO", "NIVEL", "PISO", "PLANTA")
+
+
+# 13 Dec 2026 (structure round S1, review pass 2): the words that join the tags of a title that names several blocks
+# (``A VE B BLOK``); upper case on ``fold_ascii`` text. The punctuation joins (``-``, ``+``, ``/``, ``&``, ``,``) are in
+# ``wenart.sheets.blocks``.
+TAG_CONJUNCTION_WORDS = ("VE", "AND", "UND", "ET")
+
+
 def english_keyword_re(keyword: str) -> "re.Pattern":
     """Whole-word pattern for an English keyword on ``fold_ascii`` text (see ``wenart.building._ENGLISH_ROOM_KEYWORDS``)."""
     words = [re.escape(w) for w in keyword.split()]

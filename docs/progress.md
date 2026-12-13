@@ -14612,3 +14612,164 @@ real13,real19`: ok on both (22 ok, 2 warnings, 0 failed each).
 
 **Merge M1, lessons of the merged rounds.** Added UL824 to UL840 (17 lessons; areas: UL824 lighting and UL825 lighting (L1), UL826 to UL828 views (L2; the draft said cameras, an area the Argus lesson walk never asks, so `views`), UL829 materials, UL830 facade, UL831 roof (L4), UL832 to UL838 reading (S3, S4, S5, S7), UL839 process (the user's correction "Terrible renders continues you need to fix them"), UL840 site (L3: the street inferred in front of the main facade, a path to each entrance, no neighbour house in the view corridor, no lens under the policy floor)). Each carries its named tests (`test:file::name`, every one resolves with `reading_measure_problems`). `tests/test_lessons.py`: a named test is now accepted as a measure of an architect-area lesson too (the assertion took only architect rule ids); its two failures on the base (UL330 has no check; the new-lesson test counts lessons, not ids: UL745 against the highest id) are unchanged.
 Merge M1, follow-up: UL840 also names the path, view-corridor and site-note tests of round L3 (5 checks in all, all resolve); `test_a_new_request_becomes_a_lesson_with_or_without_ai` compares the new id with `next_id` (ids have gaps), so `tests/test_lessons.py` keeps only the UL330 failure.
+
+## Structure round S1: plans of two blocks are never stacked into one house (13 Dec 2026)
+
+Task (user, 13 Dec 2026: "Terrible renders continues you need to fix them"; diagnosis of the pod 9cptbj0ife95m0 renders, defect 1 of real19).
+
+**Cause.** real19's drawing holds two blocks: "A BLOK" (2+1 flats, ground 172 m2, upper 253 m2, drawn on r4 and r6) and "B BLOK" (3+1,
+ground 206 m2, upper 289 m2, drawn on r5; the site plan r1 shows them side by side). The sheets stage stacked the plans by the brief's
+`plan_levels` (a brief input, never truth) and nothing checked which block a plan belongs to (`storeys._first` and `floor_role` compare
+only the base plan with one table). Built: L1 = L3 = block A (17.67 m wide), L2 = block B (20.46 m), L0 = the larger ground plan (21.93
+m): L2 overhung L1/L3 by 0.81 m west and 1.98 m east, the ground floor by 2.23 m and 2.03 m, and every storey had its own window rhythm.
+
+**Rule (general, `wenart/sheets/blocks.py`).** After the plans got their levels and before the storeys are counted, every plan is matched to
+its block by the drawing's own evidence (code measures, `decided_by` and the margin are recorded): a block title on or within
+`title_reach_m` of the plan (`A BLOK`, `BLOCK B`, `BAU 2` ... the title words of the languages the pipeline reads); else the block whose
+area table (`OTURUM` / `NORMAL`, read on the block's plans or beside a title elsewhere) its measured gross area matches within
+`area_match` with `margin_min` to the next block (review pass 1: a ground plan is matched only to the blocks' ground areas, an upper plan only
+to their typical areas; level = the plan's level, from its title else its place in the ladder), and the block whose titled plans have its
+outline size (`size_match`); when both the area and the size exist they must name the same block, else `undecided` (listed, asked, named in the N1b question). Review pass 2 (13 Dec 2026): an
+undecided plan whose outline does not fit the built block's plans within `size_match` (`fits_built` false) is NOT stacked into the built
+block: it is `use: ignored` ("another block, not built: fits no block, it does not fit the built block ...", `left_out` in the record, RC6 major,
+named in N1b) and the block's missing storey at its level is the typical floor repeated (`inferred`, `how: block`, the reason names the plan; the
+storeys record's inferred item for that level carries `how` and `left_out`); the brief's `blocks: {build: X}` or the N1b answer keeps it in the
+stack (RC6 major stays); an undecided plan that fits the built block stays kept (RC6 minor); the hook for the vision model's decision, `decisions`, is in place and not wired). When two or more
+blocks have plans, ONE block is built: the brief's `blocks: {build: X}`, else the architect's answer `N1b:block`, else the block with the
+most plans (a tie: the one with a ground plan, then the first tag). The plans of the other blocks are left out (`use: ignored`,
+"another block, not built", listed in `sheets.json` `blocks`, the sheets report, the self-check as RC6 major and as a section of
+`reading_check.md`). The built block's plans whose outlines are copies (`copy_rms_m`, `copy_inside`; a ground plan never) are one
+typical-floor plan standing for the run of storeys they were drawn for; a storey the block has no plan for takes the typical floor
+repeated (the plan above the gap stands for it, `how: block`, `inferred` with the reason); the storeys the built block's own plans' levels count stay
+counted (new ladder rung `plan_levels`, 0.75, after the drawn rungs; review pass 2). A drawing that names one block or none is read as
+before (no record). The open point `N1b:block` (major) is the architect's question (`architect_storeys.review_block`, option
+`build_block`, key in `architect_answers.json`); the brief's `plan_levels` stays a brief input and is asked again where it contradicts
+the block evidence (conflict `other`, warning, the question's text).
+
+Representative copy (13 Dec 2026, from the S4 review): of the copies of one typical floor the representative is the plan with the most labelled
+rooms (`blocks.room_texts`: the reading's own room-name test; ties: the highest), not always the highest, so the labels are not lost when the
+labelled copy is a lower one (an ignored plan never reaches the rooms). The room labels of the other copies that the representative lacks are
+carried into it (`blocks.carry_labels`: the outline fit of the copy on the representative, a label lands inside its outline and is carried only
+where the representative labels no room within `carry_near_m` = 1.5 m): `regions[].carried_texts` of `sheets.json` (text, box in the region's
+units, `from_region`, `from_entity`, `method: copy_plan`, `label: inferred`, evidence with `source_plan`), read by `pipeline._extract_generic`
+as extra texts of the page (a warning names the source plan); the run's record lists `carried_labels` and its reason. Contracts:
+`check_carried_texts`, `check_blocks` (`typical[].carried_labels`). real19: r6 and r4 carry the same labels, nothing is carried, 22 rooms on L1-L3
+as before.
+
+Review pass 2 (13 Dec 2026), the three blockers and the rest. (1) The title search sorted `(distance, tag, text)` tuples and crashed on real14
+(two titles of one tag at one distance compared two `Txt`): it sorts on distance and tag only. (2) A title that names several blocks (`A-B BLOK`,
+`A+B BLOK`, `A/B BLOK`, `A VE B BLOK`, `BLOK A-B`, `A BLOK - B BLOK`; the joiners are punctuation plus `textfold.TAG_CONJUNCTION_WORDS`) is a
+shared plan: `row.shared = [A, B]`, `block` none, it belongs to every block it names (`blocks.owns`), stays with whichever is built, never counts
+as a block of its own (a project whose only second tag is a shared title reads as before), and its area is matched against the sum of its
+blocks' tables. (3) `levels_count` counts the built block's own plans (shared plans and plans no block claims included), no longer the other
+block's, and the `plan_levels` rung sits after the drawn rungs (section, title, area table, zoning) and before the type default (real19: 4 as
+before). (4) `carry_labels` / `_copies` choose the turn or mirror of the copy's outline (four rotations x mirror, each within `copy_rms_m`) that
+puts the room labels both plans share onto each other (`label_fit`); a label is carried only when at least one shared label agrees, else nothing is
+carried and the run's `carry_notes` and a warning say why; two labelled plans whose rooms do not agree under any fit are not copies. (5) A carried
+label is a text of source `inferred` (`generic.model.TEXT_SOURCES`): the scale, the text-height statistics and the scale notes skip it, the label
+readers keep it, its evidence keeps the copy's own file. (6) The run records `representative: {region, labelled_rooms, tie, reason, tie_texts}`;
+a tie (same count, different texts) is a warning naming what each copy labels and the others do not. (7) A plan kept in the stack by the user's
+choice carries `kept_by` and `truth_role: brief_input`; `sheets.schema` gives `blocks` its required keys; RC10 reads the block record (minor
+when the site plan's extra buildings are the blocks not built).
+
+Lesson (text for lessons add, copy plans; the coordinator numbers it): Of the copies of one typical floor the representative is the plan with the
+most labelled rooms, and the labels of the other copies are carried into it only through the turn or mirror of its outline that puts the room
+labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source
+plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.
+
+Review pass 5 (13 Dec 2026). (6) A storey-word number is removed from a title only when a tag follows the block word (`STOREY_NUMBER_RE` has the
+lookahead): `ZEMIN KAT 1. BLOK PLANI` is block 1, `NORMAL KAT 2 BLOK` block 2, `BODRUM KAT 1-2 BLOK` blocks 1+2; `KAT 1-2 BLOK A` is still A,
+`1. BLOK A TIPI KAT PLANI` 1, `FLOOR 3 BLOCK C` C, `3. KAT BLOK 2` 2. (7) The sort-key test now gives the mirror the lower outline RMS and the worse
+label residual, so it fails when the residual is taken out of the key. The round file has 115 tests.
+
+Lesson (text for lessons add, round S1 as a whole; the coordinator numbers it): A plan is stacked only with the plans of its own block (a block
+title, the area table and the outline size say which; one block is built, the others are listed as not built); a plan shared by several blocks is
+built whole, but the part of its outline outside the built block is measured and reported (and what belongs to no block); a reading that would
+measure the outline of a huge plan is bounded by its geometry box, with a warning.
+
+Review pass 4 (13 Dec 2026), the blocker. real08's sheets stage no longer finished: `blocks.facts` took the outline of every plan, and on real08's r1
+(617 679 entities) `register.enclosing_outlines` built the list of all other boxes for every closed entity before testing `b != geom`
+(quadratic: 1000 s and more in one call, the base never takes that outline). Fixed in the rule, not the project: `enclosing_outlines` tests
+`b != geom` first (same result), the frame test of `storeys.frames` leaves at the first stroke outside (`register.encloses_all`, same test as the
+union's margins), `gross_area` and `_outline_m` share one measurement (`_outline_raw`; each ran the frames test and the outline), and
+`blocks.outline_of` / `facts` measure a plan drawn with more than `block_reading.outline_ents_max` (200000) entities by its geometry box
+(`outline_from: geometry_box` and `ents` on the row, a warning, inferred). Tests: call counts of `_ends_on`, early exit, the bound.
+
+Review pass 4, the tie rule (13 Dec 2026). Pass 3's tie compared only the number of agreeing labels and dropped every carried label of an ordinary
+copy (the same landing under both fits; a copy-pasted rectangle whose shared label lies 0.5 m off the mid-line). A second fit is now a tie only when
+it agrees as many labels, its summed label residual is within `tie_residual_m` (0.25 m) of the best fit's, AND it puts a label the best fit does not
+match more than `carry_near_m` elsewhere (the note names those labels); the label residual is in the sort key before the outline RMS. The two
+tests of pass 3 are back on their on-axis geometry; new tests for the copy-pasted rectangle and for fits that land every other label alike.
+
+Review pass 4, the tag grammar (13 Dec 2026). Pass 3 let a letter tag after the block word beat a number before it, which read `1. BLOK A TIPI KAT
+PLANI` as block A and `1 BLOK A-B TIPI` as a shared A+B plan. Now a number (or range) is dropped only when a storey word goes with it
+(`textfold.STOREY_TITLE_WORDS`, `blocks.STOREY_NUMBER_RE`: `KAT 1-2 BLOK A` is block A); `N. BLOK X ...` is block N. `BLOK 1/100` is still no
+tag (a scale); `BLOK 10/12` reads no tag now (a number followed by `/` and two digits).
+
+Review pass 4, wording (13 Dec 2026). The N1 sentence added in pass 3 starts with a capital after ". " and says "r5 is block B (block title on the plan)"
+for a plan that is another block (a plan no block claims stays "left out (why)"). The `outside_built` reason says what the outside part is: at 0 %
+"its outline lies within ...: nothing of it stands outside" (no other-block wording); where it is larger than the other blocks it is shared with
+by more than `size_match` it says the plan is larger than the blocks it names and `outside_built_unowned_m2` belongs to no block (named in the RC6
+minor and in N1b); where the other blocks' area is not known it says so; when the built block's plans (or the plan) have no outline the row's
+`outside_built_reason` says nothing could be measured and a warning notes it.
+
+Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
+much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
+the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;
+`check_blocks` checks the numbers. (2) One shared label on the outline's symmetry axis fits the plain and the turned copy equally: `label_fit`
+returns the tie as a fourth value, `carry_labels` carries nothing from that copy and `carry_notes` names both transforms ("ambiguous"). (3) The
+transform fit is cached per pair on the representative (it was computed once in `_copies` and again in `carry_labels`; 22 s per pair on an 80 x 50 m
+outline); a test counts the calls. (4) The N1 storey question (`architect_storeys.review`) says, where the count is the `plan_levels` rung and
+the drawing holds several blocks, that the count comes from the brief's plan-level mapping that put plans of several blocks into one stack, that no
+drawn rung confirms it, and which plans are left out and why (real19: 4 storeys, r5 of B as L2, r3 left out 6.9 % off B, 24 % off A). (5) The Argus
+ledger counts a carried label (`method: inferred`) apart (`text:carried_label`, never a must-use text, so no critical "label no room uses").
+(6) `KAT 1-2 BLOK A` names block A (a number range before the word that a letter tag follows is a storey range), `BLOK 1/100` names none (a
+scale: a number followed by `/` and two digits is no tag); `2-3 BLOK`, `BLOK 2/3`, `1. BLOK` read as before.
+
+**Files.** `wenart/sheets/blocks.py` (new; the title words are `textfold.BLOCK_TITLE_WORDS`, the typical floor's name is `storeys.typical_name`, one `OTHER_BLOCK` constant), `wenart/sheets/storeys.py` (`evidence_texts` leaves the texts of a plan of another block out, the
+`plan_levels` rung, `infer(..., blocks=)`), `wenart/sheets/__init__.py` (the call, `sheets.json` `blocks`, `multi_region`),
+`wenart/sheets/report.py`, `wenart/reading_check/__init__.py` (`block_findings`, the blocks section of `inferred_lines`),
+`wenart/ingest/completion.py` (`summary` carries the record; the storeys record is kept whenever a block record exists), `wenart/textfold.py`, `wenart/sheets/model.py` (`Region.carried_texts`), `wenart/ingest/classify.py` and `pipeline.py` (the carried texts reach the page), `sheets.schema.json` (`carried_texts`), `wenart/schema/contracts.py` (`check_blocks`, in `check_building`),
+`wenart/schema/sheets.schema.json`, `wenart/blender/architect_storeys.py` (N1 text, N1b), `architect_actions.py`, `architect.py` (N1b), `wenart/audit/ledger.py` (carried labels),
+`wenart/brief.py` and `wenart/defaults.yaml` (`brief.blocks.build`, the thresholds `block_reading:`, pinned equal to
+`blocks.BUILTIN` by a test), `tests/test_brief.py` (the assumed keys list gets `blocks.build`).
+
+**Tests.** `tests/test_roundS1_blocks_20261213.py`, 93 (13 of review pass 3: shared outside part, the axis tie, the fit cached, the N1 text, the tag grammar; 26 of review pass 2 and the representative copy; 37 + 12 of review pass 1 + 2 of pass 2 + 3 of the representative copy: the labelled lower copy represents the run and its labels reach L1-L3, a label the representative lacks is carried with its source plan and reaches every storey, the carried-label contract; a plan that fits no block is left out and its storey repeated, the brief keeps it, the building's L0 has no overhang; the ground plan against the other block's typical area, the real19-shaped undecided ground plan, RC6 major and the question, `BINA H=12.50` / `BINA : 4 KATLI` / `BLOK 20 CM` are no titles, the shared word table, the contract's merged / moved / undecided / agent checks): generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
+no project word): the block titles in 6 languages and what is no title; the plans of two blocks not stacked; the missing storey repeats the
+typical floor and the count stays 4; the brief's and the architect's choice; the copies merge, the ground plan never; a plan with no title
+takes its block by area, an odd plan stays undecided and kept; one block or none reads as before; the pipeline's building (every upper
+storey the same outline, the record keeps `check_building`), the self-check lines and the report; the contract refuses a record that hides a
+decision; N1b asked and answered; the thresholds equal `defaults.yaml`. Fail on `54d4743e`: the generated drawing there builds L0 14.0 m wide, L1 10.0, L2 14.0,
+L3 10.0 (the jagged stack) and has no record. Pass here: 93. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
+`test_sheets_stage|pipeline|classify`, `test_roundS1_storey_twice`, `test_architect`, `test_reading_check_20261102|wiring_20261105`, `test_m10_contracts`.
+
+**Measured on real19 (the sheets stage + ingest, the outlines of walls + rooms, `outl.py`).**
+
+| | before (`54d4743e`) | pass 1 (A built, r3 kept in the stack) | pass 2 (A built, r3 left out) |
+|---|---|---|---|
+| plans read for L0, L1, L2, L3 | r3 (B), r4 (A), r5 (B), r6 (A) | r3 (L0, undecided, kept); r6 stands for L1-L3; r5 not built | r6 stands for L1-L3 (r4 repeats it, L2 repeated); r3 fits no block, left out; r5 not built; L0 = the typical floor repeated (inferred, `how: block`, names r3) |
+| outline width L0 / L1 / L2 / L3 (m) | 21.93 / 17.67 / 20.46 / 17.67 | 21.93 / 17.68 / 17.68 / 17.68 | 15.2 (footprint 172.8 m2 = OTURUM 172) / 17.68 / 17.68 / 17.68 |
+| IoU L1-L2, L1-L3, L2-L3 | 0.825, 0.998, 0.825 | 1.0, 1.0, 1.0 | 1.0, 1.0, 1.0 |
+| overhang of L2 past L1 (west / east) | 0.81 / 1.98 m | 0 / 0 | 0 / 0 |
+| ground floor past L1 (west / east) | 2.23 / 2.03 m | 2.2 / 2.0 m | 0 / 0 (L0 bounds 1.06 .. 16.29 inside L1 0 .. 17.68; IoU L0-L1 0.719, L0 outside L1 0.0 m2) |
+| self-check | ready, 2 major | ready, 3 major (RC6: r5; RC6: r3 stacked and misfit; RC4) | ready, 2 major + 1 minor (RC6: r5 another block; RC6: r3 fits no block, left out) |
+
+Review pass 1 (the matching of r3): its gross area 304.5 m2 is 48 % off block B's ground area 206 (and 20.4 % off block A's typical 253: the earlier
+"A's 15 %" was the margin, not the share); the first version matched it to B's typical area 289 (5.4 %), which a ground plan is not. Now the
+area finds no block for a ground plan, the outline (21.97 m) is 6.9 % off B's plan, the two do not name the same block, so r3 is `undecided`.
+Block A has two plans against B's one, so block A is built (as the diagnosis's cleaner stack); r3 does not fit it (24 % off A's
+outline): in pass 1 it stayed in the stack (the 2 m overhang of the ground floor); in pass 2 it is left out, L0 is A's typical floor repeated, and it
+is an RC6 major named in N1b. `regress` on real19 against the stored baseline was already "REGRESSED" at `54d4743e` (reader round
+6 moved it, baseline not updated); before -> after: L1 windows 0 -> 10 of the stored baseline, L1 room area 210.3 m2 (block A's plan), no level
+lost, verdict `ready`. `blocks: {build: B}` (or the answer to N1b) builds block B instead.
+
+**Not done.** The vision model's decision of an undecided plan (the `decisions` parameter is there, nothing writes it). The ground plan r3 (21.97 x
+14.46 m, the size of B's plan) is left out by pass 2; whether it is block B's ground floor is the user's answer to N1b (`blocks: {build: B}`).
+
+Lesson (text for lessons add, the coordinator numbers it): Before plans are stacked into one house, every plan must be matched to its own
+block by the drawing's evidence (a block title on or near the plan, the block's area table, its outline size); plans of different blocks are
+never stacked silently: one block is built (the brief's or the architect's choice, else the one with the most plans, a tie to the one with a
+ground plan), the others are listed as "another block, not built", the storeys the block has no plan for repeat its typical floor (inferred),
+the brief's plan_levels stays a brief input and is asked again (N1b:block); the measure is the storey outlines' IoU of the typical floors (1.0)
+and no slab overhang past the storey below; a plan no block claims and that does not fit the built block is left out too (its storey is the typical floor
+repeated), unless the user's choice keeps it.

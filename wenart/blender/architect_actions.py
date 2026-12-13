@@ -161,6 +161,9 @@ ACTIONS = {
     # 6 Nov 2026 (real21): the storey count the reading inferred (wenart/blender/architect_storeys.py, N1)
     "storey_count": "the building has another number of storeys (params: count): recorded; the storeys are read, so "
                     "the next reading builds that many",
+    # 13 Dec 2026 (structure round S1, wenart/sheets/blocks.py): the block of a drawing that holds the plans of several (N1b)
+    "build_block": "the drawing holds the plans of several blocks: build another one (params: block): recorded; the plans "
+                   "are read, so the next reading builds it",
     # 27 Nov 2026 (audit rule R17, real06: a passage drawn with dotted lintel lines was read as a window and moved to
     # the facade; real15: a drawn door was made a serving hatch for a misread counter): the gap read again, the
     # equipment yields to a drawn door
@@ -3822,6 +3825,9 @@ def apply_answers(building: dict, answers: dict, head_limit=None, replay: Option
                 if opt == "storey_count":                   # 6 Nov 2026 (real21): N1, recorded for the reading
                     from wenart.blender import architect_storeys as ASTO
                     ok, text = ASTO.act_storey_count(building, key, ans, params.get("count"))
+                elif opt == "build_block":                  # 13 Dec 2026 (round S1): N1b, recorded for the reading
+                    from wenart.blender import architect_storeys as ASTO
+                    ok, text = ASTO.act_build_block(building, key, ans, params.get("block"))
                 elif opt == "move_window_to_outer_wall":
                     ok, text = act_move_window(plan, key, ans, params.get("window_id") or target,
                                                params.get("room_id") or (target if target in plan.room else None))

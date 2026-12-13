@@ -78,7 +78,7 @@ RECTANGULAR_MIN = 0.9
 AREA_TOL_REL = 0.08
 AREA_UNVERIFIED_REL = (1.0 + SIZE_UNVERIFIED_REL) ** 2 - 1.0   # the 10 % side rule in area terms (21 %)
 
-_EVIDENCE_METHOD = {"vector": "vector", "ocr": "ocr", "ai": "ai"}
+_EVIDENCE_METHOD = {"vector": "vector", "ocr": "ocr", "ai": "ai", "inferred": "inferred"}
 
 
 @dataclass

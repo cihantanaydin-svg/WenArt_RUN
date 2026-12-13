@@ -114,15 +114,36 @@ def enclosing_outlines(region, mpu: Optional[float], max_margin_m: Optional[floa
         if e.rect is None and not (len(e.strokes) == 1 and e.strokes[0].closed and len(e.strokes[0].pts) >= 4):
             continue
         b = e.box
+        if b != geom:                    # 13 Dec 2026 (S1 review pass 4): test the cheap condition first; the others' list is O(n) per entity
+            continue
         # Lines that end on the outline (a ridge or hip line drawn up to the eaves) do not count for the margin.
         others = [o.box for o in region.ents if o is not e and o.box != b and not _ends_on(o, b)]
-        if not others or b != geom:
+        if not others:
             continue
         ob = box_union(others)
         margins = [ob[0] - b[0], ob[1] - b[1], b[2] - ob[2], b[3] - ob[3]]
         if all(lo <= m <= hi and m > 0 for m in margins):
             out.append(e.id)
     return out
+
+
+def encloses_all(ent, ents) -> bool:
+    """True when ``ent``'s box holds the box of every other entity of ``ents`` strictly inside (the union of the others, leaving out
+    the entities with the same box and the lines that end on its boundary, has a margin above 0 on every side) and there is at
+    least one other (pure; leaves at the first entity outside, so a frame test over n entities is O(n), not O(n^2))."""
+    b = ent.box
+    n = 0
+    for o in ents:
+        if o is ent or o.box == b:
+            continue
+        ob = o.box
+        inside = ob[0] > b[0] and ob[1] > b[1] and b[2] > ob[2] and b[3] > ob[3]
+        if _ends_on(o, b):
+            continue
+        if not inside:
+            return False
+        n += 1
+    return n > 0
 
 
 def _ends_on(ent, box, rel: float = 0.005) -> bool:
