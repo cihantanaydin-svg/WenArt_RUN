@@ -297,16 +297,22 @@ def at_angle(w: WallItem, ref: float) -> bool:
     return length > 1e-9 and WL.angled_enough(off, length, float(w.thickness))
 
 
+def small_bin(ang: float, plan: float) -> int:
+    """The bin (``ANGLED_SMALL_BIN_DEG`` wide) of a direction ``ang`` off the plan's frame ``plan`` (signed, mod 90)."""
+    return int(round(((ang - plan + 45.0) % 90.0 - 45.0) / ANGLED_SMALL_BIN_DEG))
+
+
 def in_frame(w: WallItem, ang: float, plan: float) -> bool:
     """S2: whether a wall belongs to the frame ``ang`` of a plan whose own frame is ``plan``. The plan's frame takes the
     walls that are no angled walls (``at_angle``); a frame within ``ANGLED_DEG`` of it takes the walls built at their
-    angle that lie within half its bin (``ANGLED_SMALL_BIN_DEG``) of it; a frame beyond ``ANGLED_DEG`` takes the walls
-    within ``AXIS_TOL_DEG`` of it that lie more than ``ANGLED_DEG`` off the plan's frame (as before). Pure."""
+    angle that lie in its own bin (``small_bin``, the bin ``angled_frames`` took the frame from: a wall belongs to one
+    frame whatever the mean of its bin); a frame beyond ``ANGLED_DEG`` takes the walls within ``AXIS_TOL_DEG`` of it that
+    lie more than ``ANGLED_DEG`` off the plan's frame (as before). Pure."""
     off_frame = _off_deg(_wall_deg(w), ang)
     if _off_deg(ang, plan) < WL.ANGLED_MIN_OFF_DEG - 1e-9:
         return off_frame <= AXIS_TOL_DEG and not at_angle(w, ang)
     if _off_deg(ang, plan) < WL.ANGLED_DEG - 1e-9:
-        return off_frame <= ANGLED_SMALL_BIN_DEG / 2.0 + 1e-6 and at_angle(w, plan)
+        return at_angle(w, plan) and small_bin(_wall_deg(w), plan) == small_bin(ang, plan)
     return off_frame <= AXIS_TOL_DEG and _off_deg(_wall_deg(w), plan) > WL.ANGLED_DEG
 
 
@@ -2314,7 +2320,7 @@ def angled_frames(walls: list[WallItem], theta: float) -> list[float]:
         off = _off_deg(ang, theta)
         if off < WL.ANGLED_DEG - 1e-9:
             signed = (ang - theta + 45.0) % 90.0 - 45.0                    # the wall's offset from the frame, signed
-            row = small.setdefault(int(round(signed / ANGLED_SMALL_BIN_DEG)), [0.0, 0.0])
+            row = small.setdefault(small_bin(ang, theta), [0.0, 0.0])
             row[0] += length
             row[1] += length * signed
             continue
