@@ -1045,7 +1045,8 @@ def share_only(check: dict) -> bool:
 
 
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
-         lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False) -> dict:
+         lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
+         lens_min: Optional[float] = None) -> dict:
     """The first candidate position that is free and sees the building; the plan or the drop record (the
     camera record with ``dropped: true`` and ``dropped_reason``). ``lens_mm`` (Milestone 11): a fixed lens for a
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
@@ -1076,6 +1077,9 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             lens, shift_y, target, warn = frame(pos, aim, pts, level=level_cam)
             if lens_max is not None and lens > lens_max:
                 lens = float(lens_max)
+            if lens_min is not None and lens < lens_min - 1e-6:        # review pass 3 of L3: never under the policy's lens
+                reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
+                continue
         check = view_check(model, pos, target, lens, shift_y, aim)
         if not check["ok"]:
             reasons.append(f"{how}: {check['why']}")
@@ -1310,7 +1314,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {side} facade"))
         keep(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
                   extra={"side": side, "sides": [side], "region_id": ev["region_id"], "variant": variant},
-                  keep_best_share=True))
+                  keep_best_share=True, lens_min=S.INFERRED_STREET["elevation_lens_min_mm"]))
 
     # Milestone 11 E14: one frontal view of the entrance facade, unless a drawn elevation already looks at it.
     main_side = S.side_of(md, north, north_known)

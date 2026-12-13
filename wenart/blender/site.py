@@ -4357,7 +4357,7 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
 # (not restated). ``INFERRED_STREET`` is a copy of the ``inferred_street:`` block of wenart/defaults.yaml (tests pin the two).
 INFERRED_STREET = {"enabled": True, "street_half_length_m": 100.0, "view_corridor_m": 50.0, "start_mismatch_m": 1.0,
                    "route_clear_m": 1.0, "lead_step_m": 0.25, "lead_max_m": 6.0, "goal_inset_m": 1.0, "goal_edge_m": 1.5,
-                   "fence_sight_clear_m": 20.0, "neighbour_plot_top_m": 3.0}
+                   "fence_sight_clear_m": 20.0, "neighbour_plot_top_m": 3.0, "elevation_lens_min_mm": 18.0}
 INFERRED_STREET_RULE = "site.inferred_street"
 
 
@@ -4449,6 +4449,22 @@ def street_side(main: dict, outline: Sequence[Sequence[float]], plot: Sequence,
 
     K.enforce(K.check_inferred_street(rec), "site.street_side")
     return rec
+
+
+def view_strips(building: dict, outline: Sequence, main: Optional[dict]) -> list:
+    """The strips the exterior views look through (pure; 13 Dec 2026, review pass 3 of L3): in front of the main facade (the
+    frontal view) and in front of every side a drawn elevation looks at (``exterior.elevation_views``; a drawn elevation is
+    document evidence, an inferred neighbour yields). No neighbouring plot, fence or house stands in any of them."""
+    if len(outline) < 3:
+        return []
+    from wenart.blender import exterior as EX
+
+    dirs = [tuple(main["direction"])] if main else []
+    for ev in EX.elevation_views(building)[0]:
+        d = (float(ev["outward"][0]), float(ev["outward"][1]))
+        if all(abs(d[0] - q[0]) + abs(d[1] - q[1]) > 0.05 for q in dirs):
+            dirs.append(d)
+    return [view_corridor(outline, d) for d in dirs]
 
 
 def view_corridor(outline: Sequence, direction: Sequence[float], length_m: Optional[float] = None) -> list:
@@ -7850,7 +7866,7 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
     main = main_facade(building, levels, terrain, outline, outlines) if len(outline) >= 3 else None
     # no neighbouring plot (its fence and gate) and no neighbouring house stands in the strip in front of the main facade
     # that the exterior views look through (review pass 2 of L3, B1)
-    free = [view_corridor(outline, main["direction"])] if main else []
+    free = view_strips(building, outline, main)
     if mode == "full" and len(plot or []) < 3 and options is not None and len(outline) >= 3:
         # real10 (1 Nov 2026, lesson UL252): no site drawn: the main entrance's forecourt runs to the inferred plot's
         # edge and a street with its pavement passes there (inferred)
@@ -8110,7 +8126,6 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         keep_out = ([geom2d.ccw(own)] if len(own) >= 3 else []) + [geom2d.ccw(outline)] + list(copy_holes)
         crowns = [disc_polygon(t["center"], max(0.3, max(float(v) for v in (t.get("size") or [1.0, 1.0])[:2])) / 2.0)
                   for t in trees if t.get("center")]
-        free = [view_corridor(outline, main["direction"])] if main is not None and len(outline) >= 3 else []
         houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns, view_free=free)
         for h in houses["houses"]:
             assumed.append({"field": f"neighbour_house:{h['id']}", "value": h["footprint"], "reason": h["reason"]})

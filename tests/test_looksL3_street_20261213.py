@@ -642,3 +642,55 @@ def test_a_drawn_drive_that_makes_a_street_keeps_it_over_the_named_streets(monke
     b["site"]["streets"] = [_named("+y", "B", (5.0, 20.0))]
     plan = plan_of(b)
     assert plan["inferred"]["street"] is None and plan["inferred"]["streets"] == []
+
+
+# ------------------------------------------------------------ a drawn elevation's sight line is kept free like the frontal one
+def _elevation_cameras(monkeypatch, strips_main_only=False):
+    from wenart.blender import exterior as E
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    b = _box()
+    b["facade"] = {"elevations": [{"region_id": "r9", "side": "east", "view_bearing_deg": 180.0}]}   # looks -x at the +x face
+    if strips_main_only:
+        monkeypatch.setattr(S, "view_strips", lambda building, outline, main: [S.view_corridor(outline, main["direction"])])
+    outline, _ = geom2d.wall_outline(b["walls"])
+    plan = S.site_plan(b, b["levels"], outline, "full", options=O.site_options(b, "auto"))
+    model = E.build_model(b, b["levels"], None, plan)
+    plans, dropped = E.plan_exterior(model, b, b["levels"], plan["plot"], variant="base", main=plan["main_facade"])
+    return plan, outline, plans, dropped
+
+
+def test_a_drawn_elevation_keeps_its_distance_and_lens_when_a_neighbour_plot_would_stand_on_its_line(monkeypatch):
+    plan, outline, plans, _d = _elevation_cameras(monkeypatch, strips_main_only=True)
+    east = Polygon(S.view_corridor(outline, (1.0, 0.0)))
+    assert any(Polygon(nb["polygon"]).intersection(east).area > 1.0 for nb in plan["neighbours"]), \
+        "without the rule a neighbour plot stands in the elevation's strip"
+    monkeypatch.undo()
+    plan, outline, plans, dropped = _elevation_cameras(monkeypatch)
+    east = Polygon(S.view_corridor(outline, (1.0, 0.0)))
+    for nb in plan["neighbours"]:
+        assert Polygon(nb["polygon"]).intersection(east).area < 0.01
+        assert not any(east.intersects(LineString_([s["start"], s["end"]])) for s in nb["fence"])
+    for h in plan["neighbour_houses"]["houses"]:
+        assert Polygon(h["footprint"]).intersection(east).area < 0.01
+    ev = next(p for p in plans if p["view"] == "elevation")
+    assert ev["lens_mm"] >= S.INFERRED_STREET["elevation_lens_min_mm"] and "moved" not in (ev["warning"] or "")
+    assert ev["placement"].startswith(f"{ev['placement'].split(' ')[0]} m in front of")
+
+
+def LineString_(pts):
+    from shapely.geometry import LineString
+    return LineString(pts)
+
+
+def test_an_elevation_never_goes_below_the_policys_lens_to_fit(monkeypatch):
+    from wenart.blender import exterior as E
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    b = _box()
+    b["facade"] = {"elevations": [{"region_id": "r9", "side": "east", "view_bearing_deg": 180.0}]}
+    outline, _ = geom2d.wall_outline(b["walls"])
+    plan = S.site_plan(b, b["levels"], outline, "full", options=O.site_options(b, "auto"))
+    model = E.build_model(b, b["levels"], None, plan)
+    monkeypatch.setitem(S.INFERRED_STREET, "elevation_lens_min_mm", 40.0)      # no candidate fits at 40 mm
+    plans, dropped = E.plan_exterior(model, b, b["levels"], plan["plot"], variant="base", main=plan["main_facade"])
+    assert not any(p["view"] == "elevation" for p in plans)
+    assert any(d["view"] == "elevation" and "does not fit at 40 mm" in d["dropped_reason"] for d in dropped)
