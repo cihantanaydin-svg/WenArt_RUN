@@ -985,6 +985,39 @@ def check_anchor_effect(e: dict, where: str) -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- the building
+def check_street_storey(building) -> list:
+    """``building["level_inference"]["street_storey"]`` (round S5, 13 Dec 2026; written by ``levels.model.infer_levels``, read by
+    ``levels.model.ground_level`` and so by the ground, entrance, plinth and reading checks): ``id`` and ``title_id`` the ids
+    of base levels, ``changed`` a bool that is true exactly when the two differ, ``by`` one of ``title``, ``pavement``,
+    ``doors``, a ``reason`` text, ``pavement_z`` a list of numbers and ``doors`` rows with an ``id``, a ``level_id`` and a
+    numeric ``threshold``. A record that names a level the building does not have would make ``ground_level`` fall back
+    silently."""
+    li = building.get("level_inference") if isinstance(building, dict) else None
+    rec = (li or {}).get("street_storey") if isinstance(li, dict) else None
+    if rec is None:
+        return []
+    where = "level_inference/street_storey"
+    if not isinstance(rec, dict):
+        return [f"{where}: a record is {type(rec).__name__}"]
+    out = []
+    ids = {lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)}
+    for key in ("id", "title_id"):
+        if not _text(rec.get(key)) or rec.get(key) not in ids:
+            out.append(f"{where}: {key} {rec.get(key)!r} is not a level of the building")
+    if not isinstance(rec.get("changed"), bool) or rec.get("changed") != (rec.get("id") != rec.get("title_id")):
+        out.append(f"{where}: changed {rec.get('changed')!r} must be true exactly when id and title_id differ")
+    if rec.get("by") not in ("title", "pavement", "doors"):
+        out.append(f"{where}: by {rec.get('by')!r} is not title, pavement or doors")
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: reason is missing")
+    if not isinstance(rec.get("pavement_z"), list) or not all(_num(z) for z in rec["pavement_z"]):
+        out.append(f"{where}: pavement_z is not a list of numbers")
+    for i, d in enumerate(rec.get("doors") or []):
+        if not (isinstance(d, dict) and _text(d.get("id")) and _text(d.get("level_id")) and _num(d.get("threshold"))):
+            out.append(f"{where}/doors/{i}: needs an id, a level_id and a numeric threshold")
+    return out
+
+
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
@@ -1011,6 +1044,7 @@ def check_building(building) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    out += check_street_storey(building)
     out += check_page_records(building)
     out += check_completions(building)
     out += check_agent_completions(building)

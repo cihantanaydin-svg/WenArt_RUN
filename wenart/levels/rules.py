@@ -32,6 +32,7 @@ BUILTIN_PARAMS = {
     "ground_outlier": 3.0, "room_offset_max": 1.0, "plane_residual": 0.10, "terrain_blend": 20.0, "plinth_min": 0.15,
     "mark_tol": 0.02, "parapet": 0.30,
     "railing_height_m": 1.00, "railing_facade_min_m": 1.0, "partner_gap_m": [0.05, 0.60], "partner_overlap_m": 0.3,   # round R5 (cause 5): ``levels.outdoor.SPACE`` reads them from here
+    "street_door_tol_m": 1.0,    # round S5 (13 Dec 2026): ``levels.model.street_storey``
 }
 
 

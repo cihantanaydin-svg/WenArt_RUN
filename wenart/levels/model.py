@@ -72,7 +72,7 @@ GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
 MODEL_KEYS = ("version", "ground_floor", "ground_source", "inferred", "conflicts", "warnings", "inner_steps", "basements",
               "params", "params_from_brief", "flagged", "single_level_whole", "edits", "conflicts_copied", "frame",
-              "level_frames", "ground_gate", "stage_failed")
+              "level_frames", "ground_gate", "stage_failed", "street_storey")
 FLOOR_KINDS = ("floor", "entrance")
 NO_FLOOR_ROOMS = ("stair", "shaft")
 FLAT_THICKNESS = 0.30                       # the flat_cut roof slab (roof.DEFAULTS["flat_thickness"])
@@ -105,10 +105,19 @@ def base_levels(building: dict) -> list[dict]:
 
 
 def ground_level(building: dict) -> Optional[dict]:
-    """The ground floor: the base level of order 0, else the lowest base level at or above -0.5 m, else the lowest."""
+    """The ground floor: the street storey when the levels model decided one that the title does not name
+    (``level_inference.street_storey.changed``), else the base level of order 0, else the lowest base level at or above
+    -0.5 m, else the lowest."""
     base = base_levels(building)
     if not base:
         return None
+    # 13 Dec 2026 (round S5): the street storey the levels model decided from the plans' marks and doors
+    # (``street_storey``) is the ground floor when it is not the one the title names
+    st = (building.get("level_inference") or {}).get("street_storey")
+    if isinstance(st, dict) and st.get("changed"):
+        named = [lv for lv in base if lv.get("id") == st.get("id")]
+        if named:
+            return named[0]
     zero = [lv for lv in base if lv.get("order") == 0]
     if zero:
         return zero[0]
@@ -1270,26 +1279,32 @@ def _ground_gate(b: dict, marks: list, gl: dict, outline, points: list, params: 
             "refused": [m["id"] for m in points], "buried": [d["id"] for d, _z in buried]}
 
 
+def _limiting_doors(b: dict, level: dict, outline) -> list:
+    """The outside doors of ``level`` that limit the ground (never a garage's or a door with a drawn ramp: their own
+    drive or ramp down; audit H3) (pure; 13 Dec 2026, round S5: shared by the gate and the street storey)."""
+    rooms_l = [r for r in b.get("rooms") or [] if r.get("level_id") == level["id"]]
+    ramps = {r.get("door_id") for r in (b.get("site") or {}).get("drawn_ramps") or [] if isinstance(r, dict)}
+    outlines = outlines_of(b)
+    doors = []
+    for d in outside_doors(b, [level], outline, outlines):
+        o = next((x for x in b.get("openings") or [] if x.get("id") == d["id"]), {})
+        sides = opening_sides(b, o, rooms_l, outlines.get(level["id"]) or outline) if o else None
+        room = next((r for r in (sides or {}).get("rooms") or [] if r is not None), None)
+        if d["level_id"] != level["id"] or d["id"] in ramps or is_garage_door(o, room) or \
+                (room is not None and room.get("room_type") == "garage"):
+            continue                                       # its own drive or ramp down (audit H3)
+        doors.append(d)
+    return doors
+
+
 def _gate_limits(b: dict, marks: list, gl: dict, outline) -> tuple:
     """``((plinth_z, what), doors)``: the plinth top (its SB. mark, else the ground floor's floor) and the ground floor's
-    outside doors that limit the ground (never a garage's or a door with a drawn ramp: their own drive or ramp down;
+    outside doors that limit the ground (never a garage's or a door with a drawn ramp down: their own drive or ramp;
     audit H3) (pure; 28 Nov 2026, fix-up SECTIONS-8: shared by the marks' and the section lines' gates)."""
     elev = float(gl.get("elevation") or 0.0)
     sb = [float(m["z"]) for m in marks if m.get("kind") == "plinth" and m.get("z") is not None]
     plinth = (min(sb), "the plinth top (its SB. mark)") if sb else (elev, f"the floor of {gl['id']} (the plinth top)")
-    rooms = {r["id"]: r for r in b.get("rooms") or [] if r.get("level_id") == gl["id"]}
-    ramps = {r.get("door_id") for r in (b.get("site") or {}).get("drawn_ramps") or [] if isinstance(r, dict)}
-    rooms_l = list(rooms.values())
-    doors = []
-    for d in outside_doors(b, [gl], outline, outlines_of(b)):
-        o = next((x for x in b.get("openings") or [] if x.get("id") == d["id"]), {})
-        sides = opening_sides(b, o, rooms_l, outlines_of(b).get(gl["id"]) or outline) if o else None
-        room = next((r for r in (sides or {}).get("rooms") or [] if r is not None), None)
-        if d["level_id"] != gl["id"] or d["id"] in ramps or is_garage_door(o, room) or \
-                (room is not None and room.get("room_type") == "garage"):
-            continue                                       # its own drive or ramp down (audit H3)
-        doors.append(d)
-    return plinth, doors
+    return plinth, _limiting_doors(b, gl, outline)
 
 
 SIDE_DOOR_COS = 0.7       # 28 Nov 2026 (fix-up, SECTIONS-8): a door faces a section end's side when its outward normal
@@ -1387,6 +1402,82 @@ def _buried_doors(points: list, doors: list, params: Optional[dict]) -> list:
         if z > float(d["threshold"]) + GROUND_GATE_M:
             out.append((d, _r(z)))
     return out
+
+
+STREET_BY = ("title", "pavement", "doors")      # how the street storey was decided (``street_storey``)
+
+
+def pavement_marks(marks: Sequence[dict]) -> list[dict]:
+    """The plans' printed ±0.00 (pure; 13 Dec 2026, round S5): the ground marks (position, a ground kind, no copy of
+    another storey's) whose printed value is zero: the pavement the street doors open onto, in the model's frame (``z``)."""
+    out = []
+    for m in marks:
+        if m.get("kind") not in GROUND_KINDS or m.get("z") is None or m.get("copy_of") or m.get("note") \
+                or m.get("point") is None:
+            continue
+        v = m.get("value")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(float(v)) < 1e-9:
+            out.append(m)
+    return out
+
+
+def street_storey(b: dict, marks: Sequence[dict], params: dict, gl: dict, outlines: dict) -> dict:
+    """13 Dec 2026 (round S5; real13: the entrance of its shop storey 2.64 m under the terrain the canopy mark made, the
+    stone plinth over the whole shop storey, because the storey titled 'ground' was the street): the storey whose outside
+    doors open onto the street, decided from the drawing's marks and doors, never from a title word (pure).
+
+    ``gl`` is the storey the title names. It stays the street storey when one of its outside doors (``_limiting_doors``:
+    no garage's, no drawn ramp's) has a threshold within ``street_door_tol_m`` of a printed ±0.00 (``pavement_marks``).
+    Otherwise the storey at or under it whose door lies nearest the ±0.00 within that tolerance is the street storey
+    (the nearer one on a tie the higher). Without a ±0.00 mark the title's storey stays unless it has no outside door at
+    all: then the highest storey under it that has one. ``{"id", "title_id", "changed", "by", "reason", "pavement_z",
+    "pavement_marks", "doors": [{"id", "level_id", "threshold"}]}`` (contract ``contracts.check_street_storey``)."""
+    tol = float(params["street_door_tol_m"])
+    pav = pavement_marks(marks)
+    pz = sorted({_r(float(m["z"])) for m in pav})
+    rec = {"id": gl["id"], "title_id": gl["id"], "changed": False, "by": "title", "pavement_z": pz,
+           "pavement_marks": [m["id"] for m in pav], "doors": [],
+           "reason": f"{gl['id']}, the storey the title names (no other storey's outside door fits the pavement better)"}
+    floor = float(gl.get("elevation") or 0.0)
+    under = [lv for lv in base_levels(b) if float(lv["elevation"]) <= floor + 1e-6]
+    per = {}
+    for lv in sorted(under, key=lambda x: (float(x["elevation"]), x["id"])):
+        doors = _limiting_doors(b, lv, [])
+        gap = min((abs(float(d["threshold"]) - z) for d in doors for z in pz), default=None)
+        per[lv["id"]] = (doors, gap)
+
+    def doors_rec(doors):
+        return [{"id": d["id"], "level_id": d["level_id"], "threshold": _r(float(d["threshold"]))} for d in doors]
+
+    if pz:
+        own = per.get(gl["id"], ([], None))
+        if own[1] is not None and own[1] <= tol:
+            rec.update(by="pavement", doors=doors_rec(own[0]),
+                       reason=f"{gl['id']}: an outside door's threshold lies within {tol:.2f} m of the printed ±0.00 "
+                              f"({', '.join(f'{z:+.2f}' for z in pz)} m)")
+            return rec
+        fits = [(gap, -float(next(lv for lv in under if lv["id"] == lid)["elevation"]), lid)
+                for lid, (doors, gap) in per.items() if lid != gl["id"] and gap is not None and gap <= tol]
+        if fits:
+            gap, _neg, lid = min(fits)
+            doors = per[lid][0]
+            near = [d for d in doors if min(abs(float(d["threshold"]) - z) for z in pz) <= tol]
+            rec.update(id=lid, changed=True, by="pavement", doors=doors_rec(near),
+                       reason=f"{lid}: its outside door(s) {', '.join(d['id'] for d in near)} stand within {tol:.2f} m "
+                              f"of the printed ±0.00 ({', '.join(f'{z:+.2f}' for z in pz)} m); the doors of {gl['id']}, the "
+                              f"storey the title names, stand "
+                              + (f"{min(abs(float(d['threshold']) - z) for d in own[0] for z in pz):.2f} m" if own[0]
+                                 else "nowhere") + " from it")
+            return rec
+        return rec
+    if not per.get(gl["id"], ([], None))[0]:
+        lower = [lv for lv in under if lv["id"] != gl["id"] and per[lv["id"]][0]]
+        if lower:
+            lv = max(lower, key=lambda x: (float(x["elevation"]), x["id"]))
+            rec.update(id=lv["id"], changed=True, by="doors", doors=doors_rec(per[lv["id"]][0]),
+                       reason=f"{lv['id']}: the highest storey with an outside door (the storey the title names, "
+                              f"{gl['id']}, has none) and no ±0.00 is printed")
+    return rec
 
 
 def _ground(b: dict, marks: list, params: dict, gl: dict, outline, inferred: list, warnings: list) -> dict:
@@ -2389,6 +2480,14 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
     if len(outline) < 3:
         warnings.append("no closed outline at the ground: no ground, entrances or plinth inferred")
         return b
+    # 13 Dec 2026 (round S5): the ground floor is the street storey the plans' marks and doors say, not the title's
+    street = street_storey(b, marks, params, gl, outlines)
+    record["street_storey"] = street
+    if street["changed"]:
+        gl = next(lv for lv in levels if lv["id"] == street["id"])
+        record["ground_floor"] = gl["id"]
+        warnings.append(f"levels: ground floor {gl['id']}, not {street['title_id']}: {street['reason']}")
+        inferred.append({"item": "ground floor", "value": gl["id"], "reason": street["reason"]})
     g = _ground(b, marks, params, gl, outline, inferred, warnings)
     record["ground_source"] = g["source"]
     tm = terrain_for(b, levels, BB.ground_outline(b, outlines), outlines)
