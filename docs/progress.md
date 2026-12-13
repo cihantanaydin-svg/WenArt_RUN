@@ -13757,23 +13757,38 @@ Cause (real19 diagnosis #2, `looks/diag_real19.md`): all 287 walls of real19 wer
 (`AXIS_TOL_DEG` 3: every wall within 3 deg of the frame is an axis piece, rebuilt exactly square, so even a wall the wall reader built
 angled came out square again), and `join_angled_ends`. Only `angled_bands` (filled walls) had the finer test.
 Rule: one test for every wall kind, `walls.angled_enough(off, length, thickness)`: above `ANGLED_DEG` always angled, below
-`ANGLED_MIN_OFF_DEG` (0.5) never, between them angled when `length * sin(off)` exceeds `ANGLED_DRIFT_SHARE` (0.5) of the thickness. The
-face-pair pieces of one drawn line (collinear within 0.5 deg and 2 cm, at most `ANGLED_JOIN_GAP_M` 0.6 apart: a face pair is cut where a wall
-crosses it) are joined first and the test runs on the whole line (`angled_face_walls`, `join_collinear_angled`); lines an axis rectangle holds
-are logged "kept on the axis" with the drift. The wall carries `evidence.angled {off_deg, length_m, drift_m, rule}` (contract
-`check_angled_evidence`), which the openings reader keeps through its passes. The openings reader reads such a wall in its own frame
-(`openings.at_angle`, `in_frame`, `pieces_of`, `angled_frames`: frames within 3 deg of the plan are binned 0.25 deg wide and read at the mean
-angle of their walls, so a 2.2 deg wall is read at 2.2); openings stay on the joined wall at their drawn places. A near-axis wall meeting another
-runs on 2 cm into the other's face (`ANGLED_JOIN_OVERLAP_M`), not to its centre line (the centre-line run-on of R35 moved real17's
-shower-door wall start 10 cm and made the earlier door-word rule take a door the cut-line rule reads, losing its sliding type; the
-face-only variant left rooms open on real19, 259 -> 174 m2 on L0). Rule `angled_wall` of `rule_guards` switches all of it off. Thresholds: `defaults.yaml angled_walls:`
-(pinned by the test).
-Files: `wenart/ingest/generic/walls.py`, `wenart/ingest/generic/openings.py`, `wenart/schema/contracts.py`, `wenart/defaults.yaml`,
-`tests/test_structure_s2_20261213.py` (14 tests; 7 fail on `54d4743e`: the shared test, the 1.5 deg band, the filled-band agreement, the line join, the
-frame tests, the tilted house read end to end, the face-to-face run-on).
-Measured on real19 (CPU reading, before -> after), walls per level L0/L1/L2/L3: 53/77/71/78 -> 39/55/56/56; exterior walls 29/36/35/36 -> 13/15/20/15;
-exterior collinear chains (pieces of one facade line within 15 cm) 2/4/4/4 chains of 16/25/21/25 pieces -> 0/0/2/0 (the L2 two are 2.07 m jogs under the
-drift limit); walls built on their angle 0 -> 2/4/4/4 (L1: 0.8 deg 13.2 m, 2.16 deg 12.5 m, two 2.6 deg walls); rooms 19/22/23/22 -> 20/22/23/22; windows 9/7/10/10 -> 12/7/11/12
-(the east facade windows the square wall had missed; the sizes now 1.8/1.4 m as tagged); self-check verdict unchanged (ready, 0 critical, 2 major RC4 as before; advisory 6 -> 7 major,
-45 -> 46 minor). real17 (1.9 deg outer wall) and real20: regress numbers identical to before. Replay real13,real19: ok.
-Lesson (text for lessons add, the coordinator numbers it): "A drawn wall 0.5-3 degrees off the plan's axes is built on its drawn angle when an axis rectangle would drift over its length by more than half its thickness; the same `angled_enough` test serves the face pairs, the filled bands and the openings reader, the face pieces of one drawn line are joined before the test, and a stage that squares walls within a fixed angle (the openings reader's axis pieces) must use that test, or it undoes the wall reader's work."
+`ANGLED_MIN_OFF_DEG` (0.5) never, between them angled when `length * sin(off)` exceeds `ANGLED_DRIFT_SHARE` (0.5) of the thickness.
+Decided per drawn line, not per piece (review pass 1): the face-pair pieces of one drawn line (collinear within 0.5 deg and 2 cm, across gaps up to
+`ANGLED_LINE_GAP_M` 3.0 = the openings reader's `GAP_MAX_M`, a gap wider than 5 cm only when it is bounded by wall material of another
+piece) get one decision on the line's drawn span (`angled_face_walls`, `_lines_of`) and every piece of the line is built at the line's angle, so a facade
+broken by 1 m windows is one angle, not a mix of angled and square piers; only pieces that touch (5 cm), or stop at most `ANGLED_JOIN_GAP_M` 0.6 m
+apart across a crossing wall, are one wall (`join_collinear_angled`, behind the `angled_wall` switch, near-axis walls only), so window and door gaps stay
+gaps. A line an axis rectangle holds is logged "kept on the axis" with the drift. The wall carries `evidence.angled {off_deg, length_m, drift_m, rule}`
+(contract `check_angled_evidence`; face-pair and filled-band walls, not the G3 frame walls). The openings reader reads such a wall in its own frame
+(`openings.at_angle`, `in_frame`, `pieces_of`, `angled_frames`: frames within 3 deg of the plan are binned 0.25 deg wide (`small_bin`, one function for
+the frame list and for the wall-to-frame test, so a 2.37 deg wall beside a 2.13 deg one is in its own frame) and read at the mean angle of their walls);
+openings stay on the joined wall at their drawn places.
+Corners (`join_angled_ends`, every end judged on the walls as they came in, never on a moved copy): two near-axis walls meeting end to end are an L corner:
+the longer runs through to the far face, the shorter stops at the near face, so the corner square is covered (before: both stopped at the other's
+face and left it empty, real17 L4 opened its east room onto the outer terrace ring, 15.4 -> 55.5 m2); a wall ending on the side of another is a T junction
+and keeps face + 2 cm (`ANGLED_JOIN_OVERLAP_M`; a centre-line run-on moved real17's shower-door wall start 10 cm and lost a cut-line door, an exact
+face left real19 rooms open, 259 -> 174 m2 on L0). Every move is in `evidence.run_on [{end, metres, kind, onto}]`. Rule `angled_wall` of `rule_guards`
+switches all of it off. Thresholds: `defaults.yaml angled_walls:` (pinned by the test).
+Size tags (review blocker 2, general): once a facade is one line, a porch's 2.1 m mouth is a gap in it and `core._door_tags` gave real17's `'150/210'` to that bare
+gap (the drawn door set back in the porch was 0.895 m, narrower than the tag by more than 0.30 m, so "another door"). A drawn door narrower than its tag by at most
+`DOOR_TAG_LEAF_OF_WIDER_M` 1.0 m (= `tag_binding.SECOND_LEAF_MAX_M`, the larger leaf of an unequal double door) now keeps the tag against every gap or window
+further off when no door of the tag's width is in reach (never against such a door); and `tag_binding._span_blocked` no longer blocks a widened door by a circle round
+an opening on another wall (the 2.1 m porch mouth, one wall in front, reached it) but by that opening's own span.
+Files: `wenart/ingest/generic/walls.py`, `openings.py`, `core.py`, `wenart/ingest/tag_binding.py`, `wenart/schema/contracts.py`, `wenart/defaults.yaml`,
+`tests/test_structure_s2_20261213.py` (25 tests: 13 of the first version, 10 of them failing on `54d4743e`, and 12 of the review round; 10 of the 25 fail on `c0fc8a39`),
+`tests/test_structure_s2_tags_20261213.py` (6 tests; 2 fail on `c0fc8a39`).
+Measured (CPU readings of the head against fresh readings of `54d4743e`, before -> after). real19: walls per level L0/L1/L2/L3 53/77/71/78 -> 39/55/56/56; walls on an
+angle 0 -> 2/4/4/4 (L0 1.97 deg 12.8 m + 0.64 deg 19.6 m; L1 2.58 deg x2, 2.16 deg 12.7 m, 0.8 deg 13.6 m); rooms 19/22/23/22 -> 20/22/23/22, L0 area 236.2 -> 259.2
+(the second twin's salon, 22.9 m2, is now a room: the base left it open); windows 9/7/10/10 -> 12/7/11/12 and 36 -> 42 in all; the windows of real19 are all
+inferred at default sizes (no size tag in the drawing), so the count and places are the reader's, not a reading of tags. real17 (1.89 deg and 0.71 deg walls): walls per level
+L-1..L4 35/45/78/78/81/68 -> 35/26/63/63/66/37; rooms and areas L-1..L3 unchanged (147.1/145.7 -> 147.6/174.1/174.1/177.8 -> 177.9); L0 `d_L0_001` (the 1.5 m double door) is back at
+1.50 m, same place, `size_tag_double_leaf`, and no tag door is invented at the porch; the porch's 2.12 m mouth is read as a facade gap (inferred entrance opening
+`o_L0_003`, as an axis-drawn facade would be) and the 1.2 m2 porch behind it is a room "Hol" (new; base had no wall across the mouth); L4: the east room is 15.4 m2 as before and the
+outer terrace ring, whose corner the base left open by a 2 cm gap (the stepped pieces did not meet), is now closed and a 40.1 m2 room "Alan" (area 158.3 -> 198.3 = + 40.1). real20: walls 202 -> 187, angled 5, rooms and
+areas unchanged. Self-check verdict of real19 unchanged (ready, 0 critical, 2 major RC4 as before). Replay real13,real19: ok.
+Lesson (text for lessons add, the coordinator numbers it): "A drawn wall 0.5-3 degrees off the plan's axes is built on its drawn angle when an axis rectangle would drift over its length by more than half its thickness; the same `angled_enough` test serves the face pairs, the filled bands and the openings reader; it is decided once per drawn line (collinear pieces across window and door gaps, not per piece) and every piece is built at the line's angle; near-axis walls that meet end to end are an L corner and one runs through to the far face (never both stop at each other's face), a wall that ends on another's side keeps face + 2 cm; every end is judged on the walls as they came in; and a stage that squares walls within a fixed angle must use that test, or it undoes the wall reader's work."
