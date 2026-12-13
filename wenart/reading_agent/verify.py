@@ -2654,7 +2654,8 @@ def v_completion(cx: Ctx, rec: dict):
         b2, dec, _ = hull_own_work(cx, rec, effect, copy_without=True)
         out = AH.apply_hull(b2, dec, p, {lid: src.decisions(lid)})
         ch = out.get("changed") or {}
-        effect["hull"] = {"outcome": out["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "left_open": ch.get("left_open") or [],
+        effect["hull"] = {"outcome": out["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "lines": wall_lines(b2, ch.get("walls") or []),
+                          "left_open": ch.get("left_open") or [],
                           "labels_left": ch.get("labels_left") or []}
         checks.append(chk("hull_gap_or_label_face", out["outcome"] == "applied", {"walls": len(effect["hull"]["walls"]), "rooms": len(effect["hull"]["rooms"])}))
         if out["outcome"] == "applied":
@@ -3721,7 +3722,9 @@ def hull_second_pass(cx: Ctx, done: dict) -> None:
         _dry_sync(cx)
         merged = AH.merge_passes(first, second)
         ch = merged.get("changed") or {}
-        e["hull"] = {"outcome": merged["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "left_open": ch.get("left_open") or [],
+        e["hull"] = {"outcome": merged["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [],
+                     "lines": list(h.get("lines") or []) + wall_lines(cx.src.building, (second.get("changed") or {}).get("walls") or []),
+                     "left_open": ch.get("left_open") or [],
                      "labels_left": ch.get("labels_left") or []}
         if second.get("outcome") == "applied":
             v["changes_draft"] = True
@@ -3979,14 +3982,37 @@ def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -
     return Ctx(src, cx.draft, questions, cx.p), f"{how}: {Path(folder).name}"
 
 
-def _compare_hull(v: dict, out: dict) -> Optional[dict]:
+def wall_lines(building: dict, ids) -> list:
+    """``[[[x, y], [x, y]], ...]``: the end points of the walls ``ids`` of ``building`` (what a hull closure stands on, the place and not the counter id)."""
+    byid = {w.get("id"): w for w in building.get("walls") or []}
+    return [[[round(float(q), 3) for q in byid[i]["start"][:2]], [round(float(q), 3) for q in byid[i]["end"][:2]]] for i in ids if i in byid]
+
+
+def same_lines(a: list, b: list, tol: float) -> bool:
+    """Two lists of wall lines hold the same closures: as many, and each of one has one of the other with both ends within ``tol`` (either way round)."""
+    if len(a) != len(b):
+        return False
+    rest = list(b)
+    for (p0, p1) in a:
+        hit = next((k for k, (q0, q1) in enumerate(rest)
+                    if (math.dist(p0, q0) <= tol and math.dist(p1, q1) <= tol) or (math.dist(p0, q1) <= tol and math.dist(p1, q0) <= tol)), None)
+        if hit is None:
+            return False
+        rest.pop(hit)
+    return True
+
+
+def _compare_hull(v: dict, out: dict, lines: Optional[list] = None, tol: float = 0.05) -> Optional[dict]:
     """The hull verdict ``v`` against the outcome ``out`` that apply's own function gave the same decision on the draft: ``None`` when they agree
-    (the same walls and rooms), else the hull effect as apply builds it."""
+    (the same closures: by their places within ``tol``, the counter ids are no evidence; the same rooms), else the hull effect as apply builds it
+    (with the end points of its walls in ``lines``)."""
     ch = out.get("changed") or {}
     mine = {"outcome": out["outcome"], "walls": sorted(ch.get("walls") or []), "rooms": sorted(ch.get("rooms") or []), "left_open": ch.get("left_open") or [],
-            "labels_left": ch.get("labels_left") or []}
+            "labels_left": ch.get("labels_left") or [], "lines": lines or []}
     was = (v.get("effect") or {}).get("hull") or {}
-    if sorted(was.get("walls") or []) == mine["walls"] and sorted(was.get("rooms") or []) == mine["rooms"]:
+    here = was.get("lines")
+    walls_agree = same_lines(here, mine["lines"], tol) if here is not None and lines is not None else sorted(was.get("walls") or []) == mine["walls"]
+    if walls_agree and len(was.get("rooms") or []) == len(mine["rooms"]):
         return None
     return mine
 
@@ -4002,6 +4028,7 @@ def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None,
     difference the verdict takes apply's measurement (the effect, the message, ``changes_draft``). A level a pin of the file moves by more than
     ``apply_check_pin_m`` is not checked (the unpinned frame is not the frame the effects hold). Returns the ids of the verdicts that changed. With no
     unpinned reading (``unp`` None) a verdict that would say 'nothing to apply' says that it was not measured against apply's build (``note``)."""
+    from wenart.blender import complete as C
     from wenart.ingest import agent_reading as AR
     from wenart.reading_agent import apply as AP
 
@@ -4010,11 +4037,9 @@ def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None,
             and ((v["effect"].get("op") != "completion") or v["effect"].get("completion") == "hull_wall")]
     if not todo:
         return []
-    moved: set = set()
-    for v in verdicts:
-        e = v.get("effect") or {}
-        if v["verdict"] != REJECTED and e.get("op") == "stacking_anchor" and e.get("shift_m") and math.hypot(*[float(x) for x in e["shift_m"][:2]]) > p["apply_check_pin_m"]:
-            moved |= set(e.get("levels") or [])
+    # the levels the file's anchors actually move (``compose_pins``: the upper plan of an anchor, a plan on the stairs of it): the unpinned reading is not their frame
+    moved = {lv for lv, sh in compose_pins(verdicts, p, cx.src).items()
+             if not isinstance(sh, tuple) or math.hypot(float(sh[0]), float(sh[1])) > p["apply_check_pin_m"]}
     levels = {v["effect"]["level"] for v in todo} - moved
     for v in todo:
         if v["effect"]["level"] in moved:
@@ -4034,13 +4059,14 @@ def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None,
         o = outs.get(v["id"])
         if o is None or v["effect"]["level"] not in levels or o["outcome"] not in ("applied", "confirmed"):
             continue
-        mine = APPLY_CHECKS[v["effect"]["op"]](v, o)
+        mine = APPLY_CHECKS[v["effect"]["op"]](v, o, wall_lines(ub, (o.get("changed") or {}).get("walls") or []), float(C.params()["hull_join_m"]))
         if mine is None:
             continue
         v["effect"]["hull_packet_reading"] = v["effect"].get("hull")
         v["effect"]["hull"] = mine
         v["changes_draft"] = bool(mine["walls"] or mine["rooms"]) or bool(v.get("changes_draft"))
-        v["message"] = (f"{v['effect']['level']}: {o['message']} [measured as apply builds it on this commit's draft; the packet's reading differs there: "
+        lead = re.match(r"^\[inherited from [^\]]*\] ", v["message"])           # the prefix of a decision of the published file stays
+        v["message"] = ((lead.group(0) if lead else "") + f"{v['effect']['level']}: {o['message']} [measured as apply builds it on this commit's draft; the packet's reading differs there: "
                         f"the dry measure on it found {len((v['effect'].get('hull_packet_reading') or {}).get('walls') or [])} wall(s) to close]")
         v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", True, {"walls": len(mine["walls"]), "rooms": len(mine["rooms"])}, None,
                                                          "apply's own function on the draft built what this verdict says")]

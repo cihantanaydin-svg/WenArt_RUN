@@ -656,6 +656,36 @@ def test_s6_review4_a_hull_is_also_measured_as_apply_builds_it_on_the_draft():
     again = [copy.deepcopy(x) for x in VF.verify_all(same, [hull]).values()]
     before = copy.deepcopy(again)
     assert VF.apply_check(same, VF.Ctx(Source("p", copy.deepcopy(draft), {}), {}, [], VF.params()), again, 4, "m") == [] and again == before
-    anchor = {"id": "pa", "verdict": VF.INFERRED, "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "shift_m": [1.0, 0.0]}}
-    moved = [copy.deepcopy(x) for x in VF.verify_all(cx, [hull]).values()] + [anchor]
-    assert VF.apply_check(cx, unp, moved, 4, "m") == [] and moved[0]["effect"]["hull"]["walls"] == []
+    assert verdicts[0]["effect"]["hull"]["lines"] == [[[2.85, 0.0], [3.15, 0.0]]], "the verdict names the places of the closures"
+
+
+def test_s6_review5_closures_are_compared_by_place_a_pinned_level_alone_is_skipped_and_the_inherited_prefix_stays():
+    """C1: two closures of equal count at different places are a difference (counter ids are no evidence); C2: of the two levels an anchor names only the
+    one it moves is skipped; C3: the rewritten message keeps the '[inherited from round N, pNNN]' prefix."""
+    import copy
+
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    v = {"effect": {"hull": {"walls": ["w_L0_f1_1"], "rooms": [], "lines": [[[2.85, 0.0], [3.15, 0.0]]]}}}
+    out = {"outcome": "applied", "changed": {"walls": ["w_L0_f1_1"], "rooms": []}}
+    assert VF._compare_hull(v, out, [[[3.15, 0.0], [2.86, 0.0]]], 0.05) is None, "the same closure, the other way round, a centimetre off"
+    other = VF._compare_hull(v, out, [[[5.0, 0.0], [5.3, 0.0]]], 0.05)
+    assert other is not None and other["lines"] == [[[5.0, 0.0], [5.3, 0.0]]], "the same counter id at another place is a difference"
+    assert VF._compare_hull(v, {"outcome": "applied", "changed": {"walls": ["w_L0_f1_1", "w_L0_f1_2"], "rooms": []}},
+                            [[[2.85, 0.0], [3.15, 0.0]], [[0.0, 0.0], [0.3, 0.0]]], 0.05) is not None
+
+    pinned, draft = _joined_and_apart()
+    hull = {"id": "ph", "kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}, "reason": "close the slit", "confidence": 0.5}
+    cx = _file_cx(copy.deepcopy(pinned))
+    unp = VF.Ctx(Source("p", copy.deepcopy(draft), {}), {}, [], VF.params())
+    def anchor(levels):
+        return {"id": "pa", "verdict": VF.INFERRED, "effect": {"op": "stacking_anchor", "levels": levels, "shift_m": [1.0, 0.0], "measured": True}}
+
+    assert set(VF.compose_pins([anchor(["L0", "L1"])], cx.p, cx.src)) == {"L1"}, "an anchor moves the upper storey it names, not the lower"
+    verdicts = [copy.deepcopy(x) for x in VF.verify_all(cx, [hull]).values()]
+    verdicts[0]["message"] = "[inherited from round 4, p040] " + verdicts[0]["message"]
+    assert VF.apply_check(cx, unp, verdicts + [anchor(["L0", "L1"])], 4, "m") == ["ph"], "L0 is named by the anchor but does not move: it is measured"
+    assert verdicts[0]["message"].startswith("[inherited from round 4, p040] L0: "), verdicts[0]["message"]
+    again = [copy.deepcopy(x) for x in VF.verify_all(cx, [hull]).values()]
+    assert VF.apply_check(cx, unp, again + [anchor(["L1", "L0"])], 4, "m") == [] and again[0]["effect"]["hull"]["walls"] == [], "the level the anchor moves is skipped"
