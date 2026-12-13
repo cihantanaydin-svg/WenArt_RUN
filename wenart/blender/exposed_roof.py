@@ -82,10 +82,16 @@ def covered_by(building: dict, level_id: str, outlines: dict):
 
 def _spaces(building: dict, platforms) -> list[dict]:
     """The outdoor spaces and platforms of the site (``site.outdoor_spaces``, ``site.platforms``, the built site's
-    ``platforms``), one record per id with a polygon: ``{"id", "level_id", "z", "poly"}`` (pure)."""
+    ``platforms``), one record per id with a polygon: ``{"id", "level_id", "z", "poly"}`` (pure). A ``roof_only`` record (a
+    canopy over a door, a roof surface; round S7) has no slab of its own and is never one of them: an exposed-roof surface is
+    owned by this module (round M1), so such a record neither stops the roof finish nor counts as a platform."""
+    from wenart.blender import site as SITE
+
     seen, out = set(), []
     site = building.get("site") or {}
-    for rec in list(site.get("outdoor_spaces") or []) + list(site.get("platforms") or []) + list(platforms or []):
+    recs = SITE.ground_platforms(site.get("outdoor_spaces") or []) + SITE.ground_platforms(site.get("platforms") or []) \
+        + SITE.ground_platforms(platforms or [])
+    for rec in recs:
         if not isinstance(rec, dict) or len(rec.get("polygon") or []) < 3 or rec.get("id") in seen:
             continue
         poly = _poly(rec["polygon"])
