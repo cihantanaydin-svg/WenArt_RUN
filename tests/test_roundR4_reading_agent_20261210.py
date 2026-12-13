@@ -198,8 +198,8 @@ def test_cause2_a_proposal_that_needs_no_earlier_one_says_so_and_the_order_is_ke
     cx.src.building["walls"].append({"id": "wn", "level_id": "L0", "start": [0, 5], "end": [5, 5], "thickness": 0.2})
     done = VF.verify_all(cx, [ROOM, WALL])
     assert done[0]["verdict"] == VF.INFERRED and not done[0]["effect"].get("rests_on"), "the wall stands already: nothing to rest on"
-    # (a hull_wall completion that names no drawn line is applied after the walls and after the rooms: tier 2.5, round S6 review 2)
-    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 2.5]  # round S6: a hull completion that names no drawn line comes after the walls and after the rooms
+    # (a hull_wall completion that names no drawn line is applied after the walls and after the rooms: tier 1.5, round S6; a second pass follows the rooms, review 3)
+    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 1.5]  # round S6: a hull completion that names no drawn line comes after the walls and before the rooms (and once more after them)
     anchor = {"id": "a", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {}}
     assert VF.tier_of(anchor) == 0
 

@@ -159,3 +159,23 @@ def apply_hull(building: dict, dec: dict, p: dict, decisions=None) -> dict:
     return AR.outcome(dec, "applied", f"the hull of {lid} is closed along the drawn lines: {len(walls_made)} wall(s) {', '.join(walls_made[:6])} (inferred)"
                       + (f"; {len(rooms_made)} room(s) {', '.join(rooms_made[:6])} for the labels that now have a closed face" if rooms_made else ""),
                       {"walls": walls_made, "rooms": rooms_made, "exterior": joined, "left_open": m["rejected"], "labels_left": left})
+
+
+def merge_passes(first: dict, second: dict) -> dict:
+    """Round S6 (review 3): the hull of a level is applied twice, once after the walls of the file (tier 1.5: a room of the file may rest on it) and once
+    after the rest (the rooms a ``room_add`` of the file built are rooms behind a line that no label or room held at the first pass). One outcome:
+    the walls, rooms and joined walls of both passes, what is left open and the labels left as the second pass says (it sees the most). ``applied``
+    when either pass built something, else ``confirmed``. ``first`` and ``second`` are ``apply_hull`` outcomes of the same decision on the same reading."""
+    a, b = first.get("changed") or {}, second.get("changed") or {}
+    built = second.get("outcome") == "applied"
+    out = dict(first)
+    changed = {k: list(a.get(k) or []) + [x for x in (b.get(k) or []) if x not in (a.get(k) or [])] for k in ("walls", "rooms", "exterior")}
+    changed["left_open"] = b.get("left_open") if second.get("outcome") in ("applied", "confirmed") else a.get("left_open") or []
+    changed["labels_left"] = b.get("labels_left") if second.get("outcome") in ("applied", "confirmed") else a.get("labels_left") or []
+    if built:
+        out["outcome"] = "applied"
+        out["message"] = (first["message"] + "; after the rooms of the file, once more: " + second["message"]) if first.get("outcome") == "applied" else second["message"]
+    out["changed"] = changed if (changed["walls"] or changed["rooms"] or changed["left_open"] or changed["labels_left"]) else None
+    if out["changed"] is None:
+        out.pop("changed")
+    return out

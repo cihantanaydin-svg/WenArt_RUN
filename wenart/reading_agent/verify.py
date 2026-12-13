@@ -3696,6 +3696,37 @@ def dry_apply(cx: Ctx, v: dict) -> list:
     return entries
 
 
+def hull_second_pass(cx: Ctx, done: dict) -> None:
+    """Round S6 (review 3): the hull of a level is applied once more after the rest of the file, as ``apply_building`` does (``agent_hull.merge_passes``):
+    a room a ``room_add`` of the file built is a room behind a line no label or room held at the first pass. Measured on the dry reading (the first
+    pass and the rest stand in it), the two passes are the one effect the verdict carries (``effect.hull``); a verdict that had nothing to apply is
+    ``changes_draft`` true when the second pass builds."""
+    from wenart.ingest import agent_hull as AH
+
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or {}
+        if v["verdict"] == REJECTED or e.get("op") != "completion" or e.get("completion") != "hull_wall" or not e.get("level") or "hull" not in e:
+            continue
+        lid = e["level"]
+        dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
+               "model": None, "round": cx.round, "confidence": v.get("confidence")}
+        h = e["hull"]
+        first = {"outcome": h.get("outcome"), "message": v["message"], "changed": {k: list(h.get(k) or []) for k in ("walls", "rooms", "left_open", "labels_left")}}
+        second = AH.apply_hull(cx.src.building, dec, cx.p, {lid: cx.src.decisions(lid)})
+        _dry_sync(cx)
+        merged = AH.merge_passes(first, second)
+        ch = merged.get("changed") or {}
+        e["hull"] = {"outcome": merged["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "left_open": ch.get("left_open") or [],
+                     "labels_left": ch.get("labels_left") or []}
+        if second.get("outcome") == "applied":
+            v["changes_draft"] = True
+            v["message"] += f"; after the rooms of the file, once more: {second['message']}"
+            for c in v.get("checks") or []:
+                if c.get("name") == "hull_gap_or_label_face":
+                    c["ok"], c["value"] = True, {"walls": len(e["hull"]["walls"]), "rooms": len(e["hull"]["rooms"])}
+
+
 def undry(cx: Ctx) -> None:
     """Put the reading back as the packet holds it: every list the dry run wrote is the snapshot taken before the first dry decision."""
     if cx.dry_snap is not None:
@@ -3782,6 +3813,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                 v["message"] += (f" [rests on the accepted proposal(s) {', '.join(ids)}: the wall(s) {', '.join(sorted({x['wall'] for x in rest if x['wall']}))} "
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
+    hull_second_pass(cx, done)
     undry(cx)
     if not mirrored:
         mirror_pairs(cx, done)

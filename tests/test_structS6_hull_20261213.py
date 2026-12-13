@@ -324,7 +324,7 @@ def test_s6_cause1_no_closure_without_a_room_or_label_behind_it_and_a_hull_compl
     eff = {"op": "completion", "completion": "hull_wall", "level": "L0", "target": "L0"}
     assert VF.recorded_only(eff) is False
     assert VF.recorded_only({"op": "completion", "completion": "roof_flat"}) is True, "the other completions are still the planner's"
-    assert OD.tier_of_effect(eff) == OD.HULL_TIER and OD.HULL_TIER > 2, "after every wall, room and opening of the file"
+    assert OD.tier_of_effect(eff) == OD.HULL_TIER and 1 < OD.HULL_TIER < 2, "after every wall, before a room or an opening (a second pass follows the rest)"
     assert OD.tier_of_rec({"kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}}, lambda ref: False) == OD.HULL_TIER
 
 
@@ -465,8 +465,9 @@ def _slit_building():
 
 
 def test_s6_review2_the_hull_sees_the_room_a_decision_of_the_same_file_adds_in_every_file_order():
-    """Review 2, B (UL823): the hull is applied after the rest of the file, so a room a ``room_add`` of the same file builds is a room behind its line,
-    in verify's dry apply and in apply alike, whatever the order the reader wrote the decisions in."""
+    """Review 2, B (UL823), review 3 (1): the hull is applied after the walls (tier 1.5: a room of the file may rest on it) and once more after the rest
+    of the file, so a room a ``room_add`` of the same file builds is a room behind its line, in apply, whatever the order the reader wrote the decisions
+    in; the two passes are one outcome."""
     from wenart.ingest import agent_build as AB
     from wenart.ingest import agent_hull as AH
     from wenart.ingest import agent_reading as AR
@@ -477,16 +478,63 @@ def test_s6_review2_the_hull_sees_the_room_a_decision_of_the_same_file_adds_in_e
     room = {"id": "i4_p7", "kind": "room_add", "label": "inferred", "reason": "r", "model": "m", "round": 4, "confidence": 0.5,
             "effect": {"op": "room_add", "level": "L0", "at": [3.0, 2.0], "target": "ALPHA", "size": "medium", "label": "ALPHA"}}
     hull = _hull_dec()
-    assert [d["id"] for d in sorted([hull, room], key=lambda d: OD.tier_of_effect(d["effect"]))] == ["i4_p7", "i4_p41"]
+    assert [d["id"] for d in sorted([hull, room], key=lambda d: OD.tier_of_effect(d["effect"]))] == ["i4_p41", "i4_p7"]
     for order in ([hull, room], [room, hull]):
         b = _slit_building()
         outs = AR.apply_building(b, {"decisions": order, "model": "m", "round": 4})
-        assert [o["outcome"] for o in outs] == ["applied", "applied"] and [o["id"] for o in outs] == ["i4_p7", "i4_p41"], outs
+        assert [o["id"] for o in outs] == ["i4_p41", "i4_p7"] and [o["outcome"] for o in outs] == ["applied", "applied"], outs
+        assert outs[0]["changed"]["walls"] == ["w_L0_f1_1"], outs[0]
         assert [x["id"] for x in b["walls"] if "_f1_" in x["id"]] == ["w_L0_f1_1"] and [r["id"] for r in b["rooms"]] == ["r_L0_a1"]
         # the next round (the same file again, on the applied reading): nothing more to close, the same decisions are confirmed
         again = AR.apply_building(b, {"decisions": order, "model": "m", "round": 5})
         assert all(o["outcome"] == "confirmed" for o in again), again
 
+
+def _file_cx(b):
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    cx = VF.Ctx(Source("p", b, {}), {}, [], VF.params())
+    cx.round = 4
+    things = {"L0": SR.Thing(id="L0", kind="level", level="L0"),
+              "MTEXT:AA": SR.Thing(id="MTEXT:AA", kind="text", level="L0", bpoints=[(2.0, 2.0)], text="ALPHA", data={"layer": "0"})}
+
+    def thing(ref, *k):
+        if ref not in things:
+            raise VF.Reject(ref)
+        return things[ref]
+
+    cx.thing = thing
+    return cx
+
+
+def test_s6_review3_a_room_add_that_only_the_hull_closes_is_accepted_and_the_slit_case_still_closes():
+    """Review 3, 1: moving the hull after the rooms made a room_add whose face only the level hull closes 'rejected' (no closed face). The hull keeps tier
+    1.5 and is applied once more after the rest: both cases hold in both file orders, in verify (one effect) and in apply, and verify's walls are apply's."""
+    import copy
+
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import verify as VF
+
+    hull = {"id": "ph", "kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}, "reason": "close the corner", "confidence": 0.5}
+    for make, size in ((_hull_building, "large"), (_slit_building, "medium")):
+        room = {"id": "pr", "kind": "room_add", "points_at": ["MTEXT:AA"], "answer": {"area_range": size}, "reason": "the salon", "confidence": 0.8}
+        for order in ([room, hull], [hull, room]):
+            b = make()
+            b.setdefault("level_marks", [])
+            b.setdefault("documents", [])
+            b["levels"][0].update(order=0, elevation=0.0)
+            done = VF.verify_all(_file_cx(copy.deepcopy(b)), copy.deepcopy(order))
+            by = {v["id"]: v for v in done.values()}
+            assert by["pr"]["verdict"] != VF.REJECTED, (make.__name__, by["pr"]["message"])
+            assert by["ph"]["verdict"] != VF.REJECTED and by["ph"]["changes_draft"] is True and by["ph"]["effect"]["hull"]["walls"], by["ph"]
+            decs = [{"id": "i4_" + d["id"], "kind": d["effect"].get("op"), "label": d["verdict"], "reason": "r", "model": "m", "round": 4, "confidence": 0.5,
+                     "effect": d["effect"]} for d in done.values() if d["verdict"] != VF.REJECTED]
+            outs = AR.apply_building(b, {"decisions": decs, "model": "m", "round": 4})
+            hull_out = next(o for o in outs if o["op"] == "completion")
+            assert hull_out["outcome"] == "applied", outs
+            assert sorted(hull_out["changed"]["walls"]) == sorted(by["ph"]["effect"]["hull"]["walls"]), (make.__name__, hull_out["changed"], by["ph"]["effect"]["hull"])
 
 def test_s6_review2_s2_one_tag_one_line_a_partition_behind_a_tagged_facade_gets_no_opening():
     """The numbers of a tag stand 0.27 m off the facade, the code under them; a built wall the facade is: a parallel line behind it (or just in front of
