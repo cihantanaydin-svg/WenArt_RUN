@@ -664,8 +664,20 @@ def _span_blocked(level, o: dict, wall: dict, axis, nlo: float, nhi: float, n_o:
             xs, _xn = _local(x["center"][:2], axis)
             if abs(xs - (nlo + nhi) / 2.0) < (nhi - nlo) / 2.0 + r - 0.02:
                 return True
-        elif band.distance(Point(x["center"][:2])) < max(r - 0.02, 0.05) + th:
-            return True
+        else:
+            # S2 review (13 Dec 2026, real17's double door set back in a porch whose 2.1 m mouth is an opening on the
+            # facade a metre in front of it): an opening on another wall blocks the widened span only where its own
+            # span (along its own wall) reaches it, never by a circle of its half-width around its centre
+            wx = level.walls.get(x.get("wall_id"))
+            ax2 = _axis(wx) if wx else None
+            if ax2 is not None:
+                (bx, by), (vx, vy), _l2 = ax2
+                cx, cy = x["center"][:2]
+                span = LineString([(cx - vx * r, cy - vy * r), (cx + vx * r, cy + vy * r)])
+                if span.distance(band) < th + float(wx.get("thickness") or 0.2) / 2.0:
+                    return True
+            elif band.distance(Point(x["center"][:2])) < max(r - 0.02, 0.05) + th:
+                return True
     return False
 
 
