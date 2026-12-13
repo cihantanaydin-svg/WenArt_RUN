@@ -90,6 +90,18 @@ SPACE_WORDS: tuple[tuple[str, Optional[str], str], ...] = (
     ("courtyard", None, r"\b(avlu|courtyard\b|innenhof\b)"),
 )
 # Words that name something else outdoors (built by their own rules): parking, pools, gardens and lawns.
+# 13 Dec 2026 (round S7, real13's 'GEZİLEMEYEN TERAS': "terrace that cannot be walked" was built as a 2.5 m stone platform
+# with railings and an outside stair): words that say nobody walks the space; folded text, a Turkish word at a word start
+# (inflected), the others as whole words. A space of a kind in ``NON_WALKABLE_KINDS`` with one of them is a roof surface.
+NON_WALKABLE_WORDS: tuple[str, ...] = (
+    r"\b(gezilemey|gezilemez|girilemey|girilemez|erisilemey|erisilemez|ulasilamay|kullanima kapali)",
+    r"\b(non[- ]?walkable|not walkable|unwalkable|non[- ]?accessible|not accessible|inaccessible)\b",
+    r"\b(nicht begehbar|unbegehbar|nicht zugaenglich|nicht betretbar)\b",
+    r"\b(non praticable|non accessible|inaccessible|non pratic)\b",
+    r"\b(no transitable|no accesible|inaccesible|non calpestabile|non accessibile|inaccessibile)\b",
+)
+NON_WALKABLE_KINDS = ("terrace", "balcony", "deck", "patio")
+_NON_WALKABLE_RE = [re.compile(p) for p in NON_WALKABLE_WORDS]
 NOT_SPACE_RE = re.compile(r"\b(otopark|park yeri|garaj|car porch|carport|parking|garage|stellplatz|havuz|pool|piscine|"
                           r"schwimmbad)\b")
 _SPACE_RE = [(kind, cover, re.compile(p)) for kind, cover, p in SPACE_WORDS]
@@ -154,7 +166,12 @@ def space_kind(label) -> Optional[dict]:
     for kind, cover, pattern in _SPACE_RE:
         m = pattern.search(text)
         if m:
-            return {"kind": kind, "cover": cover, "word": m.group(0).strip()}
+            out = {"kind": kind, "cover": cover, "word": m.group(0).strip(), "walkable": True}
+            if kind in NON_WALKABLE_KINDS:
+                nw = next((r.search(text) for r in _NON_WALKABLE_RE if r.search(text)), None)
+                if nw is not None:
+                    out.update(walkable=False, not_walkable_word=nw.group(0).strip())
+            return out
     return None
 
 
@@ -1242,6 +1259,21 @@ def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict,
             "label_distance_m": round(dist, 2), "building_cut": cut}, ""
 
 
+def roof_surface(space: dict, why: str) -> dict:
+    """The roof surface of a terrace labelled as not walkable (round S7, 13 Dec 2026; real13's 'GEZİLEMEYEN TERAS'; pure):
+    a flat roof slab at the space's floor line covering its whole outline, in the house roof's covering, with no beams,
+    posts, floor, railing or steps (``covering`` ``roof``)."""
+    ring = _ccw(space["polygon"])
+    thick = SPACE["slab_t"]
+    top = float(space["z"])
+    return {"kind": "light_roof", "polygon": [[round(x, 4), round(y, 4)] for x, y in ring],
+            "area_m2": space["area_m2"], "roof_area_m2": space["area_m2"], "shaped": "the space's own outline",
+            "top_z": round(top, 3), "thickness": thick, "fall": 0.0, "plane": None, "open_edges": [], "posts": [],
+            "covering": "roof", "inferred": True,
+            "reason": f"roof surface of {space['id']}: a flat {thick:g} m slab in the house roof's covering at {top:+.2f} m; {why}; "
+                      f"no floor, railing or steps (inferred)"}
+
+
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
                    doors: Sequence[dict], gz, inferred: list, warnings: list,
                    params: Optional[dict] = None) -> list[dict]:
@@ -1366,7 +1398,9 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                                        always=str(method or "").startswith("rectangle"), anchor=a["anchor"])
         poly = _coords(sp)
         area = round(sp.area, 3)
-        on = space_doors(poly, level_id, doors)
+        # 13 Dec 2026 (round S7): nobody walks a terrace its label says is not walkable: no door lands on it
+        walkable = sk.get("walkable", True)
+        on = space_doors(poly, level_id, doors) if walkable else []
         # 27 Nov 2026 (audit fix round 5a, R16; wenart.ingest.outdoor_checks): an upper rectangle no door lands on whose
         # own mark (outside the storey) is a lower floor is the space below seen from above: not built, a finding on
         # site.outdoor_spaces_refused (by area: a re-run gives the same); 28 Nov 2026 (fix-up decision): a space a door
@@ -1374,7 +1408,8 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         # (the doorless spaces are findings once every door is read, ``outdoor_checks.unreached``); an inferred upper
         # space stays within reach of the storeys under it
         from wenart.ingest import outdoor_checks as OC
-        landed = OC.landing_doors(building, a, level_id, poly, [d["id"] for d in on], site.get("areas") or [])
+        landed = OC.landing_doors(building, a, level_id, poly, [d["id"] for d in on], site.get("areas") or []) \
+            if walkable else []
         refused, r16 = OC.verdict(a, sk["kind"], level_id, by_id, ground_id, method, poly, st["m2"] if st else None,
                                   landed, site.get("areas") or [], marks, space_kind, outline)
         if refused:
@@ -1406,7 +1441,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 poly, why = up["polygon"], f"{why}; {up['reason']}"
                 sp = _shp(poly)
                 area = round(sp.area, 3)
-                on = space_doors(poly, level_id, doors)
+                on = space_doors(poly, level_id, doors) if walkable else []
         # the floor: a level mark inside, else the doors' thresholds, else the level's floor
         # 27 Nov 2026 (audit H5): a ground mark the reader found in the space (``outdoor_area``) is its floor too
         inside = [m for m in marks if m.get("level_id") in (None, level_id) and m.get("point") is not None
@@ -1459,6 +1494,15 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                                        reason="the building (its level's wall outline and rooms) is cut out of an inferred "
                                               "rectangle (round S7)" if str(method or "").startswith("rectangle") else
                                               "the building's wall outline and rooms are cut out of the space")
+        if not walkable:
+            # 13 Dec 2026 (round S7, real13's 'GEZİLEMEYEN TERAS'): a space labelled as not walkable is a roof surface: a
+            # flat roof slab at its floor line, no floor, railing, steps or landing door
+            rec.update(roof_only=True, walkable=False, elevated=False, steps=None)
+            rec["roof"] = roof_surface(rec, f"its label says nobody walks it ('{sk.get('not_walkable_word')}')")
+            rec["not_walkable"] = {"rule": OC.ROOF_SURFACE_RULE, "word": sk.get("not_walkable_word"),
+                                   "reason": f"the label {a.get('label')!r} says the {sk['kind']} is not walkable: a roof "
+                                             f"surface, built as a flat roof slab at {z:+.2f} m; no floor, railing, "
+                                             f"steps or landing door"}
         if r16:
             rec["finding"] = {"rule": OC.RULE, "reason": r16}     # 28 Nov 2026 (R16 fix-up): built, with its finding
         if upper_rec is not None:
@@ -1488,7 +1532,11 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
     for why in join_stacked_posts(out):
         inferred.append({"item": "outdoor space column", "value": None, "reason": why})
     for s in out:
-        if s.get("roof_only"):                         # a canopy wrote its own reason (round S7)
+        if s.get("roof_only"):
+            if s.get("kind") != "canopy":              # a canopy wrote its own reason (round S7)
+                s["reason"] = (f"{s['kind']} '{s['label']}' on {s['level_id']}: {s['area_m2']:.2f} m², {s['method']}; "
+                               + (s.get("not_walkable") or {}).get("reason", "a roof surface") + " (inferred)")
+                inferred.append({"item": f"outdoor space {s['id']}", "value": s["polygon"], "reason": s["reason"]})
             continue
         sz = f"{s['area_m2']:.2f} m²" + (f" (stated {s['stated_area_m2']:.2f} m²)" if s["stated_area_m2"] else "")
         what = (f"{s['kind']} '{s['label']}' on {s['level_id']}: {sz}, {s['method']}; floor {s['z']:+.2f} m "

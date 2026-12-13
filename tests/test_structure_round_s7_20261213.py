@@ -31,12 +31,23 @@ def _canopy(n):
 @pytest.mark.parametrize("label", ["GİRİŞ SAÇAĞI", "Entrance canopy", "Vordach", "Auvent d'entrée", "Marquesina", "Pensilina"])
 def test_a_canopy_word_names_a_canopy_in_every_language_never_a_porch_with_a_floor(label):
     sk = OD.space_kind(label)
-    assert sk["kind"] == "canopy" and sk["cover"] == "roof"
+    assert sk["kind"] == "canopy" and sk["cover"] == "roof" and sk["walkable"]
 
 
 def test_a_porch_word_stays_a_porch():
     for label in ("SUNDURMA", "Front porch", "Portico"):
         assert OD.space_kind(label)["kind"] == "porch", label
+
+
+@pytest.mark.parametrize("label", ["GEZİLEMEYEN TERAS", "Non-walkable terrace", "Terrasse nicht begehbar",
+                                   "Balcony not accessible", "Terrasse inaccessible", "TERAS gezilemez"])
+def test_a_not_walkable_word_marks_a_terrace_as_not_walkable_in_every_language(label):
+    sk = OD.space_kind(label)
+    assert sk["kind"] in ("terrace", "balcony") and sk["walkable"] is False and sk["not_walkable_word"], sk
+
+
+def test_a_plain_terrace_is_walkable():
+    assert OD.space_kind("TERAS")["walkable"] is True and OD.space_kind("Roof terrace")["walkable"] is True
 
 
 # ------------------------------------------------------------------------------------------------ the canopy
@@ -138,6 +149,33 @@ def test_the_visitor_checks_ask_nothing_of_a_roof_with_no_floor():
     assert not [f for f in findings if _canopy(n)["id"] in str(f.get("target"))], findings
 
 
+# ------------------------------------------------------------------------------------------------ not walkable
+def _nonwalk_building():
+    b = _l_building(label="NON-WALKABLE TERRACE")
+    return b
+
+
+def test_a_terrace_labelled_as_not_walkable_is_a_roof_surface_with_no_floor_railing_steps_or_door():
+    n = M.infer_levels(_nonwalk_building())
+    t = n["site"]["outdoor_spaces"][0]
+    assert t["kind"] == "terrace" and t["roof_only"] and t["walkable"] is False and t["doors"] == []
+    assert t["not_walkable"]["word"] and "not walkable" in t["not_walkable"]["reason"]
+    roof = t["roof"]
+    assert roof["covering"] == "roof" and roof["posts"] == [] and roof["open_edges"] == []
+    assert roof["top_z"] == pytest.approx(t["z"]) and roof["area_m2"] == pytest.approx(t["area_m2"])
+    ent = {e["door_id"]: e for e in n["site"]["entrances"]}
+    assert ent["d_garden"].get("onto") is None and ent["d_side"].get("onto") is None   # it is nobody's landing
+    pf = next(p for p in S.platforms(n["site"]) if p["id"] == t["id"])
+    assert pf["roof_only"] and pf["steps_edge"] is None and pf["railing_edges"] == []
+    assert {q["part"] for q in S.platform_parts(pf, {"points": [], "kind": "flat", "z": 0.0})} <= {"roof", "beams"}
+
+
+def test_the_same_terrace_without_the_word_is_walkable_with_its_doors_and_steps():
+    n = M.infer_levels(_l_building(label="TERAS"))
+    t = n["site"]["outdoor_spaces"][0]
+    assert not t.get("roof_only") and sorted(t["doors"]) == ["d_garden", "d_side"]
+
+
 # ------------------------------------------------------------------------------------------------ doors and rectangles
 def test_an_interior_door_is_never_the_landing_of_a_space_it_stands_next_to():
     b = _l_building()
@@ -191,4 +229,3 @@ def test_the_entrance_kit_adds_no_second_canopy_under_a_drawn_one():
     z2, _ = FA.canopy_height(e, next(o for o in plain["openings"] if o["id"] == "d_front"), plain["levels"][0], 2.1,
                              plain, plain["levels"], None, face)
     assert z2 is not None, "without a drawn canopy the kit's own canopy stands"
-

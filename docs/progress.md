@@ -13748,3 +13748,49 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S7: a canopy is a roof over its door; an inferred outdoor rectangle stays outside; a non-walkable terrace is a roof (13 Dec 2026)
+
+**Cause (real13 diagnosis #4 and #7, measured on the stored reading).** (1) The word list of `wenart/levels/outdoor.py` put a
+canopy and a porch in one kind, so a "entrance canopy" label became a roofed porch with a floor (L3: 25.5 m², reaching into a
+bathroom the wall outline leaves out) or a deck with steps (L0). (2) `doors_near` took every door inside the rectangle as a
+landing, so an interior door of that bathroom, a window and a lift door "landed" on the porch and the A-R16 refusal was skipped.
+(3) The inferred rectangle was cut only against a part of the building, never against the whole outline. (4) A terrace labelled
+not walkable was built as a walkable platform with a stair (M10 O1 critical, no door opens onto it).
+
+**Rule.** A canopy label makes a roof over its door only: no floor, no railing, no steps. It sits on the storey whose outer door it
+covers (the label's own storey, or the one under it when the label is on the storey above), its size comes from the label's
+outline, a stated area or the default rectangle (door width + 2 x side, depth from the label's distance to the door, clamped), and
+the building outline is cut out of it. One roof per door (the lowest storey's label wins); a canopy with no outer door in reach is
+refused with the reason (`S7-canopy`), not built. An outdoor region counts a door as its landing only when that door is in an outer
+wall with the space on its outer side (`faces_outdoors`). An inferred outdoor rectangle never crosses the building outline: the part
+that holds the label's anchor is kept (`S7-outside`, logged as `building_cut`). A terrace, balcony, deck or patio whose label says
+it is not walkable (language-neutral table `NON_WALKABLE_WORDS`, no word in any rule) is a roof surface with no floor, railing or
+stair and no landing door (`S7-roof-surface`). The facade's entrance canopy kit adds no second canopy under a drawn one.
+
+**Thresholds** (`wenart/defaults.yaml` `levels:` and `levels/rules.py` `BUILTIN_PARAMS`, read through `outdoor.SPACE["canopy_*"]`
+and the brief's `params`): `canopy_door_reach_m` 4.5, `canopy_depth_m` 1.5, `canopy_depth_min_m` 0.8, `canopy_depth_max_m` 4.0,
+`canopy_side_m` 0.5, `canopy_head_gap_m` 0.10, `canopy_label_margin_m` 0.3.
+
+**Files.** `wenart/levels/outdoor.py` (vocabulary, `canopy_space`, `building_cut`, `roof_surface`, the branches of
+`outdoor_spaces`), `wenart/ingest/outdoor_checks.py` (`faces_outdoors`, rules), `wenart/levels/model.py` (params passed, a roof is no
+facade landing), `wenart/blender/site.py` (`roof_only` platform: roof and edge beams only), `wenart/blender/outdoor_review.py` (the
+visitor checks ask nothing of a roof), `wenart/blender/facade.py` (kit canopy not doubled), `wenart/levels/rules.py`,
+`wenart/defaults.yaml`. Records `site.outdoor_spaces[*]` carry `roof_only`, `walkable`, `covers_doors`, `door_level_id`, `canopy`,
+`not_walkable`, `building_cut` with the rule and the reason.
+
+**Tests.** `tests/test_structure_round_s7_20261213.py` (generated plans, no project word; they fail at 54d4743e and pass here).
+
+**Measured** (the stored readings of the 20 projects through `infer_levels`, the site platforms and the M10 review). Only real13 and
+real11 change; real19 and the other 17 are identical. real13 outdoor regions per level before -> after: L0 4 -> 4, L1 2 -> 2,
+L2 2 -> 2, L3 3 -> 2, L4 3 -> 3; regions with a floor: L0 4 -> 2, L1 2 -> 2, L2 2 -> 2, L3 3 -> 2, L4 3 -> 3. The L0 canopy is a
+2.94 m² roof at the L0 floor, the non-walkable terrace is a roof only, the L3 canopy is refused (no outer door of L3 or L2 within
+4.5 m); refused list 6 -> 7. M10 findings 3 -> 1 (the two on `os_L3_giris_sacagi` and the pod's `o_L0_gezilemeyen_teras` O1 are gone;
+the remaining O1 on the L4 shared terrace is another cause). Side effects: the door that landed on the non-walkable terrace is now
+a door into the air (a finding for the architect); real11's L-1 canopy is a 10.04 m² roof at -0.80 (was a 53.6 m² porch) and its
+door `d_L-1_019` shows "below the ground" until the ground round lowers the terrain.
+
+Lesson (text for lessons add, the coordinator numbers it): A label that names a roof over an entrance is a roof over its outer
+door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the
+landing of an outdoor region only through an outer wall that faces the region. A terrace the label says nobody can walk on is a roof
+surface. The word tables carry the languages; no rule holds a word.

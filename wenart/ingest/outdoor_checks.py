@@ -54,6 +54,7 @@ LOW_SILL_M = 0.60               # a window this near the floor facing a doorless
 RULE = "A-R16"
 CANOPY_RULE = "S7-canopy"       # 13 Dec 2026 (round S7): a canopy is a roof over its door (its refusals are made again on every run)
 OUTSIDE_RULE = "S7-outside"     # ... an inferred rectangle stays outside the building, a door lands through an outer wall only
+ROOF_SURFACE_RULE = "S7-roof-surface"   # ... a space labelled as not walkable is a roof surface
 RULES = (RULE, CANOPY_RULE)     # the refusals the levels model makes again on every run
 OPEN_AIR_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
 DOOR_PROBE_M = 0.3              # S7: the two sides of a door are read this far off its wall's centre line
