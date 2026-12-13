@@ -1049,3 +1049,47 @@ def check_agent_completions(building) -> list:
         elif not _text(row.get("target")):
             out.append(f"{where}: target is missing")
     return out
+
+
+def _rgb3(v) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == 3 and all(_num(c) and c > 0 for c in v)
+
+
+def check_white_balance_project(rec, where: str = "white_balance_project", require_decision: bool = True) -> list:
+    """The render manifest's ``white_balance_project`` record (looks round L1, 13 Dec 2026; written by
+    ``render.Look.lock_project_whitepoint``, read by ``render.load_project_whitepoint`` /
+    ``previous_whitepoint_usable`` of the next render, by ``Look._view_white`` and by ``run/ab.py``): ``whitepoint`` is
+    None or three positive numbers; ``source`` is text; a record that took the interior meter lists its
+    ``candidates`` with the ``rejected`` reason (None or text) and says in ``decision`` which camera set the white
+    point and why; ``exterior_daylight`` (the white point of the scene's own daylight that every view under the exterior
+    sky takes) is None or has ``whitepoint`` (three positive numbers) and ``source`` text; ``exterior_daylight_views``
+    (written with the manifest) is None or a list of names. A stored record that breaks this is metered again, not
+    reused (``render.previous_whitepoint_usable``; with ``require_decision`` False, because a record of an older run has no
+    ``decision`` to ask for: a record the code writes now always has one, the reuse branch included)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if rec.get("whitepoint") is not None and not _rgb3(rec["whitepoint"]):
+        out.append(f"{where}: whitepoint {rec.get('whitepoint')!r} is not three positive numbers")
+    if not _text(rec.get("source")):
+        out.append(f"{where}: source is missing")
+    if "candidates" in rec:
+        rows = rec["candidates"]
+        if not isinstance(rows, list):
+            out.append(f"{where}: candidates is not a list")
+        else:
+            for i, c in enumerate(rows):
+                if not isinstance(c, dict) or not _text(c.get("camera")):
+                    out.append(f"{where}/candidates/{i}: no camera")
+                elif "rejected" in c and c["rejected"] is not None and not _text(c["rejected"]):
+                    out.append(f"{where}/candidates/{i}: rejected is not a reason text")
+        if require_decision and rec.get("daylight_only") and not _text(rec.get("decision")):
+            out.append(f"{where}: a metered record has no decision (which camera set the white point and why)")
+    day = rec.get("exterior_daylight")
+    if day is not None:
+        if not isinstance(day, dict) or not _rgb3(day.get("whitepoint")) or not _text(day.get("source")):
+            out.append(f"{where}/exterior_daylight: needs whitepoint (three positive numbers) and source text")
+    views = rec.get("exterior_daylight_views")
+    if views is not None and not (isinstance(views, list) and all(_text(v) for v in views)):
+        out.append(f"{where}/exterior_daylight_views: is not a list of view names")
+    return out

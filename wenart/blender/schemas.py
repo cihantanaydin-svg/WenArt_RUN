@@ -144,7 +144,14 @@ WHITE_BALANCE_PROJECT = {
                                                                                        "exclusiveMinimum": 0},
                                                               "minItems": 3, "maxItems": 3}]},
                    "from_camera": {"type": ["string", "null"]}, "source": {"type": "string"},
-                   "residual": {"type": ["number", "null"]}, "kelvin": {"type": "number", "exclusiveMinimum": 0}},
+                   "residual": {"type": ["number", "null"]}, "kelvin": {"type": "number", "exclusiveMinimum": 0},
+                   # looks round L1 (13 Dec 2026; contract ``contracts.check_white_balance_project``): which camera set
+                   # the white point and why, the candidates with the reason a rejected one was left out, the white
+                   # point of the scene's own daylight that the views under the exterior sky take and those views
+                   "decision": {"type": "string"}, "candidates": {"type": "array", "items": {"type": "object"}},
+                   "min_incident_p50": {"type": "number"}, "kelvin_range": {"type": "array", "items": {"type": "number"}},
+                   "exterior_daylight": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["whitepoint", "source"]}]},
+                   "exterior_daylight_views": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"type": "string"}}]}},
 }
 # The scene manifest's ``cameras_from`` (``build.cameras_from_summary``): the camera file of ``--cameras-from``
 # (``path`` with its ``sha256`` and record count, or ``missing``), the counts of replayed and searched cameras, the
@@ -231,6 +238,8 @@ EXPOSURE = {
         "wb_rig_kelvin": {"type": ["number", "null"]},
         "wb_rig_whitepoint": {"oneOf": [{"type": "null"}, _RGB]},
         "wb_view_rule": {"type": "string"},
+        # looks round L1 (13 Dec 2026, optional): the white point of the scene's own daylight a view under the exterior sky took
+        "wb_daylight_whitepoint": {"oneOf": [{"type": "null"}, _RGB]},
         "wb_view_shift_mired": {"type": "number"},
         "wb_day_incident_p50": {"type": ["number", "null"]},
         # Fix round after P4a (17 Oct 2026): the rig part's extra warmth the view's white point was mixed with

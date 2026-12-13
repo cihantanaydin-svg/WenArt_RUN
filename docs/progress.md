@@ -13748,3 +13748,113 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Looks round L1: the white point of the exterior views (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis (`looks/diag_looks.md`, pod 9cptbj0ife95m0, real13 and real19): every real13 exterior is blue-cyan
+(brightest 5 % of each view B/R 1.21-1.37; real19 0.96-1.08), grass teal (8,69,61) to (33,100,93). Commit 1 of round L1 (part 1 of 2; part 2 is the exposure and the sky).
+
+Cause. `render.wb_camera_order` took the cameras that meter the project white point in NAME order, and `cam_r_L-3_...` sorts before `cam_r_L0_...` ('-' < '0'); only 3 were
+metered, so the car park under three storeys (incident p50 0.0108, 157 times less light than real19's pick of 1.69) set 2,890.7 K (white point 1.85, 0.82, 0.30). Every exterior
+view took that project white point (`wb_view_rule: under the exterior sky: the project white point`), and `previous_whitepoint_usable` kept the record locked from the 9 Dec pod to the 13 Dec pod.
+
+Rule (general, no project word). (1) The interior meter orders its cameras by storey: interior first, above the ground (camera height >= `wb_above_ground_z_m`) before under it,
+within that the rooms with sun-facing glass, then the other windowed rooms, then the rest, then the storey nearest the ground (`wb_camera_order`). (2) A candidate needs
+`wb_min_incident_per_wm2` (1e-4) x the scene's sun W/m2 of incident light (0.1 under 1000 W/m2; per W/m2 so a 3 W/m2 scene is judged by its own sun) and a Blender reading inside
+`wb_kelvin_range` (4500-6500 K); a rejected candidate stays in `candidates` with `rejected` (its reason); metering goes on past 3 tries until 3 qualify (at most `wb_meter_max_tries` 8)
+(`wb_candidate_verdict`, `pick_wb_candidate`). (3) A stored record outside that rule (Kelvin out of range, or metered on a camera under the minimum) is metered again, not reused
+(`previous_whitepoint_usable`); the user's `kelvin:K` lock is kept. (4) A view under the exterior sky takes the white point of the scene's own daylight, not the interior meter's
+(`exterior_daylight_record`): the light of up to 6 exterior views metered with the rig hidden, summed (the sun and the sky on the facades), with the mood's residual, else the sun lamp's
+colour through Blender's temperature; it is also the project white point when no interior candidate qualifies. (5) Logged: `white_balance_project.decision` (which camera set the
+white point and why, or why none did), `candidates[].rejected`, `exterior_daylight` (white point, Kelvin, source, cameras metered), `exterior_daylight_views` (the views that took it),
+per view `wb_view_rule` and `wb_daylight_whitepoint`; the render key carries the daylight white point of such a view; `RENDER_CODE_VERSION` m13.7.
+
+Files: `wenart/blender/render.py` (`LOOKS_BUILTIN` and the `WB_*` constants, `wb_camera_order`, `wb_min_incident`, `wb_candidate_verdict`, `pick_wb_candidate`, `previous_whitepoint_usable`,
+`exterior_daylight_record`, `sun_lamp_colour`, `Look.lock_project_whitepoint`, `Look.exterior_daylight`, `Look._view_white`, `key_settings`), `wenart/defaults.yaml` (`looks:`, the copy
+is `LOOKS_BUILTIN`; Blender has no PyYAML), `wenart/schema/contracts.py` (`check_white_balance_project`, enforced when the record is written), `wenart/blender/schemas.py`.
+Tests: `tests/test_looks_L1_20261213.py` (9; 7 pure ones fail on 54d4743e, the Blender one needs the new code), the three tests that pinned `m13.6` now `m13.7`.
+`tests/test_m13_light.py`, `test_m13_contracts.py`, `test_m13_p6a/p6b_render.py`, `test_m13_sky_ab.py`, `test_m13_p3_integration.py`: pass. `test_fingerprint_code_covers_the_build_import_closure`,
+four build tests of `test_look_m6.py` and three of `test_blender_look.py` fail at 54d4743e too.
+
+Measured. (a) The order on the stored scene manifests (no window tables): real13's first camera was `cam_r_L-1_hidrolik_asansor_4_kisiliktir_1` by name, now `cam_r_L0_antre_1` (z 1.25 m,
+above ground); real19's is unchanged. real13's stored record (2,890.7 K, car park 0.0108 under a minimum of 0.1) is metered again. (b) One tiny Blender render
+(`tests/fixtures/looks_tiny_exterior.py`: an off-white box on a lawn under the exterior world, 1000 W/m2 5,200 K sun, a dark car park room under the ground, locked with real13's stored
+record; 192 x 108, 24 samples, 9 s): before (the stored white point) the sunlit wall is (73,137,161) B/R 2.19, the lawn (0,99,93) teal, sky red 0; after the scene's own daylight
+(5,947 K) the wall is (119,128,115) B/R 0.97, the lawn (65,89,44) green, the sky (49,86,116); the car park candidate is recorded rejected ("no light on its surfaces").
+Not measured on a pod: real13/real19 renders (no GPU in this round); check on the next pod: brightest-5 % B/R of every real13 exterior 0.95-1.05.
+
+Lesson (text for lessons add, the coordinator numbers it): The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes cameras
+by storey (above ground first), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior
+sky takes the daylight white point. A basement car park at 0.0108 incident set 2,890.7 K and turned every real13 exterior blue; ordering cameras by name hid it ('-' < '0').
+
+### Looks round L1, part 2: the exposure of the exterior views (13 Dec 2026; review pass 1 removed the sky rule)
+
+Cause (pod 9cptbj0ife95m0, `diag_looks.md` #3 and #4). A sunlit off-white wall displayed at 168-173 sRGB (grey): `EXPOSURE_TARGET` 0.9 is an interior target, and an exterior view's exposure
+metered the facade MEDIAN, which in a view with a sunlit and a shaded wall is the shaded one. real13 ext_6's lawn bank (world normal z under `GROUND_NZ_MIN` 0.9) was "no ground to meter" (`ground_p50` None), so the
+ground cap did not apply and the view was washed out (lawn median 0.72, saturation 0.25).
+
+Rule (general). (1) The facade exposure of an exterior view meters the sunlit wall, the `exterior_wall_quantile` (0.9) of the facade blocks (`incident_hi`), against `EXTERIOR_TARGET` (7.5), the
+incident-equivalent of a sunlit off-white wall (albedo 0.91) at `exterior_wall_display_srgb` 230 (measured by rendering one, AgX Punchy: EV -5.0 at an incident of 239.9 gives luma 229.7). The quantile is used only on a
+facade metering with at least `exterior_wall_min_blocks` (20 of the 880 blocks) blocks, else the median and the interior target stay and `facade_basis` says so. The lawn is judged by its own target
+(`exterior_ground_target` 0.9) with the same 1.5 stops of headroom. (2) Ground is picked by material: a green (lawn) albedo facing up more than sideways (`ground_bank_nz_min` 0.5) counts with the flat ground, in the ground
+cap and in `lawn_mask`, only on the terrain objects. Review pass 2 found that "pass index 0 = terrain" was false (trees, hedges, cars, plot walls, lawn and terrain all keep index 0; only windows, openings,
+furniture and the haze are indexed), so the terrain (`wenart_kind` terrain: ground, skirt, backdrop) now has a reserved pass index `site.TERRAIN_PASS_INDEX` 32766 (set in the build, and by `reserve_terrain_index` for a scene
+built before, like the haze's); `meter_stats` and `lawn_mask` use it by default (`terrain_indices`), the render writes it as 0 in its helper maps and leaves it out of its table. A green crown or hedge top at index 0 stays out. The exposure
+record has `ground_basis` (`flat_px`, `lawn_bank_px`, counted after the haze-shell cut), which rule picked the ground.
+Logged: the exposure record (`facade_basis`, `incident_hi`, `incident_hi_blocks`, `target`, `wall_display_srgb`, `ground_target`, `ground_cap`, `stops_capped`, `ground_basis`), `RENDER_CODE_VERSION` m13.8.
+
+No sky rule (review pass 1 replaced the first version of this part). The first version set the camera sky 2.5 stops under the sunlit wall, from a tiny scene whose sky had been dimmed by hand to the 4.7 stops of the
+pod's navy slab. Measured on the pod's real previews (`review/L1/pod_sky_vs_wall.py`; sky = the manifest's `sky_pull.median_before`, display; wall = p90 luma of the unsaturated pixels of the upper 78 %):
+
+| view | sky share | sky display | wall display | stops wall over sky | EV | sky pull k |
+|---|---|---|---|---|---|---|
+| real19 ext_1 | 0.37 | 84 | 170 | 2.36 | -7.83 | 0 |
+| real19 ext_2 | 0.34 | 176 | 212 | 1.47 | -5.50 | 0 |
+| real19 ext_3 | 0.38 | 217 | 151 | -2.51 | -5.50 | 3 |
+| real19 ext_4 | 0.37 | 160 | 182 | 0.69 | -6.17 | 0 |
+| real19 ext_5 | 0.14 | 178 | 171 | -0.21 | -6.17 | 1 |
+| real19 ext_6 | 0.35 | 189 | 154 | -1.14 | -6.17 | 2 |
+| real13 ext_2 | 0.44 | 140 | 206 | 2.23 | -6.67 | 0 |
+| real13 ext_3 | 0.42 | 234 | 211 | -1.36 | -4.33 | 2 |
+| real13 ext_4 | 0.37 | 163 | 212 | 1.86 | -6.33 | 0 |
+| real13 ext_5 | 0.16 | 200 | 210 | 0.46 | -6.17 | 0 |
+| real13 ext_6 | 0.62 | 220 | 221 | 0.07 | -4.33 | 1 |
+| real13 ext_7 | 0.37 | 99 | 184 | 2.43 | -7.50 | 0 |
+
+CAVEAT (review pass 2): the median of 0.57 stops and the count "sky as bright as or brighter than the wall in 6 of 12 views" are biased by the hazy and pulled views: a hazy sky has saturation 0.04-0.13, under the 0.35 cut, so it
+enters the wall mask, and the sky number is the median before the pull while the wall is read on the preview after it. Only the valid views count: the dark "navy" ones (real19 ext_1, real13 ext_2, ext_4, ext_7: saturated sky, no pull) have the sky
+1.9-2.4 display stops under the wall, already inside the natural 2-3 (an independent linear check with the world's Strength 7.71 gives 1.6). They look dark because the whole view is exposed 1.3-2 stops low (sky median 84-99 where the wall is 170-185)
+and cast blue (commit 1's white point); the exposure change lifts sky and wall together. Hazy or into-sun views are the sky pull's and round L2's matter. A rule that set the camera sky under the wall would have dimmed them; with the world's own Strength (7.71) in the tiny scene the first version's gain was 0.64. So
+`camera_sky_strength`, `apply_camera_sky`, the `camera_sky` key, `exterior_sky` and their two thresholds are removed.
+
+Files: `wenart/blender/render.py` (`LOOKS_BUILTIN`, `meter_stats`, `exterior_exposure`, `Look._decide`, `lawn_mask`, `key_settings`), `wenart/defaults.yaml` (`looks:`),
+`tests/test_looks_L1b_20261213.py` (8 tests), `tests/fixtures/looks_tiny_exterior.py`. The lock now runs up to 14 metering passes (8 interior tries and up to 6 exterior views). Pre-existing failures at the base commit: 12
+(4 in `test_blender_look`, the fingerprint test included, and 6 in `test_look_m6`; `test_blender_render` does not fail; 2 example builds of `test_m11_exterior` are the other two); none new.
+
+Measured (tiny Blender render, 192 x 108, 24 samples; an off-white box on a lawn, the pipeline's sun and exterior world as built, AgX Punchy, white point of the scene's own daylight):
+
+| Value | Before (old rule) | After |
+|---|---|---|
+| EV | -8.0 (the floor; p50 target 0.9) | -6.33 (the lawn cap binds) |
+| sunlit wall luma | 168 (the pod's 168-173) | 209 (233 at the EV the wall alone asks for, -5.0) |
+| lawn saturation | 1.0 (stored white point) | 0.34 (0.20 at -5.0) |
+| wall B/R | 1.54 (stored white point) | 0.99 |
+
+The real13 ext_6 lawn bank is covered by the unit tests of `meter_stats` and `lawn_mask`; no real render in this round.
+TRADE-OFF for the coordinator: with AgX Punchy a wall at luma 230 and a lawn at saturation 0.35 do not fit one exposure. The ground cap keeps the lawn, so a sunlit view lands near the cap (wall about 209, one step brighter
+than the pod's 170) and the record says so (`ground_cap`, `stops_capped`). Raising `EXTERIOR_GROUND_HEADROOM_STOPS` (now 1.5) or lowering `exterior_wall_display_srgb` moves the balance; the ground height `wb_above_ground_z_m` assumes the ground at z 0.
+
+Lesson (text for lessons add, the coordinator numbers it): An exterior exposure aims the sunlit wall (a high quantile of a facade of enough blocks, else the labelled median), not the median of the facade, at a named display value measured by rendering a white wall; the lawn is
+judged against its own target and found by material on the terrain objects (a reserved terrain pass index; "index 0" is every tree, hedge and car), not by slope. Measure the real renders before writing a rule for a look: the sky was already 1.6-2.4 stops under its sunlit wall; the views were dark because they were exposed low, so a sky rule written from a hand-dimmed tiny scene had no cause. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
+
+### Looks round L1, review pass 1, white point fixes (13 Dec 2026)
+
+Finding 1 (blocker): a stored record that passes today's rule crashed the render. The reuse branch copied the old record without `decision`, and `check_white_balance_project` (enforced on every written record)
+raised `ContractError`; real19's stored 5,434.2 K record is this case. Now the reuse branch writes `decision` ("the stored white point (K, camera) passes today's rule: reused"), and
+`previous_whitepoint_usable` refuses a stored record that breaks the contract (`require_decision=False` for it: an older record has no `decision`). Test: real19's stored record through
+`Look.lock_project_whitepoint` in Blender (`test_a_good_stored_record_is_reused_and_passes_the_contract`; `looks_tiny_exterior.py reuse`).
+Finding 3: the Kelvin range 4500-6500 ignored the mood (golden evening 3,200 K sun reads 4,311 K, overcast about 6,900 K; both fell back to daylight and never locked). The window is now
+`wb_kelvin_mired_tolerance` (60 mired) either side of Blender's reading of the scene's own sun with the mood's residual (`wb_kelvin_window`, `Look.lock_project_whitepoint`); the named
+4500-6500 range is only the fallback for a scene without a sun lamp. A record set from the scene's own daylight (`metered_on` None) is judged by the current mood's window too, but not by the light minimum (review pass 2: a scene rebuilt from one mood to another sets it again;
+`previous_whitepoint_usable`). Test: windows for warm daylight, golden evening and overcast; the car park (2,890.7 K) is outside all three.
+Pod time: the lock now runs up to 8 interior and 6 exterior metering passes (3 before): seconds at 1/8 resolution, 16 samples.
