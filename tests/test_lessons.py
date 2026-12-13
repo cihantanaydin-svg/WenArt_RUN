@@ -53,9 +53,9 @@ def test_the_ai_prompt_and_the_report_carry_the_lessons():
 def test_a_new_request_becomes_a_lesson_with_or_without_ai(tmp_path):
     path = tmp_path / "lessons.json"
     shutil.copy(L.LESSONS_FILE, path)
-    n = len(L.lessons(path))
+    want = L.next_id(L.lessons(path))                 # ids have gaps, so the next id is not the count + 1
     raw = LA.add_with_ai("the bathrooms need towels", None, path=path)
-    assert raw["id"] == f"UL{n + 1:02d}" and raw["status"] == "open" and raw["lesson"] == "the bathrooms need towels"
+    assert raw["id"] == want and raw["status"] == "open" and raw["lesson"] == "the bathrooms need towels"
 
     def reply(body):
         enum = body["response_format"]["json_schema"]["schema"]["properties"]["checks"]["items"]["enum"]
