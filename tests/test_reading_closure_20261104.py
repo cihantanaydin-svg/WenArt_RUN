@@ -235,8 +235,9 @@ def test_canopy_and_exit_words_name_no_room():
     from wenart.ingest import pipeline as PL
     from wenart.levels import outdoor as OD
 
-    assert OD.space_kind("GİRİŞ SAÇAK")["kind"] == "porch" and OD.space_kind("Canopy")["kind"] == "porch"
-    assert OD.space_kind("SAÇAK ALTI")["kind"] == "porch" and OD.space_kind("SALON") is None
+    # round S7 (13 Dec 2026): a canopy word is a canopy (a roof over its door), a porch word a porch (with a floor)
+    assert OD.space_kind("GİRİŞ SAÇAK")["kind"] == "canopy" and OD.space_kind("Canopy")["kind"] == "canopy"
+    assert OD.space_kind("SAÇAK ALTI")["kind"] == "canopy" and OD.space_kind("SALON") is None
     assert TP._outdoor_label(_blocks([("GİRİŞ SAÇAK", 1.0, 1.0)])[0])
     for t in ("SIĞINAK KAÇIŞI", "ACİL ÇIKIŞ", "FIRE EXIT"):
         assert PL.ENTRANCE_WORD_RE.search(" ".join(B.fold_ascii(t).upper().split())), t

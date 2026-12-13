@@ -32,6 +32,9 @@ BUILTIN_PARAMS = {
     "ground_outlier": 3.0, "room_offset_max": 1.0, "plane_residual": 0.10, "terrain_blend": 20.0, "plinth_min": 0.15,
     "mark_tol": 0.02, "parapet": 0.30,
     "railing_height_m": 1.00, "railing_facade_min_m": 1.0, "partner_gap_m": [0.05, 0.60], "partner_overlap_m": 0.3,   # round R5 (cause 5): ``levels.outdoor.SPACE`` reads them from here
+    # round S7 (13 Dec 2026): a canopy label is a roof over its door (``levels.outdoor.canopy_space``; a brief's ``levels:`` block may set them: the levels stage runs after the brief)
+    "canopy_door_reach_m": 4.5, "canopy_depth_m": 1.5, "canopy_depth_min_m": 0.8, "canopy_depth_max_m": 4.0,
+    "canopy_side_m": 0.5, "canopy_head_gap_m": 0.10, "canopy_label_margin_m": 0.3,
 }
 
 

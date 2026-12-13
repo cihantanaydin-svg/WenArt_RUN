@@ -1790,8 +1790,8 @@ def facade_gaps(b: dict, levels: list, outline, outlines: dict, spaces: Sequence
         floor = room_floor_z(b, room)
         onto = None
         for sp in spaces:
-            if sp.get("level_id") == lv["id"] and len(sp.get("polygon") or []) >= 3 \
-                    and OD._shp(sp["polygon"]).distance(Point(probe)) <= OD.SPACE["door_reach"]:
+            if sp.get("level_id") == lv["id"] and len(sp.get("polygon") or []) >= 3 and not sp.get("roof_only") \
+                    and OD._shp(sp["polygon"]).distance(Point(probe)) <= OD.SPACE["door_reach"]:   # S7: a roof is no landing
                 onto = sp
                 break
         drop = floor - float(S.ground_z(tm, *probe))
@@ -2411,7 +2411,8 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
 
     site["outdoor_spaces"] = RB.run_stage(
         "outdoor_spaces", lambda: OD.outdoor_spaces(b, levels, outlines, marks, doors,
-                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings),
+                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings,
+                                                    params=params),
         record, warnings, default=[], restore=_restore)
     OD.mark_decor_used(b, site["outdoor_spaces"])
     inferred += OD.decor_summary(b)

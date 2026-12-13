@@ -3782,7 +3782,8 @@ def space_platform(space: dict, gz) -> Optional[dict]:
             "source": "outdoor_space", "area_id": space.get("area_id"), "z_source": space.get("z_source") or "",
             "marks": [], "ground": g, "sloped": False, "pools": [], "inferred": True, "material": None, "colour": None,
             "space": {k: space.get(k) for k in ("kind", "label", "level_id", "doors", "cover", "method", "area_m2",
-                                                "stated_area_m2")},
+                                                "stated_area_m2", "roof_only", "walkable", "covers_doors")},
+            "roof_only": bool(space.get("roof_only")),
             "elevated": bool(space.get("elevated")), "steps_drawn": space.get("steps"), "roof": space.get("roof"),
             "posts": list(space.get("posts") or []), "space_reason": space.get("reason"),
             "through_posts": list(space.get("through_posts") or []),
@@ -4900,7 +4901,9 @@ def platforms(site: dict, terrain: Optional[dict] = None, keep_out: Sequence = (
     from wenart.levels import columns as LC
     LC.join_stacked_posts([s for s in site.get("outdoor_spaces") or [] if isinstance(s, dict) and "z" in s])
     for s in site.get("outdoor_spaces") or []:
-        if isinstance(s, dict):
+        # 13 Dec 2026 (round S7): a canopy and a roof surface (a space labelled as not walkable) are roofs only: no floor,
+        # base walls, railing, steps or grading; they are added at the end (``roof_only_platform``)
+        if isinstance(s, dict) and not s.get("roof_only"):
             pf = space_platform(s, gz)
             if pf is not None:
                 out.append(pf)
@@ -5147,7 +5150,28 @@ def platforms(site: dict, terrain: Optional[dict] = None, keep_out: Sequence = (
                 pf["fascia_edges"] = edges
                 pf["reason"] += (f"; a crisp {FASCIA['depth']:.2f} m edge band on its exposed edge"
                                  f"{'s' if len(edges) > 1 else ''} {', '.join(str(i) for i in edges)} (UL214)")
+    for s in site.get("outdoor_spaces") or []:
+        if isinstance(s, dict) and s.get("roof_only"):
+            pf = roof_only_platform(s, gz)
+            if pf is not None:
+                every.append(pf)
     return every
+
+
+def roof_only_platform(space: dict, gz) -> Optional[dict]:
+    """A roof with no floor under it (round S7, 13 Dec 2026; pure): a canopy over a door, or the roof surface of a space
+    labelled as not walkable (``levels.outdoor.canopy_space``, ``roof_surface``) as a platform record that
+    ``platform_parts`` builds as its cover only (``roof_only``): no slab, base wall, kerb, railing or steps, no drop, no
+    embankment, no stepped band."""
+    pf = space_platform(space, gz)
+    if pf is None:
+        return None
+    n = len(pf["polygon"])
+    pf.update(roof_only=True, edge="none", drop_m=0.0, rise_m=0.0, steps_edge=None, railing_edges=[], against_edges=[],
+              wall_max_m=0.0, cap_exceeded=[], elevated=False, posts=[], guard_edges=[])
+    pf["reason"] = (f"{space.get('kind')} {space['id']}: a roof only, at {pf['z']:+.2f} m: "
+                    + str(space.get("reason") or "no floor, railing or steps") + f" ({n} edges)")
+    return pf
 
 
 def over_lower_space(pf: dict, pfs: Sequence[dict], step: float = 0.25) -> bool:
@@ -5798,6 +5822,8 @@ def platform_parts(pf: dict, terrain: dict) -> list[dict]:
     ``wall`` part carries ``walls``: ``[{edge, height_m, z0, z1}]`` (the visible height over the floor)."""
     from wenart.blender import details as D
 
+    if pf.get("roof_only"):
+        return cover_parts(pf)             # 13 Dec 2026 (round S7): a canopy or a roof surface: the roof only
     # 28 Oct 2026: a platform's own banks shape the ground its walls and flight meet, even on a bare terrain model
     if pf.get("embankments") and not terrain.get("grading"):
         terrain = GR.graded_terrain(terrain, [pf])

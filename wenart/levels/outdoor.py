@@ -76,8 +76,11 @@ SPACE_WORDS: tuple[tuple[str, Optional[str], str], ...] = (
     # 4 Nov 2026 (real11: 'GİRİŞ SAÇAK', the entrance canopy, and its projection 'GİRİŞ SAÇAK İZDÜŞÜMÜ' on the plan
     # below, left every level out as a room label outside the walls): a canopy or eaves label (saçak, canopy, auvent,
     # marquise, pensilina) names a roofed outdoor space at a door, never a room; 'saçak alti' is matched on folded text
-    ("porch", "roof", r"\b(sundurma|portik|porch(es)?\b|portico\b|porche\b|vordach\b|saca[kg]|canopy\b|canopies\b|"
-                      r"auvent\b|marquise\b|marquesina\b|pensilina\b|tettoia\b)"),      # saçak, saçağı (real13)
+    # 13 Dec 2026 (round S7, real13: the canopy label became a 25 m² roofed porch with a deck 8 m up, and a deck at the
+    # ground): a canopy is a roof over the door it stands in front of, never a floor (``canopy_space``)
+    ("canopy", "roof", r"\b(vordach\b|saca[kg]|canopy\b|canopies\b|auvent\b|marquise\b|marquesina\b|pensilina\b|"
+                       r"tettoia\b)"),                                                       # saçak, saçağı (real13)
+    ("porch", "roof", r"\b(sundurma|portik|porch(es)?\b|portico\b|porche\b)"),
     ("loggia", "building", r"\b(loggia|lodzi|lojya)"),
     ("pergola", "pergola", r"\b(pergola|cardak|kameriye)"),
     ("balcony", None, r"\b(balkon|balcony\b|balconies\b|balcon\b)"),
@@ -130,6 +133,11 @@ SPACE = {
     "railing_height_m": _R["railing_height_m"],      # round R5 (cause 5): the height of a railing edge (one source: ``rules.BUILTIN_PARAMS`` = defaults.yaml levels:)
     "railing_facade_min_m": _R["railing_facade_min_m"],   # ... a face closes on single lines only where this much of its ring runs along the building's outline
     "partner_gap_m": tuple(_R["partner_gap_m"]), "partner_overlap_m": _R["partner_overlap_m"],   # ... a line with a parallel partner this far away (the other face of a wall) is no single line (= reading_check.PAIR_*)
+    # round S7 (13 Dec 2026): a canopy is a roof over its door (``canopy_space``); levels.rules.BUILTIN_PARAMS = defaults.yaml levels:
+    "canopy_door_reach_m": _R["canopy_door_reach_m"], "canopy_depth_m": _R["canopy_depth_m"],
+    "canopy_depth_min_m": _R["canopy_depth_min_m"], "canopy_depth_max_m": _R["canopy_depth_max_m"],
+    "canopy_side_m": _R["canopy_side_m"], "canopy_head_gap_m": _R["canopy_head_gap_m"],
+    "canopy_label_margin_m": _R["canopy_label_margin_m"],
 }
 
 
@@ -1068,11 +1076,179 @@ def _columns(building: dict) -> list[dict]:
     return out
 
 
+def _rooms_union(building: dict, level_ids: Sequence[str]):
+    """The rooms of the levels (the footprints of the building there that the level's wall outline may leave out: a
+    room past a jog of the outline), unioned; None when there are none (a drawn open-air room is no part of it)."""
+    from shapely.ops import unary_union
+
+    polys = []
+    for r in building.get("rooms") or []:
+        if r.get("level_id") in level_ids and len(r.get("polygon") or []) >= 3 and \
+                str(r.get("room_type") or "") not in OPEN_AIR_ROOM_TYPES:
+            p = _shp(r["polygon"])
+            if not p.is_empty:
+                polys.append(p)
+    return unary_union(polys) if polys else None
+
+
+OPEN_AIR_ROOM_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
+
+
+def building_cut(sp, building: dict, level_ids: Sequence[str], outlines: dict, always: bool, anchor=None,
+                 open_m: float = 0.0):
+    """``(shape, record)``: the space ``sp`` with the building cut out (round S7, 13 Dec 2026, real13: an inferred rectangle
+    reached into the bathroom the level's wall outline leaves out, so a door of the bathroom 'landed' on it). The
+    building is the wall outline of each level in ``level_ids`` and the rooms of those levels. ``always`` (an inferred
+    rectangle): cut however little overlaps; else (a drawn face) only an overlap of ``overlap_m2`` or more. ``record``
+    says what was cut (None when nothing). The part kept is the one holding ``anchor``, else the largest. ``open_m``:
+    the building's jogs narrower than twice this do not cut (``COVER_SHAPE["notch_m"]`` for a roof)."""
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+
+    from wenart import robust as RB
+
+    solid = []
+    for lid in level_ids:
+        if len(outlines.get(lid) or []) >= 3:
+            solid.append(_shp(outlines[lid]))
+    rooms = _rooms_union(building, level_ids)
+    if rooms is not None:
+        solid.append(rooms)
+    if not solid:
+        return sp, None
+    solid = unary_union(solid)
+    if open_m > 0:                  # the building without its jogs narrower than twice ``open_m`` (a pilaster, a reveal)
+        body = solid.buffer(-open_m, join_style=2, mitre_limit=10.0).buffer(open_m, join_style=2, mitre_limit=10.0)
+        solid = body if not body.is_empty else solid
+    over = RB.overlay("intersection", sp, solid).area
+    if over <= (1e-4 if always else SPACE["overlap_m2"]):
+        return sp, None
+    rest = RB.overlay("difference", sp, solid)
+    parts = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon" and g.area > 0.05]
+    if not parts:
+        return sp, {"cut_m2": round(over, 3), "kept": False}
+    keep = next((g for g in parts if anchor is not None and g.buffer(0.01).contains(Point(anchor))),
+                max(parts, key=lambda g: g.area))
+    return keep, {"cut_m2": round(over, 3), "kept": True}
+
+
+def _door_height(building: dict, door_id) -> float:
+    for o in building.get("openings") or []:
+        if o.get("id") == door_id and isinstance(o.get("height"), (int, float)) and float(o["height"]) > 0.5:
+            return float(o["height"])
+    return 2.1
+
+
+def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict, doors: Sequence[dict],
+                 building: dict, st: Optional[dict], params: Optional[dict] = None) -> tuple[Optional[dict], str]:
+    """The canopy a label names (round S7, 13 Dec 2026; real13's 'GİRİŞ SAÇAĞI'; pure): ``(part, reason)``. A canopy is a roof
+    over the outer door it stands in front of, never a floor: ``part`` is None (with the ``reason``) when no outer door
+    of the label's storey or the storey under it lies within ``canopy_door_reach_m`` in front of the label, else
+    ``{"polygon", "method", "why", "z", "z_source", "roof", "door", "door_level_id", "doors_covered"}``: its outline the label's
+    own (a drawn face) or a rectangle in front of the door (the door's width and ``canopy_side_m`` past each jamb,
+    ``canopy_depth_m`` out of the wall face, deeper where the label's text stands farther out, or as the stated area
+    says; every depth within ``canopy_depth_min_m``..``canopy_depth_max_m``), with the building (its outlines and rooms)
+    cut out; its top at the floor of the label's storey when that is the storey over the door's, else
+    ``canopy_head_gap_m`` over the door's head (plus its thickness). The roof is a flat light roof falling away from the
+    wall with no posts (a cantilever)."""
+    from shapely.geometry import Point, Polygon
+
+    k = dict({key: SPACE[key] for key in SPACE if key.startswith("canopy_")}, **{
+        key: v for key, v in (params or {}).items() if key.startswith("canopy_") and isinstance(v, (int, float))})
+    by_id = {lv["id"]: lv for lv in levels}
+    lv = by_id[level_id]
+    elev = float(lv["elevation"])
+    below = [x for x in levels if float(x["elevation"]) < elev - 0.5]
+    under = max(below, key=lambda x: float(x["elevation"]), default=None)
+    reachable = {level_id} | ({under["id"]} if under is not None else set())
+    anchor = (float(a["anchor"][0]), float(a["anchor"][1]))
+    found = []
+    for d in doors:
+        if d.get("level_id") not in reachable:
+            continue
+        v = (anchor[0] - d["face"][0], anchor[1] - d["face"][1])
+        along = v[0] * d["outward"][0] + v[1] * d["outward"][1]
+        dist = math.hypot(*v)
+        if along >= -0.05 and dist <= k["canopy_door_reach_m"]:
+            found.append((dist, d.get("level_id") != level_id, d))
+    if not found:
+        return None, (f"no outer door of {level_id}" + (f" or of {under['id']}" if under is not None else "")
+                      + f" lies within {k['canopy_door_reach_m']:g} m in front of the label: a canopy is a roof over "
+                        f"a door, and no door is read for it (a canopy label drawn again on a storey above is the "
+                        f"one of the storey under it seen from above)")
+    dist, _other, door = min(found, key=lambda x: (round(x[0], 3), x[1]))
+    f, o = door["face"], door["outward"]
+    t = (-o[1], o[0])
+    width = float(door.get("width") or 0.9) + 2.0 * k["canopy_side_m"]
+    label_out = max(0.0, (anchor[0] - f[0]) * o[0] + (anchor[1] - f[1]) * o[1])
+    lo, hi = k["canopy_depth_min_m"], k["canopy_depth_max_m"]
+    if len(a.get("polygon") or []) >= 3:
+        poly, method, size_why = a["polygon"], "drawn face", "the closed face the reading found around the label"
+    elif isinstance(a.get("outline_inferred"), dict) and len(a["outline_inferred"].get("polygon") or []) >= 3:
+        poly, method = a["outline_inferred"]["polygon"], "strokes"
+        size_why = a["outline_inferred"].get("reason") or "closed from the drawn strokes"
+    else:
+        if st:
+            depth, size_why = min(hi, max(lo, st["m2"] / width)), f"the stated {st['m2']:.2f} m² over its {width:.2f} m width"
+        else:
+            depth = min(hi, max(k["canopy_depth_m"], label_out + k["canopy_label_margin_m"]))
+            size_why = (f"the named default depth {k['canopy_depth_m']:g} m, {k['canopy_label_margin_m']:g} m past the "
+                        f"label's text where that stands farther out")
+        half = width / 2.0
+        c = (f[0], f[1])
+        poly = [[c[0] - t[0] * half, c[1] - t[1] * half], [c[0] + t[0] * half, c[1] + t[1] * half],
+                [c[0] + t[0] * half + o[0] * depth, c[1] + t[1] * half + o[1] * depth],
+                [c[0] - t[0] * half + o[0] * depth, c[1] - t[1] * half + o[1] * depth]]
+        method = "canopy over its door"
+        size_why = f"{width:.2f} m wide (the door's {float(door.get('width') or 0.9):.2f} m and {k['canopy_side_m']:g} m past each jamb), {depth:.2f} m out of the wall face ({size_why})"
+    sp = Polygon([(float(x), float(y)) for x, y in poly])
+    sp = sp if sp.is_valid else sp.buffer(0)
+    sp, cut = building_cut(sp, building, [level_id, door["level_id"]], outlines, always=True,
+                           open_m=COVER_SHAPE["notch_m"])
+    if sp.is_empty or sp.geom_type != "Polygon" or sp.area < 0.3:
+        return None, f"the canopy over {door['id']} keeps less than 0.3 m² once the building is cut out"
+    ring = _ccw(_coords(sp.simplify(0.005)))
+    # the heights: the door's head, a clear gap over it, the slab on top (``roof_t``); the storey's floor when the
+    # label is drawn on the plan of the storey over the door's (the slab is that floor's)
+    head = float(door["threshold"]) + _door_height(building, door["id"])
+    thick = SPACE["roof_t"]
+    bottom = head + k["canopy_head_gap_m"]
+    top = bottom + thick
+    z_src = (f"{k['canopy_head_gap_m']:g} m over the head of {door['id']} ({head:+.2f} m), the slab {thick:g} m thick")
+    own = float(by_id[level_id]["elevation"])
+    if door["level_id"] != level_id and own - thick >= bottom - 1e-6 and own - bottom <= 3.0:
+        top = own
+        bottom = top - thick
+        z_src = (f"the floor of {level_id} ({own:+.2f} m), the slab of the plan the label is drawn on, over the head "
+                 f"of {door['id']} ({head:+.2f} m)")
+    # the roof falls away from the wall
+    origin = min(ring, key=lambda p: (p[0] - f[0]) * o[0] + (p[1] - f[1]) * o[1])
+    fall = SPACE["roof_fall"]
+    plane = {"origin": [round(origin[0], 4), round(origin[1], 4)], "dir": [round(o[0], 6), round(o[1], 6)]}
+    solid = [_shp(outlines[x]) for x in {level_id, door["level_id"]} if len(outlines.get(x) or []) >= 3]
+    walls = solid[0].union(solid[1]) if len(solid) > 1 else (solid[0] if solid else None)
+    open_edges = [[list(p), list(q)] for p, q in zip(ring, ring[1:] + ring[:1])
+                  if walls is None or walls.distance(Point(G.segment_midpoint(p, q))) > 0.3]
+    roof = {"kind": "light_roof", "polygon": [[round(x, 4), round(y, 4)] for x, y in ring],
+            "area_m2": round(sp.area, 3), "roof_area_m2": round(sp.area, 3), "shaped": "the canopy's own outline",
+            "top_z": round(top, 3), "thickness": thick, "fall": fall, "plane": plane, "open_edges": open_edges,
+            "posts": [], "inferred": True,
+            "reason": (f"canopy over {door['id']}: a flat light roof of {sp.area:.2f} m², its top at {top:+.2f} m "
+                       f"({z_src}), falling {fall * 100:.0f} % away from the wall, no posts (it is cantilevered), no floor, "
+                       f"railing or steps (inferred)")}
+    why = (f"{method}: {size_why}" + (f"; the building cut out ({cut['cut_m2']:.2f} m²)" if cut else ""))
+    return {"polygon": roof["polygon"], "method": method, "why": why, "z": round(bottom, 3), "z_source": z_src,
+            "roof": roof, "door": door["id"], "door_level_id": door["level_id"], "doors_covered": [door["id"]],
+            "label_distance_m": round(dist, 2), "building_cut": cut}, ""
+
+
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
-                   doors: Sequence[dict], gz, inferred: list, warnings: list) -> list[dict]:
+                   doors: Sequence[dict], gz, inferred: list, warnings: list,
+                   params: Optional[dict] = None) -> list[dict]:
     """``site.outdoor_spaces`` (pure apart from ``inferred`` / ``warnings``; module docstring). ``levels``: the base
     levels; ``outlines``: each level's wall outline; ``marks``: the level marks; ``doors``: the outside doors
-    (``{"id", "level_id", "face", "outward", "threshold", "width"}``); ``gz(x, y)``: the ground."""
+    (``{"id", "level_id", "face", "outward", "threshold", "width"}``); ``gz(x, y)``: the ground. ``params``: the level
+    rules of the brief (``levels.rules.level_params``; the ``canopy_*`` keys)."""
     from shapely.geometry import Point
 
     site = building.get("site") if isinstance(building.get("site"), dict) else {}
@@ -1081,7 +1257,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
     from wenart.ingest import outdoor_checks as OC
     if site.get("outdoor_spaces_refused"):
         site["outdoor_spaces_refused"] = [x for x in site["outdoor_spaces_refused"] if not (
-            isinstance(x, dict) and (x.get("refused") or {}).get("rule") == OC.RULE)]
+            isinstance(x, dict) and (x.get("refused") or {}).get("rule") in OC.RULES)]
         if not site["outdoor_spaces_refused"]:
             site.pop("outdoor_spaces_refused")
     by_id = {lv["id"]: lv for lv in levels}
@@ -1091,6 +1267,17 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
     ground_id = ground_lv["id"] if ground_lv else None
     out: list[dict] = []
     seen_ids: dict = {}
+    covered_doors: dict = {}                    # a door's canopy (round S7): one roof per door
+
+    def new_id(a: dict, level_id: str) -> str:
+        base = str(a.get("id") or f"sa_{level_id}_{B.slugify(a.get('label') or 'space')}").replace("sa_", "os_", 1)
+        seen_ids[base] = seen_ids.get(base, 0) + 1
+        sid = base if seen_ids[base] == 1 else f"{base}_{seen_ids[base]}"
+        if seen_ids[base] == 2:                         # the first of a repeated id gets its number too
+            first = next(s for s in out if s["id"] == base)
+            first["id"] = f"{base}_1"
+        return sid
+
     for a in site.get("areas") or []:
         if not isinstance(a, dict) or not a.get("anchor"):
             continue
@@ -1110,6 +1297,45 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             continue
         st = stated_area(a)
         outline = outlines.get(level_id) or []
+        if sk["kind"] == "canopy":
+            # 13 Dec 2026 (round S7, real13: the canopy label became a roofed porch with a floor, 25 m² 8 m up, and a deck
+            # at the ground): a canopy is a roof over the outer door it stands in front of: no floor, railing or steps
+            part, why_not = canopy_space(a, level_id, levels, outlines, doors, building, st, params)
+            if part is not None and part["door"] in covered_doors:
+                part, why_not = None, (f"the door {part['door']} is covered by the canopy {covered_doors[part['door']]} "
+                                       f"already: the same canopy drawn on another storey's plan, one roof per door")
+            if part is None:
+                warnings.append(f"outdoor space {a.get('id')} ({a.get('label')}) on {level_id} not built: {why_not} "
+                                f"(S7 canopy; a finding to review)")
+                a["space"] = {"built": False, "reason": why_not, "finding": "S7"}
+                OC.record_refusal(building, a, level_id, a.get("polygon"), None, why_not, rule=OC.CANOPY_RULE)
+                continue
+            sid = new_id(a, level_id)
+            roof = part["roof"]
+            samples = [tuple(q) for q in part["polygon"]] + [sp_c for sp_c in [_shp(part["polygon"]).representative_point().coords[0]]]
+            gzs = [gz(x, y) for x, y in samples]
+            ev = [dict(e) for e in a.get("evidence") or [] if isinstance(e, dict)][:3]
+            ev.append({"file": (ev[0].get("file") if ev else "") or "", "method": "inferred", "confidence": 0.6,
+                       "rule": "outdoor_space", "text": f"{part['method']}: {part['why']}"})
+            out.append({"id": sid, "area_id": a.get("id"), "label": a.get("label"), "kind": "canopy", "cover": "roof",
+                        "word": sk["word"], "level_id": level_id, "polygon": part["polygon"],
+                        "area_m2": roof["area_m2"], "stated_area_m2": st["m2"] if st else None,
+                        "stated_text": st["text"] if st else None, "method": part["method"], "z": part["z"],
+                        "z_source": part["z_source"],
+                        "ground": {"min": round(min(gzs), 3), "mean": round(sum(gzs) / len(gzs), 3),
+                                   "max": round(max(gzs), 3)},
+                        "elevated": False, "doors": [], "steps": None, "columns": [], "roof": roof, "posts": [],
+                        "inferred": True, "evidence": ev, "roof_only": True, "walkable": False,
+                        "covers_doors": part["doors_covered"], "door_level_id": part["door_level_id"],
+                        "canopy": {"rule": OC.CANOPY_RULE, "door": part["door"], "label_distance_m": part["label_distance_m"],
+                                   "building_cut": part["building_cut"], "reason": part["why"]},
+                        "reason": (f"canopy '{a.get('label')}' on {level_id}: a roof over {part['door']} "
+                                   f"({part['door_level_id']}), {roof['area_m2']:.2f} m², {part['method']}; its top "
+                                   f"{roof['top_z']:+.2f} m ({part['z_source']}); no floor, railing or steps (inferred)")})
+            a["space"] = {"built": True, "id": sid}
+            covered_doors[part["door"]] = sid
+            inferred.append({"item": f"outdoor space {sid}", "value": part["polygon"], "reason": out[-1]["reason"]})
+            continue
         poly, method, why, extra = None, None, "", {}
         if len(a.get("polygon") or []) >= 3:
             poly, method = a["polygon"], "drawn face"
@@ -1209,12 +1435,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         # walls and planted steps down 3 m): a balcony is a cantilevered slab; high over the ground under it, it has a
         # guard on whichever floor it is
         elevated = (upper or sk["kind"] == "balcony") and z - g["min"] > SPACE["elevated_min"]
-        base = str(a.get("id") or f"sa_{level_id}_{B.slugify(a.get('label') or 'space')}").replace("sa_", "os_", 1)
-        seen_ids[base] = seen_ids.get(base, 0) + 1
-        sid = base if seen_ids[base] == 1 else f"{base}_{seen_ids[base]}"
-        if seen_ids[base] == 2:                         # the first of a repeated id gets its number too
-            first = next(s for s in out if s["id"] == base)
-            first["id"] = f"{base}_1"
+        sid = new_id(a, level_id)
         ev = [dict(e) for e in a.get("evidence") or [] if isinstance(e, dict)][:3]
         ev.append({"file": (ev[0].get("file") if ev else "") or "", "method": "inferred", "confidence": 0.6,
                    "rule": "outdoor_space", "text": f"{method}: {why}"})
@@ -1252,14 +1473,17 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                         for c in cols if sp.distance(Point(c["center"])) <= SPACE["column_reach"]]
     # 27 Oct 2026: a space the building's drawn roof covers is covered (``mark_roof_cover``) before its own roof is
     # planned: the drawn roof needs no light roof under it
-    mark_roof_cover(out, building)
+    mark_roof_cover([s for s in out if not s.get("roof_only")], building)
     for s in out:
-        s["roof"] = roof_plan(s, out, levels, outlines, building, doors)
+        if not s.get("roof_only"):                      # a canopy and a roof surface have their roof already (round S7)
+            s["roof"] = roof_plan(s, out, levels, outlines, building, doors)
     assign_posts(out, gz)
     house_roof_posts(out, building, outlines)
     for why in join_stacked_posts(out):
         inferred.append({"item": "outdoor space column", "value": None, "reason": why})
     for s in out:
+        if s.get("roof_only"):                         # a canopy wrote its own reason (round S7)
+            continue
         sz = f"{s['area_m2']:.2f} m²" + (f" (stated {s['stated_area_m2']:.2f} m²)" if s["stated_area_m2"] else "")
         what = (f"{s['kind']} '{s['label']}' on {s['level_id']}: {sz}, {s['method']}; floor {s['z']:+.2f} m "
                 f"({s['z_source']})"

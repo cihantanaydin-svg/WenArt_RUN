@@ -192,6 +192,14 @@ levels:
   railing_facade_min_m: 1.0        # review 1.9 (cause 5): a face closes on single lines only where this much of its ring runs along the building's outline
   partner_gap_m: [0.05, 0.60]      # ... a line with a parallel partner this far away (the other face of a wall) is no single line
   partner_overlap_m: 0.3           # ... the partner must run along it at least this far
+  # Round S7 (13 Dec 2026): a canopy label (saçak, canopy, auvent ...) is a roof over the outer door it stands in front of, never a floor
+  canopy_door_reach_m: 4.5         # the door a canopy covers lies within this of its label (in front of the door), on the label's storey or the one under it
+  canopy_depth_m: 1.5              # a canopy with no drawn outline projects this far out of the wall face, deeper where its label stands farther out (a named default, our assumption)
+  canopy_depth_min_m: 0.8          # ... never less than this (a stated area gives the depth, within the range)
+  canopy_depth_max_m: 4.0          # ... never more than this
+  canopy_side_m: 0.5               # ... and reaches this far past each jamb of the door
+  canopy_head_gap_m: 0.10          # its underside stands this far over the door's head
+  canopy_label_margin_m: 0.3       # its outline reaches this far past the label's text (the label stands under it)
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

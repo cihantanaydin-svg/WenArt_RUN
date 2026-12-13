@@ -52,6 +52,8 @@ TWIN_REACH_M = 0.6              # a space of another storey this close (centres)
 UPPER_MIN_M = 0.5               # a storey this far over the ground storey is an upper storey
 LOW_SILL_M = 0.60               # a window this near the floor facing a doorless space is its probable door
 RULE = "A-R16"
+CANOPY_RULE = "S7-canopy"       # 13 Dec 2026 (round S7): a canopy is a roof over its door (its refusals are made again on every run)
+RULES = (RULE, CANOPY_RULE)     # the refusals the levels model makes again on every run
 UPPER_PAST_M2 = 0.5             # 28 Nov 2026 (fold of round 5b's upper support): less past the storey below is no reach
 UPPER_TOL_M = 0.05              # ... a reach within this of UPPER_REACH_M is a drawing tolerance (the cut stays within it)
 UPPER_KEEP_M2 = 1.0             # ... a cut leaving less than this keeps nothing of the space
@@ -201,13 +203,13 @@ def refuse(area: dict, kind: str, level_id: str, levels: dict, ground_id: Option
                    space_kind, outline)[0]
 
 
-def record_refusal(building: dict, area: dict, level_id: str, polygon, method, reason: str) -> None:
+def record_refusal(building: dict, area: dict, level_id: str, polygon, method, reason: str, rule: str = RULE) -> None:
     """A refusal of the levels model's hook on ``site.outdoor_spaces_refused``, once per area (a re-run replaces it)."""
     site = building.get("site") if isinstance(building.get("site"), dict) else None
     if site is None:
         return
     rec = {"area_id": area.get("id"), "label": area.get("label"), "level_id": level_id, "polygon": polygon,
-           "method": method, "refused": {"rule": RULE, "reason": reason}}
+           "method": method, "refused": {"rule": rule, "reason": reason}}
     site["outdoor_spaces_refused"] = [x for x in site.get("outdoor_spaces_refused") or []
                                       if not (isinstance(x, dict) and x.get("area_id") == area.get("id")
                                               and x.get("area_id") is not None)] + [rec]
@@ -388,7 +390,8 @@ def unreached(b: dict, warn=None, final: bool = True) -> list[dict]:
     levels = {lv["id"]: lv for lv in b.get("levels") or [] if not lv.get("base_level_id")}
     reached = {}
     for s in site["outdoor_spaces"]:
-        if len(s.get("polygon") or []) >= 3 and s.get("level_id") in levels:
+        # a roof (a canopy, a roof surface of a space labelled as not walkable) is no landing: no door needs to reach it
+        if len(s.get("polygon") or []) >= 3 and s.get("level_id") in levels and not s.get("roof_only"):
             reached[s.get("id")] = list(s.get("doors") or []) or doors_near(b, s["level_id"], s["polygon"])
     out, keep = [], []
     for s in site["outdoor_spaces"]:
