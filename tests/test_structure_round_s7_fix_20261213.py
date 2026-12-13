@@ -312,3 +312,27 @@ def test_a_roof_only_platform_has_its_own_kind_and_gets_no_access_answer_and_no_
     ground = {"id": "ground", "kind": "terrace", "polygon": sq, "z": 0.0}
     assert S.cut_flights([deck, roof]) == [] and not roof.get("cuts")
     assert len(S.cut_flights([deck, ground])) == 1 and ground["cuts"]
+
+
+# ------------------------------------------------------------------------------------------------ the span has a limit
+def _u_building(gap_w, gap_e):
+    """A door (x = 8) between two wings of the door's storey, 1.5 m out of the facade, their faces ``gap_w`` and ``gap_e`` m
+    from the door's middle."""
+    b = _box_building()
+    b["rooms"] += [F._room("r_w_west", [(8.0 - gap_w - 1.5, -1.5), (8.0 - gap_w, -1.5), (8.0 - gap_w, 0.0), (8.0 - gap_w - 1.5, 0.0)], "storage", label="Depo"),
+                   F._room("r_w_east", [(8.0 + gap_e, -1.5), (8.0 + gap_e + 1.5, -1.5), (8.0 + gap_e + 1.5, 0.0), (8.0 + gap_e, 0.0)], "storage", label="Depo")]
+    b["site"]["areas"] = [_area("Entrance canopy", (8.0, -1.0))]
+    return b
+
+
+def test_a_canopy_spans_an_inner_corner_only_up_to_the_named_width_wider_gets_the_door_default():
+    c = _the(M.infer_levels(_u_building(7.5, 7.5)))                        # wings 15 m apart: no canopy runs so wide
+    xs = [p[0] for p in c["polygon"]]
+    assert c["method"] == "canopy over its door" and max(xs) - min(xs) == pytest.approx(2.0, abs=0.05)
+    assert c["canopy"]["finding"]["rule"] == "S7-canopy-shape" and "canopy_span_max_m" in c["canopy"]["reason"]
+    c = _the(M.infer_levels(_u_building(3.0, 3.0)))                        # 6 m: within a real canopy
+    assert c["method"] == "canopy spanning its inner corner"
+    assert OD.SPACE["canopy_span_max_m"] == 7.0
+    b = _u_building(3.0, 3.0)
+    b["project"]["brief"] = {"levels": {"canopy_span_max_m": 4.0}}         # a brief may set it
+    assert _the(M.infer_levels(b))["method"] == "canopy over its door"

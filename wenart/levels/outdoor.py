@@ -153,7 +153,7 @@ SPACE = {
     "canopy_storey_reach_m": _R["canopy_storey_reach_m"], "canopy_door_height_m": _R["canopy_door_height_m"],
     "canopy_min_area_m2": _R["canopy_min_area_m2"], "canopy_open_edge_m": _R["canopy_open_edge_m"],
     "canopy_mark_reach_m": _R["canopy_mark_reach_m"], "canopy_slab_max_m": _R["canopy_slab_max_m"],
-    "canopy_span_reach_m": _R["canopy_span_reach_m"], "canopy_wing_m": _R["canopy_wing_m"], "roof_surface_support_min": _R["roof_surface_support_min"],
+    "canopy_span_reach_m": _R["canopy_span_reach_m"], "canopy_span_max_m": _R["canopy_span_max_m"], "canopy_wing_m": _R["canopy_wing_m"], "roof_surface_support_min": _R["roof_surface_support_min"],
     "roof_surface_parapet_m": _R["roof_surface_parapet_m"], "roof_surface_parapet_t_m": _R["roof_surface_parapet_t_m"],
 }
 
@@ -1299,6 +1299,9 @@ def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict,
             size_why = (f"the named default depth {k['canopy_depth_m']:g} m, {k['canopy_label_margin_m']:g} m past the "
                         f"label's text where that stands farther out")
         span = None if st else inner_corner_span(building_solid(building, [door["level_id"]], outlines), f, o, t, door_w / 2.0, k["canopy_span_reach_m"], k["canopy_wing_m"])
+        too_wide = bool(span) and sum(span) > k["canopy_span_max_m"]
+        if too_wide:                                       # wider than a real canopy runs: the door's default, with the reason
+            span = None
         left, right = (span if span else (width / 2.0, width / 2.0))
         c = (f[0], f[1])
         poly = [[c[0] - t[0] * left, c[1] - t[1] * left], [c[0] + t[0] * right, c[1] + t[1] * right],
@@ -1312,6 +1315,9 @@ def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict,
             method = "canopy over its door"
             size_why = (f"{width:.2f} m wide (the door's {door_w:.2f} m and {k['canopy_side_m']:g} m past each jamb), "
                         f"{depth:.2f} m out of the wall face ({size_why})")
+            if too_wide:
+                size_why += (f"; the building stands on both sides, but wall to wall is more than the "
+                             f"{k['canopy_span_max_m']:g} m a canopy spans (canopy_span_max_m)")
     sp = Polygon([(float(x), float(y)) for x, y in poly])
     sp = sp if sp.is_valid else sp.buffer(0)
     sp, cut = building_cut(sp, building, [level_id, door["level_id"]], outlines, always=True,
