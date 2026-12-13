@@ -872,6 +872,21 @@ def _region_for(sheets: Optional[dict], record) -> Optional[dict]:
     return cands[0] if len(cands) == 1 else None
 
 
+def _side_points(info: Optional[dict], region: Optional[dict], ex, to_building: Callable) -> list:
+    """The region's side texts (``sheets.storeys.side_texts``) with ``at`` in the building frame (pure; review pass 3 of L3,
+    B2). Their ``point`` is in the sheet's own units, the frame of the region record, so it goes through the region's
+    ``transform_to_building`` (a mirrored plan has a negative scale there that the extraction's transform does not carry);
+    ``to_building`` of the extraction only when the region has none. ``party_walls`` and the street records read ``at``."""
+    t = (region or {}).get("transform_to_building")
+    out = []
+    for s in (info or {}).get("side_texts") or []:
+        x, y = s["point"][0], s["point"][1]
+        at = ((t[0] * x + t[1] * y + t[2], t[3] * x + t[4] * y + t[5]) if t and len(t) == 6
+              else to_building(ex, (x, y)))
+        out.append(dict(s, at=list(at)))
+    return out
+
+
 def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callable) -> None:
     """The pipeline hook (the module docstring): storeys, the inferred ground floor, the roof, the windows."""
     from wenart.ingest import rule_guards as RG
@@ -903,7 +918,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         reg = _region_for(sheets, w.record)
         region_by_level[lid] = reg
         info = regions.get((reg or {}).get("id")) if reg else None
-        side = [dict(s, at=list(to_building(ex, tuple(s["point"])))) for s in (info or {}).get("side_texts") or []]
+        side = _side_points(info, reg, ex, to_building)
         side_by_level[lid] = side
         party = {w: ev for w, ev in party_walls(Level(b, lid, texts_by_level[lid]), side).items()
                  if not RG.blocked("party_wall", b, {"level_id": lid, "wall": w, "why": ev.get("text")})}

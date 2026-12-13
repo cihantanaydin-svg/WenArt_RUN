@@ -592,6 +592,24 @@ def test_the_reading_writes_the_streets_the_drawing_names_with_their_evidence():
     assert any("side" in p for p in K.check_site_streets([dict(recs[0], side="north")]))
 
 
+def test_the_side_texts_of_a_mirrored_plan_land_where_the_region_maps_them():
+    """Review pass 3 of L3, B2: ``point`` is in the sheet's units, the frame of the region record; a mirrored plan has a
+    negative scale in the region's ``transform_to_building`` that the extraction's transform does not carry."""
+    from wenart.ingest import completion as C
+    info = {"side_texts": [{"kind": "street", "text": "Elm Street", "point": [10.0, 20.0]},
+                           {"kind": "party", "text": "party", "point": [-5.0, 8.0]}]}
+    extraction_frame = lambda ex, pt: (pt[0] * 0.01 + 1.0, pt[1] * 0.01 + 2.0)       # the unmirrored one
+    mirrored = {"transform_to_building": [-0.01, 0.0, 3.0, 0.0, 0.01, 4.0]}
+    got = C._side_points(info, mirrored, None, extraction_frame)
+    assert [tuple(round(v, 4) for v in g["at"]) for g in got] == [(2.9, 4.2), (3.05, 4.08)]
+    assert got[0]["point"] == [10.0, 20.0] and got[0]["kind"] == "street"          # the sheet point stays
+    swapped = {"transform_to_building": [0.0, 0.01, 1.0, -0.01, 0.0, 2.0]}          # a rotated one
+    assert tuple(round(v, 4) for v in C._side_points(info, swapped, None, extraction_frame)[0]["at"]) == (1.2, 1.9)
+    plain = C._side_points(info, {}, None, extraction_frame)                       # no transform: the extraction's
+    assert tuple(round(v, 4) for v in plain[0]["at"]) == (1.1, 2.2)
+    assert C._side_points(None, mirrored, None, extraction_frame) == []
+
+
 def test_a_plot_with_two_named_sides_gets_two_streets_and_neighbours_only_on_the_other_sides(monkeypatch):
     monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
     plot = rect(-6.0, -8.0, 16.0, 14.0)
