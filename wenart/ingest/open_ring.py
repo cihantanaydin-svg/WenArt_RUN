@@ -15,14 +15,27 @@ the highest ``order``)
 - that is a band: no point of it farther than ``HALF_WIDTH_MAX_M`` from its edge (a disc of that radius does not fit),
   filling at most ``FILL_MAX`` of its convex hull, with at least ``WRAPS_MIN`` other room of the storey inside that
   hull (it runs round rooms, it is no room beside them),
+- whose outer edge (the stretches no other room of the storey lies beside, within ``OPENING_NEAR_M``, that lie on the
+  storey's outer outline, the rooms closed over their walls) is at least ``OUTER_SHARE_MIN`` of its perimeter: a band
+  that has the outside along a good part of its length, not a corridor between rooms with one short end on the facade
+  (when round S3's drawn outer line is merged, the outer edge is that line; until then it is the outline),
 - whose outer edge holds no window and no door of the drawing (a facade with drawn openings is indoor space; the
   openings between the band and a room do not count: they are the room's own),
 
-is an open-air room: ``room_type: terrace``, ``type_inferred`` (method ``open_ring``, the measures and the reason) and
-an ``inferred`` evidence item. Everything that reads a room's type then treats it as outdoor space: the completion's
-window rule sees a terrace beside the bedroom (``completion.OPEN_AIR``), the edge guards its open edge, the checks no
-indoor floor. Every record is in ``level_inference.open_ring``; the switch is the rule ``open_ring``
-(``rule_guards``); a level that is not the top, or a band with a drawn window in its facade, is left as read.
+is an open space the storey does not use as a floor, and the roof model decides which (trust order: the vector section
+draws the roof, the plan draws the band): when a closed roof lies over at least ``ROOF_COVER_MIN`` of the band (inside
+the roof's outline, in no roof opening: ``edge_guards.roof_cover``) it is an **eaves void**, ``room_type: void`` (the
+type ``slab_no_types`` and the completion already treat as no floor: no floor area, no furniture, no guards; its outer
+walls stay full walls that the roof cuts to knee walls and gable ends); otherwise (a roof opening over it, no roof over
+it, no roof model of the storey) it is a **terrace**, ``room_type: terrace``: open air, its open edges are guards
+(``edge_guards``), the bedroom beside it looks onto a balcony face. Either way: ``type_inferred`` (method ``open_ring``,
+the decision, the roof cover and the measures), an ``inferred`` evidence item, ``room_type_drawn``, and a record in
+``level_inference.open_ring``; the switch is the rule ``open_ring`` (``rule_guards``). A level that is not the top, a
+band with a drawn window in its facade, or a corridor with little outer edge, is left as read.
+
+Residual risk: a windowless, unnamed 1.2 m corridor along the whole facade (no other room beside its outer side) cannot
+be told from a terrace or an eaves void by its shape; only a drawn window or door in its outer wall, or a text, protects
+it (inferred windows do not count). The records name every band typed, so a review sees it.
 
 How: pure on the building JSON, shapely only; no AI.
 """
@@ -37,8 +50,13 @@ FILL_MAX = 0.5                  # a band fills at most this share of its convex 
 WRAPS_MIN = 1                   # ... and runs round at least this many other rooms of the storey
 OPENING_NEAR_M = 0.35           # an opening this near an edge is on it (a wall's half thickness and the reading's slack)
 WRAP_SHARE = 0.5                # a room is inside the hull when this share of it is
+OUTER_SHARE_MIN = 0.3           # the band's outer edge is at least this share of its perimeter ...
+OUTLINE_CLOSE_M = 0.3           # ... on the storey's outline (the rooms closed over walls up to twice this thick)
+ROOF_COVER_MIN = 0.5            # a closed roof over at least this share of the band: an eaves void; else a terrace
+                                # (the value of ``edge_guards.ROOF_COVER_MIN``: one number for the guards and for this)
 RULE = "open_ring"
 TERRACE = "terrace"
+VOID = "void"
 
 
 def _poly(room: dict) -> Optional[Polygon]:
@@ -62,9 +80,27 @@ def measures(p: Polygon, others: list) -> dict:
             "area_m2": round(p.area, 2), "half_width_max_m": HALF_WIDTH_MAX_M}
 
 
-def is_band(p: Polygon, others: list) -> bool:
+def outer_share(p: Polygon, rooms: list) -> float:
+    """The share of ``p``'s perimeter that is outer edge: no room of ``rooms`` (every other room of the storey) within
+    ``OPENING_NEAR_M``, and within ``OPENING_NEAR_M`` of the storey's outline (``p`` and ``rooms`` closed over their walls)."""
+    from shapely.ops import unary_union
+
+    closed = unary_union([p] + list(rooms)).buffer(OUTLINE_CLOSE_M, join_style=2).buffer(-OUTLINE_CLOSE_M, join_style=2)
+    rings = [g.exterior for g in getattr(closed, "geoms", [closed]) if g.geom_type == "Polygon"]
+    if not rings or p.length <= 0:
+        return 0.0
+    edge = p.boundary.intersection(unary_union(rings).buffer(OPENING_NEAR_M))
+    if rooms:
+        edge = edge.difference(unary_union(rooms).buffer(OPENING_NEAR_M))
+    return round(edge.length / p.length, 3)
+
+
+def is_band(p: Polygon, others: list, rooms: Optional[list] = None) -> bool:
+    """The shape tests; ``rooms`` (every other room of the storey) adds the outer-edge share when given."""
     m = measures(p, others)
-    return not m["disc_fits"] and m["fill"] <= FILL_MAX and m["wraps"] >= WRAPS_MIN
+    if m["disc_fits"] or m["fill"] > FILL_MAX or m["wraps"] < WRAPS_MIN:
+        return False
+    return rooms is None or outer_share(p, rooms) >= OUTER_SHARE_MIN
 
 
 def _drawn_on_outer_edge(b: dict, lid: str, p: Polygon, others: list) -> list:
@@ -90,27 +126,38 @@ def apply(b: dict, warn=None) -> list:
     typed = {f.get("room_id") for f in b.get("furniture") or []
              if f.get("level_id") == lid and str(f.get("type") or "") not in EG.UNTYPED}
     out = []
+    model = EG.roof_model_of(b)
     for r in rooms:
         if not RN.unnamed(r) or str(r.get("room_type") or "") not in EG.UNTYPED or r["id"] in typed:
             continue
         p = _poly(r)
         others = [_poly(x) for x in rooms if x is not r and str(x.get("room_type") or "") not in CP.OPEN_AIR]
-        if not is_band(p, others):
+        every = [_poly(x) for x in rooms if x is not r]
+        if not is_band(p, others, every):
             continue
         drawn = _drawn_on_outer_edge(b, lid, p, others)
         if drawn or RG.blocked("open_ring", b, {"level_id": lid, "room": r["id"]}):
             continue
         m = measures(p, others)
+        m["outer_share"] = outer_share(p, every)
+        cover = EG.roof_cover(b, lid, p, model)
+        m["roof_cover"] = cover
+        void = cover is not None and cover >= ROOF_COVER_MIN
+        kind = VOID if void else TERRACE
+        what = (f"an eaves void: a closed roof lies over {cover:.0%} of it (the roof model of {lid}, no roof opening "
+                f"over it), so the storey has no floor there and its outer walls stay full walls the roof cuts" if void else
+                "the storey's terrace, open air" + (f" (the roof covers {cover:.0%} of it)" if cover is not None else
+                                                    " (no roof over it in the roof model)"))
         why = (f"{r['id']} ({m['area_m2']} m2) is a band round {m['wraps']} room(s) of the top storey {lid} (no disc "
-               f"of {HALF_WIDTH_MAX_M} m fits, it fills {m['fill']:.2f} of its hull), no text names it, nothing typed "
-               f"stands in it, no window or door of the drawing is in its outer edge: the storey's terrace, no indoor "
-               f"room (inferred)")
+               f"of {HALF_WIDTH_MAX_M} m fits, it fills {m['fill']:.2f} of its hull, {m['outer_share']:.0%} of its "
+               f"perimeter is the storey's outer edge), no text names it, nothing typed stands in it, no window or door "
+               f"of the drawing is in its outer edge: {what}, no indoor room (inferred)")
         r["room_type_drawn"] = r.get("room_type")
-        r["room_type"] = TERRACE
-        r["type_inferred"] = {"method": "open_ring", "reason": why, **m}
+        r["room_type"] = kind
+        r["type_inferred"] = {"method": "open_ring", "decision": "eaves_void" if void else "terrace", "reason": why, **m}
         r.setdefault("evidence", []).append({"file": (r.get("evidence") or [{}])[0].get("file"), "method": "inferred",
                                              "confidence": 0.6, "rule": RULE, "text": why})
-        out.append({"room": r["id"], "level_id": lid, "reason": why, **m})
+        out.append({"room": r["id"], "level_id": lid, "decision": r["type_inferred"]["decision"], "reason": why, **m})
         if warn is not None:
             warn("open ring: " + why)
     if out:

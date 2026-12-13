@@ -516,4 +516,135 @@ def test_the_open_ring_thresholds_match_defaults_yaml():
     from wenart.ingest import open_ring as OR
     block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["open_ring"]
     assert block == {"half_width_max_m": OR.HALF_WIDTH_MAX_M, "fill_max": OR.FILL_MAX, "wraps_min": OR.WRAPS_MIN,
-                     "opening_near_m": OR.OPENING_NEAR_M, "wrap_share": OR.WRAP_SHARE}
+                     "opening_near_m": OR.OPENING_NEAR_M, "wrap_share": OR.WRAP_SHARE,
+                     "outer_share_min": OR.OUTER_SHARE_MIN, "outline_close_m": OR.OUTLINE_CLOSE_M,
+                     "roof_cover_min": OR.ROOF_COVER_MIN, "roof_clear_m": block["roof_clear_m"]}
+    from wenart.ingest import edge_guards as EG
+    assert OR.ROOF_COVER_MIN == EG.ROOF_COVER_MIN and block["roof_clear_m"] == EG.ROOF_CLEAR_M
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 3
+def _sq(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+_GABLE = {"type": "gable", "over_level_id": "L1", "outline": [(-1, -1), (15, -1), (15, 20), (-1, 20)],
+          "planes": [{"points": [(-1, -1, 3.0), (15, -1, 3.0), (15, 9.5, 5.0), (-1, 9.5, 5.0)]},
+                     {"points": [(-1, 20, 3.0), (15, 20, 3.0), (15, 9.5, 5.0), (-1, 9.5, 5.0)]}]}
+
+
+def _roofed(roof=None, opening_over_band=False):
+    b = _ring_building()
+    b["levels"] = [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}]
+    if roof is not None:
+        b["roof"] = dict(roof)
+        if opening_over_band:
+            band = next(r for r in b["rooms"] if r["id"] == "r_L1_band")
+            b["roof"]["openings"] = [{"id": "ro_1", "kind": "terrace", "room_id": band["id"], "polygon": band["polygon"]}]
+    return b
+
+
+def test_a_band_under_a_closed_roof_is_an_eaves_void_not_a_terrace():
+    from wenart.ingest import open_ring as OR
+    b = _roofed(_GABLE)
+    out = OR.apply(b)
+    band = next(r for r in b["rooms"] if r["id"] == "r_L1_band")
+    assert band["room_type"] == "void" and out[0]["decision"] == "eaves_void" and out[0]["roof_cover"] >= OR.ROOF_COVER_MIN
+    assert band["type_inferred"]["decision"] == "eaves_void" and "closed roof" in band["type_inferred"]["reason"]
+
+
+@pytest.mark.parametrize("roof,opening", [(None, False), (_GABLE, True)])
+def test_a_band_under_the_open_sky_is_a_terrace(roof, opening):
+    """No roof at all, or a roof opening over the whole band: open air."""
+    from wenart.ingest import open_ring as OR
+    b = _roofed(roof, opening)
+    out = OR.apply(b)
+    assert out[0]["decision"] == "terrace" and next(r for r in b["rooms"] if r["id"] == "r_L1_band")["room_type"] == "terrace"
+
+
+def test_the_walls_round_an_eaves_void_face_what_they_faced_without_a_room():
+    from wenart.ingest import completion as CP, open_ring as OR
+    b = _roofed(_GABLE)
+    b["walls"] = [{"id": "w1", "level_id": "L1", "start": [4, 4], "end": [8, 4], "thickness": 0.2}]
+    OR.apply(b)
+    assert CP.Level(b, "L1").kind_at((6, 3.0), "r_L1_bed") != "room"          # not a room (and not a balcony)
+    assert CP.Level(b, "L1").kind_at((6, 3.0), "r_L1_bed") != "balcony"
+
+
+def _guard_building(roof=None, opening=False):
+    r = lambda i, lv, pts, t: {"id": i, "level_id": lv, "room_type": t, "label": i, "polygon": [list(p) for p in pts], "evidence": []}  # noqa: E731
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+         "rooms": [r("a", "L0", _sq(0, 0, 4, 4), "bedroom"), r("bed", "L1", _sq(0, 0, 4, 4), "bedroom"),
+                   r("bal", "L1", _sq(4, 0, 7, 4), "balcony")],
+         "walls": [{"id": "w1", "level_id": "L1", "start": [7, 0], "end": [7, 4], "thickness": 0.2, "height": 2.7,
+                    "exterior": True, "evidence": []}], "openings": [], "furniture": [], "level_inference": {}}
+    if roof is not None:
+        b["roof"] = dict(roof, outline=[(-1, -1), (9, -1), (9, 5), (-1, 5)],
+                         planes=[{"points": [(-1, -1, 3.0), (9, -1, 3.0), (9, 2, 5.0), (-1, 2, 5.0)]},
+                                 {"points": [(-1, 5, 3.0), (9, 5, 3.0), (9, 2, 5.0), (-1, 2, 5.0)]}])
+        if opening:
+            b["roof"]["openings"] = [{"id": "ro_1", "kind": "terrace", "room_id": "bal", "polygon": _sq(4, 0, 7, 4)}]
+    return b
+
+
+def test_no_guard_is_made_of_a_wall_a_closed_roof_covers():
+    from types import SimpleNamespace
+    from wenart.ingest import edge_guards as EG
+    for name, kw, expect in (("open sky", {}, ["w1"]), ("closed gable", {"roof": _GABLE}, []),
+                             ("roof opening: the roof's own parapet", {"roof": _GABLE, "opening": True}, [])):
+        b = _guard_building(**kw)
+        got = [o["wall"] for o in EG.apply(SimpleNamespace(building=b, warn=lambda m: None))]
+        assert got == expect, name
+    closed = _guard_building(_GABLE)
+    EG.apply(SimpleNamespace(building=closed, warn=lambda m: None))
+    assert "closed roof" in closed["level_inference"]["edge_guards"]["kept"][0]["reason"]
+    assert not closed["walls"][0].get("parapet")
+
+
+def _inside_case(pts, rooms):
+    r = lambda i, pts_, t="bedroom", label=None: {"id": i, "level_id": "L1", "room_type": t, "label": label or "Yatak",  # noqa: E731
+                                                  "label_raw": label or "Yatak", "polygon": [list(p) for p in pts_], "evidence": []}
+    band = r("r_L1_band", pts, "unknown", "Oda")
+    band["label_raw"] = None
+    return {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}],
+            "rooms": [band] + [r(f"r_L1_{k}", q) for k, q in enumerate(rooms)], "walls": [], "openings": [],
+            "furniture": [], "level_inference": {}}
+
+
+@pytest.mark.parametrize("what", ["l_corridor", "u_hall"])
+def test_an_unnamed_corridor_between_rooms_is_no_terrace(what):
+    """A 1.2 m L corridor round a room, or a 1.5 m U hall, with rooms on its outer side too: little outer edge."""
+    from wenart.ingest import open_ring as OR
+    if what == "l_corridor":
+        pts = [(2, 2), (12, 2), (12, 3.2), (3.2, 3.2), (3.2, 12), (2, 12)]
+        rooms = [_sq(3.2, 3.2, 12, 12), _sq(0, 2, 2, 12), _sq(2, 0, 12, 2)]
+    else:
+        pts = [(2, 2), (12, 2), (12, 12), (10.5, 12), (10.5, 3.5), (3.5, 3.5), (3.5, 12), (2, 12)]
+        rooms = [_sq(3.5, 3.5, 10.5, 12), _sq(0, 0, 14, 2), _sq(0, 2, 2, 12), _sq(12, 2, 14, 12)]
+    b = _inside_case(pts, rooms)
+    from shapely.geometry import Polygon
+    assert OR.is_band(Polygon(pts), [Polygon(q) for q in rooms])             # the shape alone fires ...
+    assert OR.outer_share(Polygon(pts), [Polygon(q) for q in rooms]) < OR.OUTER_SHARE_MIN
+    assert OR.apply(b) == [] and b["rooms"][0]["room_type"] == "unknown"       # ... the outer edge says indoor
+
+
+def test_the_outer_edge_of_a_real_band_is_most_of_its_perimeter():
+    from shapely.geometry import Polygon
+    from wenart.ingest import open_ring as OR
+    b = _ring_building()
+    band = Polygon(next(r for r in b["rooms"] if r["id"] == "r_L1_band")["polygon"])
+    bed = Polygon(next(r for r in b["rooms"] if r["id"] == "r_L1_bed")["polygon"])
+    assert OR.outer_share(band, [bed]) > 0.5
+
+
+def test_a_guard_stays_where_the_roof_over_the_space_is_high_above_it():
+    """A balcony under a roof overhang 2.9 m over its floor (a gambrel's eaves) is a fall edge: the guard stays."""
+    from types import SimpleNamespace
+    from wenart.ingest import edge_guards as EG
+    b = _guard_building(dict(_GABLE))
+    for pl in b["roof"]["planes"]:
+        pl["points"] = [(x, y, z + 2.9) for x, y, z in pl["points"]]
+    got = [o["wall"] for o in EG.apply(SimpleNamespace(building=b, warn=lambda m: None))]
+    assert got == ["w1"]
+    flat = _guard_building(dict(_GABLE, type="flat"))                           # a flat roof is the terrace's own floor
+    assert [o["wall"] for o in EG.apply(SimpleNamespace(building=flat, warn=lambda m: None))] == ["w1"]

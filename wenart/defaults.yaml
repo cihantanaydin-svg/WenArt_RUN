@@ -494,3 +494,7 @@ open_ring:
   wraps_min: 1                 # ... and runs round at least this many other rooms of the storey
   opening_near_m: 0.35         # a drawn opening this near the band's edge is on it
   wrap_share: 0.5              # a room is inside the hull when this share of it is
+  outer_share_min: 0.3         # the band's outer edge (no other room beside it, on the storey's outline) is at least this share of its perimeter
+  outline_close_m: 0.3         # the storey's outline: the rooms closed over walls up to twice this thick
+  roof_cover_min: 0.5          # a closed roof over at least this share of the band (and of a space, edge_guards): an eaves void, no guards; else a terrace
+  roof_clear_m: 0.3            # edge_guards: a space under a closed pitched roof has no guard on a wall the roof's underside meets below the guard's top + this

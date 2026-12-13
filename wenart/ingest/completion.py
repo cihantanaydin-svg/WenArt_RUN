@@ -262,7 +262,10 @@ class Level:
         from wenart.reading_check.crossdoc import level_outline, level_parts
 
         self.lid = lid
-        self.rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon"))]
+        # 13 Dec 2026 (S2 review pass 3): a room typed ``void`` is no floor (``open_ring``'s eaves void, ``slab_no_types``): the
+        # walls round it face what the reading saw before it was typed, not a room
+        self.rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon"))
+                      and str(r.get("room_type") or "") != "void"]
         self.polys = {r["id"]: _poly(r["polygon"]) for r in self.rooms}
         self.walls = {w["id"]: w for w in building.get("walls") or []
                       if w.get("level_id") == lid and w.get("start") and w.get("end")}
