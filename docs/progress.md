@@ -14316,3 +14316,147 @@ Lesson (text for lessons add, the coordinator numbers it): A label that names a 
 door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the
 landing of an outdoor region only through an outer wall that faces the region. A terrace the label says nobody can walk on is a roof
 surface. The word tables carry the languages; no rule holds a word.
+
+## Structure round S5: the ground comes from the drawing's marks, thresholds and section (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". real13's renders show a grass hill against the back of the
+house that buries the main entrance, and a blank stone podium under the flats.
+
+**Cause.** (1) The ground floor was the storey the title names (`levels/model.py:ground_level`, order 0 = "ZEMİN"), the first flat
+storey, 2.5 m over the street. The street is the storey under it: its shop and entrance doors stand 0.5 m under the printed ±0.00
+mark. So the plinth rose to the title storey's floor and `facade.storey_claddings` clad the whole shop storey in stone. (2) The
+"+2.50" on the title storey's plan under the entrance canopy (equal to that plan's own floor) was read as a ground point
+(z 0.00): the terrain was a TIN with that point at the back, -0.36 m (2.64 m over) at the main door whose threshold is -3.00 m.
+
+**Rule** (level marks are source data with the trust order of geometry; steps, plinth and terrain are inferred from them).
+1. `street_storey` (`levels/model.py`): the street storey is decided from the printed ±0.00 ground marks and the outside doors
+   (no garage's, no drawn ramp's): the titled storey stays when one of its doors lies within `street_door_tol_m` of a ±0.00; else
+   the storey at or under it whose door lies nearest the ±0.00 within that tolerance; with no ±0.00 mark the titled storey stays
+   unless it has no outside door (then the highest storey under it with one). `level_inference.street_storey` records `id`,
+   `title_id`, `changed`, `by` (title | pavement | doors), the mark ids, the doors and the reason (contract
+   `contracts.check_street_storey`, also in `check_building`). `ground_level()` returns it when `changed`; the ground gate, the
+   entrances, the plinth (top at its floor), the basements and RC9 therefore follow it. Logged in `inferred` and `warnings`.
+2. `_not_ground_reason`: on a plan above the street storey a ground mark that equals its own plan's floor (within `flush_max`), or
+   that stands at or over its floor at the label of any outdoor space (canopy, roof, terrace, balcony: anchor within 1 m or
+   inside its outline), is that slab's or space's level: not ground. The mark becomes kind `unknown` with `not_ground`
+   {rule S5, kind_was, reason}; `site.ground.points` lists it with `used: false` and `refused`. A run judges an earlier run's
+   refusal again. An agent's mark, a site plan's mark and the street storey's own plan (and those under it) stay.
+3. `_entrance_pins`: an outside street door that gives the street storey its pavement (rule 1 `doors`) is pinned to its threshold
+   (a ground point `pin_<door>` ``entrance_pin_reach_m`` in front, `pinned_by`, evidence) when the terrain of the marks stands
+   over its threshold by more than 0.05 m or under it by more than `door_into_air`: no entrance is buried, none stands on an
+   extrapolated plane. Doors with no ±0.00 beside them are not pinned (drawn marks are the ground there).
+Thresholds: `levels.street_door_tol_m` 1.0 and `levels.entrance_pin_reach_m` 0.3 in `wenart/defaults.yaml` and
+`levels/rules.py` BUILTIN_PARAMS (pinned equal by `tests/test_levels_model.py`); reused: `flush_max`, `door_into_air`,
+`read.RAISED_FLOOR_TOL_M`, `read.OUTDOOR_LABEL_REACH_M`. A drawn section line is untouched (`ground.levels`); the section of
+real13 is still not read (`heights.section_regions` empty), so its ground line is not yet used: the ±0.00 mark and the doors
+give the same level.
+
+**Files.** `wenart/levels/model.py`, `wenart/levels/read.py` (`outdoor_area_at(kinds=)`), `wenart/levels/rules.py`,
+`wenart/defaults.yaml`, `wenart/schema/contracts.py`, `tests/test_roundS5_street_storey_20261213.py` (13 tests on a generated two-storey
+building: plan-floor mark, canopy-label mark, street door under the pavement by pin and by gate, titled storey unchanged, drawn
+ground line kept, no ±0.00, idempotence, contract, thresholds; 12 of 13 fail before).
+
+**Measured** (real13 pod building `renders/real13/building_built.json` through `infer_levels`, before -> after): ground floor
+L0 -> L-1; terrain at the main entrance (BİNA GİRİŞİ, threshold -3.00) -0.20 -> -3.00 m, shop doors o_L-1_a1 -2.62 -> -3.00,
+a2 -2.18 -> -3.00; plinth top 0.00 -> -3.00 (sides 0.38 to 1.02 m, was up to 2.53 m); storeys clad as plinth by
+`plinth_storeys`: L-1 in 5 stretches of 1.8 to 2.9 m -> none; RC9 "terrain off the ground floor" 1 finding (2 of 2 entrances, 2.97 m)
+-> 0. On all 63 stored readings (`infer_levels` before/after, every field of ground, plinth, entrances, RC9 compared): real19 and
+61 others identical; real11 (same canopy marks "+2.50"/"+2.70" at GIRIS SACAK, same shop-storey doors under the ±0.00) changes the
+same way (ground floor L-1, plinth -3.00, RC9 1 finding -> 0; L-1 is a flat storey whose terrace doors lie at the printed ±0.00, L0's doors are balcony doors).
+`reading_check regress` real13 ok, real19 identical to the base (REGRESSED against the old baseline in the same lines, reader rounds
+7+); `replay run --projects real13,real19` ok (22 ok, 2 warnings each, 0 failed). Tests: 568 passed in the levels, entrance,
+ground-floor, audit-5b, site and contract files.
+
+**Not done.** The section's ground line is not read for real13 (reader side); the shop front's glazing (diag #2a/b) and the
+canopy deck (diag #4) are other rounds. A door under the pavement is pinned flush (the section draws the ground at the shop
+floor); a sunken court is not modelled.
+
+Lesson (text for lessons add, the coordinator numbers it): "The ground floor is the street storey the plans' marks and doors say,
+never the storey a title word names: a storey whose outside door lies at the printed ±0.00 is the street; a level mark that equals
+its own plan's floor, or stands at an outdoor space's label on a plan above the street, is that slab's level, never the ground; a
+street door is never under the terrain of the marks."
+
+**Review pass 1 (13 Dec 2026), applied.** (1) One rule for the ground floor: `levels.rules.ground_floor_of(levels, level_inference)`
+(the street storey when changed, else order 0, else the lowest at or above -0.5 m) is taken by `levels.model.ground_level`,
+`levels.outdoor.outdoor_spaces` (real13's L0 porch and non-walkable terrace were "ground-floor spaces over a slope" with 3.1 m and
+3.6 m of steps down; now `elevated: true`, no steps), `blender.site.light_wells`, `blender.architect` (gaps of outer walls),
+`reading_check.critic_checks._ground`, `reading_check.structure.ground_elevation` and `vision_check.plan_crop.exterior_level`.
+(2) The titled storey's own test counts every outside door (garage and ramp doors too); a lower storey's doors count with ramp
+doors (their ramp leads from the pavement), never a garage door; the pins stay on doors without ramp or garage. A door counts
+against the ±0.00 marks within `ground_reach` of it (every mark when none is that close). (3) The printed ±0.00 that decided the
+street storey is exempt from the outlier median and from the ground gate (its doors are pinned instead): real11 keeps lm_025
+(-2.50) and four terrace doors pinned at -3.00 (terrain a TIN, was the D3a default -3.15 flat; its ramp door d_L-1_019 ground -2.5,
+main). (4) The readers `ingest/facades.py` and `blender/site.py:platforms` skip ground rows with `used: false`. (5) The pin loop limit
+is named `ENTRANCE_PIN_ROUNDS`. Measured real13 (pod building): ground L-1, terrain at o_L-1_m1, a1, a2 = -3.00 (thresholds -3.00),
+os_L0_giris_sacagi and os_L0_gezilemeyen_teras `elevated: true`, no steps, plinth top -3.00, no storey clad as plinth, RC9 0;
+real11: L-1 doors -3.00 / -3.00 / -3.00 / -3.00, L0 spaces elevated, plinth -3.00 (0.15 m). `infer_levels` over all 63 stored
+readings: only real11 and real13 change.
+Reader finding (not done here): real11's "--34.55--", "--48.79--", "--98.54--" (plot-boundary side lengths in the parcel outline) are read
+as level marks of kind ground; the reader should type a text between double dashes as a dimension, not a level.
+
+**Review pass 2 (13 Dec 2026), applied.** (P2-1) A pin is an inference and never takes the side of a drawn mark. With one or two
+ground points (one level per side) a pin used to be written as drawn (`method: vector`, confidence 1.0) and took the side of a drawn
+mark, which then shaped nothing. Now the drawn mark keeps its side; a pin takes only a free side and carries `method: inferred`,
+confidence 0.8 and the door in its note; a pin on a drawn mark's side stays out (its `site.ground.points` row `used: false` with the
+reason) and a `level_mark_mismatch` conflict (door threshold against the drawn mark) goes to the report. A drawn ground side is never
+lowered by the terrain model ("the drawn ground is kept"), so the door is not held there: the entrance step reports it below the
+ground (the existing L3 finding). The TIN surface reason counts marks and pins apart and is `inferred: true` when a pin is in it
+(real11: now "1 ground marks and 4 entrance pins (inferred: ...)", `inferred: true`; it said "5 ground marks", `inferred: false`).
+(P2-2, minimum) The entrance branch that opens onto an outdoor space no longer clears `below_ground` and the rise when the landing
+stands under the ground: real11's main entrance d_L-1_019 (threshold -3.00, ground mark lm_025 -2.50) now reads `below_ground: true`,
+`rise -0.50`, and its drawn RAMPA (`site.drawn_ramps`), which no solution builds, is a finding (conflict kind `other`, rule S5, and
+a warning) naming the door, the ramp text, the threshold, the space and the ground in front. Not done, the next round: building the
+drawn ramp from the pavement mark to the threshold (a ramp polygon from the drawn text, its slope from the 0.50 m drop).
+Main entrance among below-ground doors (coordinator decision of 13 Dec 2026): a below-ground door stays eligible as main when the
+drawing gives it a way down, a drawn ramp (RAMPA text or ramp geometry at the door) or a drawn flight of its landing; the record then
+carries `reached_by: ramp|flight`, `drawn: true`, and the "drawn ramp not built" finding says the way is not built yet. A below-ground
+door with no drawn way down is excluded from the main choice and gets a finding ("door below the ground, no way down drawn (S5)");
+real11 keeps d_L-1_019 as main by its drawn RAMPA. The consumers read it so: `blender/facade.py` (main entrance door),
+`blender/door_states.py` (main entrance id), `blender/opening_models.py` (entrance door category), `blender/exterior.py` (entrance
+views) and `blender/architect.py` (rooms inside the entrance, the E1 "door into the air" question) skip a below-ground entrance only
+without `reached_by`; `blender/site.py:record_entrances` (steps, rails, path, canopy at the door) and `levels/edits.py` (an agent
+cannot set steps on it) still skip it, as nothing of the way down is built, and `levels/checks.py` L1 skips doors onto a space, as
+before; the report table (`report/m10.py`) still prints "below the ground (L3)". (P2-3) `vision_check.plan_crop.exterior_level` takes the ground floor from the one rule, so with no order-0
+level it takes the lowest level at or above -0.5 m (before: the lowest level of the camera's variant). Tests: 7 new in
+`tests/test_roundS5_street_storey_20261213.py` (the one-mark wrong case, the free-side pin, the surface label, the below-ground landing,
+the drawn-ramp finding, a below-ground door with a drawn ramp stays main, one without is excluded with the finding); they fail on c4791101. Measured: real13 unchanged by pass 2 (ground L-1, terrain
+-3.00 at its three doors, plinth -3.00, L0 spaces elevated); real11 changes in d_L-1_019 only (`rise` 0.0 -> -0.5, `below_ground`
+false -> true, the ramp finding); `infer_levels` over the stored readings: see the review report.
+
+Lesson (text for lessons add, the coordinator numbers it): "A level inferred from a door (an entrance pin) never overrides a drawn
+mark and is never written as drawn; a door that lands under the ground in front stays below the ground with its true rise, and a drawn
+ramp that no solution builds is a finding, never silent."
+
+**Review pass 3 (13 Dec 2026), applied.** One cause: the eligibility rule of a main entrance was copied into many modules and only
+some were updated. Now `levels.rules.entrance_eligible(rec)` (not into the air; not below the ground unless `reached_by`),
+`eligible_entrances(building)` and `main_entrance_of(building)` are the one rule, like `ground_floor_of`, and every consumer takes
+them: `blender/architect_actions.main_entrance_id` (real11 returned d_L-1_001, the terrace sliding door; the base and now d_L-1_019;
+its readers `architect_rules` D5, `reading_check/score.py` and `furniture/room_details.intercoms` follow), `blender/facade.py`,
+`blender/door_states.py`, `blender/opening_models.py`, `blender/exterior.py`, `blender/architect.py` (`entrance_rooms`, E1),
+`levels/checks.py` (L7), `ingest/core_rules.py` (the main choice) and `blender/site.py:entrances()`. `entrances()` keeps a below-ground
+entrance with a drawn way down and marks it `way_down_unbuilt: true`: `main_facade` sees it (the paths do not: a door onto a space has no path of its own and the landing under the ground gets no space path,
+so on real11 nothing reaches the main door yet); the steps, thresholds, rails, the paths and the inferred
+forecourt skip it (nothing of its way down is built), with one warning ("no steps, path or forecourt at d ..."); the canopy
+(`facade.py`) skips it without a line of its own; the exterior checks X3/X4 report it as a minor finding
+"its drawn ramp is not built (S5)". Also: `report/m10.py` writes "below
+the ground, reached by a drawn ramp (not built)" (the landing row of a door onto a space too); `reached_by: ramp` is set for every
+below-ground door in `ramp_doors`, with or without a space in front (with the "drawn ramp not built" finding); the signed rise is
+written in the no-space branch too (one convention). Measured: real11 `main_entrance_id`, `facade.main_entrance`,
+`door_states.main_entrance` and `levels.rules.main_entrance_of` all give d_L-1_019; `site.entrances()` carries it with
+`way_down_unbuilt`; S5 alone the main facade stays -y by door count (two terrace doors against one), as on the base; a merge with a
+version of `main_facade` that reads the main record first decides +y (L3's side, tested at the merge). Not done, a later round: an
+inferred way down (a sunken landing with steps or a ramp from the drawn mark to the threshold, `reached_by: inferred_*`) for projects
+with 1-2 ground points, where a street door still stays under a drawn mark and has no main entrance at all.
+
+Lesson (text for lessons add, the coordinator numbers it): "A rule that several modules need is written once in a shared helper
+(`levels.rules`) and every module takes it; a copy of a filter in another module is the next regression."
+
+**Review pass 4 (13 Dec 2026), applied.** (P4-1) A below-ground door with a drawn ramp and no labelled space in front (the new
+`ramp_doors` branch) got an inferred paved forecourt at the ground level (-2.50) laid against its face, 0.5 m up the leaf; the
+forecourt, the path and the steps now skip every `way_down_unbuilt` entrance and log "no steps, path or forecourt at d: its drawn way
+down (ramp) is not built (S5)" (the foot of the drawn ramp is not read yet: the way-down round). (P4-2) X3 and X4 write a minor finding
+instead of skipping it silently; the text above is corrected. (P4-3) `reading_check/sense.py` `no_entrance` takes `entrance_eligible`
+and counts a `reached_by` door as a way in. (P4-4) `levels/edits.py` allows `solution: ramp` for a `reached_by: ramp` door (the
+record carries a ramp for the drop, the build waits for the way-down round; a warning says so); steps stay refused. (P4-5) the
+fallback sorts of `facade.main_entrance` and `core_rules` use `max(0, rise)`. (P4-6) the `room_details.intercoms` case is in the
+consumer test.

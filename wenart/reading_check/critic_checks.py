@@ -203,11 +203,11 @@ def is_lift(room: dict) -> bool:
     return "lift" in t or "elevator" in t or any(w in lab for w in LIFT_WORDS)
 
 
-def _ground(levels: list) -> float:
-    zero = [lv for lv in levels if lv.get("order") == 0]
-    up = [lv for lv in levels if float(lv.get("elevation") or 0.0) >= -0.5]
-    pick = zero or up or levels
-    return float(pick[0].get("elevation") or 0.0) if pick else 0.0
+def _ground(levels: list, level_inference: Optional[dict] = None) -> float:
+    """The ground floor's elevation (``rules.ground_floor_of``: the street storey when the levels model decided one)."""
+    from wenart.levels.rules import ground_floor_of
+    pick = ground_floor_of(levels, level_inference)
+    return float(pick.get("elevation") or 0.0) if pick else 0.0
 
 
 def building_facts(building: dict) -> dict:
@@ -215,7 +215,7 @@ def building_facts(building: dict) -> dict:
     levels = sorted((lv for lv in building.get("levels") or [] if lv.get("id")
                      and lv.get("variant") in (None, "base")), key=lambda lv: float(lv.get("elevation") or 0.0))
     roofs = [lv for lv in levels if lv.get("kind") in ("roof", "roof_terrace") or lv.get("roof_terrace")]
-    return {"storeys": len(levels), "storeys_without_roof": len(levels) - len(roofs), "ground": _ground(levels),
+    return {"storeys": len(levels), "storeys_without_roof": len(levels) - len(roofs), "ground": _ground(levels, building.get("level_inference")),
             "levels": [{"id": lv["id"], "label": lv.get("label"), "elevation": lv.get("elevation"),
                         "typical_of": lv.get("typical_of"), "kind": lv.get("kind")}
                        for lv in levels]}
@@ -304,7 +304,7 @@ def level_facts(building: dict, lid: str, *, outline=None, below=None, page=None
     levels = sorted((lv for lv in building.get("levels") or [] if lv.get("id")),
                     key=lambda lv: float(lv.get("elevation") or 0.0))
     lv = next((x for x in levels if x["id"] == lid), {})
-    ground = _ground([x for x in levels if x.get("variant") in (None, "base")] or levels)
+    ground = _ground([x for x in levels if x.get("variant") in (None, "base")] or levels, building.get("level_inference"))
     rooms, outdoor = _spaces(building, lid)
     rooms_p = [(r["id"], _poly(r["polygon"])) for r in rooms]
     outdoor_p = [(s["id"], _poly(s["polygon"])) for s in outdoor]

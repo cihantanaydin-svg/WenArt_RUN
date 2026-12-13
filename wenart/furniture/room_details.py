@@ -1113,8 +1113,8 @@ def intercoms(building: dict, new_id: Callable, style: Optional[dict] = None) ->
     from wenart.blender import architect_actions as AA
     from wenart.furniture import placer
 
-    recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and not r.get("into_air") and not r.get("below_ground")]
+    from wenart.levels.rules import eligible_entrances         # the one rule (S5, review 3)
+    recs = eligible_entrances(building)
     main = AA.main_entrance_id(building)
     doors = [r for r in recs if r.get("main")] or [r for r in recs if r.get("door_id") == main]
     rooms = _rooms(building)

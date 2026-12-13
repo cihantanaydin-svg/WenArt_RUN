@@ -218,6 +218,8 @@ levels:
   roof_surface_support_min: 0.5    # a roof surface (a space labelled as not walkable) stands on the storey below when this share of it lies over its rooms
   roof_surface_parapet_m: 0.30     # a roof surface nobody walks, with nothing under it, gets its own slab and a parapet this high on its free edges (the exposed-roof parapet, one height for every roof nobody walks; 0.9 m is a guard height for walked surfaces only), in the facade's look
   roof_surface_parapet_t_m: 0.2    # ... this thick
+  street_door_tol_m: 1.0           # round S5 (13 Dec 2026): a storey is the street storey when an outside door's threshold lies this close to the printed ±0.00 (``levels.model.street_storey``)
+  entrance_pin_reach_m: 0.3        # round S5: a terrain pin in front of a buried street door stands this far out of its face, at its threshold
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

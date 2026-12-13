@@ -1229,9 +1229,10 @@ def cut_text(cuts: Sequence[dict]) -> str:
 
 def entrance_rooms(building: dict, sides: Sequence[dict]) -> list[str]:
     """The rooms just inside the entrance doors (``site.entrances``), else inside any outside door."""
+    from wenart.levels.rules import entrance_eligible
     by_id = {s["opening"]["id"]: s for s in sides}
     ids = [e.get("door_id") for e in (building.get("site") or {}).get("entrances") or []
-           if isinstance(e, dict) and not e.get("into_air") and not e.get("below_ground")
+           if isinstance(e, dict) and entrance_eligible(e)             # S5, review 3: the one rule
            and not (e.get("upper_floor") and e.get("onto"))]           # 26 Oct 2026: a door onto an upper balcony
     out = [r for i in ids if i in by_id for r in (by_id[i]["a"], by_id[i]["b"]) if r]
     if not out:
@@ -1537,12 +1538,10 @@ def outer_gaps(building: dict, prep: dict) -> list[dict]:
         return []
     site = prep.get("site") or {}
     terrain = site.get("terrain")
-    # the ground floor (levels.model.ground_level's rule, not imported: the build's import closure stays small):
-    # the level of order 0, else the lowest at or above -0.5 m, else the lowest
-    order = sorted(levels, key=lambda lv: float(lv["elevation"]))
-    zero = [lv for lv in order if lv.get("order") == 0]
-    up = [lv for lv in order if float(lv["elevation"]) >= -0.5]
-    gl = float((zero or up or order)[0]["elevation"])
+    # the ground floor (levels.rules.ground_floor_of, the one rule, not levels.model: the build's import closure stays
+    # small): the street storey the levels model decided, else the level of order 0, else the lowest at or above -0.5 m
+    from wenart.levels.rules import ground_floor_of
+    gl = float(ground_floor_of(levels, building.get("level_inference"))["elevation"])
     gz = (lambda x, y: S.ground_z(terrain, x, y)) if terrain else (lambda x, y: gl)
     outlines = prep.get("outlines") or {}
     out = []
@@ -1586,10 +1585,11 @@ def review_outside_door_landings(building: dict, prep: Optional[dict] = None) ->
     answers turned into a window still asked). A door into the air (over ``INTO_AIR_DROP_M``, nothing outside) on
     an upper floor, and a bare gap in the facade with nothing to land on, are read as windows by default
     (``door_to_window``); the French window with a guard is the other choice."""
+    from wenart.levels.rules import entrance_eligible
     e1, o2 = _q("E1"), _q("O2")
     if prep is None or prep.get("site") is None:
         for e in (building.get("site") or {}).get("entrances") or []:
-            if isinstance(e, dict) and (e.get("into_air") or e.get("below_ground")):
+            if isinstance(e, dict) and not entrance_eligible(e):
                 e1["answers"].append({"element": e.get("door_id"), "found": f"door {e.get('door_id')} opens into "
                                       f"the air", "change": None, "open": True,
                                       "ask": f"Is the level of {e.get('door_id')} or of the ground outside it wrong?",

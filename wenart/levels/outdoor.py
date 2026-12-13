@@ -1585,8 +1585,9 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             site.pop("outdoor_spaces_refused")
     by_id = {lv["id"]: lv for lv in levels}
     order = sorted(levels, key=lambda lv: float(lv["elevation"]))
-    ground_lv = next((lv for lv in order if lv.get("order") == 0), None) or \
-        next((lv for lv in order if float(lv["elevation"]) >= -0.5), order[0] if order else None)
+    # 13 Dec 2026 (round S5): the ground floor is the street storey the levels model decided (``rules.ground_floor_of``)
+    from wenart.levels.rules import ground_floor_of
+    ground_lv = ground_floor_of(order, building.get("level_inference"))
     ground_id = ground_lv["id"] if ground_lv else None
     out: list[dict] = []
     seen_ids: dict = {}

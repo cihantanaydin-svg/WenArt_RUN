@@ -1496,7 +1496,8 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
             cores[lid] = core_rooms(b, CP.Level(b, lid)) if lid in levels else set()
         return cores[lid]
     # one main entrance, never into a bedroom, a wet room or a kitchen (nor a flat's room with a common core)
-    usable = [e for e in keep if not e.get("into_air") and not e.get("below_ground") and not e.get("upper_floor")]
+    from wenart.levels.rules import entrance_eligible          # S5, review 3: a drawn way down keeps a below-ground door
+    usable = [e for e in keep if entrance_eligible(e) and not e.get("upper_floor")]
 
     def bad(e):
         r = rooms.get(e.get("room_id")) or {}
@@ -1508,7 +1509,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         best = sorted((e for e in usable if not bad(e)),
                       key=lambda e: (not _leads_to_core(b, e, core_of(e.get("level_id"))),
                                      (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                     float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                     max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         if best:
             best[0]["main"] = True
             best[0]["main_reason"] = (f"the main entrance {refused_main.get('door_id')} was refused: "
@@ -1527,7 +1528,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         best = sorted((e for e in usable if not bad(e)),
                       key=lambda e: (not _leads_to_core(b, e, core_of(e.get("level_id"))),
                                      (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                     float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                     max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         if best:
             best[0]["main"] = True
             best[0]["main_reason"] = (f"the main entrance: {best[0].get('door_id')} into "
@@ -1542,7 +1543,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         better = sorted((e for e in usable if not bad(e)),
                         key=lambda e: (e.get("room_id") not in core_of(e.get("level_id")),
                                        (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                       float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                       max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         why = (f"{main.get('door_id')} opens into {r.get('id')} '{r.get('label')}' ({r.get('room_type')}): a main "
                f"entrance never opens into a bedroom, a wet room or a kitchen" +
                (" (nor a flat's room in a building with a common core)" if common is not None else ""))

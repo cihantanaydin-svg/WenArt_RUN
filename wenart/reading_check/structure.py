@@ -82,12 +82,12 @@ def _levels(building: dict) -> list:
                   key=lambda lv: float(lv.get("elevation") or 0.0))
 
 
-def ground_elevation(levels: list) -> float:
-    """The ground floor's elevation (the level of order 0, else the lowest at or above -0.5 m, else the lowest)."""
-    zero = [lv for lv in levels if lv.get("order") == 0]
-    up = [lv for lv in levels if float(lv.get("elevation") or 0.0) >= -0.5]
-    pick = (zero or up or levels)
-    return float(pick[0].get("elevation") or 0.0) if pick else 0.0
+def ground_elevation(levels: list, level_inference: Optional[dict] = None) -> float:
+    """The ground floor's elevation (``rules.ground_floor_of``: the street storey when the levels model decided one, else
+    the level of order 0, else the lowest at or above -0.5 m, else the lowest)."""
+    from wenart.levels.rules import ground_floor_of
+    pick = ground_floor_of(levels, level_inference)
+    return float(pick.get("elevation") or 0.0) if pick else 0.0
 
 
 def outlines(building: dict) -> dict:
@@ -129,7 +129,7 @@ def doors_into_air(building: dict, shapes: Optional[dict] = None) -> list:
     if not levels:
         return []
     shapes = outlines(building) if shapes is None else shapes
-    gl = ground_elevation(levels)
+    gl = ground_elevation(levels, building.get("level_inference"))
     walls = {w["id"]: w for w in building.get("walls") or [] if w.get("id")}
     out = []
     for i, lv in enumerate(levels):

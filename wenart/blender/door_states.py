@@ -214,11 +214,9 @@ def swing_side(o: dict, wall: dict, rooms: Sequence[dict]) -> tuple[int, Optiona
 def main_entrance(building: dict) -> Optional[str]:
     """The id of the main entrance door: ``site.entrances`` (its ``main`` record, else the first), else a door the
     architect made the entrance (``door_type`` / ``door_decision.kind`` ``entrance``)."""
-    recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and not r.get("into_air") and not r.get("below_ground")]
-    main = next((r.get("door_id") for r in recs if r.get("main")), None)
-    if main is None and recs:
-        main = recs[0].get("door_id")
+    from wenart.levels.rules import main_entrance_of          # the one rule (S5, review 3)
+    rec = main_entrance_of(building)
+    main = rec.get("door_id") if rec else None
     if main is not None:
         return main
     for o in building.get("openings") or []:

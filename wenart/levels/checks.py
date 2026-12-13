@@ -274,9 +274,9 @@ def _l7(building: dict, scene_manifest: Optional[dict], render_manifest: Optiona
             if isinstance(r, dict) and r.get("kind") == "exterior" and all(r.get("name") != x.get("name")
                                                                            for x in cams):
                 cams.append(r)
+    from wenart.levels.rules import entrance_eligible          # the one rule (S5, review 3)
     for e in (building.get("site") or {}).get("entrances") or []:
-        if not isinstance(e, dict) or e.get("into_air") or e.get("below_ground") or \
-                (e.get("upper_floor") and e.get("onto")):
+        if not entrance_eligible(e) or (e.get("upper_floor") and e.get("onto")):
             continue
         did = e.get("door_id")
         seen = [c for c in cams if did in (c.get("visible_openings") or [])]

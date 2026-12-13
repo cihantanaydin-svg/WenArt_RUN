@@ -168,13 +168,13 @@ def main_entrance(building: dict, levels: Sequence[dict]) -> Optional[dict]:
     """The main entrance door of the building (``site.entrances``: the one marked ``main``, else the first at grade
     on the lowest level that has one), as its opening dict, or None."""
     ids = {lv["id"] for lv in levels}
-    recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and r.get("level_id") in ids and not r.get("into_air") and not r.get("below_ground")]
+    from wenart.levels.rules import eligible_entrances         # the one rule (S5, review 3)
+    recs = [r for r in eligible_entrances(building) if r.get("level_id") in ids]
     if not recs:
         return None
     order = {lv["id"]: float(lv["elevation"]) for lv in levels}
     rec = next((r for r in recs if r.get("main")), None) or min(recs, key=lambda r: (order[r["level_id"]],
-                                                                                       float(r.get("rise") or 0.0)))
+                                                                                       max(0.0, float(r.get("rise") or 0.0))))
     return next((o for o in building.get("openings") or [] if o.get("id") == rec.get("door_id")), None)
 
 
@@ -1311,7 +1311,8 @@ def facade_kit(building: dict, levels: Sequence[dict], outlines: dict, ground_ou
     ents = []
     if len(ground_outline or []) >= 3 and terrain is not None:
         try:
-            ents = S.entrances(building, levels, terrain, ground_outline, outlines)
+            ents = [e for e in S.entrances(building, levels, terrain, ground_outline, outlines)
+                    if not e.get("way_down_unbuilt")]          # S5, review 3: no canopy over a way not built
         except (KeyError, TypeError, ValueError):
             ents = []
     openings = {o["id"]: o for o in building.get("openings") or []}

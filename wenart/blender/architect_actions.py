@@ -1688,10 +1688,9 @@ def door_leaves(kind: str, width: float) -> int:
 def main_entrance_id(building: dict) -> Optional[str]:
     """The main entrance door (``site.entrances``: the one marked ``main``, else the first; a door into the air or
     below the ground is none), as ``opening_models.categorise`` reads it."""
-    recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and not r.get("into_air") and not r.get("below_ground")]
-    main = next((r.get("door_id") for r in recs if r.get("main")), None)
-    return main if main is not None or not recs else recs[0].get("door_id")
+    from wenart.levels.rules import main_entrance_of          # the one rule (S5, review 3)
+    rec = main_entrance_of(building)
+    return rec.get("door_id") if rec else None
 
 
 def door_kind(width: float, rooms: list, outer: bool, main: bool, op: Optional[str]

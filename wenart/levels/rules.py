@@ -46,6 +46,7 @@ BUILTIN_PARAMS = {
     "canopy_storey_reach_m": 3.0, "canopy_door_height_m": 2.1, "canopy_min_area_m2": 0.3, "canopy_open_edge_m": 0.3,
     "canopy_mark_reach_m": 1.0, "canopy_slab_max_m": 0.5, "canopy_span_reach_m": 8.0, "canopy_span_max_m": 7.0, "canopy_wing_m": 0.5, "door_probe_m": 0.3,
     "roof_surface_support_min": 0.5, "roof_surface_parapet_m": 0.30, "roof_surface_parapet_t_m": 0.2,
+    "street_door_tol_m": 1.0, "entrance_pin_reach_m": 0.3,    # round S5 (13 Dec 2026): ``levels.model.street_storey`` and ``_entrance_pins``
 }
 
 
@@ -55,6 +56,45 @@ BUILTIN_PARAMS = {
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m",
                      "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off",
                      "slab_box_tol_m", "balcony_door_edge_m")
+
+
+def entrance_eligible(rec) -> bool:
+    """Whether a ``site.entrances`` record can be the building's entrance (pure; 13 Dec 2026, round S5, review 3: the one
+    rule every module takes): not a door into the air, and not a door under the ground unless the drawing gives it a way
+    down (``reached_by``: a drawn ramp or flight, written by ``levels.model._entrances``)."""
+    return (isinstance(rec, dict) and not rec.get("into_air")
+            and not (rec.get("below_ground") and not rec.get("reached_by")))
+
+
+def eligible_entrances(building: dict) -> list:
+    """The ``site.entrances`` records that ``entrance_eligible`` keeps, in order."""
+    site = (building or {}).get("site")
+    return [r for r in ((site or {}).get("entrances") or []) if entrance_eligible(r)] if isinstance(site, dict) else []
+
+
+def main_entrance_of(building: dict) -> Optional[dict]:
+    """The main entrance record: the eligible one marked ``main``, else the first eligible one, else None."""
+    recs = eligible_entrances(building)
+    return next((r for r in recs if r.get("main")), None) or (recs[0] if recs else None)
+
+
+def ground_floor_of(levels, level_inference: Optional[dict] = None) -> Optional[dict]:
+    """The ground floor among ``levels`` (pure; 13 Dec 2026, round S5: the one rule every module takes, none keeps its own
+    copy): the street storey the levels model decided when it differs from the title's
+    (``level_inference["street_storey"]`` with ``changed``), else the level of order 0, else the lowest at or above -0.5 m,
+    else the lowest. ``levels`` need not be sorted; None for none."""
+    order = sorted((lv for lv in levels or [] if isinstance(lv, dict) and lv.get("id")),
+                   key=lambda lv: (float(lv.get("elevation") or 0.0), str(lv["id"])))
+    if not order:
+        return None
+    st = (level_inference or {}).get("street_storey") if isinstance(level_inference, dict) else None
+    if isinstance(st, dict) and st.get("changed"):
+        named = [lv for lv in order if lv["id"] == st.get("id")]
+        if named:
+            return named[0]
+    zero = [lv for lv in order if lv.get("order") == 0]
+    up = [lv for lv in order if float(lv.get("elevation") or 0.0) >= -0.5]
+    return (zero or up or order)[0]
 
 
 def _default_params() -> dict:
