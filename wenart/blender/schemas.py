@@ -559,6 +559,13 @@ SCENE_CAMERA = {
         "fits": {"type": "boolean"},
         "sky_share": {"type": "number", "minimum": 0, "maximum": 1},
         "frame_target": _VEC3,
+        # looks round L2 (13 Dec 2026, ``exterior.plan_exterior(sun=...)``): the sun record of an exterior plan (offset from
+        # the sun's azimuth, sunlit share, status, decision, what it replaces; contract
+        # ``schema.contracts.check_exterior_sun`` for the build's log), the corner view's facade ``orientation`` (A / B) and
+        # its ``angle_deg`` off that facade; optional
+        "sun": {"type": "object"},
+        "orientation": {"enum": ["A", "B"]},
+        "angle_deg": {"type": "number"},
     },
 }
 

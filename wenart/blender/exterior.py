@@ -96,6 +96,21 @@ building's middle that the door was never in it. Now, on P6b's building_final wi
 none or hedge, ext_7 aims at (15.603, 0.0003, 1.45) with a shift of +0.004 to +0.009, the door d_L0_019 in the frame,
 18-19 % sky, the building on 57-59 % of the rays and no hedge ray; real02 and real04 (not ``flat_cut``) plan no
 entrance view and keep every plan.
+
+Looks round L2 (13 Dec 2026; diagnosis R2, user: "Terrible renders continues you need to fix them"). What: the view set is
+chosen with the sun. ``plan_exterior(sun=..., main=..., log=...)`` gives every kept view a ``sun`` record
+(``sun_view_record``: the offset of its direction from the sun's azimuth, the ``sunlit_share`` of its building rays through
+``sunlit_stats`` (face turned to the sun, shadow ray free), the status ``sunlit`` / ``shaded`` / ``into_sun`` against
+``SUN_MIN_OFFSET_DEG`` and ``SUNLIT_MIN_SHARE``). A corner slot whose default view is shaded or looks into the sun tries the
+same facade nearer square on, the corner's other facade, then the other corners (``CORNER_ANGLES_DEG``; a facade turned
+away from the sun is not planned), each at least ``VIEW_APART_DEG`` from the views kept; at most ``SHADED_VIEWS_MAX`` shaded
+corner view stays, only where it shows a facade no sunlit view shows (drawn elevations and the frontal view are never dropped
+for their light and take that allowance first); the aerial is tried from every corner in the order of the openings and stays
+one view; the corner views take ``CORNER_LENS_MM`` (35, range 32-40), the Milestone 11 26 mm only where no place at 35 is
+free. The thresholds are ``BUILTIN`` (a copy of the ``exterior_sun:`` block of wenart/defaults.yaml); the log lists every
+candidate with its offset, sunlit share and why it was kept or not. Why: real19 and real13 of pod 9cptbj0ife95m0 had ext_3
+4-5 degrees off the sun and ext_4, ext_5 and one more view mostly in shade (3.2-3.5 stops under the sunlit face), at a 26 mm
+lens 14-20 m from the near corner. Without ``sun`` the set is chosen as before (the corner lens apart).
 """
 from __future__ import annotations
 
@@ -138,8 +153,31 @@ MAX_BLOCKED = 0.35
 CLEARANCE = 0.3
 CLIP_END = 3000.0                                       # beyond the flat ground (site.HORIZON_M)
 # Milestone 11 (docs/milestone11.md §1.1 E14, §4.1 X6, §7): the eye-level views of the main (entrance) facade.
-EYE_LENS_MM = 26.0                                      # 24-28 mm
-EYE_LENS_RANGE_MM = (24.0, 28.0)                        # fix round after P6a: E14's range (outside a long, low one)
+# Looks round L2 (13 Dec 2026, module docstring): the exterior view set is chosen with the sun. A copy of the
+# ``exterior_sun:`` block of wenart/defaults.yaml (Blender's Python has no PyYAML; tests/test_looksL2_sun_views_20261213.py
+# pins the two).
+BUILTIN = {
+    "min_offset_deg": 45.0, "sunlit_min_share": 0.5, "shaded_views_max": 1, "view_apart_deg": 30.0,
+    "corner_lens_mm": 35.0, "corner_lens_range_mm": [32.0, 40.0], "corner_angles_deg": [30.0, 15.0],
+    "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05
+}
+SUN_MIN_OFFSET_DEG = BUILTIN["min_offset_deg"]            # no view looks within this of the sun's azimuth
+SUNLIT_MIN_SHARE = BUILTIN["sunlit_min_share"]            # a sunlit view: at least this share of its building rays lit
+SHADED_VIEWS_MAX = BUILTIN["shaded_views_max"]            # at most this many shaded views in a set
+VIEW_APART_DEG = BUILTIN["view_apart_deg"]                # corner views of a set look along lines this far apart
+CORNER_LENS_MM = BUILTIN["corner_lens_mm"]                # the eye-level 3/4 views' lens (32-40 mm)
+CORNER_LENS_RANGE_MM = tuple(BUILTIN["corner_lens_range_mm"])
+CORNER_ANGLES_DEG = tuple(BUILTIN["corner_angles_deg"])    # the angles off a facade a corner view tries: the first is the default
+SHADOW_SKIP = tuple(BUILTIN["shadow_skip"])               # labels that cast no shadow
+NORMAL_EPS_M = BUILTIN["normal_eps_m"]                    # a shadow ray starts this far off the face
+EYE_LENS_MM = 26.0                                      # 24-28 mm (frontal, elevation, entrance views and the 3/4 fallback)
+EYE_LENS_RANGE_MM = (24.0, 28.0)                        # fix round after P6a: E14's range (outside a long, low one); looks round L2: or CORNER_LENS_RANGE_MM
+
+
+def eye_lens_ok(lens: float) -> bool:
+    """Looks round L2 (pure): ``lens`` lies in the eye-level range ``EYE_LENS_RANGE_MM`` (frontal, elevation and entrance
+    views) or in ``CORNER_LENS_RANGE_MM`` (the 3/4 views)."""
+    return any(lo - 1e-6 <= float(lens) <= hi + 1e-6 for lo, hi in (EYE_LENS_RANGE_MM, CORNER_LENS_RANGE_MM))
 SKY_MIN_SHARE = 0.03                                    # fix round after P6a: rays that look up into the sky
 ENTRANCE_POINT_STEP_M = 0.5                             # fix round after P6b: facade samples of an entrance frame
 ENTRANCE_KEPT_WARNING = "kept: no place shows the door {door} with the sky ({why})"   # fix round after P6b
@@ -409,33 +447,61 @@ class ExteriorModel:
                             np.asarray(self.tops, dtype=np.float64))
         return self._arrays
 
-    def cast(self, origin, dirs: np.ndarray, skip: Sequence[str] = (), want_tops: bool = False):
+    def cast(self, origin, dirs: np.ndarray, skip: Sequence[str] = (), want_tops: bool = False,
+             want_normals: bool = False):
         """``(labels, t)`` of rays ``origin + t d`` (Moller-Trumbore over every triangle); label 0 and t = inf
         where nothing is hit. ``skip``: labels to look through. ``want_tops`` (Milestone 13) adds the hit
-        triangle's highest z as a third array (-inf where nothing is hit)."""
+        triangle's highest z as a third array (-inf where nothing is hit). ``want_normals`` (looks round L2) adds, last,
+        the hit triangle's unit normal turned to face the ray (n x 3; zeros where nothing is hit)."""
         v0, e1, e2, lab, tops = self.arrays()
         d = np.asarray(dirs, dtype=np.float64).reshape(-1, 3)
         n = d.shape[0]
         best_t = np.full(n, np.inf)
         best_l = np.zeros(n, dtype=np.int32)
         best_top = np.full(n, -np.inf)
+        best_i = np.full(n, -1, dtype=np.int64)
+
+        def result():
+            out = (best_l, best_t)
+            if want_tops:
+                out += (best_top,)
+            if want_normals:
+                nrm = np.zeros((n, 3))
+                hit = best_i >= 0
+                if hit.any():
+                    c = np.cross(e1[best_i[hit]], e2[best_i[hit]])
+                    c /= np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12)
+                    flip = np.einsum("ij,ij->i", c, d[hit]) > 0.0
+                    c[flip] *= -1.0
+                    nrm[hit] = c
+                out += (nrm,)
+            return out
+
         if not len(lab):
-            return (best_l, best_t, best_top) if want_tops else (best_l, best_t)
+            return result()
         keep = ~np.isin(lab, [LABELS[s] for s in skip]) if skip else np.ones(len(lab), dtype=bool)
         v0, e1, e2, lab, tops = v0[keep], e1[keep], e2[keep], lab[keep], tops[keep]
         o = np.asarray(origin, dtype=np.float64)
-        for start in range(0, len(lab), 4096):
-            sl = slice(start, start + 4096)
+        dx, dy, dz = d[:, 0:1], d[:, 1:2], d[:, 2:3]                              # n x 1
+        for start in range(0, len(lab), 2048):
+            sl = slice(start, start + 2048)
             a0, a1, a2, al, atop = v0[sl], e1[sl], e2[sl], lab[sl], tops[sl]
-            p = np.cross(d[:, None, :], a2[None, :, :])                     # n x m x 3
-            det = np.einsum("ijk,jk->ij", p, a1)
+            # Moller-Trumbore on the components (looks round L2: the same arithmetic as np.cross / einsum, about 3 times
+            # faster: the n x m x 3 broadcast is what cost the planner minutes on a building with trees)
+            a1x, a1y, a1z = a1[:, 0][None, :], a1[:, 1][None, :], a1[:, 2][None, :]
+            a2x, a2y, a2z = a2[:, 0][None, :], a2[:, 1][None, :], a2[:, 2][None, :]
+            px = dy * a2z - dz * a2y                                              # d x e2, n x m
+            py = dz * a2x - dx * a2z
+            pz = dx * a2y - dy * a2x
+            det = px * a1x + py * a1y + pz * a1z
             with np.errstate(divide="ignore", invalid="ignore"):
                 inv = 1.0 / det
-                s = o[None, :] - a0                                           # m x 3
-                u = np.einsum("ijk,jk->ij", p, s) * inv
-                q = np.cross(s, a1)                                           # m x 3
-                v = np.einsum("ik,jk->ij", d, q) * inv
-                t = np.einsum("jk,jk->j", a2, q)[None, :] * inv
+                s = o[None, :] - a0                                               # m x 3
+                sx, sy, sz = s[:, 0][None, :], s[:, 1][None, :], s[:, 2][None, :]
+                u = (px * sx + py * sy + pz * sz) * inv
+                qx, qy, qz = sy * a1z - sz * a1y, sz * a1x - sx * a1z, sx * a1y - sy * a1x     # s x e1, 1 x m
+                v = (dx * qx + dy * qy + dz * qz) * inv
+                t = (a2x * qx + a2y * qy + a2z * qz) * inv
                 ok = (np.abs(det) > 1e-12) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
             t = np.where(ok, t, np.inf)
             j = np.argmin(t, axis=1)
@@ -444,7 +510,41 @@ class ExteriorModel:
             best_t = np.where(closer, tj, best_t)
             best_l = np.where(closer, al[j], best_l)
             best_top = np.where(closer, atop[j], best_top)
-        return (best_l, best_t, best_top) if want_tops else (best_l, best_t)
+            best_i = np.where(closer, start + j, best_i)
+        return result()
+
+    def occluded(self, points: np.ndarray, direction, skip: Sequence[str] = ()) -> np.ndarray:
+        """Looks round L2 (pure numpy): which of ``points`` (n x 3) a ray along ``direction`` (one unit vector, to the
+        sun) meets a triangle of the model on (bool n; ``skip``: labels that cast no shadow). The same Moller-Trumbore
+        test as ``cast`` with one shared direction."""
+        v0, e1, e2, lab, _tops = self.arrays()
+        pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        out = np.zeros(len(pts), dtype=bool)
+        if not len(lab) or not len(pts):
+            return out
+        keep = ~np.isin(lab, [LABELS[s] for s in skip]) if skip else np.ones(len(lab), dtype=bool)
+        v0, e1, e2 = v0[keep], e1[keep], e2[keep]
+        d = np.asarray(direction, dtype=np.float64).reshape(3)
+        dx, dy, dz = float(d[0]), float(d[1]), float(d[2])
+        for start in range(0, len(v0), 1024):
+            sl = slice(start, start + 1024)
+            a0, a1, a2 = v0[sl], e1[sl], e2[sl]
+            px = dy * a2[:, 2] - dz * a2[:, 1]                                    # d x e2, m
+            py = dz * a2[:, 0] - dx * a2[:, 2]
+            pz = dx * a2[:, 1] - dy * a2[:, 0]
+            det = px * a1[:, 0] + py * a1[:, 1] + pz * a1[:, 2]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                inv = 1.0 / det
+                sx = pts[:, 0:1] - a0[:, 0][None, :]                               # n x m
+                sy = pts[:, 1:2] - a0[:, 1][None, :]
+                sz = pts[:, 2:3] - a0[:, 2][None, :]
+                u = (sx * px + sy * py + sz * pz) * inv
+                qx, qy, qz = sy * a1[:, 2] - sz * a1[:, 1], sz * a1[:, 0] - sx * a1[:, 2], sx * a1[:, 1] - sy * a1[:, 0]
+                v = (dx * qx + dy * qy + dz * qz) * inv
+                t = (a2[:, 0] * qx + a2[:, 1] * qy + a2[:, 2] * qz) * inv
+                ok = (np.abs(det) > 1e-12)[None, :] & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
+            out |= ok.any(axis=1)
+        return out
 
     # ------------------------------------------------------------------
     def inside(self, p) -> Optional[str]:
@@ -1146,12 +1246,109 @@ def elevation_views(building: dict) -> tuple[list[dict], list[str]]:
     return out, warnings
 
 
+def sun_vector(sun: Optional[dict]) -> Optional[np.ndarray]:
+    """Looks round L2 (module docstring; pure): the unit vector from the scene to the sun in the building frame, from
+    ``sun = {"azimuth_deg": clockwise from the building's +Y, "elevation_deg"}`` (``lighting.sun_direction``); None
+    without a sun."""
+    if not sun or sun.get("azimuth_deg") is None:
+        return None
+    az, el = math.radians(float(sun["azimuth_deg"])), math.radians(float(sun.get("elevation_deg") or 0.0))
+    return np.array([math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)])
+
+
+def sun_offset_deg(position, target, sun_dir) -> Optional[float]:
+    """Looks round L2 (pure): the angle (0..180) between a view's horizontal direction (``position`` -> ``target``) and
+    the horizontal direction to the sun (``sun_dir``, ``sun_vector``); small = the view looks into the sun. None for a
+    vertical view or a sun at the zenith."""
+    vx, vy = float(target[0]) - float(position[0]), float(target[1]) - float(position[1])
+    sx, sy = float(sun_dir[0]), float(sun_dir[1])
+    if math.hypot(vx, vy) < 1e-9 or math.hypot(sx, sy) < 1e-9:
+        return None
+    diff = abs(math.degrees(math.atan2(vy, vx) - math.atan2(sy, sx))) % 360.0
+    return round(min(diff, 360.0 - diff), 2)
+
+
+def sunlit_stats(model: "ExteriorModel", position, target, lens: float, shift_y: float, sun_dir) -> dict:
+    """Looks round L2 (pure numpy): how much of the building a view shows is in the sun. The rays of the view's
+    ``RAY_GRID`` that end on the building (label ``building``) are the view's building; of those ``facing_share`` turn
+    their face to the sun (the face's normal, turned to the camera, has a positive dot with ``sun_dir``) and
+    ``shadowed_share`` of the facing ones meet the model on the way to the sun (a shadow ray from ``NORMAL_EPS_M`` off the
+    face; labels in ``SHADOW_SKIP`` cast none). ``sunlit_share`` = facing and not shadowed, over the building rays;
+    0 when the view sees no building."""
+    from wenart.blender import camsearch
+
+    a, b = camsearch.ray_grid(RAY_GRID, lens_mm=lens, sensor_mm=SENSOR_MM, resolution=RESOLUTION, shift_y=shift_y)
+    dirs = camsearch.camera_directions(position, target, a, b)
+    labels, t, nrm = model.cast(position, dirs, want_normals=True)
+    hit = (labels == LABELS["building"]) & np.isfinite(t)
+    n = int(hit.sum())
+    if n == 0:
+        return {"building_rays": 0, "facing_share": 0.0, "shadowed_share": 0.0, "sunlit_share": 0.0}
+    pos = np.asarray(position, dtype=np.float64)
+    pts = pos[None, :] + dirs[hit] * t[hit][:, None]
+    nh = nrm[hit]
+    facing = nh @ np.asarray(sun_dir, dtype=np.float64) > 1e-6
+    shadow = np.zeros(n, dtype=bool)
+    if facing.any():
+        shadow[facing] = model.occluded(pts[facing] + nh[facing] * NORMAL_EPS_M, sun_dir, skip=SHADOW_SKIP)
+    lit = facing & ~shadow
+    return {"building_rays": n, "facing_share": round(float(facing.sum()) / n, 4),
+            "shadowed_share": round(float(shadow.sum()) / max(1, int(facing.sum())), 4),
+            "sunlit_share": round(float(lit.sum()) / n, 4)}
+
+
+def sun_view_record(model: "ExteriorModel", plan: dict, sun: dict) -> dict:
+    """Looks round L2 (pure): the sun record of a camera plan: the sun, the view's ``offset_deg`` from the sun's
+    azimuth (``sun_offset_deg``), its ``sunlit_share`` (``sunlit_stats``) and its ``status``: ``into_sun`` (the offset is
+    at most ``SUN_MIN_OFFSET_DEG``), else ``shaded`` (the sunlit share is under ``SUNLIT_MIN_SHARE``), else ``sunlit``."""
+    sun_dir = sun_vector(sun)
+    offset = sun_offset_deg(plan["position"], plan["target"], sun_dir)
+    stats = sunlit_stats(model, plan["position"], plan["target"], float(plan["lens_mm"]),
+                         float(plan.get("shift_y") or 0.0), sun_dir)
+    if offset is not None and offset <= SUN_MIN_OFFSET_DEG + 1e-9:
+        status = "into_sun"
+    elif stats["sunlit_share"] < SUNLIT_MIN_SHARE - 1e-9:
+        status = "shaded"
+    else:
+        status = "sunlit"
+    return {"azimuth_deg": round(float(sun["azimuth_deg"]), 3), "elevation_deg": round(float(sun.get("elevation_deg") or 0.0), 3),
+            "offset_deg": offset, **stats, "status": status}
+
+
+def _view_angle_deg(a: dict, b: dict) -> float:
+    """The angle between the horizontal directions two plans look along (pure)."""
+    va = (a["target"][0] - a["position"][0], a["target"][1] - a["position"][1])
+    vb = (b["target"][0] - b["position"][0], b["target"][1] - b["position"][1])
+    diff = abs(math.degrees(math.atan2(va[1], va[0]) - math.atan2(vb[1], vb[0]))) % 360.0
+    return min(diff, 360.0 - diff)
+
+
+def sun_outcome_text(status: str, rec: Optional[dict]) -> str:
+    """The reason a view of ``status`` is not sunlit, in one line (pure; the manifest's candidate log)."""
+    if rec is None:
+        return "no sun record"
+    if status == "into_sun":
+        return f"looks {rec['offset_deg']:g} degrees off the sun's azimuth (at most {SUN_MIN_OFFSET_DEG:g} is into the sun)"
+    if status == "shaded":
+        return (f"mostly in shade: {rec['sunlit_share']:.0%} of its building is sunlit (at least "
+                f"{SUNLIT_MIN_SHARE:.0%} is a sunlit view)")
+    return f"sunlit: {rec['sunlit_share']:.0%} of its building, {rec['offset_deg']:g} degrees off the sun's azimuth"
+
+
 def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], plot: Sequence = (),
-                  variant: Optional[str] = None) -> tuple[list[dict], list[dict]]:
+                  variant: Optional[str] = None, sun: Optional[dict] = None, main: Optional[dict] = None,
+                  log: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
     """``(plans, dropped)`` of the exterior cameras of a variant (pure; module docstring). Every record has
     the scene manifest's camera fields (§1.6b row 11): ``kind`` exterior, ``room_id`` / ``level_id`` null,
     ``index``, ``variant``, ``view`` (corner / aerial / elevation), ``sides`` (the ``$defs/side`` names of the
-    facades it looks at), ``region_id`` (the drawn elevation's) and ``dropped_reason`` (null for a plan)."""
+    facades it looks at), ``region_id`` (the drawn elevation's) and ``dropped_reason`` (null for a plan).
+
+    Looks round L2 (module docstring): ``sun`` = ``{"azimuth_deg" (clockwise from the building's +Y), "elevation_deg"}``
+    chooses the set with the sun (``sun_view_record``: no view into the sun, every facade view mostly sunlit, at most
+    ``SHADED_VIEWS_MAX`` shaded ones); without it the set is chosen as before. ``main``: the build's main (entrance)
+    facade (``site.main_facade`` with the level outlines), so the views and the sun the build turned to it agree; else it
+    is found here. ``log`` (a dict, filled): the sun, the thresholds, every candidate view with its offset, sunlit share,
+    status and why it was kept or not, and what each kept view replaced."""
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
@@ -1162,6 +1359,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     north, north_src = S.north_deg(building)
     north_known = not north_src.startswith("assumed")
     plans, dropped = [], []
+    sun_dir = sun_vector(sun)
 
     def keep(plan):
         (dropped if plan.get("dropped") else plans).append(plan)
@@ -1169,8 +1367,15 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     def sides_at(corner):
         return [S.side_of(v, north, north_known) for v in _corner_axes(corner, rect)]
 
+    def with_sun(plan):
+        """The plan with its sun record (a view that was not dropped, when there is a sun)."""
+        if sun_dir is not None and not plan.get("dropped"):
+            plan["sun"] = sun_view_record(model, plan, sun)
+        return plan
+
     terrain = model.terrain or {"kind": "flat", "z": {a: model.z_range[0] for a in S.AXES}}
-    main = S.main_facade(building, levels, terrain, model.outline)
+    if main is None:
+        main = S.main_facade(building, levels, terrain, model.outline)
     md = main["direction"]
     pts_all = building_points(model)
     # fix round after P5 (module docstring): a long, low building's corner and frontal views are framed closer, on
@@ -1178,72 +1383,15 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     low = long_low(model)
     eye_note = LONG_LOW_NOTE.format(length=low["length_m"], height=low["height_m"]) if low else ""
     eye_extra = {"long_low": dict(low)} if low else {}
-    for k, corner in enumerate(corners):
-        # Milestone 11 E14: the camera stands CORNER_ANGLE_DEG off the facade it faces (the main facade at the two
-        # front corners, the back facade at the two back ones), at the distance where the building fills about
-        # FILL_TARGET of the frame through EYE_LENS_MM (straight verticals: level, lens shift).
-        n1, n2 = _corner_axes(corner, rect)
-        if abs(n1[0] * md[0] + n1[1] * md[1]) < abs(n2[0] * md[0] + n2[1] * md[1]):
-            n1, n2 = n2, n1
-        ang = math.radians(CORNER_ANGLE_DEG)
-        d = (math.cos(ang) * n1[0] + math.sin(ang) * n2[0], math.cos(ang) * n1[1] + math.sin(ang) * n2[1])
-        aim = (corner[0], corner[1], zmid)
-        d0, _rec = fill_distance(model, corner, d, aim, pts_all)
-        d_close = fill_distance(model, corner, d, aim, pts_all, fill_target=low["fill_target"])[0] if low else None
-        facing = S.side_of(n1, north, north_known)
-        cands = []
-        for dist, close in eye_distances(d0, d_close):
-            p = (corner[0] + d[0] * dist, corner[1] + d[1] * dist)
-            cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m from the building corner, "
-                                                         f"{CORNER_ANGLE_DEG:g} degrees off the {facing} facade"
-                                                         f"{eye_note if close else ''}"))
-        keep(_try(model, building, levels, f"ext_{k + 1}", "corner", cands, aim, lens_mm=EYE_LENS_MM,
-                  extra={"corner": k + 1, "sides": sides_at(corner), "variant": variant,
-                         "faces": facing, "main_facade": main["axis"], **eye_extra}))
+    sun_log = {"candidates": [], "kept": {}, "replaced": {}}
 
-    counts = _opening_counts(building, levels, model.outline)
-    best = max(range(4), key=lambda k: (sum(counts[S.nearest_axis(v)] for v in _corner_axes(corners[k], rect)), -k))
-    corner = corners[best]
-    d = (corner[0] - cx, corner[1] - cy)
-    n = math.hypot(*d)
-    d = (d[0] / n, d[1] / n)
-    pts = building_points(model)
-    radius = float(np.max(np.linalg.norm(pts - np.array([cx, cy, zmid]), axis=1)))
-    from wenart.blender import copies as CP
-
-    def aerial_cands(pitch_deg):
-        out = []
-        for scale in (1.0, 1.2, 1.5):
-            dist = radius / math.tan(math.radians(20.0)) * scale
-            h = dist * math.sin(math.radians(pitch_deg))
-            horiz = dist * math.cos(math.radians(pitch_deg))
-            out.append(((cx + d[0] * horiz, cy + d[1] * horiz, zmid + h),
-                        f"aerial {dist:.1f} m from the centre, {pitch_deg:g} degrees down"))
-        return out
-
-    if flat_cut(building):
-        # Milestone 12 (docs/milestone12.md §3.4, U2): a single drawn ground floor: no aerial view (it would show the
-        # cut roof of a building whose upper floors are not drawn); eye-level views of the entrances instead.
-        dropped.append({"name": "ext_5", "kind": KIND, "view": "aerial", "room_id": None, "level_id": None,
-                        "index": 5, "dropped": True, "corner": best + 1, "sides": sides_at(corner),
-                        "region_id": None, "variant": variant,
-                        "dropped_reason": "flat_cut roof (upper floors not drawn): no aerial view"})
-    else:
-        # Milestone 13 (D8): the one true aerial view of the policy (the vision critic's eye-level rule applies to
-        # the corner and frontal views only; exterior_checks X6 allows one aerial and the site view). Fix round after
-        # P3: the pitch keeps the horizon in the upper part of the frame (AERIAL_HORIZON_FRAC); the plan records
-        # ``horizon_frac`` as the site view does.
-        pitch = CP.pitch_for_horizon(AERIAL_HORIZON_FRAC, AERIAL_LENS_MM, AERIAL_PITCH_DEG)
-        plan = _try(model, building, levels, "ext_5", "aerial", aerial_cands(pitch), (cx, cy, zmid), level_cam=False,
-                    extra={"corner": best + 1, "sides": sides_at(corner), "variant": variant, "aerial_allowed": True},
-                    lens_max=AERIAL_LENS_MM)
-        if not plan.get("dropped"):
-            plan["horizon_frac"] = round(CP.horizon_fraction(-plan["pitch_deg"], plan["lens_mm"]), 4)
-        keep(plan)
-
+    # ---- the drawn elevations and the frontal view of the entrance facade (planned first: a shaded one takes the set's
+    # shaded allowance before the corner views are chosen; they show what no other view shows, so they are never dropped
+    # for their light). Kept below in the order the set has always had.
     views, _warnings = elevation_views(building)
     height = model.z_range[1] - model.z_range[0]
     tan_h = SENSOR_MM / 2.0 / 28.0
+    elevation_plans = []
     for i, ev in enumerate(views):
         name = f"ext_{6 + i}"
         u = ev["outward"]
@@ -1260,12 +1408,13 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             dist = max(4.0, fit * frac)
             p = (face[0] + u[0] * dist, face[1] + u[1] * dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {side} facade"))
-        keep(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
-                  extra={"side": side, "sides": [side], "region_id": ev["region_id"], "variant": variant},
-                  keep_best_share=True))
+        elevation_plans.append(with_sun(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
+                                             extra={"side": side, "sides": [side], "region_id": ev["region_id"],
+                                                    "variant": variant}, keep_best_share=True)))
 
     # Milestone 11 E14: one frontal view of the entrance facade, unless a drawn elevation already looks at it.
     main_side = S.side_of(md, north, north_known)
+    frontal_plan = None
     if not any(ev["outward"][0] * md[0] + ev["outward"][1] * md[1] > math.cos(math.radians(30.0)) for ev in views):
         along = [p[0] * md[0] + p[1] * md[1] for p in model.outline]
         w = (-md[1], md[0])
@@ -1280,11 +1429,303 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             p = (face[0] + md[0] * dist, face[1] + md[1] * dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {main_side} (entrance) facade"
                                                          f"{eye_note if close else ''}"))
-        keep(_try(model, building, levels, f"ext_{6 + len(views)}", "frontal", cands, aim, lens_mm=EYE_LENS_MM,
-                  extra={"side": main_side, "sides": [main_side], "variant": variant, "main_facade": main["axis"],
-                         "main_facade_source": main["source"], **eye_extra}, keep_best_share=True))
-    # 11 Oct 2026 (real04): one view of every building on the plot (copies.site_view)
+        frontal_plan = with_sun(_try(model, building, levels, f"ext_{6 + len(views)}", "frontal", cands, aim,
+                                     lens_mm=EYE_LENS_MM,
+                                     extra={"side": main_side, "sides": [main_side], "variant": variant,
+                                            "main_facade": main["axis"], "main_facade_source": main["source"],
+                                            **eye_extra}, keep_best_share=True))
+    fixed_views = [p for p in elevation_plans + ([frontal_plan] if frontal_plan else []) if not p.get("dropped")]
+    shaded_used = sum(1 for p in fixed_views if (p.get("sun") or {}).get("status") in ("shaded", "into_sun"))
+    for p in fixed_views:
+        if p.get("sun") and p["sun"]["status"] != "sunlit":
+            p["sun"]["decision"] = (f"kept although {sun_outcome_text(p['sun']['status'], p['sun'])}: it shows the "
+                                    f"{p.get('side') or 'entrance'} facade ({'entrance' if p.get('view') == 'frontal' else 'drawn elevation'}), "
+                                    f"which no sunlit view shows")
+            sun_log["kept"][p["name"]] = p["sun"]["decision"]
+        elif p.get("sun"):
+            sun_log["kept"][p["name"]] = sun_outcome_text("sunlit", p["sun"])
+
+    # ---- the four eye-level corner views
+    lens_order = [CORNER_LENS_MM] + ([EYE_LENS_MM] if abs(CORNER_LENS_MM - EYE_LENS_MM) > 1e-6 else [])
+    cache: dict = {}
+
+    def corner_normals(k, ori):
+        """The outward normals ``(n1, n2)`` of corner ``k``'s two facades: ``n1`` the one its view is turned to
+        (A: the facade more aligned with the main facade; B: the other one)."""
+        n1, n2 = _corner_axes(corners[k], rect)
+        if abs(n1[0] * md[0] + n1[1] * md[1]) < abs(n2[0] * md[0] + n2[1] * md[1]):
+            n1, n2 = n2, n1
+        return (n2, n1) if ori == "B" else (n1, n2)
+
+    def corner_try(k, ori, ang_deg, lens):
+        # Milestone 11 E14: the camera stands CORNER_ANGLE_DEG off the facade it faces (``ori`` "A": the facade more
+        # aligned with the main facade, so the main facade at the two front corners and the back facade at the two back
+        # ones; "B": the other facade of the corner, looks round L2), at the distance where the building fills about
+        # FILL_TARGET of the frame through ``lens`` (straight verticals: level, lens shift).
+        corner = corners[k]
+        n1, n2 = corner_normals(k, ori)
+        ang = math.radians(ang_deg)
+        d = (math.cos(ang) * n1[0] + math.sin(ang) * n2[0], math.cos(ang) * n1[1] + math.sin(ang) * n2[1])
+        aim = (corner[0], corner[1], zmid)
+        d0, _rec = fill_distance(model, corner, d, aim, pts_all, lens)
+        d_close = fill_distance(model, corner, d, aim, pts_all, lens, fill_target=low["fill_target"])[0] if low else None
+        facing = S.side_of(n1, north, north_known)
+        cands = []
+        for dist, close in eye_distances(d0, d_close):
+            p = (corner[0] + d[0] * dist, corner[1] + d[1] * dist)
+            cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m from the building corner, "
+                                                         f"{ang_deg:g} degrees off the {facing} facade"
+                                                         f"{eye_note if close else ''}"))
+        return _try(model, building, levels, f"ext_{k + 1}", "corner", cands, aim, lens_mm=lens,
+                    extra={"corner": k + 1, "sides": sides_at(corner), "variant": variant, "faces": facing,
+                           "main_facade": main["axis"], "orientation": ori, "angle_deg": ang_deg, **eye_extra})
+
+    def corner_plan(k, ori, ang_deg):
+        """Corner ``k``'s view with ``ori`` (A: as before, B: the other facade) ``ang_deg`` off its facade, at
+        ``CORNER_LENS_MM``; the Milestone 11 lens only where every place at the longer lens is refused (recorded in
+        ``lens_rule``); with its sun record."""
+        if (k, ori, ang_deg) in cache:
+            return cache[(k, ori, ang_deg)]
+        refused = []
+        plan = None
+        for lens in lens_order:
+            plan = corner_try(k, ori, ang_deg, lens)
+            if not plan.get("dropped"):
+                if refused:
+                    plan["lens_rule"] = (f"{lens:g} mm: no place at {CORNER_LENS_MM:g} mm is free "
+                                         f"({'; '.join(refused)[:240]})")
+                else:
+                    plan["lens_rule"] = (f"{lens:g} mm eye-level 3/4 view (the {CORNER_LENS_RANGE_MM[0]:g}-"
+                                         f"{CORNER_LENS_RANGE_MM[1]:g} mm lens of looks round L2: the near corner does not loom)")
+                break
+            refused.append(f"{lens:g} mm: {plan['dropped_reason']}")
+        else:
+            plan["dropped_reason"] = " | ".join(refused)
+        cache[(k, ori, ang_deg)] = with_sun(plan)
+        return cache[(k, ori, ang_deg)]
+
+    def usable(p):
+        return p is not None and not p.get("dropped")
+
+    def sunlit(p):
+        return usable(p) and (sun_dir is None or p["sun"]["status"] == "sunlit")
+
+    def apart(p, others):
+        return all(_view_angle_deg(p, o) >= VIEW_APART_DEG - 1e-9 for o in others)
+
+    def slot_of(p, k):
+        """``p`` (a candidate of any corner) as the plan of slot ``ext_<k+1>``."""
+        return dict(p, name=f"ext_{k + 1}", index=k + 1)
+
+    def facing_sun(k, ori):
+        """How squarely the facade the view of corner ``k`` is turned to faces the sun (the dot of its normal with the
+        horizontal direction to the sun; a candidate with a value <= 0 is not planned)."""
+        n1 = corner_normals(k, ori)[0]
+        h = math.hypot(float(sun_dir[0]), float(sun_dir[1]))
+        return (n1[0] * float(sun_dir[0]) + n1[1] * float(sun_dir[1])) / h if h > 1e-9 else 1.0
+
+    chosen: dict = {}
+    why_default = {}
+    not_tried: dict = {}
+    a0 = CORNER_ANGLES_DEG[0]
+    for k in range(4):
+        p = corner_plan(k, "A", a0)
+        if sun_dir is None or (sunlit(p) and apart(p, [c[0] for c in chosen.values()])):
+            chosen[k] = (p, (k, "A", a0))
+        else:
+            why_default[k] = p["dropped_reason"] if p.get("dropped") else sun_outcome_text(p["sun"]["status"], p["sun"])
+    if sun_dir is not None:
+        # a slot whose own view is into the sun, shaded or refused: first the same corner (the same facade nearer square
+        # on, then its other facade), then the best sunlit view of any other corner, each not looking along the line of a
+        # view kept
+        for k in range(4):
+            if k in chosen:
+                continue
+            taken = [c[0] for c in chosen.values()]
+            own = [(k, "A", a) for a in CORNER_ANGLES_DEG[1:]] + [(k, "B", a) for a in CORNER_ANGLES_DEG]
+            others = [(j, o, a) for j in range(4) if j != k for o in ("A", "B") for a in CORNER_ANGLES_DEG]
+            # the views are planned in the order of how squarely their facade faces the sun; a facade that turns away
+            # from it is not planned at all (its view cannot be mostly sunlit): listed as not tried
+            others.sort(key=lambda jo: (-facing_sun(*jo[:2]), jo))
+            for jo in own + others:
+                if facing_sun(*jo[:2]) <= 0.0:
+                    not_tried[jo] = "not tried: the facade this view is turned to faces away from the sun"
+                    continue
+                p = corner_plan(*jo)
+                if sunlit(p) and apart(p, taken):
+                    chosen[k] = (p, jo)
+                    break
+        budget = max(0, SHADED_VIEWS_MAX - shaded_used)
+        for k in range(4):
+            if k in chosen:
+                continue
+            taken = [c[0] for c in chosen.values()]
+            # a shaded view only where it shows a facade no sunlit view of the set shows
+            shown = {c[0].get("faces") for c in chosen.values() if c[0]["sun"]["status"] == "sunlit"} | \
+                    {p.get("side") for p in fixed_views if (p.get("sun") or {}).get("status") == "sunlit"}
+            if budget > 0:               # the views not planned for facing away from the sun may show a facade no other shows
+                for jo in sorted(not_tried):
+                    if jo[2] == a0 and jo not in cache and \
+                            S.side_of(corner_normals(*jo[:2])[0], north, north_known) not in shown:
+                        corner_plan(*jo)
+            shaded = sorted((p for p in cache.values() if usable(p) and p["sun"]["status"] == "shaded"
+                             and p.get("faces") not in shown), key=lambda p: -p["sun"]["sunlit_share"])
+            shaded = [p for p in shaded if apart(p, taken)]
+            if budget > 0 and shaded:
+                chosen[k] = (shaded[0], (shaded[0]["corner"] - 1, shaded[0]["orientation"], shaded[0]["angle_deg"]))
+                budget -= 1
+                shaded_used += 1
+    used_keys = {jo: k for k, (_p, jo) in chosen.items()}
+    for k in range(4):
+        if k not in chosen:
+            reason = (f"no sunlit view for this slot: its own view {why_default.get(k, 'was refused')}; no other sunlit "
+                      f"view looks along a different line, and a shaded view is allowed only {SHADED_VIEWS_MAX} time(s) "
+                      f"and only where it shows a facade no sunlit view shows")
+            keep({"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
+                  "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
+                  "sides": sides_at(corners[k]), "region_id": None, "variant": variant})
+            continue
+        p, jo = chosen[k]
+        plan = slot_of(p, k)
+        if sun_dir is not None:
+            rec = dict(plan["sun"])
+            if jo == (k, "A", a0):
+                rec["decision"] = sun_outcome_text("sunlit", rec) if rec["status"] == "sunlit" else \
+                    f"kept shaded (it shows the {plan.get('faces')} facade no sunlit view shows): {sun_outcome_text(rec['status'], rec)}"
+            else:
+                rec["replaces"] = {"corner": k + 1, "orientation": "A", "angle_deg": a0,
+                                   "why": why_default.get(k, "")}
+                where = (f"corner {k + 1} {jo[2]:g} degrees off its {plan.get('faces')} facade" if jo[0] == k else
+                         f"corner {jo[0] + 1}, {jo[2]:g} degrees off its {plan.get('faces')} facade")
+                rec["decision"] = (f"replaces the default view of corner {k + 1} ({why_default.get(k, 'refused')}) with "
+                                   f"{where}: {sun_outcome_text(rec['status'], rec)}")
+                if rec["status"] == "shaded":
+                    rec["decision"] += (f"; a shaded view, the one allowed: it shows the {plan.get('faces')} facade, which "
+                                        f"no sunlit view of the set shows")
+                sun_log["replaced"][plan["name"]] = rec["replaces"]
+            plan["sun"] = rec
+            sun_log["kept"][plan["name"]] = rec["decision"]
+        keep(plan)
+    if sun_dir is not None:
+        for (j, o, a), p in sorted(cache.items()):
+            entry = {"candidate": f"corner {j + 1} {o} {a:g} degrees", "faces": p.get("faces"),
+                     "lens_mm": p.get("lens_mm")}
+            if p.get("dropped"):
+                entry.update(status="dropped", outcome=f"refused: {p['dropped_reason']}"[:400])
+            else:
+                s = p["sun"]
+                entry.update(position=p["position"], offset_deg=s["offset_deg"], sunlit_share=s["sunlit_share"],
+                             status=s["status"])
+                if (j, o, a) in used_keys:
+                    entry["outcome"] = f"kept as ext_{used_keys[(j, o, a)] + 1}"
+                elif s["status"] != "sunlit":
+                    entry["outcome"] = f"not used: {sun_outcome_text(s['status'], s)}"
+                else:
+                    entry["outcome"] = (f"not used: sunlit, but the slots were filled by better-ranked views or this "
+                                        f"one looks within {VIEW_APART_DEG:g} degrees of one kept")
+            sun_log["candidates"].append(entry)
+        for (j, o, a), why in sorted(not_tried.items()):
+            if (j, o, a) not in cache:
+                sun_log["candidates"].append({"candidate": f"corner {j + 1} {o} {a:g} degrees", "status": "dropped",
+                                              "outcome": why})
+
+    # ---- the aerial view
+    counts = _opening_counts(building, levels, model.outline)
+    order = sorted(range(4), key=lambda k: (-sum(counts[S.nearest_axis(v)] for v in _corner_axes(corners[k], rect)), k))
+    best = order[0]
+    pts = building_points(model)
     from wenart.blender import copies as CP
+
+    def aerial_plan(kc):
+        corner = corners[kc]
+        d = (corner[0] - cx, corner[1] - cy)
+        n = math.hypot(*d)
+        d = (d[0] / n, d[1] / n)
+        radius = float(np.max(np.linalg.norm(pts - np.array([cx, cy, zmid]), axis=1)))
+
+        def aerial_cands(pitch_deg):
+            out = []
+            for scale in (1.0, 1.2, 1.5):
+                dist = radius / math.tan(math.radians(20.0)) * scale
+                h = dist * math.sin(math.radians(pitch_deg))
+                horiz = dist * math.cos(math.radians(pitch_deg))
+                out.append(((cx + d[0] * horiz, cy + d[1] * horiz, zmid + h),
+                            f"aerial {dist:.1f} m from the centre, {pitch_deg:g} degrees down"))
+            return out
+
+        # Milestone 13 (D8): the one true aerial view of the policy (the vision critic's eye-level rule applies to
+        # the corner and frontal views only; exterior_checks X6 allows one aerial and the site view). Fix round after
+        # P3: the pitch keeps the horizon in the upper part of the frame (AERIAL_HORIZON_FRAC); the plan records
+        # ``horizon_frac`` as the site view does.
+        pitch = CP.pitch_for_horizon(AERIAL_HORIZON_FRAC, AERIAL_LENS_MM, AERIAL_PITCH_DEG)
+        plan = _try(model, building, levels, "ext_5", "aerial", aerial_cands(pitch), (cx, cy, zmid), level_cam=False,
+                    extra={"corner": kc + 1, "sides": sides_at(corner), "variant": variant, "aerial_allowed": True},
+                    lens_max=AERIAL_LENS_MM)
+        if not plan.get("dropped"):
+            plan["horizon_frac"] = round(CP.horizon_fraction(-plan["pitch_deg"], plan["lens_mm"]), 4)
+        return with_sun(plan)
+
+    # the corner views were kept above (ext_1-4); now ext_5
+    if flat_cut(building):
+        # Milestone 12 (docs/milestone12.md §3.4, U2): a single drawn ground floor: no aerial view (it would show the
+        # cut roof of a building whose upper floors are not drawn); eye-level views of the entrances instead.
+        corner = corners[best]
+        dropped.append({"name": "ext_5", "kind": KIND, "view": "aerial", "room_id": None, "level_id": None,
+                        "index": 5, "dropped": True, "corner": best + 1, "sides": sides_at(corner),
+                        "region_id": None, "variant": variant,
+                        "dropped_reason": "flat_cut roof (upper floors not drawn): no aerial view"})
+    else:
+        tried = []
+        aerial = None
+        for kc in (order if sun_dir is not None else order[:1]):
+            plan = aerial_plan(kc)
+            if sun_dir is not None:
+                entry = {"candidate": f"aerial from corner {kc + 1}", "lens_mm": plan.get("lens_mm")}
+                if plan.get("dropped"):
+                    entry.update(status="dropped", outcome=f"refused: {plan['dropped_reason']}"[:400])
+                else:
+                    s = plan["sun"]
+                    entry.update(position=plan["position"], offset_deg=s["offset_deg"], sunlit_share=s["sunlit_share"],
+                                 status=s["status"])
+                tried.append((plan, entry))
+            if sunlit(plan) or sun_dir is None:
+                aerial = plan
+                break
+        if sun_dir is not None:
+            if aerial is None:           # no corner gives a sunlit aerial: the best-ranked one that is not into the sun
+                aerial = next((p for p, _e in tried if usable(p) and p["sun"]["status"] != "into_sun"), None)
+            for p, entry in tried:
+                if p is aerial:
+                    entry["outcome"] = "kept as ext_5"
+                elif entry["status"] == "dropped":
+                    pass
+                elif entry["status"] != "sunlit":
+                    entry["outcome"] = f"not used: {sun_outcome_text(entry['status'], p['sun'])}"
+                else:
+                    entry["outcome"] = "not used: sunlit, but a better-ranked corner gave the aerial"
+                sun_log["candidates"].append(entry)
+            if aerial is not None:
+                aerial["sun"] = dict(aerial["sun"], decision=(
+                    sun_outcome_text("sunlit", aerial["sun"]) if aerial["sun"]["status"] == "sunlit" else
+                    f"kept although {sun_outcome_text(aerial['sun']['status'], aerial['sun'])}: no corner gives a sunlit "
+                    f"aerial"))
+                if aerial["corner"] - 1 != best:
+                    aerial["sun"]["replaces"] = {"corner": best + 1, "why": "the corner with the most openings gives a view "
+                                                                            "that is shaded or into the sun"}
+                    sun_log["replaced"]["ext_5"] = aerial["sun"]["replaces"]
+                sun_log["kept"]["ext_5"] = aerial["sun"]["decision"]
+        if aerial is None:
+            aerial = tried[-1][0] if tried else aerial_plan(best)
+            if sun_dir is not None and usable(aerial):
+                aerial = dict(aerial, dropped=True, dropped_reason="every corner's aerial looks into the sun: " +
+                              sun_outcome_text(aerial["sun"]["status"], aerial["sun"]))
+        keep(aerial)
+
+    for p in elevation_plans:
+        keep(p)
+    if frontal_plan is not None:
+        keep(frontal_plan)
+    # 11 Oct 2026 (real04): one view of every building on the plot (copies.site_view)
     sv = CP.site_view(model.outline, building, model.z_range, plot)
     if sv is not None:
         nxt = max([p["index"] for p in plans + dropped if isinstance(p.get("index"), int)] + [5]) + 1
@@ -1313,6 +1754,16 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             # fix round after P6b (module docstring): framed on its door, not on the whole building
             keep(_try_entrance(model, building, levels, f"ext_{nxt + k}", pos_cands, aim, ent["door_id"],
                                extra={"side": side, "sides": [side], "variant": variant, "entrance": ent["door_id"]}))
+    if log is not None and sun_dir is not None:
+        log.update({"rule": "looks round L2: the exterior view set is chosen with the sun",
+                    "sun": {"azimuth_deg": round(float(sun["azimuth_deg"]), 3),
+                            "elevation_deg": round(float(sun.get("elevation_deg") or 0.0), 3),
+                            "direction": [round(float(c), 4) for c in sun_dir]},
+                    "thresholds": {"min_offset_deg": SUN_MIN_OFFSET_DEG, "sunlit_min_share": SUNLIT_MIN_SHARE,
+                                   "shaded_views_max": SHADED_VIEWS_MAX, "view_apart_deg": VIEW_APART_DEG,
+                                   "corner_lens_mm": CORNER_LENS_MM},
+                    "main_facade": {"axis": main["axis"], "source": main.get("source")},
+                    "shaded_views": shaded_used, **sun_log})
     return plans, dropped
 
 

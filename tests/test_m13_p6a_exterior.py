@@ -417,10 +417,10 @@ def test_an_eye_level_exterior_lens_outside_24_28_mm_is_refused_unless_long_and_
     a wider framing for long, low buildings only. Fails on BASE (no lens rule)."""
     box = _box(10.0, 8.0, levels=2)
     assert E.long_low(_model(box)) is None
-    for lens in (18.0, 14.0, 35.0):
+    for lens in (18.0, 14.0, 30.0, 45.0):                  # looks round L2: 35 mm is the 3/4 lens, 30 and 45 are in no range
         got = X.validate_camera_override(box, _ext("ext_9", [5.0, -20.0, 1.6], [5.0, 4.0, 1.6], lens))
         assert not got["ok"] and any("outside the eye-level range 24-28 mm" in f for f in got["failed"]), lens
-    for lens in (24.0, 26.0, 28.0, None):
+    for lens in (24.0, 26.0, 28.0, 32.0, 35.0, 40.0, None):
         assert X.validate_camera_override(box, _ext("ext_9", [5.0, -20.0, 1.6], [5.0, 4.0, 1.6], lens))["ok"], lens
     low = _box(33.0, 15.0)
     assert E.long_low(_model(low)) is not None

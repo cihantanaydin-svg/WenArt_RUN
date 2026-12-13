@@ -138,7 +138,8 @@ def test_long_low_views_move_in_on_their_own_view_lines(monkeypatch):
         assert p["long_low"] == E.long_low(m) and "long_low" not in q
         assert E.LONG_LOW_FILL - 0.05 <= p["fill"] <= E.LONG_LOW_FILL + 1e-9
         assert E.FILL_RANGE[0] <= q["fill"] <= E.FILL_RANGE[1]
-        assert p["lens_mm"] == q["lens_mm"] == E.EYE_LENS_MM
+        want = E.CORNER_LENS_MM if p["view"] == "corner" else E.EYE_LENS_MM        # looks round L2: the 3/4 lens
+        assert p["lens_mm"] == q["lens_mm"] == want
         assert p["pitch_deg"] == 0.0 and p["position"][2] == pytest.approx(E.EYE_HEIGHT, abs=1e-6)
         # the horizon (eye level) lies in the middle part of the frame: 0.5 - shift_y * W / H of the height
         horizon = 0.5 - p["shift_y"] * E.RESOLUTION[0] / E.RESOLUTION[1]

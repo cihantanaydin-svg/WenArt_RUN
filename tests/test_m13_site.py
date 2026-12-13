@@ -493,9 +493,10 @@ def test_real04_exterior_views_behind_the_hedges_are_kept_and_the_site_view_sees
     names = [p["name"] for p in plans]
     # M12 dropped ext_3 and ext_4. 24 Oct 2026: the roof is the drawn one (the agent's 45 degree override is refused),
     # 1.35 m lower, so from the back corner the trees and the plot wall hide 48 % or more of it: ext_4 goes again
-    assert {"ext_1", "ext_2", "ext_3", "ext_5", "ext_7"} <= set(names)
-    assert [d["name"] for d in dropped] == ["ext_4", "ext_6"] and "blocked by trees" in dropped[0]["dropped_reason"]
-    assert "inside the copy" in dropped[1]["dropped_reason"]
+    # looks round L2 (13 Dec 2026): the corner views take the 35 mm lens, so ext_4's places lie 35 % farther out, clear of
+    # the trees and the plot wall that hid it at 26 mm: it is kept (a view the old lens lost)
+    assert {"ext_1", "ext_2", "ext_3", "ext_4", "ext_5", "ext_7"} <= set(names)
+    assert [d["name"] for d in dropped] == ["ext_6"] and "inside the copy" in dropped[0]["dropped_reason"]
     site_view = next(p for p in plans if p.get("site_view"))
     assert site_view["score"]["ok"] and 1 / 3 < site_view["horizon_frac"] < 1.0 and -28.0 <= site_view["pitch_deg"] < 0
     assert site_view["aerial_allowed"] and next(p for p in plans if p["name"] == "ext_5")["aerial_allowed"]

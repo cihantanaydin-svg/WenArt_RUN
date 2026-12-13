@@ -2888,8 +2888,19 @@ def main(argv: list[str]) -> int:
             if ext_replayed and not cameras_extra:
                 ext_plans, dropped = [], []
             else:
+                # looks round L2 (13 Dec 2026): the set is chosen with the sun the build lights the scene with
+                ext_sun = exterior_sun_of(style, building)
+                ext_sun_log: dict = {}
                 ext_plans, dropped = E.plan_exterior(model, building, levels, (prep["site"] or {}).get("plot") or [],
-                                                     variant=prep["variant"])
+                                                     variant=prep["variant"], sun=ext_sun,
+                                                     log=ext_sun_log)
+                if ext_sun_log:
+                    from wenart.schema import contracts as K
+                    K.enforce(K.check_exterior_sun(ext_sun_log), "exterior_sun")
+                    whole_info["exterior_sun"] = ext_sun_log
+                    for name, text in ext_sun_log["kept"].items():
+                        if text.startswith(("replaces", "kept")):
+                            warnings.append(f"{name}: exterior view chosen with the sun: {text}")
                 if ext_replayed:
                     for p in ext_plans:
                         p["name"] = p["name"] + EXTRA_CAMERA_SUFFIX
@@ -3791,6 +3802,19 @@ def facade_sun_applies(sun_applied: dict | None) -> bool:
     P4b): no agent sun override, or one without ``azimuth_deg`` (an elevation-only override keeps the facade rule;
     it skipped it before and the style's azimuth lit real02's back)."""
     return sun_applied is None or "azimuth_deg" not in sun_applied
+
+
+def exterior_sun_of(style: dict, building: dict) -> dict:
+    """The sun the exterior set is chosen with (pure; looks round L2): ``{"azimuth_deg": clockwise from the building's
+    +Y, "elevation_deg"}`` of the style's lighting after ``sun_from_main_facade`` and the agent's sun, in the building
+    frame like the lamp (``lighting.building_azimuth``, with its defaults 210 / 35)."""
+    from wenart.blender import lighting as LI
+    from wenart.blender import site as S
+
+    light = (style or {}).get("lighting") or {}
+    north, _src = S.north_deg(building)
+    return {"azimuth_deg": LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north),
+            "elevation_deg": float(light.get("sun_elevation_deg", 35.0))}
 
 
 def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tuple[dict, dict | None]:

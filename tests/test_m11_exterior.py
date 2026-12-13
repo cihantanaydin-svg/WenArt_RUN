@@ -429,7 +429,9 @@ def test_e14_exterior_cameras_of_real02(real02_prep):
     assert dropped == [] and [p["name"] for p in plans] == ["ext_1", "ext_2", "ext_3", "ext_4", "ext_5", "ext_6"]
     for p in plans:
         if p["view"] in ("corner", "frontal"):
-            assert p["lens_mm"] == E.EYE_LENS_MM and 24.0 <= p["lens_mm"] <= 28.0
+            # looks round L2: the corner views take the 3/4 lens (32-40 mm), the frontal view the Milestone 11 one
+            want = E.CORNER_LENS_MM if p["view"] == "corner" else E.EYE_LENS_MM
+            assert p["lens_mm"] == want and E.eye_lens_ok(p["lens_mm"])
             assert E.FILL_RANGE[0] <= p["fill"] <= E.FILL_RANGE[1]
             assert p["pitch_deg"] == 0.0 and p["position"][2] == pytest.approx(E.EYE_HEIGHT)
     front = next(p for p in plans if p["view"] == "frontal")
@@ -684,7 +686,7 @@ def test_example_build_has_the_m11_exterior(example_scene):
     assert m["whole_building"]["facade_details"]
     assert m["agent_overrides"] is None
     ext = [c for c in m["cameras"] if c.get("kind") == "exterior"]
-    assert any(c["view"] == "corner" and c["lens_mm"] == E.EYE_LENS_MM for c in ext)
+    assert any(c["view"] == "corner" and c["lens_mm"] in (E.CORNER_LENS_MM, E.EYE_LENS_MM) for c in ext)
 
 
 @needs_blender

@@ -13748,3 +13748,50 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Looks round L2: the exterior view set is chosen with the sun (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis R2 (real19, real13, pod 9cptbj0ife95m0, run 20261213-094121-full).
+
+**Cause.** The exterior camera search (`wenart/blender/exterior.py`, `plan_exterior`) placed four corner views, an aerial, the drawn elevations and a frontal view without ever looking at the sun.
+Measured on the pod's own cameras with the new `sun_view_record` (sun azimuth 225 deg, 35 deg up, in the building frame; offset = angle between the view and the sun's azimuth, sunlit = share of the
+view's building rays whose face turns to the sun and meets nothing on the way to it):
+
+| view | real19 before (26 mm) | real13 before (26 mm) |
+|---|---|---|
+| ext_1 corner | 175 deg, 93 % lit | not placed (dropped) |
+| ext_2 corner | 95 deg, 53 % | 96 deg, 65 % |
+| ext_3 corner | **5 deg off the sun, 0 %** | **4 deg off the sun, 0 %** |
+| ext_4 corner | 86 deg, **20 %** | 85 deg, **11 %** |
+| ext_5 aerial | 101 deg, **41 %** | **18 deg off the sun, 0 %** |
+| ext_6 | frontal 45 deg, **0 %** (facade the sun leaves in shade: part 2) | elevation (drawn north facade) 45 deg, 0 % |
+| ext_7 frontal | - | 135 deg, 87 % |
+
+**Rule.** `plan_exterior(..., sun={"azimuth_deg" (building frame), "elevation_deg"}, main=..., log=...)`: (1) a view is `into_sun` when its horizontal direction is within `min_offset_deg` (45) of the sun's azimuth, `shaded` when
+less than `sunlit_min_share` (0.5) of its building rays are sunlit, else `sunlit`; (2) a corner slot whose default view (the facade nearer the main facade, 30 deg off it) is into the sun or shaded takes, in order, the same facade
+nearer square on (15 deg; `corner_angles_deg`), the corner's other facade (30, 15 deg), then the other corners' views ordered by how squarely their facade faces the sun (a view whose facade turns away from the sun is not planned at
+all: it cannot be mostly lit), the first sunlit one that looks along a line at least `view_apart_deg` (30) from every kept view; (3) when none is left, at most `shaded_views_max` (1) shaded corner view is kept, only if it shows a
+facade no sunlit view of the set shows (the drawn elevations and the frontal view are never dropped for their light: they take the allowance first); else the slot is dropped with the reason; (4) the aerial is tried from the corner
+with the most openings first, then the others, and takes the first sunlit one (still one aerial); (5) eye-level 3/4 (corner) views take `corner_lens_mm` 35 (range 32-40) instead of 26 and step back farther; the 26 mm only where no place at 35 is
+free (`lens_rule` says so); the frontal, elevation and entrance views keep 26. Everything is logged: every candidate view with its position, offset, sunlit share, status and why it was kept or not, per kept view `sun.decision`
+and `sun.replaces`, the sun, thresholds and main facade in `scene_manifest.whole_building.exterior_sun` (contract `contracts.check_exterior_sun`, enforced by the build) and a build warning per replacement.
+Without a sun the set is chosen as before (only the lens changes). `ExteriorModel.cast` gained `want_normals` and `occluded` (shadow rays); `cast` itself is now computed on the components, 3 times faster, same hits (pinned against the np.cross form).
+`exterior.eye_lens_ok` lets an agent's eye-level camera use the 3/4 lens range too (24-28 or 32-40 mm).
+
+**Files.** `wenart/blender/exterior.py`, `wenart/blender/build.py` (`exterior_sun_of`, the call), `wenart/blender/exterior_checks.py`, `wenart/blender/schemas.py`, `wenart/schema/contracts.py`, `wenart/defaults.yaml` (`exterior_sun:`, BUILTIN pinned by a test),
+`tests/test_looksL2_sun_views_20261213.py` (new, 23), old pins changed: `test_blender_exterior`, `test_m11_exterior`, `test_m13_exterior_framing` (corner lens 35), `test_m13_p6a_exterior` (lens ranges), `test_m13_site` (real04: ext_4 is no longer lost behind its trees at 35 mm).
+
+**Measured after** (same stored buildings, `prepare` + `build_model` + `plan_exterior`, CPU):
+
+| | real19 | real13 |
+|---|---|---|
+| corner views kept | ext_1 (SW, 173 deg, 92 %), ext_2 (SE, 15 deg off the front, 106 deg, 68 %), ext_3 (NW, left facade, 110 deg, 51 %) | ext_1 (left facade, 166 deg, 95 %), ext_2 (97 deg, 54 %) |
+| dropped | ext_4 (only shaded views left; the east facade view would be within 30 deg of ext_2) | ext_3 (into the sun, 6 deg), ext_4 (18 % lit) |
+| aerial | ext_5 from corner 1, 171 deg, 98 % (was 101 deg, 41 %) | ext_5 from corner 1, 163 deg, 91 % (was into the sun) |
+| other | ext_6 frontal 135 deg, 88 % | ext_6 drawn north elevation kept (44.98 deg, 0 %: the one shaded view, it shows the only facade no sunlit view shows), ext_7 frontal 135 deg, 87 % |
+| views | 5 (all sunlit), was 6 with 4 shaded or into the sun | 5 (4 sunlit, 1 shaded elevation), was 6 with 4 shaded or into the sun |
+| lens | corner 35 mm | corner 35 mm |
+
+Not done: more distinct sunlit views (a view square on to each lit facade) to bring the sets back to 6-7; the drawn elevation of real13 stays at the sun's 45 deg edge.
+
+Lesson (text for lessons add, the coordinator numbers it): An exterior view set is chosen with the sun, not before it: no view looks within 45 degrees of the sun's azimuth, every view shows a facade that is mostly lit (at least half of its building rays face the sun and meet nothing on the way to it), at most one shaded view and only where it shows a facade no lit view shows, and an eye-level 3/4 view takes a 35 mm lens; a slot with no lit view is dropped with its reason, never filled with a dark one.

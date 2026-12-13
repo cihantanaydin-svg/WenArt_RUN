@@ -106,7 +106,7 @@ def test_a_blocked_camera_moves_along_its_line_and_a_wall_all_around_drops_it():
     assert abs(moved - dist) >= 1.4 and se["placement"] == f"{moved:.1f} m from the building corner, 30 degrees off " \
                                                             f"the front facade"
     assert (se["position"][0] - corner[0]) / moved == pytest.approx(d[0], abs=1e-4)     # on the same line
-    assert se["lens_mm"] == E.EYE_LENS_MM and E.FILL_RANGE[0] - 0.1 <= se["fill"] <= E.FILL_RANGE[1]
+    assert se["lens_mm"] in (E.CORNER_LENS_MM, E.EYE_LENS_MM) and E.FILL_RANGE[0] - 0.1 <= se["fill"] <= E.FILL_RANGE[1]
     assert {"ext_1", "ext_3", "ext_4", "ext_5"} <= names
     # a 4 m wall all around, 5 m out: no corner camera (10-15 m out along the diagonals) sees the building over it
     ring = [(-5, -5), (15, -5), (15, 13), (-5, 13)]

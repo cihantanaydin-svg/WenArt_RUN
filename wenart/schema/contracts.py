@@ -1049,3 +1049,53 @@ def check_agent_completions(building) -> list:
         elif not _text(row.get("target")):
             out.append(f"{where}: target is missing")
     return out
+
+
+# ---------------------------------------------------------------------------------------------------- exterior sun (looks round L2)
+SUN_VIEW_STATUSES = ("sunlit", "shaded", "into_sun", "dropped")
+
+
+def check_exterior_sun(rec) -> list:
+    """``whole_building["exterior_sun"]`` of the scene manifest (looks round L2, 13 Dec 2026; written by
+    ``build.main`` from ``exterior.plan_exterior(log=...)``, read by the report and by Argus): the ``sun`` (``azimuth_deg``
+    in the building frame, ``elevation_deg``, a unit ``direction`` of three numbers), the ``thresholds``, the main facade
+    the views were framed on (``main_facade.axis``), every candidate view (``candidate`` text, ``status`` one of
+    ``SUN_VIEW_STATUSES``, ``outcome`` a non-empty text; a candidate that was not dropped also its ``offset_deg`` and
+    ``sunlit_share``) and, per kept view, the ``kept`` decision text. An empty record (no sun: the set was chosen as
+    before) holds."""
+    if rec in (None, {}):
+        return []
+    if not isinstance(rec, dict):
+        return [f"exterior_sun: is {type(rec).__name__}, not a record"]
+    out = []
+    sun = rec.get("sun")
+    if not isinstance(sun, dict) or not _num(sun.get("azimuth_deg")) or not _num(sun.get("elevation_deg")):
+        out.append("exterior_sun: sun needs azimuth_deg and elevation_deg as numbers")
+    elif not (isinstance(sun.get("direction"), list) and len(sun["direction"]) == 3 and all(_num(c) for c in sun["direction"])):
+        out.append("exterior_sun: sun.direction is not three numbers")
+    th = rec.get("thresholds")
+    if not isinstance(th, dict) or not all(_num(th.get(k)) for k in ("min_offset_deg", "sunlit_min_share", "shaded_views_max")):
+        out.append("exterior_sun: thresholds needs min_offset_deg, sunlit_min_share and shaded_views_max as numbers")
+    if not isinstance(rec.get("main_facade"), dict) or not _text(rec["main_facade"].get("axis")):
+        out.append("exterior_sun: main_facade.axis is missing")
+    cands = rec.get("candidates")
+    if not isinstance(cands, list):
+        out.append("exterior_sun: candidates is not a list")
+        cands = []
+    for i, c in enumerate(cands):
+        where = f"exterior_sun candidates/{i}"
+        if not isinstance(c, dict):
+            out.append(f"{where}: not a record")
+            continue
+        if not _text(c.get("candidate")):
+            out.append(f"{where}: candidate is missing")
+        if c.get("status") not in SUN_VIEW_STATUSES:
+            out.append(f"{where} {c.get('candidate')}: status {c.get('status')!r} is none of {', '.join(SUN_VIEW_STATUSES)}")
+        elif c["status"] != "dropped" and not (_num(c.get("offset_deg")) and _num(c.get("sunlit_share"))):
+            out.append(f"{where} {c.get('candidate')}: offset_deg and sunlit_share are missing")
+        if not _text(c.get("outcome")):
+            out.append(f"{where} {c.get('candidate')}: outcome (why it was kept or not) is missing")
+    kept = rec.get("kept")
+    if not isinstance(kept, dict) or not all(_text(k) and _text(v) for k, v in kept.items()):
+        out.append("exterior_sun: kept is not {camera name: decision text}")
+    return out
