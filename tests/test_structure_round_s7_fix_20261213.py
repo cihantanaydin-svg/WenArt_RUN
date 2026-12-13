@@ -249,3 +249,20 @@ def test_the_levels_stage_marks_a_not_walkable_space_for_the_exposed_roof_and_fi
 def _l_building_nonwalk():
     from tests.test_outdoor_spaces_20261026 import _l_building
     return _l_building(label="NON-WALKABLE TERRACE")
+
+
+# ------------------------------------------------------------------------------------------------ the facade gaps follow the spaces
+def test_a_typing_the_facade_gap_step_made_earlier_is_made_again_from_the_drawn_opening():
+    b = _box_building()
+    gap = F._opening("o_gap", "opening", "w_1", (2.0, 0.0), 1.0)
+    typed = dict(copy.deepcopy(gap), type="window", drawn_type="opening", drawn_sill_height=None, drawn_height=None,
+                 sill_height=0.9, height=1.2, type_inferred={"method": "facade_gap", "reason": "an earlier run"})
+    b["openings"].append(typed)
+    n = M.infer_levels(b)
+    o = next(x for x in n["openings"] if x["id"] == "o_gap")
+    assert o["type"] == "opening" and "type_inferred" not in o and "drawn_type" not in o, o   # nothing outside makes it a window
+    b2 = _box_building()
+    b2["openings"].append(copy.deepcopy(typed))
+    b2["openings"][-1]["type_inferred"] = {"method": "reading_agent", "reason": "not this step's"}   # another stage's typing stays
+    n2 = M.infer_levels(b2)
+    assert next(x for x in n2["openings"] if x["id"] == "o_gap")["type"] == "window"

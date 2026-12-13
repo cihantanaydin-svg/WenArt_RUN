@@ -22,6 +22,10 @@ def _r(v: float, nd: int = 3) -> float:
 
 # A copy of the ``levels:`` block of wenart/defaults.yaml and of the brief's ``levels:`` defaults (tests pin it): the
 # code runs where PyYAML is missing.
+# One list of the room types that are open air (round S7, review pass 1: it stood in two modules): a drawn open-air room is
+# no part of the building (``levels.outdoor``, ``ingest.outdoor_checks``)
+OPEN_AIR_ROOM_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
+
 BUILTIN_PARAMS = {
     "ground_rise": 0.15, "accessible_entrance": False,
     "flush_max": 0.05, "riser_max_outdoor": 0.15, "riser_min_outdoor": 0.10, "riser_max_indoor": 0.18, "tread": 0.30,

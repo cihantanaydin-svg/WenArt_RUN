@@ -28,7 +28,7 @@ def _canopy(n):
 
 
 # ------------------------------------------------------------------------------------------------ the vocabulary
-@pytest.mark.parametrize("label", ["GİRİŞ SAÇAĞI", "Entrance canopy", "Vordach", "Auvent d'entrée", "Marquesina", "Pensilina"])
+@pytest.mark.parametrize("label", ["GİRİŞ SAÇAĞI", "Entrance canopy", "Vordach", "Auvent d'entrée", "Marquesina", "Pensilina", "Eaves"])
 def test_a_canopy_word_names_a_canopy_in_every_language_never_a_porch_with_a_floor(label):
     sk = OD.space_kind(label)
     assert sk["kind"] == "canopy" and sk["cover"] == "roof" and sk["walkable"]
@@ -40,7 +40,8 @@ def test_a_porch_word_stays_a_porch():
 
 
 @pytest.mark.parametrize("label", ["GEZİLEMEYEN TERAS", "Non-walkable terrace", "Terrasse nicht begehbar",
-                                   "Balcony not accessible", "Terrasse inaccessible", "TERAS gezilemez"])
+                                   "Balcony not accessible", "Terrasse inaccessible", "TERAS gezilemez",
+                                   "TERRAZA NO TRANSITABLE", "Terrazza non praticabile"])
 def test_a_not_walkable_word_marks_a_terrace_as_not_walkable_in_every_language(label):
     sk = OD.space_kind(label)
     assert sk["kind"] in ("terrace", "balcony") and sk["walkable"] is False and sk["not_walkable_word"], sk

@@ -109,7 +109,7 @@ def test_a_space_id_used_twice_breaks_the_contract():
         K.enforce(K.check_outdoor_spaces(n), "site.outdoor_spaces")
 
 
-def test_the_levels_stage_enforces_the_contract_and_logs_a_stage_failure(monkeypatch):
+def test_the_levels_stage_drops_only_the_broken_record_and_lists_it(monkeypatch):
     from wenart.levels import outdoor as OD
 
     real = OD.outdoor_spaces
@@ -117,13 +117,41 @@ def test_the_levels_stage_enforces_the_contract_and_logs_a_stage_failure(monkeyp
     def broken(*a, **k):
         spaces = real(*a, **k)
         for s in spaces:
-            s["polygon"] = [[0, 0], [1, 1]]
+            if s["kind"] == "canopy":
+                s["polygon"] = [[0, 0], [1, 1]]
         return spaces
 
     monkeypatch.setattr(OD, "outdoor_spaces", broken)
     b = _box_building()
-    b["site"]["areas"] = [_area("Entrance canopy", (8.0, -1.0))]
+    b["site"]["areas"] = [_area("Entrance canopy", (8.0, -1.0)), _area("VERANDA", (3.0, -2.4), texts=("6,00m²",))]
     n = M.infer_levels(b)
-    assert n["site"]["outdoor_spaces"] == []
+    kinds = [s["kind"] for s in n["site"]["outdoor_spaces"]]
+    assert kinds == ["veranda"], kinds                               # the veranda stays, the broken canopy is left out
     failed = [e for e in (n.get("level_inference") or {}).get("stage_failed", []) if e["stage"] == "outdoor_spaces"]
-    assert failed and failed[0]["error"] == "ContractError" and "polygon" in failed[0]["message"] + str(failed)
+    assert failed == []                                              # the stage did not fail
+    li = n["level_inference"]
+    assert li["outdoor_spaces_contract"][0]["id"] == "os_L0_entrance" and "polygon" in li["outdoor_spaces_contract"][0]["problems"][0]
+    ref = next(a for a in n["site"]["areas"] if a["label"] == "Entrance canopy")
+    assert ref["space"]["built"] is False and ref["space"]["finding"] == "S7-contract"
+    assert any("breaks its record contract" in str(w) for w in (li.get("warnings") or []) + (n.get("warnings") or []))
+
+
+def test_a_canopy_roof_that_reaches_into_the_rooms_of_its_levels_breaks_canopy_building_cut():
+    n = _made("Entrance canopy")
+    rec = copy.deepcopy(_of(n, "canopy"))
+    rec["canopy"]["building_cut"] = {"cut_m2": 0.1, "kept": True}
+    assert K.check_outdoor_space(rec, n) == []
+    room = next(r for r in n["rooms"] if r["level_id"] == rec["level_id"])
+    rec["polygon"] = [list(p) for p in room["polygon"]]
+    assert any("canopy.building_cut" in p and "never reaches into the building" in p for p in K.check_outdoor_space(rec, n))
+
+
+def test_a_roof_surface_record_has_one_owner_of_its_slab():
+    n = M.infer_levels(_l_building(label="NON-WALKABLE TERRACE"))
+    rec = copy.deepcopy(_of(n, "terrace"))
+    assert rec["roof_surface"] and K.check_outdoor_space(rec, n) == []
+    rec["roof"]["own_slab"] = not rec["roof"]["own_slab"]
+    assert any("one owner of the slab" in p for p in K.check_outdoor_space(rec, n))
+    rec["roof"]["own_slab"] = not rec["roof"]["own_slab"]
+    rec["roof_support"] = {"slab_under": True}
+    assert any("roof_support has no" in p for p in K.check_outdoor_space(rec, n))

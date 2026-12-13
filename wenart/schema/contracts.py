@@ -1013,7 +1013,10 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
     - ``not_walkable`` (rule, reason): a space that is ``roof_only`` and not ``walkable``;
     - ``building_cut`` (the part the building took from an inferred rectangle: ``cut_m2`` a number, ``kept`` a bool, a
       ``rule``): with the ``building`` given and shapely at hand, the outline overlaps the (indoor) rooms of its level by
-      at most ``OUTDOOR_RECORD_TOL_M2``."""
+      at most ``OUTDOOR_RECORD_TOL_M2``; a canopy's own ``canopy.building_cut`` the same against the rooms of its level
+      and its door's;
+    - ``roof_surface`` (True, on a roof only) with ``roof_support`` (``slab_under``, ``fraction``, ``owner``
+      ``exposed_roof`` or ``space``, ``reason``): the roof's ``own_slab`` is False exactly when a slab lies under it."""
     if not isinstance(rec, dict):
         return [f"{where or 'outdoor_spaces'}: a record is {type(rec).__name__}"]
     name = where or f"outdoor_spaces {rec.get('id')}"
@@ -1072,10 +1075,30 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
         if not (isinstance(bc, dict) and _num(bc.get("cut_m2")) and isinstance(bc.get("kept"), bool) and _text(bc.get("rule"))):
             out.append(f"{name}: building_cut has no cut_m2, kept and rule")
         elif isinstance(building, dict) and _ring_ok(rec.get("polygon")):
-            over = _rooms_overlap(building, rec)
+            over = _rooms_overlap(building, rec, [rec.get("level_id")])
             if over is not None and over > OUTDOOR_RECORD_TOL_M2:
                 out.append(f"{name}: building_cut: the outline still overlaps the rooms of {rec.get('level_id')} by {over:.3f} m2 "
                            f"(an inferred outdoor rectangle never crosses the building)")
+    cb = rec["canopy"].get("building_cut") if isinstance(rec.get("canopy"), dict) else None
+    if isinstance(cb, dict):
+        if not (_num(cb.get("cut_m2")) and isinstance(cb.get("kept"), bool)):
+            out.append(f"{name}: canopy.building_cut has no cut_m2 and kept")
+        elif isinstance(building, dict) and _ring_ok(rec.get("polygon")):
+            lids = [x for x in (rec.get("level_id"), rec.get("door_level_id")) if x]
+            over = _rooms_overlap(building, rec, lids)
+            if over is not None and over > OUTDOOR_RECORD_TOL_M2:
+                out.append(f"{name}: canopy.building_cut: the roof still overlaps the rooms of {', '.join(lids)} by {over:.3f} m2 "
+                           f"(a canopy never reaches into the building)")
+    if "roof_surface" in rec or "roof_support" in rec:
+        sup = rec.get("roof_support")
+        if rec.get("roof_surface") is not True or not roof_only:
+            out.append(f"{name}: roof_surface is {rec.get('roof_surface')!r} on a space that is not a roof only")
+        if not (isinstance(sup, dict) and isinstance(sup.get("slab_under"), bool) and _num(sup.get("fraction"))
+                and sup.get("owner") in ("exposed_roof", "space") and _text(sup.get("reason"))):
+            out.append(f"{name}: roof_support has no slab_under, fraction, owner and reason")
+        elif isinstance(rec.get("roof"), dict) and rec["roof"].get("own_slab") is not (not sup["slab_under"]):
+            out.append(f"{name}: roof.own_slab {rec['roof'].get('own_slab')!r} disagrees with roof_support.slab_under "
+                       f"{sup['slab_under']!r} (one owner of the slab: coplanar faces otherwise)")
     return out
 
 
@@ -1087,8 +1110,8 @@ def _outdoor_kinds() -> tuple:
         return ()
 
 
-def _rooms_overlap(building: dict, rec: dict) -> Optional[float]:
-    """The area of ``rec["polygon"]`` inside the indoor rooms of its level; None when shapely is not at hand."""
+def _rooms_overlap(building: dict, rec: dict, level_ids) -> Optional[float]:
+    """The area of ``rec["polygon"]`` inside the indoor rooms of ``level_ids``; None when shapely is not at hand."""
     try:
         from shapely.geometry import Polygon
         from shapely.ops import unary_union
@@ -1096,7 +1119,7 @@ def _rooms_overlap(building: dict, rec: dict) -> Optional[float]:
     except Exception:  # noqa: BLE001
         return None
     rooms = [Polygon(r["polygon"]).buffer(0) for r in building.get("rooms") or []
-             if r.get("level_id") == rec.get("level_id") and _ring_ok(r.get("polygon"))
+             if r.get("level_id") in level_ids and _ring_ok(r.get("polygon"))
              and str(r.get("room_type") or "") not in OD.OPEN_AIR_ROOM_TYPES]
     if not rooms:
         return 0.0

@@ -13770,7 +13770,9 @@ stair and no landing door (`S7-roof-surface`). The facade's entrance canopy kit 
 
 **Thresholds** (`wenart/defaults.yaml` `levels:` and `levels/rules.py` `BUILTIN_PARAMS`, read through `outdoor.SPACE["canopy_*"]`
 and the brief's `params`): `canopy_door_reach_m` 4.5, `canopy_depth_m` 1.5, `canopy_depth_min_m` 0.8, `canopy_depth_max_m` 4.0,
-`canopy_side_m` 0.5, `canopy_head_gap_m` 0.10, `canopy_label_margin_m` 0.3.
+`canopy_side_m` 0.5, `canopy_head_gap_m` 0.10, `canopy_label_margin_m` 0.3. Review pass 1 adds `canopy_storey_reach_m` 3.0, `canopy_door_height_m` 2.1, `canopy_min_area_m2` 0.3,
+`canopy_open_edge_m` 0.3, `canopy_mark_reach_m` 1.0, `canopy_slab_max_m` 0.5, `canopy_span_reach_m` 8.0, `canopy_wing_m` 0.5,
+`door_probe_m` 0.3, `roof_surface_support_min` 0.5, `roof_surface_parapet_m` 0.9, `roof_surface_parapet_t_m` 0.2.
 
 **Files.** `wenart/levels/outdoor.py` (vocabulary, `canopy_space`, `building_cut`, `roof_surface`, the branches of
 `outdoor_spaces`), `wenart/ingest/outdoor_checks.py` (`faces_outdoors`, rules), `wenart/levels/model.py` (params passed, a roof is no
@@ -13787,11 +13789,27 @@ enforces it (a break fails the stage, logged by `run_stage`) and `check_building
 **Measured** (the stored readings of the 20 projects through `infer_levels`, the site platforms and the M10 review). Only real13 and
 real11 change; real19 and the other 17 are identical. real13 outdoor regions per level before -> after: L0 4 -> 4, L1 2 -> 2,
 L2 2 -> 2, L3 3 -> 2, L4 3 -> 3; regions with a floor: L0 4 -> 2, L1 2 -> 2, L2 2 -> 2, L3 3 -> 2, L4 3 -> 3. The L0 canopy is a
-2.94 m² roof at the L0 floor, the non-walkable terrace is a roof only, the L3 canopy is refused (no outer door of L3 or L2 within
-4.5 m); refused list 6 -> 7. M10 findings 3 -> 1 (the two on `os_L3_giris_sacagi` and the pod's `o_L0_gezilemeyen_teras` O1 are gone;
-the remaining O1 on the L4 shared terrace is another cause). Side effects: the door that landed on the non-walkable terrace is now
-a door into the air (a finding for the architect); real11's L-1 canopy is a 10.04 m² roof at -0.80 (was a 53.6 m² porch) and its
-door `d_L-1_019` shows "below the ground" until the ground round lowers the terrain.
+2.94 m² roof (2.00 x 1.47, the default rectangle: logged as the finding "default rectangle, drawn shape not read") whose top is the
+level mark +2.50 at its label (model 0.00; the underside -0.18), the non-walkable terrace is a roof only, the L3 canopy is refused (no
+outer door of L3 or L2 within 4.5 m); refused list 6 -> 7. M10 findings 3 -> 1 (the two on `os_L3_giris_sacagi` and the pod's
+`o_L0_gezilemeyen_teras` O1 are gone; the remaining O1 on the L4 shared terrace is another cause). Side effects: real11's canopy is
+now the L0 label's (the one with the level marks +2.50 and +2.70 on it; the L-1 copy is refused as the duplicate): a 5.93 m² roof
+spanning its inner corner (3.09 m wide, 2.87 m out) with its underside at 0.00 and its top at +0.20 (before, at -0.80, from the
+duplicate on L-1 and 10.04 m²; the drawn arc is about 7.1 m wide and is not read, so the finding is logged), and the door `d_L-1_019`
+shows "below the ground" until the ground round lowers the terrain.
+
+Review pass 1 (same day): `site.landing_at` and every other reader of a platform as ground (the paths' stops, the plants' stands, the
+aprons, the light wells' platforms, the hedge sides, the lower-space test) leave a roof only out (`site.ground_platforms`), so a door at a
+roof surface's height gets its guard and `win_L0_004` and `o_L0_003` land on nothing; the canopy's top follows its level marks, then the
+plan floor, then the door's head; of two labels of one door the one with the drawing wins; a door with the building on both sides gets a
+canopy from wall to wall; a roof surface says what holds it up (`roof_support`: over a floor slab of the storey below it builds no slab of
+its own and is marked `roof_surface` for the exposed roof, which builds its finish and parapet; with nothing under it, as on real13, S7
+builds the slab and a parapet of the facade look and lists the finding); the hard-coded numbers are named in `defaults.yaml` `levels:`
+(the door probe now starts at the wall's face); the contract drops only a broken record, with a finding, and checks the canopy's own cut.
+Correction: `o_L0_003` is not "a door into the air" in a pipeline run. That came from a stored typing (`type_inferred: facade_gap`, a door
+onto the terrace); `facade_gaps` now makes its own earlier typing again from the drawn opening, and a fresh run types it a window like its
+L1 to L3 copies, with the reason "the terrace outside it is a roof surface". Follow-up (not done): a canopy word held by a room (the text
+stands in the entrance hall) is left out by the room's hold; it should name the canopy of that room's outer door.
 
 Lesson (text for lessons add, the coordinator numbers it): A label that names a roof over an entrance is a roof over its outer
 door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the

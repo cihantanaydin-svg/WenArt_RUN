@@ -44,7 +44,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from wenart.levels.rules import BUILTIN_PARAMS as _R
+from wenart.levels.rules import BUILTIN_PARAMS as _R, OPEN_AIR_ROOM_TYPES
 
 RECT_AREA_SHARE = (0.8, 1.2)    # a rectangle fallback within this share of the stated area is the space
 UPPER_REACH_M = 2.0             # an inferred upper space reaches at most this beyond the storeys under it
@@ -59,7 +59,7 @@ CANOPY_RULE = "S7-canopy"       # 13 Dec 2026 (round S7): a canopy is a roof ove
 OUTSIDE_RULE = "S7-outside"     # ... an inferred rectangle stays outside the building, a door lands through an outer wall only
 ROOF_SURFACE_RULE = "S7-roof-surface"   # ... a space labelled as not walkable is a roof surface
 RULES = (RULE, CANOPY_RULE)     # the refusals the levels model makes again on every run
-OPEN_AIR_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
+OPEN_AIR_TYPES = OPEN_AIR_ROOM_TYPES   # one list (levels.rules)
 DOOR_PROBE_M = _R["door_probe_m"]   # S7: the two sides of a door are read this far past its wall's face (= defaults.yaml levels:)
 UPPER_PAST_M2 = 0.5             # 28 Nov 2026 (fold of round 5b's upper support): less past the storey below is no reach
 UPPER_TOL_M = 0.05              # ... a reach within this of UPPER_REACH_M is a drawing tolerance (the cut stays within it)

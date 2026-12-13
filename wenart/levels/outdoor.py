@@ -78,18 +78,17 @@ SPACE_WORDS: tuple[tuple[str, Optional[str], str], ...] = (
     # marquise, pensilina) names a roofed outdoor space at a door, never a room; 'saçak alti' is matched on folded text
     # 13 Dec 2026 (round S7, real13: the canopy label became a 25 m² roofed porch with a deck 8 m up, and a deck at the
     # ground): a canopy is a roof over the door it stands in front of, never a floor (``canopy_space``)
-    ("canopy", "roof", r"\b(vordach\b|saca[kg]|canopy\b|canopies\b|auvent\b|marquise\b|marquesina\b|pensilina\b|"
+    ("canopy", "roof", r"\b(vordach\b|saca[kg]|canopy\b|canopies\b|eaves\b|auvent\b|marquise\b|marquesina\b|pensilina\b|"
                        r"tettoia\b)"),                                                       # saçak, saçağı (real13)
     ("porch", "roof", r"\b(sundurma|portik|porch(es)?\b|portico\b|porche\b)"),
     ("loggia", "building", r"\b(loggia|lodzi|lojya)"),
     ("pergola", "pergola", r"\b(pergola|cardak|kameriye)"),
     ("balcony", None, r"\b(balkon|balcony\b|balconies\b|balcon\b)"),
-    ("terrace", None, r"\b(teras|terrace|terrasse|dachterrasse|sit ?out\b|otla\b|guneslenme)"),
+    ("terrace", None, r"\b(teras|terrace|terrasse|terraza|terrazza|dachterrasse|sit ?out\b|otla\b|guneslenme)"),
     ("deck", None, r"\b(deck\b|decks\b|sundeck\b|guverte)"),
     ("patio", None, r"\b(patio\b|patios\b)"),
     ("courtyard", None, r"\b(avlu|courtyard\b|innenhof\b)"),
 )
-# Words that name something else outdoors (built by their own rules): parking, pools, gardens and lawns.
 # 13 Dec 2026 (round S7, real13's 'GEZİLEMEYEN TERAS': "terrace that cannot be walked" was built as a 2.5 m stone platform
 # with railings and an outside stair): words that say nobody walks the space; folded text, a Turkish word at a word start
 # (inflected), the others as whole words. A space of a kind in ``NON_WALKABLE_KINDS`` with one of them is a roof surface.
@@ -97,11 +96,12 @@ NON_WALKABLE_WORDS: tuple[str, ...] = (
     r"\b(gezilemey|gezilemez|girilemey|girilemez|erisilemey|erisilemez|ulasilamay|kullanima kapali)",
     r"\b(non[- ]?walkable|not walkable|unwalkable|non[- ]?accessible|not accessible|inaccessible)\b",
     r"\b(nicht begehbar|unbegehbar|nicht zugaenglich|nicht betretbar)\b",
-    r"\b(non praticable|non accessible|inaccessible|non pratic)\b",
+    r"\b(non praticable|non praticabile|non accessible|inaccessible)\b",
     r"\b(no transitable|no accesible|inaccesible|non calpestabile|non accessibile|inaccessibile)\b",
 )
 NON_WALKABLE_KINDS = ("terrace", "balcony", "deck", "patio")
 _NON_WALKABLE_RE = [re.compile(p) for p in NON_WALKABLE_WORDS]
+# Words that name something else outdoors (built by their own rules): parking, pools, gardens and lawns.
 NOT_SPACE_RE = re.compile(r"\b(otopark|park yeri|garaj|car porch|carport|parking|garage|stellplatz|havuz|pool|piscine|"
                           r"schwimmbad)\b")
 _SPACE_RE = [(kind, cover, re.compile(p)) for kind, cover, p in SPACE_WORDS]
@@ -1113,7 +1113,7 @@ def _rooms_union(building: dict, level_ids: Sequence[str]):
     return unary_union(polys) if polys else None
 
 
-OPEN_AIR_ROOM_TYPES = ("balcony", "terrace", "roof_terrace", "loggia", "veranda", "patio", "porch", "garden", "deck")
+from wenart.levels.rules import OPEN_AIR_ROOM_TYPES            # noqa: E402 - one list (round S7)
 
 
 def building_solid(building: dict, level_ids: Sequence[str], outlines: dict):
