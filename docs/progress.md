@@ -13818,3 +13818,18 @@ Review `looks/review/L4/pass1.md` found seven defects in the exposed roof and th
 Measured on real19's stored building: before 8 pieces (A: sl_L1 29.6 + 21.2 m2 with the balconies os_L1_balkon_2..4 inside, sl_L3 six pieces of which five were mostly L3 balconies); now 4 pieces (sl_L1 29.6 and 14.8 m2, sl_L3 26.7 and 2.7 m2), balconies named in `subtracted`, 1.4 + 2.2 m2 of narrow strips and four slivers listed. real15 (hip roof): 139 m2 piece gone (listed), real14: the two 51 and 11 m2 pieces inside L7 are listed, not built.
 
 Lesson (text for lessons add, the coordinator numbers it): A finish that stays under the open sky must be proved open: take out everything that has its own deck or cover (balconies and terraces held as site platforms as well as rooms, a roof model over the storey, a piece enclosed by the walls above), list what was dropped and why, and give the objects a kind every consumer (top-down hide set, roof checks, schemas) treats as intended: a new object takes a new kind, never the kind of something a view hides or a check reads.
+
+## Looks round L4, review pass 2 (13 Dec 2026)
+
+**Cause.** The roof clip fired only when the roof's underside lay more than 0.33 m above the slab top, so a low roof (real09 gambrel, eaves 9.42 m on a slab
+at 9.0 m) never clipped: `sl_L3_roof1/2` (14 m2 each, about 4 m of parapet) stood under the roof. **Rule.** A roof model covers the slab wherever its outline
+(less its terrace openings) is over it, whatever the height; the part of the slab under it is not open sky and is listed. Also: a free edge's ends are pushed
+on by `exposed_wall_tol_m` where they meet a wall or a deck (the parapet runs into it); when balconies / terraces take the whole exposed area of a slab,
+`left` names their ids; a short hardware word is also a plural or a compound with a door-part word (`doorlock`, `Bolts`, `lockplate`; never `Block`,
+`Clock`); the "no see-through glass" fallback of a library window or glazed door uses the frame thresholds.
+**Files.** `wenart/blender/exposed_roof.py` (`_roof_cover`, `_extend`, `left` record), `wenart/blender/opening_build.py` (`hardware_named`,
+`build_library_opening`). **Tests.** `tests/test_looksL4_finishes_20261213.py` (29 with the upper-storey file): low eaves 3.2 / 3.0 / 2.0 m clipped, roof
+opening not clipped, edge reaches the wall, taken space listed, compound hardware tokens, frosted pane.
+**Measured (stored buildings).** real09: pieces under the roof 2 (28 m2) -> 0 (L3 30.8 m2 listed as under the roof model, balconies listed); real19: 4 pieces
+(29.6, 14.8, 26.7, 2.7 m2), unchanged; real13: 0 pieces, unchanged.
+Lesson (text for lessons add, the coordinator numbers it): A "covered by the roof" test is a plan test, not a height test: a roof outline over a slab covers it at any eaves height; take out every height threshold that lets a low roof (gambrel, mansard) through.

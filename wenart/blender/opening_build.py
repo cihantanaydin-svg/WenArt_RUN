@@ -58,11 +58,26 @@ def name_tokens(name: str) -> list[str]:
     return [x.lower() for x in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])", str(name or ""))]
 
 
+# a short hardware word also makes a compound token: "doorlock", "lockplate", "bolts" (never "block", "clock")
+HARDWARE_PREFIXES = ("door", "window", "sash", "patio", "gate", "pad", "dead", "cabinet", "drawer", "night", "latch")
+HARDWARE_SUFFIXES = ("plate", "base", "rose", "set", "body", "case", "cover", "bar", "rod", "pull", "side", "part")
+
+
+def _short_match(word: str, tok: str) -> bool:
+    if tok in (word, word + "s"):
+        return True
+    if tok.startswith(word) and tok[len(word):].rstrip("s") in HARDWARE_SUFFIXES:
+        return True
+    return tok.endswith(word) and tok[: -len(word)] in HARDWARE_PREFIXES
+
+
 def hardware_named(name: str) -> list[str]:
     """The ``HARDWARE_WORDS`` a material name carries (pure): a long word (over ``HARDWARE_SHORT`` letters) anywhere in a token
-    ("DoorHandle", "DOORHANDLE"), a short one ("lock", "knob", "pull", "bolt") only as a whole token, so "Block_wall" is no lock."""
+    ("DoorHandle", "DOORHANDLE"); a short one ("lock", "knob", "pull", "bolt") as a whole token, its plural, or a compound with a
+    door-part word ("doorlock", "lockplate"), so "Block_wall" and "Clock" are no lock."""
     tokens = name_tokens(name)
-    return [w for w in HARDWARE_WORDS if any(tok == w or (len(w) > HARDWARE_SHORT and w in tok) for tok in tokens)]
+    return [w for w in HARDWARE_WORDS
+            if any((_short_match(w, tok) if len(w) <= HARDWARE_SHORT else w in tok) for tok in tokens)]
 
 
 def _principled(mat):
@@ -600,9 +615,9 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
     inside = bool(lib.get("inside"))
     from wenart.blender import opening_models as OM
 
-    if (opening.get("type") != "door" or lib.get("category") in OM.GLAZED
-            or (inside and lib.get("role") == "glazed")) \
-            and not any(is_glass(m) for m in model.get("materials") or []):
+    frame_kind = opening.get("type") != "door" or lib.get("category") in OM.GLAZED      # a window or a glazed door
+    if (frame_kind or (inside and lib.get("role") == "glazed")) \
+            and not any(is_glass(m, frame=frame_kind) for m in model.get("materials") or []):
         # 25 Oct 2026: a window whose panes are an opaque picture of glass shuts the daylight out (real04's
         # "Window1 1": the south rooms went +4..+7 EV darker); the parametric window has real glass
         warnings.append(f"{opening['id']}: library model {path.name} has no see-through glass; parametric opening")

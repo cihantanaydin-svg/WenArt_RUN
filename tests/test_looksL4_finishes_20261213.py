@@ -274,8 +274,13 @@ def test_a_roof_over_the_lower_storey_is_not_open_sky():
     hip = {"equations": [(0.1, 0.0, 6.0)], "outline": _rect(-1, -1, 21, 11), "eaves_z": 6.0, "thickness": 0.2}
     got = XR.plan(building, levels, slabs, outlines, roof=hip)
     assert got["pieces"] == [] and any("roof model" in x["reason"] for x in got["left"])
-    low = dict(hip, eaves_z=3.2)                    # an underside under the parapet's top: the roof does not cover it
-    assert len(XR.plan(building, levels, slabs, outlines, roof=low)["pieces"]) == 2
+    for eaves in (3.2, 3.0, 2.0):                   # a low roof (a gambrel's lower pitch) stands over the slab all the same
+        low = dict(hip, eaves_z=eaves)
+        got = XR.plan(building, levels, slabs, outlines, roof=low)
+        assert got["pieces"] == [] and any("roof model" in x["reason"] for x in got["left"]), eaves
+    opening = dict(hip, openings=[{"polygon": _rect(18, 0, 20, 10)}])   # a terrace cut into the roof is open sky again
+    got = XR.plan(building, levels, slabs, outlines, roof=opening)
+    assert [min(x for x, _ in p["polygon"]) > 17.0 for p in got["pieces"]] == [True]
     small = dict(hip, outline=_rect(8, 0, 12, 10))  # a roof outline that misses the strips
     assert len(XR.plan(building, levels, slabs, outlines, roof=small)["pieces"]) == 2
 
@@ -345,3 +350,32 @@ def test_a_hardware_word_is_a_name_token_so_block_is_no_lock():
     assert OB.hardware_named("Clock") == [] and OB.hardware_named("Pulley") == []
     block = _Mat("Block_frame", metallic=1.0)
     assert OB.material_map([block], _Mat("g"), _Mat("f"), [0.01], frame_slots=True)[0].name == "f"
+
+
+def test_a_free_edge_reaches_the_wall_and_a_balcony_that_takes_a_whole_strip_is_listed():
+    building, levels, slabs, outlines = _stack()
+    got = XR.plan(building, levels, slabs, outlines)
+    for p in got["pieces"]:
+        east = min(x for x, _ in p["polygon"]) > 17.0
+        wall_x = 18.0 if east else 2.0
+        reach = [x for edge in p["free_edges"] for x, _ in edge]
+        assert (min(reach) <= wall_x) if east else (max(reach) >= wall_x)       # the parapet runs into the wall
+    building["site"] = {"platforms": [{"id": "os_L1_all", "polygon": _rect(17.9, -0.5, 20.5, 10.5), "z": 3.0}]}
+    got = XR.plan(building, levels, slabs, outlines)
+    assert [min(x for x, _ in p["polygon"]) < 3.0 for p in got["pieces"]] == [True]
+    building["site"] = {"platforms": [{"id": "os_L1_w", "polygon": _rect(-0.5, -0.5, 2.5, 10.5), "z": 3.0},
+                                      {"id": "os_L1_e", "polygon": _rect(17.9, -0.5, 20.5, 10.5), "z": 3.0}]}
+    got = XR.plan(building, levels, slabs, outlines)
+    assert got["pieces"] == [] and any("os_L1_w" in x["reason"] and "os_L1_e" in x["reason"] for x in got["left"])
+
+
+def test_a_short_hardware_word_makes_plural_and_door_part_compounds_and_never_block_or_clock():
+    for name in ("doorlock", "Bolts", "lockplate", "Knobs", "Padlock", "Lock_Plate.001"):
+        assert OB.hardware_named(name), name
+    for name in ("Block", "Blocks", "Clock", "Unlock", "Pulley", "Block_wall", "Bolster"):
+        assert OB.hardware_named(name) == [], name
+
+
+def test_the_see_through_fallback_counts_a_frosted_pane_of_a_window_as_glass():
+    pane = _Mat("material.006", transmission=0.3)
+    assert OB.is_glass(pane, frame=True) and not OB.is_glass(pane)

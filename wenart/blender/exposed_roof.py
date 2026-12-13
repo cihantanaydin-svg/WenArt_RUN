@@ -9,7 +9,7 @@ the exterior.
 
 Rule (general, no project, layer or style word): exposed = slab outline - the outline and the rooms of the storey that stands
 on it - the open-air rooms of the storey below - the platforms and outdoor spaces of the storey above (a balcony keeps its own
-deck and guard) - what a roof model covers from above the slab, within the outline of the storey below plus
+deck and guard) - what a roof model covers (its outline less the terrace openings: it always stands over the top storey), within the outline of the storey below plus
 ``exposed_below_reach_m``. The parapet stands only on the edges of that area that border no wall, balcony or roof (an edge
 the width filter makes is no building edge). Not roofed, and listed in ``left`` with the reason: strips narrower than
 ``exposed_min_width_m`` (their area per slab), pieces under ``exposed_min_area_m2``, a basement below, a piece inside the walls
@@ -98,17 +98,36 @@ def _spaces(building: dict, platforms) -> list[dict]:
     return out
 
 
-def _roof_cover(roof: Optional[dict], z_floor: float):
-    """The polygon a roof model covers with its lowest underside above ``z_floor`` (the slab top plus the covering and the
-    parapet), else None: a pitched roof drawn out over a lower storey keeps that storey out of the open sky (pure)."""
+def _roof_cover(roof: Optional[dict]):
+    """The polygon a roof model covers (its outline less its roof openings: the terrace cut-outs), else None (pure). A roof
+    model always stands over the top storey, whatever its eaves height, so a lower slab under its outline is under that roof
+    (a low eaves line is no reason to build a roof finish through the roof)."""
     if not isinstance(roof, dict) or not roof.get("equations") or len(roof.get("outline") or []) < 3:
         return None
-    eaves = roof.get("eaves_z")
-    if not isinstance(eaves, (int, float)):
+    cover = _poly(roof["outline"])
+    if cover is None:
         return None
-    if float(eaves) - float(roof.get("thickness") or 0.0) <= z_floor:
-        return None
-    return _poly(roof["outline"])
+    for o in roof.get("openings") or []:
+        hole = _poly(o.get("polygon") or []) if isinstance(o, dict) and len(o.get("polygon") or []) >= 3 else None
+        if hole is not None:
+            cover = cover.difference(hole)
+    return None if cover.is_empty else cover
+
+
+def _extend(line, fixed, tol: float):
+    """``line`` with each end pushed on by ``tol`` where it meets ``fixed`` (a wall, a deck: the parapet runs into it)."""
+    from shapely.geometry import LineString, Point
+
+    pts = list(line.coords)
+    if fixed is None or len(pts) < 2:
+        return line
+    for end, nxt, at in ((0, 1, 0), (-1, -2, len(pts))):
+        (x, y), (x2, y2) = pts[end], pts[nxt]
+        d = ((x - x2) ** 2 + (y - y2) ** 2) ** 0.5
+        if d > 1e-9 and fixed.distance(Point(x, y)) <= tol * 2.0:
+            new = (x + (x - x2) / d * tol, y + (y - y2) / d * tol)
+            pts.insert(0, new) if at == 0 else pts.append(new)
+    return LineString(pts)
 
 
 def _lines(geom):
@@ -174,16 +193,17 @@ def plan(building: dict, levels, slab_plan: Optional[dict], outlines: Optional[d
                 exposed = exposed.difference(sp["poly"])
                 taken.append(sp)
                 fixed.append(sp["poly"])
-        cover = _roof_cover(roof, z_top + float(P["exposed_cover_m"]) + float(P["exposed_parapet_m"]))
+        cover = _roof_cover(roof)
         if cover is not None and exposed.intersection(cover).area > 0.05:
             left.append({"slab": rec["id"], "reason": f"{exposed.intersection(cover).area:.1f} m2 lie under the roof model "
-                                                      f"(outline over the storey, underside above the slab): not open sky"})
+                                                      f"(its outline, less the terrace openings, is over the slab): not open sky"})
             exposed = exposed.difference(cover)
             fixed.append(cover)
         base = covered_by(building, below, outlines)
         if base is not None:
             exposed = exposed.intersection(base.buffer(float(P["exposed_below_reach_m"])))
         raw = exposed
+        n_before = len(pieces)
         fixed_zone = unary_union(fixed).buffer(tol) if fixed else None
         free_line = raw.boundary if fixed_zone is None else raw.boundary.difference(fixed_zone)
         w = float(P["exposed_min_width_m"])
@@ -202,7 +222,8 @@ def plan(building: dict, levels, slab_plan: Optional[dict], outlines: Optional[d
             free = piece.boundary.intersection(free_line.buffer(0.03)) if not free_line.is_empty else None
             free_lines = _lines(free) if free is not None else []
             merged = linemerge(MultiLineString([list(g.coords) for g in free_lines])) if free_lines else None
-            free_lines = _lines(merged) if merged is not None else []
+            fixed_all = unary_union(fixed) if fixed else None
+            free_lines = [_extend(g, fixed_all, tol) for g in (_lines(merged) if merged is not None else [])]
             free_len = float(sum(g.length for g in free_lines))
             share = free_len / float(piece.boundary.length) if piece.boundary.length > 0 else 0.0
             if covered is not None and share <= float(P["exposed_enclosed_share_max"]) \
@@ -228,6 +249,9 @@ def plan(building: dict, levels, slab_plan: Optional[dict], outlines: Optional[d
                            f"{free_len:.1f} m of free edge): a flat roof, not drawn; the style's flat covering with a "
                            f"{P['exposed_parapet_m']:.2f} m parapet on the free edges (looks round L4)"
                            + (f"; balconies / terraces left out: {', '.join(near)}" if near else ""))})
+        if taken and len(pieces) == n_before:
+            left.append({"slab": rec["id"], "reason": f"no roof piece remains: the balconies / terraces "
+                                                      f"{', '.join(sp['id'] for sp in taken)} took the exposed area (no open slab is left)"})
     from wenart.schema import contracts as CT
 
     CT.enforce([x for piece in pieces for x in CT.check_exposed_roof(piece)], "exposed roof pieces")
