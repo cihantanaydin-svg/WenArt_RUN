@@ -262,6 +262,22 @@ complete:
   door_twin_open_air_types: [balcony, terrace, loggia, garden, roof]   # review of R8 (P3-2): a door onto a room of these types is a balcony door: never an entrance, never interior
   door_twin_entrance_room_types: [hall, corridor, entry, vestibule, lobby, foyer]   # ... a door to the outside is an entrance when the room it leaves is of these types (or the storey is the one nearest the ground)
 
+# Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
+# INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the
+# two). street_w_m, pave_m and plot_margin_m restate ROADS["street_w_m"], STREET["pave_m"] and INFERRED["plot_margin"] of the
+# same module (the test pins those too). The street runs along the plot edge in front of the main facade; a path leads
+# from it to each entrance at grade (round the building, route_clear_m off its walls).
+inferred_street:
+  enabled: true                    # the switch: false = no street unless a drive is drawn (the rule of before)
+  street_w_m: 6.0                  # the carriageway between its kerbs
+  pave_m: 1.8                      # the pavement on each side, between the plot edge and the carriageway
+  plot_margin_m: 6.0               # the plot's margin round the building where no plot is drawn
+  route_clear_m: 1.0               # a path round the building keeps this far off its walls (and off the other buildings)
+  lead_step_m: 0.25                # a path leaves its steps straight out in steps of this ...
+  lead_max_m: 6.0                  # ... to the first point clear of the building, at most this far
+  goal_inset_m: 1.0                # a path meets the plot edge square: its last stretch this long
+  goal_edge_m: 1.5                 # ... at a point this far from the edge's ends at least
+
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
 # tests/test_roundR1_reading_agent_20261209.py pins the two). The reader runs outside the pipeline, in a session before the

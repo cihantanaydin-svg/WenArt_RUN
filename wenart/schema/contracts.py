@@ -109,6 +109,66 @@ def check_stair_access(result) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- inferred street
+STREET_RULE = "site.inferred_street"          # looks round L3 (13 Dec 2026): wenart.blender.site.INFERRED_STREET_RULE
+COMPASS_AXES = ("+x", "-x", "+y", "-y")
+
+
+def _point(v) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) >= 2 and _num(v[0]) and _num(v[1])
+
+
+def check_inferred_street(rec, where: str = "inferred street") -> list:
+    """The street record ``site.street_side`` writes (``site_plan`` -> ``inferred_site`` ``street``): consumers are
+    ``outside_roads`` (``edge_a`` and ``edge_b`` find the plot edge the street runs along), ``street_paths`` (the edge
+    and ``direction``, the street's outside, to end the routes square), ``build_site`` (the manifest's
+    ``site.inferred.street``: ``axis``, ``source``, ``opening_ids``, ``reason``) and the audit (the reason text)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if rec.get("rule") != STREET_RULE:
+        out.append(f"{where}: rule is {rec.get('rule')!r}, not {STREET_RULE!r}")
+    for key in ("edge_a", "edge_b", "direction"):
+        if not _point(rec.get(key)):
+            out.append(f"{where}: {key} is not a point (got {rec.get(key)!r})")
+    d = rec.get("direction")
+    if _point(d) and abs((d[0] ** 2 + d[1] ** 2) ** 0.5 - 1.0) > 0.01:
+        out.append(f"{where}: direction {d!r} is not a unit vector")
+    if rec.get("axis") not in COMPASS_AXES:
+        out.append(f"{where}: axis {rec.get('axis')!r} is none of {', '.join(COMPASS_AXES)}")
+    if not isinstance(rec.get("opening_ids"), list):
+        out.append(f"{where}: opening_ids is not a list")
+    for key in ("source", "reason"):
+        if not _text(rec.get(key)):
+            out.append(f"{where}: {key} is missing (text)")
+    return out
+
+
+def check_routed_path(rec, where: str = "routed path") -> list:
+    """A path ``site.street_paths`` makes (an item of ``inferred["paths"]`` with ``routed`` true): consumers are the site
+    plan's path areas (``polygon``), ``boundary_segments`` (the hedge's gap where the route's end meets the plot edge),
+    ``place_trees`` (``polygon``, ``outward``), the manifest (``opening_ids``, ``length``, ``width``, ``route``) and the
+    exterior checks (``opening_ids``)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    ids = rec.get("opening_ids")
+    if not (isinstance(ids, list) and ids and all(_text(i) for i in ids)):
+        out.append(f"{where}: opening_ids is not a list of ids")
+    if not (isinstance(rec.get("polygon"), list) and len(rec["polygon"]) >= 3 and all(_point(q) for q in rec["polygon"])):
+        out.append(f"{where}: polygon has fewer than 3 points")
+    if not (isinstance(rec.get("route"), list) and len(rec["route"]) >= 2 and all(_point(q) for q in rec["route"])):
+        out.append(f"{where}: route has fewer than 2 points")
+    for key in ("length", "width"):
+        if not (_num(rec.get(key)) and rec[key] > 0):
+            out.append(f"{where}: {key} is not a positive number (got {rec.get(key)!r})")
+    if not _point(rec.get("outward")):
+        out.append(f"{where}: outward is not a direction")
+    if rec.get("routed") is not True:
+        out.append(f"{where}: routed is not true")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- adjusted_by_ai
 def check_adjusted(rec, where: str) -> list:
     """An ``adjusted_by_ai`` record. Consumers: ``furniture.locked._changed_piece_problems`` (a piece without a ``reason``

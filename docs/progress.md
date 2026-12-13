@@ -13748,3 +13748,56 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Looks round L3: every plot gets an inferred street and neighbours (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis row 5 (`looks/diag_looks.md`): every view of real13 and real19 is a flat
+lawn to the horizon with a hedge rectangle and three trees: no street, no pavement, no path, no neighbours (`plot_source none`, `paths []`, no `streets` record).
+
+**Cause.** `site.outside_roads` built a street only from the dead end of a drawn drive (`road_dead_ends`), and `neighbour_plots` / `neighbour_houses` only
+around that street. The one fallback (`inferred_forecourt`, UL252) needs a main-facade entrance door at grade that opens onto no outdoor space: real13's
+main door opens onto a drawn balcony (`onto`), real19 has no door at grade. real04's street, fences and neighbours came only from its drive.
+
+**Rule (a rule for every plot).** Where no drive, no forecourt and no street is drawn (no `road` area came of them), `site.street_side` infers the street: the
+plot edge a ray from the outline's centre leaves by along the main facade's direction (`main_facade`: the side with most entrance doors, else most outside
+openings, else the longest facade, `longest_facade_direction`); the plot is the drawn plot or the outline + `plot_margin_m`. `outside_roads(seeds=...)` builds on
+that edge the same street section a drive's street has (carriageway `street_w_m`, pavement `pave_m` on each side, kerbs, dashed centre line, lamps, edging), the
+fenced neighbouring plots on the other sides (`neighbour_plots`) and, through the existing `neighbour_houses` rule, their houses. A path leads from the street to
+each entrance at grade (`street_paths`): an entrance whose straight way out meets the street's plot edge keeps `entrance_paths`; any other entrance (a side or back
+door) gets a shortest path round the building (`route_clear_m` off its walls and off other buildings, `street_route`: taut line round the corners) that ends square
+on the street's edge, ends where it arrives at another surface (`ends_at`, as `path_stop`), and is dropped with the reason when shorter than `PATH_STOP["min_m"]`
+or when no way exists; the hedge opens where its end meets the edge (`boundary_segments`, routed paths open only their own end). Everything carries `inferred` and
+its reason (`assumed`: `street_side`, `road:street_n`, `road:pavement_n`, `path:<door>`, `neighbour_house:<id>`; the manifest's `site.inferred.street`, `paths[].route`).
+A drawn drive, street or plot keeps winning: with a drive that makes a street nothing is added (the street record is None); a drawn plot is the edge the street
+follows. The switch is `inferred_street.enabled` (false = the rule of before).
+
+**Files.** `wenart/blender/site.py` (`INFERRED_STREET`, `street_side`, `longest_facade_direction`, `street_route`, `street_paths`, `_edge_street`, `_edge_of`,
+`outside_roads` / `with_outside_roads` `seeds`, `inferred_site` `street`, `boundary_segments` routed, `site_plan`, the scene manifest), `wenart/schema/contracts.py`
+(`check_inferred_street`, `check_routed_path`, enforced where the records are made), `wenart/defaults.yaml` (`inferred_street:`: `enabled`, `street_w_m`, `pave_m`,
+`plot_margin_m`, `route_clear_m`, `lead_step_m`, `lead_max_m`, `goal_inset_m`, `goal_edge_m`; the module's `INFERRED_STREET` is the copy, a test pins the two and the
+restated street width, pavement and margin).
+
+**Tests.** `tests/test_looksL3_street_20261213.py`, 17 (16 fail on `54d4743e`, the other holds the switch): a generated plot case without drive or street (street on the
+entrance side, pavement, kerbs, lamps, neighbours with fences and houses, all listed), a drawn plot (the street follows its edge), a drawn drive (unchanged: no street
+record, "the drive joins"), the switch, the edge for all four facade directions and a bent plot, the longest-facade fallback, the routed path round the building (never
+through it, inside the plot, square end, hedge gap), a blocked route, a path that ends at a surface and a dropped short one, the thresholds against `defaults.yaml`, the
+contracts. Broader run (`test_blender_site`, `test_outside_roads_20261030`, `test_streets_access_20261030`, `test_blender_exterior`, `test_m11_exterior`, `test_exterior_sky_20261102`, `test_outdoor_spaces_20261026`, `test_m13_exterior_framing`, `test_site_buildings`): 129 passed, 7 skipped, 1 failed (`test_a_flush_entrance_gets_a_step_up_into_the_house`, which fails at `54d4743e` too); `test_m13_site` was started but stopped (the machine was loaded and the disk full), not run to the end.
+
+**Measured on the stored `building_built.json` of the pod run `20261213-094121-full` (CPU, `site_plan` as the build calls it; before = that run's scene manifest).**
+
+| | real13 before | real13 after | real19 before | real19 after |
+|---|---|---|---|---|
+| street (carriageway, pavements) | none | 1 + 2, along the -y plot edge (entrance doors) | none | 1 + 1, along the -y plot edge (most openings) |
+| kerb runs, centre-line dashes, lamps | 0, 0, 0 | 2, 9, 3 | 0, 0, 0 | 3, 221, 71 (flat ground: the street runs to the horizon) |
+| neighbouring plots, houses | 0, 0 | 4, 2 (2 plots skipped: too small for a house, cut by the street and the ground's edge) | 0, 0 | 8, 8 |
+| paths | 0 | 1 routed, 28.7 m, from the basement back door round the east side to the street | 0 | 0 (no door at grade) |
+
+Evidence (plan views of the site plan, drawn from the same plan: street, pavement, kerb dashes, lamps, hedge boundary, neighbour plots and houses, paths, trees):
+`/tmp/claude-0/s/802876671724/scratchpad/looks/L3_evidence/real13_site_after.png`, `real19_site_after.png`. Not done: a Blender top view (Blender is not installed in
+this session: no `blender` binary and no `bpy`), so the draped street, kerbs and neighbour houses are measured on the plan, not rendered; real13's main door opens onto a
+balcony with no flight down, so it gets no path (the space's own path needs a drawn flight, `space_paths`); real19 draws no door at grade, so no path (a reading matter).
+
+Lesson (text for lessons add, the coordinator numbers it): When the documents draw no drive and no street, the site still gets a street: a street with its pavement
+runs along the plot edge in front of the main (entrance) facade, the neighbouring fenced plots with their houses stand around, and a path leads from the street to each
+entrance at grade round the building; all `inferred` with the reason, a drawn drive, street or plot wins (user, 13 Dec 2026: "Terrible renders continues you need to fix
+them"; looks round L3).
