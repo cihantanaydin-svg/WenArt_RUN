@@ -122,15 +122,20 @@ def test_kelvin_window_follows_the_scenes_sun_and_mood():
     assert R.wb_kelvin_window(None) == R.WB_KELVIN_RANGE and R.wb_kelvin_window(float("nan")) == R.WB_KELVIN_RANGE
     # a cool-sun scene never gets a window past Blender's 100,000 K
     assert R.wb_kelvin_window(90000.0)[1] <= 100000.0
-    # a stored record: judged by the window it was set under, and a record set from the daylight is not judged by it
+    # a stored record: judged by the window it was set under, and a record set from the daylight is judged by the window too (not by the light minimum)
     golden = dict(REAL19, kelvin=4300.0, candidates=[{"camera": "cam_r_L0_oda_2_1", "incident_p50": 1.7, "kelvin": 4300.0}])
     assert not R.previous_whitepoint_usable(golden)                                      # the fixed range would refuse it
     assert R.previous_whitepoint_usable(golden, kelvin_range=R.wb_kelvin_window(4311.0))
     from_daylight = dict(REAL13, metered_on=None, from_camera=None, kelvin=4311.0, decision="no interior candidate qualified",
                          source="the scene's own daylight (the light of 6 exterior view(s))")
-    assert R.previous_whitepoint_usable(from_daylight)
-    assert R.previous_whitepoint_usable(from_daylight, kelvin_range=(5000.0, 6000.0))   # never re-judged by an interior range
-
+    assert not R.previous_whitepoint_usable(from_daylight)                              # 4,311 K is outside the fallback range
+    # review pass 2: judged by the current mood's window, not by the light minimum; a mood change re-sets it
+    golden_window, overcast_window = R.wb_kelvin_window(4311.0), R.wb_kelvin_window(6900.0)
+    assert R.previous_whitepoint_usable(from_daylight, 5.0, golden_window)               # the scene is still the golden evening
+    assert not R.previous_whitepoint_usable(from_daylight, 5.0, overcast_window)         # rebuilt as overcast: set again
+    assert R.previous_whitepoint_usable(dict(from_daylight, kelvin=6900.0), 5.0, overcast_window)
+    assert not R.previous_whitepoint_usable(dict(from_daylight, kelvin=6900.0), 5.0, golden_window)
+    assert R.previous_whitepoint_usable({k: v for k, v in from_daylight.items() if k != "kelvin"}, 5.0, overcast_window)
 
 def test_stored_record_outside_the_rule_is_measured_again():
     assert not R.previous_whitepoint_usable(REAL13)                         # 2,890.7 K from a car park at 0.0108

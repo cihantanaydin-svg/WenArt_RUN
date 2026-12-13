@@ -2880,8 +2880,8 @@ def previous_whitepoint_usable(previous: dict | None, min_incident: float = WB_M
     ``wb_kelvin_window``), or the incident light of the camera it was metered on (read from its ``candidates``, when listed)
     under ``min_incident`` (real13's 2,890.7 K from a car park stayed locked from the 9 Dec pod to the 13 Dec one). A record
     that breaks ``contracts.check_white_balance_project`` (a stored record has no ``decision`` to require: older runs) is not
-    kept either, and a record set from the scene's own daylight (``metered_on`` None) is kept: it was never an interior
-    reading."""
+    kept either. A record set from the scene's own daylight (``metered_on`` None) is judged by the same Kelvin window (a mood
+    change re-sets it) but not by the light minimum: it was never an interior reading."""
     if not previous or not isinstance(previous.get("whitepoint"), list) or len(previous["whitepoint"]) != 3:
         return False
     if str(previous.get("source") or "").startswith("kelvin:"):
@@ -2892,10 +2892,12 @@ def previous_whitepoint_usable(previous: dict | None, min_incident: float = WB_M
 
     if check_white_balance_project(previous, require_decision=False):      # a record that breaks the contract is metered again
         return False
+    # a record set from the scene's own daylight (``metered_on`` None, no interior candidate qualified) is judged by the current
+    # mood window too (review pass 2: a scene rebuilt from golden evening to overcast must not keep the evening's white
+    # point); only the light minimum is skipped, since it was never an interior reading
     if previous.get("metered_on") is None:
-        # set from the scene's own daylight (no interior candidate qualified): it is that daylight by definition, so the
-        # interior range and light minimum do not judge it (golden evening and overcast scenes would never lock otherwise)
-        return True
+        return wb_candidate_verdict({"whitepoint": previous["whitepoint"], "kelvin": previous.get("kelvin"),
+                                     "incident_p50": float("inf")}, min_incident, kelvin_range) is None
     row = {"whitepoint": previous["whitepoint"], "kelvin": previous.get("kelvin")}
     for c in previous.get("candidates") or ():
         if isinstance(c, dict) and c.get("camera") == previous.get("metered_on") and c.get("incident_p50") is not None:
