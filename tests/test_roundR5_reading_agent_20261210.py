@@ -25,7 +25,7 @@ def test_cause1_a_hull_wall_completion_on_a_drawn_line_is_a_wall_of_the_round_an
 
     cx = R4._cx_file(R4._open_box())
     assert VF.tier_of(HULL, cx) == 1 and VF.tier_of(R4.ROOM, cx) == 2
-    assert OD.tier_of_rec(HULL) == 2, "no resolver: nothing is known of what it points at, it stays in the rest (a level or a room is no line)"
+    assert OD.tier_of_rec(HULL) == OD.HULL_TIER == 1.5, "round S6: no resolver: a hull completion names no drawn line, it is applied after the walls and before the rooms (and once more after them)"
     done = VF.verify_all(cx, [R4.ROOM, HULL])                      # the room is listed BEFORE the wall it rests on
     assert done[1]["verdict"] != VF.REJECTED and done[1]["effect"]["op"] == "line_role" and done[1]["effect"]["completion"] == "hull_wall", done[1]["message"]
     assert done[0]["verdict"] == VF.INFERRED and done[0]["effect"]["op"] == "room_add", done[0]["message"]

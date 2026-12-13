@@ -1056,6 +1056,7 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
     # of the same file rests on them), the rest in the file's order
     from wenart.reading_agent import order as OD
 
+    hulls = []             # round S6 (review 3): (decision, index of its outcome): the hull is applied once more after the rest of the file
     for dec in sorted(pins.get("decisions") or [], key=lambda d: OD.tier_of_effect(d.get("effect") or {})):
         op = (dec.get("effect") or {}).get("op")
         if dec["id"] in seen:
@@ -1065,6 +1066,13 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(retype_opening(building, dec, p))
             elif op == "stair_route":
                 outs.append(turn_stair(building, dec, p, warn))
+            elif op == "completion" and (dec.get("effect") or {}).get("completion") == "hull_wall":
+                # round S6 (cause 1): the reader's hull completion is APPLIED (it was recorded only): ``agent_hull``
+                from wenart.ingest import agent_hull as AH
+                from wenart.ingest import agent_build as AB
+
+                outs.append(AH.apply_hull(building, dec, AB._p(), decisions))
+                hulls.append((dec, len(outs) - 1))
             elif op == "completion":
                 comp.append(dec)
             elif op == "line_role":
@@ -1091,6 +1099,15 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(outcome(dec, "failed", f"unknown op {op!r}"))
         except Exception as exc:  # noqa: BLE001 - one decision that cannot be applied never stops the reading
             outs.append(outcome(dec, "failed", f"{type(exc).__name__}: {str(exc)[:160]}"))
+    for dec, k in hulls:
+        # a room a ``room_add`` of the file built is a room behind a line the first pass found none behind (``agent_hull.merge_passes``; verify does the same)
+        try:
+            from wenart.ingest import agent_hull as AH
+            from wenart.ingest import agent_build as AB
+
+            outs[k] = AH.merge_passes(outs[k], AH.apply_hull(building, dec, AB._p(), decisions))
+        except Exception as exc:  # noqa: BLE001 - the second pass never undoes the first
+            outs[k]["message"] += f" (the second pass after the rooms failed: {type(exc).__name__}: {str(exc)[:120]})"
     outs += keep_completions(building, comp)
     marked = mark_levels(building, pins)
     building["agent_reading"] = {"version": 1, "model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),

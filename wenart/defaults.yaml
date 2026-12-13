@@ -295,6 +295,9 @@ complete:
   hull_back_m: 0.30                # ... a parallel wall within this of the new line (over half of it) already backs the facade
   hull_room_m: 0.60                # ... a longer closure needs a room (not open-air) within this of it: a wall closes something
   hull_recess_m: 0.30              # ... another wall ending this close to the line, inside its span, makes it a recess mouth: kept open
+  hull_confirm_m: 0.10             # round S6 (review 1): a drawn wall line of the level within this of a closure leg (the leg lies on it, or it on the leg) confirms the leg: recorded on the wall, inference.drawn_line_confirms
+  hull_side_probe_m: 0.5           # round S6: a closure line of the reader's applied hull completion is refused when a room (or a room label within hull_label_m) lies on BOTH sides, the point this far off its middle holds the room: a passage inside the storey has no outside
+  hull_label_m: 4.0                # round S6: with the reader's applied hull completion, a room label that lies in no closed face counts as the room behind a closure when it lies this close to its line (the caller then measures that the face closes)
   landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...
   landing_side_m: 0.30             # ... the door's width plus this on each side wide ...
   landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this
@@ -539,9 +542,14 @@ reading_agent:
   top_of_stair_above_share: 0.2   # verify stair_route top_of: a stair of the level above over more than this share of it means the stair continues
   glazed_tag_reach_m: 1.0         # round R4 (line_role glazed_wall): a drawn size tag within this of the wall's line is one of its openings
   glazed_tag_along_m: 0.3         # review fix B8: a size tag counts for a glazed wall when its place projects within the wall's span plus this
-  tag_fills_line_tol_m: 0.1       # round R10 (cause 3): a size tag whose width equals its drawn line's length within this is the WHOLE line (a shop front, no solid margin); a tag wider than the line by more stays refused
+  tag_fills_line_tol_m: 0.1       # round R10 (cause 3): a size tag whose width equals its drawn line's length within this is the WHOLE line (a shop front, no solid margin); a tag wider than the line that does not cover it stays refused (round S6: one that covers it is the whole line, tag_span_slack_m)
   glazed_on_line_m: 0.3           # ... and a tag this close to the line is standing on it (the role's second defining condition)
   glazed_dup_m: 0.3               # ... the same tag text twice within this (a text drawn on two layers) is one tag
+  tag_span_slack_m: 0.5           # round S6 (cause 3): a size tag WIDER than the line it stands on covers it (its extent, centred on its place) within this: the tag names a run of panes, the whole line is glazed
+  glazed_door_max_width_m: 1.8     # round S6 (cause 3): a size tag whose code says window and that is wider than this is a window however high (floor-level glass, a shop front); up to this width a tag as high as a door stays a door's (round R4)
+  apply_check_pin_m: 0.05          # round S6 (review 4): a level a pin of the file moves by more than this is not measured against apply's own build on the draft (the unpinned frame is not its frame)
+  glazed_tag_nearer_m: 0.05        # round S6 (review 2, S2): one tag, one line: the nearest built parallel wall has the tag; a wall whose centre line lies within its half thickness plus this of the line is the line's own wall, no competitor
+  glazed_open_air_m: 0.8            # round S6 (review 1): a room of the open air (outdoor.OPEN_AIR_ROOMS: balcony, terrace, loggia, veranda, patio, porch, garden) this close to a glazed wall makes its window-coded tag, up to the ingest's door cap (tag_binding.DOOR_MAX_W_M, 3.0 m), the door onto it (the ingest's own rule, tag_binding._door_may)
   room_shop_m2: [6.0, 600.0]      # round R4 (room_add type shop): the area of a commercial unit's face (min, max)
   room_open_end_reach_m: 6.0       # room_add: a face that stays open names the free wall ends within this of the label (round R5)
   room_open_end_count: 6           # ... at most this many, nearest first
@@ -550,6 +558,7 @@ reading_agent:
   room_face_snap_units: 2.0        # ... the drawing's own coordinate resolution, in drawing units (x the page's metres per unit), kept between room_face_snap_m and room_face_snap_max_m
   room_face_snap_max_m: 0.01       # ... and never more than this, whatever the drawing's units
   room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
+  room_face_gap_m: 0.35            # round S6 (cause 2): two FREE wall ends this close or closer (below any door's width) are bridged in the face closer (the drawn ends are kept, each bridge is logged); a wall that stops a few decimetres short of the one it belongs to no longer leaves a room's face open
   room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
   wall_extend_probe_m: 0.01         # round R7 (review pass 1): the stretch of a wall extension is probed against other walls and rooms this far inside their edges (a touch is no entry)
   wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)

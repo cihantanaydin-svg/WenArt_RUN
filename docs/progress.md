@@ -14773,3 +14773,57 @@ ground plan), the others are listed as "another block, not built", the storeys t
 the brief's plan_levels stays a brief input and is asked again (N1b:block); the measure is the storey outlines' IoU of the typical floors (1.0)
 and no slab overhang past the storey below; a plan no block claims and that does not fit the built block is left out too (its storey is the typical floor
 repeated), unless the user's choice keeps it.
+
+## Structure round S6: hull completions apply, a gap is snapped, a tagged frame line is glazed (13 Dec 2026)
+
+Reader round 6 of real13 (diag #2, #5 of the structure pod 9cptbj0ife95m0). Worktree `struct-S6` on `54d4743e`; nothing pushed, nothing published. Review pass 1
+(3 B, 6 S, 4 C) is folded in: the series below is the rebuilt one (every commit passes the tests of its own rule). Review pass 2 (1 B, 2 S, 1 C) is folded in as four more commits.
+
+**Cause.** (a) A reader "close the hull" completion was accepted by verify but only recorded (`recorded_only`), so the shop storey stayed an empty plate and the west
+salons of L0 to L3 stayed open at their corners. (b) The shop room_add was rejected over a 0.325 m gap between two free wall ends ("no closed face holds the label").
+(c) Shop fronts and the salons' window walls (lines on a door or window frame layer, tagged with window codes) were built as solid walls: the tag's code stood under its numbers
+(`373`, `205` above `P11`) and `join_split` never joined them, the tag's place (the mean of its parts) stood off the line, the tag was wider than its line (3.73 m on 3.15 m,
+4.7 m on 2.15 m, 3.55 m on 3.35 m), and the reader answered `wall`. (d) A room a stage adds (`add_room`) had no `has_documented_furniture`, which the report reads.
+
+**Rule.** A completion the reader proposes and code confirms is applied (the hull closed along the lines of the walls, inferred, the proposal as evidence, `adjusted_by_ai`,
+`made_by`, each leg as thick as the wall it extends, `inference.drawn_line_confirms` says whether a drawn line lies on it). A closure line needs the outside on one side: a
+room or room label on both sides is a passage, never closed (B2). Verify measures the decision on the draft WITHOUT its own earlier work (its walls, rooms, completion records, and
+the `exterior` flags it set, `exterior_by`), with the apply's own function, so the next round gives the same verdict, the same effect and `changes_draft` true (UL823, B3).
+A face is closed for a room label when free wall ends of different lines meet within `room_face_gap_m` (the bridge is logged, the drawn ends are kept); when drawn symbols keep the
+ends from pairing the gaps are bridged on the walls alone and the drawn lines still cut the face (S4). A wall answered on a frame-layer line with a size tag on it is glazed, never
+solid (`auto_glazed`); a tag written as several texts stands where its numbers stand, the code only joins them (B1), and a tag belongs to one line, the nearest: the nearest built parallel wall of the level has it, the distance starts from the numbers, and `glazed_tag_nearer_m` only says which wall is the line's own (S2); a tag wider than its line that covers it within `tag_span_slack_m` glazes the whole
+line and keeps its own width; a window-coded tag wider than `glazed_door_max_width_m` is a window, unless an open-air room (`outdoor.open_air_room`: balcony, terrace, loggia, veranda, patio, porch, garden; not a garage, parking or entrance hall) lies within `glazed_open_air_m` and the tag is no wider than the ingest's door cap `tag_binding.DOOR_MAX_W_M` (then it is the door onto it, S5, S3). The hull of a level is applied after the walls of its file (tier 1.5: a room of the file may rest on it) and once more after the rest (`agent_hull.merge_passes`, `verify.hull_second_pass`), so a room a `room_add` of the same file is a room behind the line it closes and a `room_add` whose face only the hull closes is accepted, in verify and in apply alike, in both file orders, as one effect (UL823, review 2 B, review 3); a label counts as a room beside a closure line only inside the storey's outline (C1).
+
+**Thresholds** (each in `wenart/defaults.yaml` and the module's BUILTIN, pinned by a test): `room_face_gap_m` 0.35, `tag_span_slack_m` 0.5, `glazed_door_max_width_m` 1.8,
+`glazed_open_air_m` 0.8, `glazed_tag_nearer_m` 0.05, `apply_check_pin_m` 0.05 (reading_agent block); `hull_label_m` 4.0, `hull_side_probe_m` 0.5, `hull_confirm_m` 0.10 (`complete:` block); `HULL_TIER` 1.5 in `reading_agent/order.py`
+(a hull completion that names no drawn line is applied after the walls and before the rooms of its file, and once more after them).
+
+**Files.** `wenart/ingest/tag_grammar.py`, `wenart/ingest/agent_build.py` (`snap_gaps`, `room_face`, `gap_evidence`, `add_room`, `cut_glazed_openings`), `wenart/ingest/agent_hull.py` (new),
+`wenart/blender/complete/hulls.py` (made walls: stack end, passage test, per-leg thickness; all only under `made_ok`, the build's own F1 closer is unchanged), `wenart/ingest/agent_reading.py`,
+`wenart/reading_agent/verify.py` (`frame_glazed`, `glazed_tags`, `glazed_openings`, `open_air_beside`, `hull_own_work`, `v_completion`, `dry_apply`), `order.py`, `draft.py`, `schemas.py` (the reader's
+tool text), `wenart/schema/contracts.py` (`check_agent_hulls`).
+
+**Tests.** `tests/test_structS6_hull_20261213.py` (28; the rule tests fail on `54d4743e`): split-code tag, nearest-part distance, wider covering tag, non-covering tag, window code and
+the door-width bound, a balcony keeps the door, `frame_glazed`, face gap closes and a door width does not, the walls-only retry and a drawn partition that still cuts, the hull closed with its
+room, the passage between two partitions stays open, per-leg thickness, the round trip through `verify_all` (verify, apply, next packet, verify: same verdict, effect, `changes_draft` true),
+a pier is no column, two names in one face, thresholds named; review 2: a room_add of the same file is a room behind the hull line in both file orders and the next round confirms, one tag one line (a partition behind a tagged facade gets no opening), the open air is the build's set and the door cap is the ingest's (2.4 m beside an entrance hall, a garage or a parking area stays a window; 4.7 m onto a terrace too), a label outside the facade is no room behind a closure line. Earlier tests that state the old rules were rewritten in the commit whose rule they state (R4 x3, R5 x1, R10 x1).
+
+Lesson (text for lessons add, the coordinator numbers it): A completion the reader proposes and code confirms is applied, not recorded, and the next round measures the decision on the draft
+without its own work with the apply's own function (verify, apply, next packet, verify give the same verdict and effect). A closure of the outer hull needs the outside on one side of it.
+A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed, never solid; a tag is as far from a line as its nearest part. A room a
+stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound and keeps the door onto a balcony.
+
+**Measured before / after (real13 round 6, re-verify made at `59a3d8a0`: packet, verify, apply and gate all at that one commit; nothing published).**
+
+| | before (`p2/r6final`, `54d4743e`) | after (S6) |
+|---|---|---|
+| verdicts | 135: 133 accepted, 2 rejected | 132: 131 accepted, 1 rejected (3 inherited reader findings gone from the packet) |
+| DÜKKAN (p011) | rejected (gap 0.325 m, no closed face) | accepted_inferred, room `r_L-1_a1` 131.2 m2 built (label 127 m2); a drawn partition still cuts the face |
+| west salons L0 to L3 | open corners, recorded only | `i4_p041` to `p044` applied: 4 closure walls each (0.45 m legs on the piers, 0.30 m along the wall) and a SALON of 18.5 m2 each; L-1: 2 walls of 0.08 m (0.30 m each) between the shop fronts, none left open (`left_open` empty); verify now names the same two walls as apply (`w_L-1_f1_1`, `w_L-1_f1_2`: measured as apply builds it on the draft, the packet's reading found none to close) |
+| round trip (UL823) | "accepted, not applied (recorded)" | the next round's verify finds the same closures, `changes_draft` true, the decision's own records are no planner completions |
+| glazed walls | shop fronts p004 to p008, p010 solid; salon window wall `w_L0_a1` solid | p004 to p008, p010 and `i4_p053/059/065/071` (P4 355/270) glazed: 8 shop-front openings on L-1 (windows 3.15, 2.15, 4.70, 4.49, 1.15, 2.05, 1.62 m, door 1.0 m) and a 3.35 m window on each of L0 to L3 |
+| self-check findings | draft 299, after apply 284 | draft 285, after apply 264 (same as at `4367c5ac`) |
+| gate | self-check 282 -> 289 (60 new / 53 gone), holds | 282 -> 269 (52 new / 65 gone), holds; loop open 84 -> 71 (13 stale), building status ok -> ok, 0 critical |
+
+Other gates: tests of the rounds R1 to R10, F1, the merge rounds, contracts, replay, the audit rounds and outline walls pass; `replay run --projects real13,real19`: ok, ok; `reading_check regress`: real13 ok,
+real19 REGRESSED exactly as at `54d4743e` (a stale baseline: the same numbers), real03, real06 and real07 REGRESSED exactly as at `54d4743e` (stale baselines). Review 4 (UL823): the L-1 hull `i4_p040` was measured on the packet's reading, which holds the published run's glazed shop fronts joined end to end ("nothing to apply"), while apply builds on the draft (this commit's reading without any decision of the agent) where they stand 0.30 m apart and the hull closes both slits. Verify now also runs apply's own function (`agent_reading.apply_building`) on a copy of the unpinned reading with the file's accepted decisions of the levels measured (`verify.apply_check`, `APPLY_CHECKS`: the hull first, the other `DRY_OPS` can follow), compares each hull verdict with its outcome and takes apply's measurement into the effect, message and `changes_draft` on a difference (`hull_packet_reading` keeps the dry measure). A level a pin of the file moves by more than `apply_check_pin_m` (0.05 m) is not measured this way. The unpinned reading is the gate's baseline, built once per commit. Follow-up (pass 5): the comparison is by place (the end points of the closure walls within `hull_join_m`, not the counter ids; the verdict's `effect.hull.lines` names them); only the level an anchor actually moves is skipped (`compose_pins`), not every level it names; the rewritten message keeps the `[inherited from round N, pNNN]` prefix. The re-verify numbers in the table are those of `59a3d8a0`; this commit changes no measured behaviour on real13 and was not re-run end to end.

@@ -198,8 +198,8 @@ def test_cause2_a_proposal_that_needs_no_earlier_one_says_so_and_the_order_is_ke
     cx.src.building["walls"].append({"id": "wn", "level_id": "L0", "start": [0, 5], "end": [5, 5], "thickness": 0.2})
     done = VF.verify_all(cx, [ROOM, WALL])
     assert done[0]["verdict"] == VF.INFERRED and not done[0]["effect"].get("rests_on"), "the wall stands already: nothing to rest on"
-    # (a hull_wall completion is built by the planner at the end of apply, not first: tier 2 on both sides, review fix B1)
-    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 2]
+    # (a hull_wall completion that names no drawn line is applied after the walls and after the rooms: tier 1.5, round S6; a second pass follows the rooms, review 3)
+    assert [VF.tier_of(r) for r in (ROOM, WALL, dict(WALL, kind="completion", answer={"completion": "hull_wall"}))] == [2, 1, 1.5]  # round S6: a hull completion that names no drawn line comes after the walls and before the rooms (and once more after them)
     anchor = {"id": "a", "kind": "stacking_anchor", "points_at": ["x", "y"], "answer": {}}
     assert VF.tier_of(anchor) == 0
 
@@ -343,13 +343,15 @@ def test_cause4_a_glazed_wall_without_a_tag_beside_it_is_refused_a_far_tag_is_no
     not_a_tag = VF.verify_all(_glazed_cx([("OFIS 2", (1.5, 5.3))]), [GLAZED])[0]
     assert not_a_tag["verdict"] == VF.REJECTED
     plain = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3))]), [dict(GLAZED, answer={"role": "wall"})])[0]
-    assert plain["verdict"] != VF.REJECTED and not plain["effect"].get("openings"), "a plain wall cuts no opening"
+    assert plain["verdict"] != VF.REJECTED and plain["effect"].get("auto_glazed") and plain["effect"].get("openings"), "round S6: a wall answered on a tagged frame line is glazed"
+    bare = VF.verify_all(_glazed_cx([]), [dict(GLAZED, answer={"role": "wall"})])[0]
+    assert bare["verdict"] != VF.REJECTED and not bare["effect"].get("openings"), "a plain wall with no tag cuts no opening"
 
 
 def test_cause4_tags_that_overlap_or_do_not_fit_are_left_out_and_said():
     from wenart.reading_agent import verify as VF
 
-    done = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P7 100/150", (1.9, 5.3)), ("P8 800/150", (3.0, 5.3))]), [GLAZED])[0]
+    done = VF.verify_all(_glazed_cx([("P6 100/150", (1.5, 5.3)), ("P7 100/150", (1.9, 5.3)), ("P8 800/150", (5.3, 5.3))]), [GLAZED])[0]       # round S6: a wider tag that covers the line is its whole opening, one that does not stays out
     assert [o["tag"] for o in done["effect"]["openings"]] == ["P6 100/150"], done["effect"]["openings"]
     assert "overlap" in done["message"] and "does not fit" in done["message"]
     # the same text twice at one place (drawn on two layers) is one tag

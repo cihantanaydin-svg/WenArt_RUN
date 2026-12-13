@@ -970,6 +970,10 @@ def v_line_role_box(cx: Ctx, rec: dict, t: Thing, completion: Optional[str] = No
     checks.append(chk("layer_can_hold_a_wall", not bad, bad or [LN.name_role(x) for x in layers]))
     if bad:
         return REJECTED, f"the lines of {ref} lie on a {LN.name_role(bad[0])} layer ({bad[0]})", checks, effect, True
+    if not glazed and not on_wall_layer:
+        up = frame_glazed(cx, rec, t, [list(q) for q in made["line"]], layers)           # round S6 (cause 3)
+        if up is not None:
+            return up
     frame_note = ""
     fr = AB.frame_resolve(cx.src.decisions(lid), made["line"], layers[0], ref, effect.get("entities"), p, glazed=glazed) \
         if layers and all(AB.is_frame_layer(x) for x in layers) and not on_wall_layer else None
@@ -1115,6 +1119,42 @@ def v_wall_extension(cx: Ctx, rec: dict):
     return extension_verdict(cx, ref, best[0], line, best[1], effect, checks, on_wall_layer)
 
 
+def nearer_wall(cx: Ctx, lid, line, points: list):
+    """Review 2 (S2): ``(wall id, distance)`` of a built wall of the level that a size tag (the places of its numbers, ``points``) stands nearer to
+    than to ``line`` (review 3, C2: strictly nearer; an exact tie keeps the tag on both), that runs parallel to the line (within ``line_pair_angle_deg``), and that the tag runs along (the place projects within the wall's span plus
+    ``glazed_tag_along_m``): one tag belongs to one line, the nearest. A wall that is this line's own (parallel, its centre within its half
+    thickness and ``glazed_tag_nearer_m`` of the line) is no competitor. None when no wall is nearer."""
+    from shapely.geometry import LineString, Point
+
+    p = cx.p
+    ls = LineString([tuple(line[0]), tuple(line[1])])
+    margin, along_tol = float(p["glazed_tag_nearer_m"]), float(p["glazed_tag_along_m"])
+
+    def off(a, b, q):            # the distance of q from the line through a, b and its place along it
+        n = math.hypot(b[0] - a[0], b[1] - a[1])
+        ux, uy = (b[0] - a[0]) / n, (b[1] - a[1]) / n
+        return abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux), (q[0] - a[0]) * ux + (q[1] - a[1]) * uy, n
+
+    d_self = min(off(line[0], line[1], q)[0] for q in points)
+    best = None
+    reading = getattr(cx.src, "reading", None)
+    for w in (reading.of_level("walls", lid) if reading is not None else []):
+        a, b = (w.get("start") or [None, None])[:2], (w.get("end") or [None, None])[:2]
+        if None in a or None in b or math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-6:
+            continue
+        wl = LineString([tuple(a), tuple(b)])
+        ang = abs(math.atan2(b[1] - a[1], b[0] - a[0]) - math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0])) % math.pi
+        if math.degrees(min(ang, math.pi - ang)) > p["line_pair_angle_deg"]:
+            continue                                       # a tag is written along its wall: only a parallel wall competes (a wall at the corner is no neighbour)
+        if ls.distance(wl.interpolate(0.5, normalized=True)) <= float(w.get("thickness") or 0.0) / 2.0 + margin:
+            continue                                       # the line's own wall
+        for q in points:
+            dist, along, n = off(a, b, q)
+            if -along_tol <= along <= n + along_tol and dist < d_self - 1e-6 and (best is None or dist < best[1]):
+                best = (w.get("id"), dist)
+    return best
+
+
 def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     """``(tags, notes)``: the drawn size tags beside a wall's line (round R4, cause 4). A text of the drawing that ``tag_grammar.parse`` reads
     as a door or window size tag (``P6 100/150``, ``K1 100/220``), whose place lies within ``glazed_tag_reach_m`` of the line; the same text
@@ -1145,7 +1185,8 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         gone = {id(x) for j in joined for x in j["items"]}
         rows = [r for r in rows if id(r) not in gone] + [
             {"id": "+".join(x["id"] for x in j["items"]), "text": j["text"], "at": [round(j["centre"][0], 3), round(j["centre"][1], 3)],
-             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]]} for j in joined]
+             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]],
+             "parts_at": [list(x["at"]) for x in j["items"] if x.get("at") and not str(x.get("text") or "")[:1].isalpha()] or [list(x["at"]) for x in j["items"] if x.get("at")]} for j in joined]
         notes.append(f"{len(joined)} size tag(s) written as several texts read as one: " + "; ".join(f"{' + '.join(x['id'] for x in j['items'])} = {j['text']!r}" for j in joined[:4]))
     out: list = []
     for r in rows:
@@ -1158,8 +1199,31 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
         d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
-        if d > p["glazed_tag_reach_m"] or not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
+        seen_at = [(at[0], at[1])]
+        numbers = []
+        for q in r.get("parts_at") or []:
+            # round S6 (cause 3): a tag written as several texts stands where its NUMBERS stand, not at the mean of its parts: a code written under
+            # the numbers pulls the mean off the line the numbers stand on. Review 2 (S2): the code only joins the parts; it never reaches further
+            # (review 3, C1: the mean of all parts is not the start of the distance either)
+            bq = src.to_building(t.level, q)
+            if bq:
+                numbers.append((bq[0], bq[1]))
+        if numbers:
+            d = min(abs((bq[0] - x0) * uy - (bq[1] - y0) * ux) for bq in numbers)
+            seen_at += numbers
+        if d > p["glazed_tag_reach_m"]:
             continue
+        # review 2 (S2): one tag, one line: a built wall of the level that the numbers of the tag stand nearer to (and that the tag runs along) has the tag
+        near = nearer_wall(cx, t.level, line, seen_at[1:] or seen_at)
+        if near is not None:
+            notes.append(f"{r['id']} ({tg.text}): stands nearer to the wall {near[0]} ({near[1]:.2f} m) than to this line: the tag is that wall's")
+            continue
+        if not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
+            # round S6 (cause 3): a tag standing ON the line whose width covers it names a run of panes this line belongs to, though its place
+            # projects past the line's end (the size is written once for the run); one that covers nothing of the line belongs to the wall past it
+            if not (d <= p["glazed_on_line_m"] and not tg.ambiguous and tg.w > ln
+                    and along - tg.w / 2.0 <= p["tag_span_slack_m"] and along + tg.w / 2.0 >= ln - p["tag_span_slack_m"]):
+                continue
         if tg.ambiguous:
             notes.append(f"{r['id']} ({tg.text}): the width reads two ways, no width taken")
             continue
@@ -1170,6 +1234,25 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     return out, notes
 
 
+def open_air_beside(cx: Ctx, lid, line) -> bool:
+    """Round S6 (review 1, S5; review 2, S3): a room of the open air of the level (``outdoor.open_air_room``: a balcony, terrace, loggia, veranda,
+    patio, porch or garden room, or one marked open to the sky) lies within ``glazed_open_air_m`` of the line: the glass door of a wall onto it is
+    the way out, never a window. A garage, a parking area or an entrance hall is not: a shop front beside one stays a window."""
+    from shapely.geometry import LineString, Polygon
+
+    from wenart.blender import outdoor as OD
+
+    ls = LineString([tuple(line[0]), tuple(line[1])])
+    reach = float(cx.p["glazed_open_air_m"])
+    for r in cx.src.reading.of_level("rooms", lid):
+        try:
+            if len(r.get("polygon") or []) >= 3 and OD.open_air_room(r) and Polygon(r["polygon"]).distance(ls) <= reach:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     """``(openings, notes)``: one opening per drawn size tag beside the wall's line, as ``opening_add`` evidence demands (round R4, cause 4):
     the type is the tag's (``tag_kind``: a tag as high as a door is a door's, one under a window's, else the code's or words'), the width and
@@ -1177,6 +1260,7 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     has none) lowered so the head stays under the wall's height, a door's none; the place is the tag's, projected on the line and kept
     inside it. A tag whose opening would overlap an earlier one, or whose place an opening of the reading holds already, is left out (noted)."""
     from wenart.ingest import agent_build as AB
+    from wenart.ingest import tag_binding as TB
 
     p = cx.p
     tags, notes = glazed_tags(cx, t, line)
@@ -1187,11 +1271,16 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
     wall_h = heights[len(heights) // 2] if heights else p["build_wall_height_m"]
     margin = p["build_opening_margin_m"]
     existing = [o for o in things_of_the_draft(cx, lid, "openings") if o.get("center")]       # an opening a decision made (a pinned one) is no opening of the draft
+    air = open_air_beside(cx, lid, line)
     out: list = []
     last = None
     for tg in tags:
         s_ = tg["tag"]
         kind = tag_kind({"w": s_.w, "h": s_.h}, {}, p) or ("door" if s_.says_door else ("window" if s_.says_window else None))
+        onto_air = air and s_.w <= TB.DOOR_MAX_W_M        # the ingest's own cap: a floor-level glazed opening wider than a balcony door is glass, never that door
+        if kind == "door" and s_.says_window and not s_.says_door and s_.w > p["glazed_door_max_width_m"] and not onto_air:
+            kind = "window"        # round S6 (cause 3): a tag whose code says window and that is wider than any door leaf pair is floor-level glass (a shop front), never a door;
+            #                        with a balcony or terrace outside it stays the door onto it, as the ingest's own rule keeps it (``tag_binding._door_may``)
         if kind is None:
             notes.append(f"{tg['id']} ({s_.text}): the tag's height and code say neither door nor window")
             continue
@@ -1199,6 +1288,13 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         # round R10 (cause 3): a tag as wide as its drawn line (within ``tag_fills_line_tol_m``) names the whole line: a glazed front has no solid margin
         # (the margin is for a tag that leaves wall on both sides); a tag wider than the line by more than the tolerance names more than the line holds
         fills = abs(width - ln) <= p["tag_fills_line_tol_m"]
+        # round S6 (cause 3): a tag WIDER than its line, standing on it, names a run of panes of which this line is one (a shop front drawn in several
+        # line sets, the size written once for the run): its extent, centred on its place, covers the line within ``tag_span_slack_m``; the whole line is the
+        # opening, never a solid wall. A tag that does not cover the line belongs to the wall that continues past it and stays refused.
+        wider = (not fills) and width > ln + p["tag_fills_line_tol_m"] and tg["d"] <= p["glazed_on_line_m"] \
+            and tg["along"] - width / 2.0 <= p["tag_span_slack_m"] and tg["along"] + width / 2.0 >= ln - p["tag_span_slack_m"]
+        if wider:
+            fills = True
         if fills and ln >= (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
             width = ln
         elif width > ln - margin or width < (p["door_width_min_m"] if kind == "door" else p["window_width_min_m"]):
@@ -1225,8 +1321,33 @@ def glazed_openings(cx: Ctx, t: Thing, line, lid: str) -> tuple:
         last = mid + width / 2.0
         out.append({"tag_id": tg["id"], "tag": s_.text, "type": kind, "width": r3(width), "height": r3(height), "sill": r3(sill), "place": place,
                     "floor_level": bool(s_.floor_level), "assumed": [] if kind == "door" or s_.floor_level else ["sill_height"],
-                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {})})
+                    **({"fills_line": True, "tag_width": r3(s_.w)} if fills else {}), **({"tag_wider_than_line": True} if wider else {})})
     return out, notes
+
+
+def frame_glazed(cx: Ctx, rec: dict, t: Thing, line, layers: list):
+    """Round S6 (cause 3): a ``wall`` answered on a line that lies on a window or door FRAME layer (none of the lines is on a wall layer) and that a
+    drawn size tag stands on (within ``glazed_on_line_m``) is a glazed wall, never a solid one: the frame layer says the line is glass or a door, the
+    tag says how wide and how high. Returns the verdict of the ``glazed_wall`` measure (its message says the answer was turned, its effect carries
+    ``auto_glazed``), or None when the line is no tagged frame line or the glazed measure refuses it (the plain wall measure then goes on, and its
+    message says why the glazed one did not take it). Pure: the reader's own answer is never changed in the file, the verdict records the turn."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest.generic import layer_names as LN
+
+    if not (layers and line and all(AB.is_frame_layer(x) for x in layers) and not any(LN.draws_walls(x) for x in layers)):
+        return None
+    tags, _ = glazed_tags(cx, t, line)
+    on = [g for g in tags if g["d"] <= cx.p["glazed_on_line_m"]]
+    if not on:
+        return None
+    verdict, msg, checks, effect, changes = v_glazed_wall(cx, dict(rec, answer=dict(rec["answer"], role="glazed_wall")))
+    if verdict == REJECTED:
+        return None
+    effect["auto_glazed"] = {"answered": "wall", "layers": list(layers), "tags": [g["text"] for g in on][:6],
+                             "reason": "a line on a window or door frame layer with a drawn size tag on it is glazed, never a solid wall"}
+    checks.append(chk("frame_line_with_tags_is_glazed", True, [g["text"] for g in on][:6], cx.p["glazed_on_line_m"],
+                      f"the line is on the frame layer {layers[0]} and a size tag stands on it: answered wall, measured as glazed_wall"))
+    return verdict, f"the answer wall is a glazed wall here (the line is on the frame layer {layers[0]} and carries the tag {on[0]['text']}): {msg}", checks, effect, changes
 
 
 def v_glazed_wall(cx: Ctx, rec: dict):
@@ -1267,11 +1388,14 @@ def v_glazed_wall(cx: Ctx, rec: dict):
             checks, effect, True
     effect["openings"] = ops
     names = ", ".join(f"{o['tag']} ({o['type']} {o['width']:.2f} x {o['height']:.2f} m)" for o in ops[:6])
-    whole = [o["tag"] for o in ops if o.get("fills_line")]
-    if whole and verdict == FROM_DOCUMENTS:
+    whole = [o["tag"] for o in ops if o.get("fills_line") and not o.get("tag_wider_than_line")]
+    wider = [f"{o['tag']} ({o['tag_width']:.2f} m)" for o in ops if o.get("tag_wider_than_line")]
+    if (whole or wider) and verdict == FROM_DOCUMENTS:
         verdict = INFERRED                     # round R10 (cause 3): the width of the opening is the line's, the tag says it is as wide: inferred, the tag its evidence
     return verdict, f"{msg}; the drawn size tags are its openings: {names}" \
         + (f" [{', '.join(whole)}: as wide as the drawn line within {cx.p['tag_fills_line_tol_m']:.2f} m, so the whole line is the opening (inferred)]" if whole else "") \
+        + (f" [{', '.join(wider)}: wider than the {math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]):.2f} m line it stands on and covering it within {cx.p['tag_span_slack_m']:.2f} m: the tag names a run of "
+           f"panes, this line is one of them, so the whole line is glazed, never a solid wall (inferred)]" if wider else "") \
         + (f" [left out: {'; '.join(notes[:3])}]" if notes else ""), checks, effect, True
 
 
@@ -1395,6 +1519,10 @@ def v_line_role(cx: Ctx, rec: dict, glazed: bool = False):
                        f"stand on its lines, within half their thickness plus {cx.p['line_wall_confirm_pad_m']:.2f} m and between their ends, or the walls there are a decision's "
                        f"own): this decision builds it; ")
             effect["draft_role"], effect["was"], draft_role = "wall", "notation", "notation"
+    if role == "wall" and not glazed and t.kind == "line_set" and g is not None and g.geom_type == "LineString" and g.length > 0 and layer:
+        up = frame_glazed(cx, rec, t, [list(g.coords[0]), list(g.coords[-1])], [layer])        # round S6 (cause 3)
+        if up is not None:
+            return up
     side_same = (role == "wall") == (draft_role == "wall")
     if side_same:
         return FROM_DOCUMENTS, f"the reader says {role}, the draft reads {draft_role or 'wall'} ({t.data.get('rule') or 'built wall'})", \
@@ -2366,6 +2494,34 @@ def v_door_from_twin(cx: Ctx, rec: dict, t, checks: list, effect: dict):
                       f"{found['iou']:.0%}) are completed (inferred)"), checks, effect, True
 
 
+def hull_own_work(cx: Ctx, rec: dict, effect: dict, copy_without: bool = False):
+    """Round S6 (review 1, B3, UL823): what a hull completion's own earlier work is in the reading, and the reading without it. The packet's reading
+    holds the published decisions pinned, so the walls (``made_by``), the rooms and the completion records a standing hull decision made stand in it;
+    the decision is measured on the draft, which holds none of them (the file is applied to the draft), so the same decision gives the same verdict, the
+    same measured effect and ``changes_draft`` true in the next round. Returns ``(reading, dec, ids)``: ``reading`` a copy of the building without
+    that work (the ``exterior`` flags it set on drawn walls undone: ``exterior_by``) when ``copy_without``, else None; ``dec`` the decision as
+    ``agent_hull.apply_hull`` takes it; ``ids`` the ids of the walls it made."""
+    from wenart.ingest import agent_build as AB
+
+    dec = {"id": rec["id"], "kind": "completion", "label": INFERRED, "reason": rec.get("reason"), "model": None, "round": cx.round,
+           "confidence": rec.get("confidence"), "inherited": rec.get("inherited"), "effect": effect}
+    own = {k for k in (AB.maker_key(dec),) if k}
+    own |= {str(a) for a in (rec.get("alias_of") or (rec.get("inherited") or {}).get("alias_of") or [])}
+    b = cx.src.building
+    mine = {w["id"] for w in b.get("walls") or [] if AB.made_by_keys(w) & own}
+    if not copy_without:
+        return None, dec, mine
+    walls = [copy.deepcopy(w) for w in b.get("walls") or [] if w["id"] not in mine]
+    for w in walls:
+        if w.get("exterior_by") in own:
+            w["exterior"] = False
+            w.pop("exterior_by", None)
+    rooms = [r for r in b.get("rooms") or [] if not (AB.made_by_keys(r) & own)]
+    comps = [copy.deepcopy(c) for c in b.get("completions") or []
+             if not (c.get("by") == "reading_agent" and (c.get("decision") in own | {rec["id"]} or set(c.get("items") or []) & mine))]
+    return dict(b, walls=walls, rooms=rooms, completions=comps), dec, mine
+
+
 def v_completion(cx: Ctx, rec: dict):
     src, p = cx.src, cx.p
     ref = rec["points_at"][0]
@@ -2393,6 +2549,11 @@ def v_completion(cx: Ctx, rec: dict):
     lid = t.level
     effect = {"op": "completion", "target": ref, "level": lid, "completion": kind}
     here = [c for c in cx.completions if ref in (c.get("items") or []) or (c.get("level") == lid and t.kind in ("level", "region"))]
+    if kind == "hull_wall":
+        # round S6 (review 1, B3): a hull the reader's own decision closed is no completion of the planner: the packet's draft lists its records
+        # (``by: reading_agent``) beside the planner's; this decision's own work never confirms it
+        _, _, mine_ids = hull_own_work(cx, rec, effect)
+        here = [c for c in here if not (set(c.get("items") or []) & mine_ids)]
     same = [c for c in here if c.get("kind") == kind]
     checks = [chk("planner_completions_here", True, [c.get("id") for c in here])]
     if kind == "none":
@@ -2486,7 +2647,20 @@ def v_completion(cx: Ctx, rec: dict):
         checks.append(chk("walls_on_the_level", n > 0, n))
         if n == 0:
             return REJECTED, f"{lid} has no wall to close a hull from", checks, effect, True
-        return INFERRED, f"{lid}: {n} walls; the hull is closed along the drawn lines", checks, effect, True
+        # round S6 (cause 1): the measure is the apply's own function on a copy of the reading (the lists it writes), so the same reading gives the same
+        # verdict in the next round: what it would close, which labels get a closed face, what stays open and why
+        from wenart.ingest import agent_hull as AH
+
+        b2, dec, _ = hull_own_work(cx, rec, effect, copy_without=True)
+        out = AH.apply_hull(b2, dec, p, {lid: src.decisions(lid)})
+        ch = out.get("changed") or {}
+        effect["hull"] = {"outcome": out["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "lines": wall_lines(b2, ch.get("walls") or []),
+                          "left_open": ch.get("left_open") or [],
+                          "labels_left": ch.get("labels_left") or []}
+        checks.append(chk("hull_gap_or_label_face", out["outcome"] == "applied", {"walls": len(effect["hull"]["walls"]), "rooms": len(effect["hull"]["rooms"])}))
+        if out["outcome"] == "applied":
+            return INFERRED, f"{lid}: {n} walls; {out['message']}", checks, effect, True
+        return INFERRED, f"{lid}: {n} walls; {out['message']}: the hull stands as the reading has it (nothing to apply)", checks, effect, False
     if kind == "door_landing":
         ok = t.kind == "opening" and t.data.get("type") == "door"
         checks.append(chk("a_door", ok, t.kind))
@@ -2628,9 +2802,13 @@ def face_note(info: Optional[dict]) -> str:
     dups = sum(len(d.get("duplicates") or []) for d in (info or {}).get("duplicates") or [])
     hair = int((info or {}).get("hair_bridges") or 0)
     jogs = (info or {}).get("jog_bridges") or []
-    if not (dups or hair or jogs):
+    gaps_ = (info or {}).get("gap_bridges") or []
+    only = (info or {}).get("built_walls_only")
+    if not (dups or hair or jogs or gaps_ or only):
         return ""
     return "; " + ", ".join(x for x in (f"{dups} duplicate drawn line(s) recorded once with the line they repeat" if dups else "",
+                                        f"{len(gaps_)} gap(s) of {', '.join(format(g['length_m'], 'g') for g in gaps_[:4])} m between two free wall ends bridged in the face only (the drawn ends are kept)" if gaps_ else "",
+                                        str(only) if only else "",
                                         f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "",
                                         f"{len(jogs)} jog bridge(s) of {', '.join(format(j['length_m'], 'g') for j in jogs[:4])} m close the face (a free end joined to the nearest line)" if jogs else "") if x)
 
@@ -3310,7 +3488,7 @@ def recorded_only(effect: dict) -> bool:
     decides) and an opening turned to ``closed``."""
     if effect.get("op") == "completion":
         kind = effect.get("completion")
-        if kind in ("slab", "slab_piece"):
+        if kind in ("slab", "slab_piece", "hull_wall"):         # round S6 (cause 1): a hull_wall at a level is applied (``agent_hull``), no longer only recorded
             return False
         return not (kind == "none" and ({"slab", "slab_piece"} | set(STAIR_VETO_KINDS)) & set(effect.get("veto_kinds") or []))
     return effect.get("op") == "opening_type" and effect.get("type") == "closed"
@@ -3453,8 +3631,8 @@ def _drawn_line_ref(cx: "Ctx", ref: str) -> bool:
 
 
 DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
-DRY_OPS = ("line_role", "room_add", "opening_add")        # the accepted decisions that change what the next measurement sees (the structural ones)
-DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls")     # what ``AB.set_line_role``, ``add_room`` and ``add_opening`` write
+DRY_OPS = ("line_role", "room_add", "opening_add", "completion")        # the accepted decisions that change what the next measurement sees (the structural ones; of the completions only a hull_wall)
+DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls", "completions")     # what ``AB.set_line_role``, ``add_room``, ``add_opening`` and ``agent_hull.apply_hull`` write
 
 
 def _dry_sync(cx: Ctx) -> None:
@@ -3489,6 +3667,8 @@ def dry_apply(cx: Ctx, v: dict) -> list:
     e = v.get("effect") or {}
     if v["verdict"] == REJECTED or e.get("op") not in DRY_OPS or not v.get("changes_draft") or not e.get("level"):
         return []
+    if e["op"] == "completion" and e.get("completion") != "hull_wall":
+        return []
     b = cx.src.building
     if cx.dry_snap is None:
         cx.dry_snap = copy.deepcopy(_dry_state(cx))
@@ -3501,6 +3681,10 @@ def dry_apply(cx: Ctx, v: dict) -> list:
         out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
     elif e["op"] == "room_add":
         out = AB.add_room(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    elif e["op"] == "completion":
+        from wenart.ingest import agent_hull as AH
+
+        out = AH.apply_hull(b, dec, cx.p, {lid: cx.src.decisions(lid)})
     else:
         out = AB.add_opening(b, dec, cx.p)
     if out.get("outcome") != "applied":
@@ -3515,6 +3699,39 @@ def dry_apply(cx: Ctx, v: dict) -> list:
         entries = [{"proposal": v["id"], "wall": e.get("target"), "level": lid, "op": e["op"]}]
     cx.dry += entries
     return entries
+
+
+def hull_second_pass(cx: Ctx, done: dict) -> None:
+    """Round S6 (review 3): the hull of a level is applied once more after the rest of the file, as ``apply_building`` does (``agent_hull.merge_passes``):
+    a room a ``room_add`` of the file built is a room behind a line no label or room held at the first pass. Measured on the dry reading (the first
+    pass and the rest stand in it), the two passes are the one effect the verdict carries (``effect.hull``); a verdict that had nothing to apply is
+    ``changes_draft`` true when the second pass builds."""
+    from wenart.ingest import agent_hull as AH
+
+    for i in sorted(done):
+        v = done[i]
+        e = v.get("effect") or {}
+        if v["verdict"] == REJECTED or e.get("op") != "completion" or e.get("completion") != "hull_wall" or not e.get("level") or "hull" not in e:
+            continue
+        lid = e["level"]
+        dec = {"id": v["id"], "kind": v["kind"], "label": v.get("label"), "reason": v.get("message"), "message": v.get("message"), "effect": e,
+               "model": None, "round": cx.round, "confidence": v.get("confidence")}
+        h = e["hull"]
+        first = {"outcome": h.get("outcome"), "message": v["message"], "changed": {k: list(h.get(k) or []) for k in ("walls", "rooms", "left_open", "labels_left")}}
+        second = AH.apply_hull(cx.src.building, dec, cx.p, {lid: cx.src.decisions(lid)})
+        _dry_sync(cx)
+        merged = AH.merge_passes(first, second)
+        ch = merged.get("changed") or {}
+        e["hull"] = {"outcome": merged["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [],
+                     "lines": list(h.get("lines") or []) + wall_lines(cx.src.building, (second.get("changed") or {}).get("walls") or []),
+                     "left_open": ch.get("left_open") or [],
+                     "labels_left": ch.get("labels_left") or []}
+        if second.get("outcome") == "applied":
+            v["changes_draft"] = True
+            v["message"] += f"; after the rooms of the file, once more: {second['message']}"
+            for c in v.get("checks") or []:
+                if c.get("name") == "hull_gap_or_label_face":
+                    c["ok"], c["value"] = True, {"walls": len(e["hull"]["walls"]), "rooms": len(e["hull"]["rooms"])}
 
 
 def undry(cx: Ctx) -> None:
@@ -3603,6 +3820,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                 v["message"] += (f" [rests on the accepted proposal(s) {', '.join(ids)}: the wall(s) {', '.join(sorted({x['wall'] for x in rest if x['wall']}))} "
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
+    hull_second_pass(cx, done)
     undry(cx)
     if not mirrored:
         mirror_pairs(cx, done)
@@ -3764,6 +3982,98 @@ def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -
     return Ctx(src, cx.draft, questions, cx.p), f"{how}: {Path(folder).name}"
 
 
+def wall_lines(building: dict, ids) -> list:
+    """``[[[x, y], [x, y]], ...]``: the end points of the walls ``ids`` of ``building`` (what a hull closure stands on, the place and not the counter id)."""
+    byid = {w.get("id"): w for w in building.get("walls") or []}
+    return [[[round(float(q), 3) for q in byid[i]["start"][:2]], [round(float(q), 3) for q in byid[i]["end"][:2]]] for i in ids if i in byid]
+
+
+def same_lines(a: list, b: list, tol: float) -> bool:
+    """Two lists of wall lines hold the same closures: as many, and each of one has one of the other with both ends within ``tol`` (either way round)."""
+    if len(a) != len(b):
+        return False
+    rest = list(b)
+    for (p0, p1) in a:
+        hit = next((k for k, (q0, q1) in enumerate(rest)
+                    if (math.dist(p0, q0) <= tol and math.dist(p1, q1) <= tol) or (math.dist(p0, q1) <= tol and math.dist(p1, q0) <= tol)), None)
+        if hit is None:
+            return False
+        rest.pop(hit)
+    return True
+
+
+def _compare_hull(v: dict, out: dict, lines: Optional[list] = None, tol: float = 0.05) -> Optional[dict]:
+    """The hull verdict ``v`` against the outcome ``out`` that apply's own function gave the same decision on the draft: ``None`` when they agree
+    (the same closures: by their places within ``tol``, the counter ids are no evidence; the same rooms), else the hull effect as apply builds it
+    (with the end points of its walls in ``lines``)."""
+    ch = out.get("changed") or {}
+    mine = {"outcome": out["outcome"], "walls": sorted(ch.get("walls") or []), "rooms": sorted(ch.get("rooms") or []), "left_open": ch.get("left_open") or [],
+            "labels_left": ch.get("labels_left") or [], "lines": lines or []}
+    was = (v.get("effect") or {}).get("hull") or {}
+    here = was.get("lines")
+    walls_agree = same_lines(here, mine["lines"], tol) if here is not None and lines is not None else sorted(was.get("walls") or []) == mine["walls"]
+    if walls_agree and len(was.get("rooms") or []) == len(mine["rooms"]):
+        return None
+    return mine
+
+
+APPLY_CHECKS = {"completion": _compare_hull}      # the ops of ``DRY_OPS`` that have a measure against apply's own build, the hull first (the others follow, one by one)
+
+
+def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None, note: str = "") -> list:
+    """Review 4 (UL823): a dry apply on the packet's reading cannot see what apply builds on the DRAFT (this commit's reading without any decision of the
+    agent plus the file in tier order): the packet's reading holds the published run's walls, joined end to end where the draft's stand apart, so a hull
+    that closes two slits there 'has nothing to apply'. ``apply_building`` (apply's own function) runs on a copy of the unpinned reading ``unp`` with this
+    file's accepted decisions of the levels measured, and each verdict whose op is in ``APPLY_CHECKS`` is compared with the outcome of its decision; on a
+    difference the verdict takes apply's measurement (the effect, the message, ``changes_draft``). A level a pin of the file moves by more than
+    ``apply_check_pin_m`` is not checked (the unpinned frame is not the frame the effects hold). Returns the ids of the verdicts that changed. With no
+    unpinned reading (``unp`` None) a verdict that would say 'nothing to apply' says that it was not measured against apply's build (``note``)."""
+    from wenart.blender import complete as C
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import apply as AP
+
+    p = cx.p
+    todo = [v for v in verdicts if v["verdict"] != REJECTED and (v.get("effect") or {}).get("op") in APPLY_CHECKS and (v.get("effect") or {}).get("level")
+            and ((v["effect"].get("op") != "completion") or v["effect"].get("completion") == "hull_wall")]
+    if not todo:
+        return []
+    # the levels the file's anchors actually move (``compose_pins``: the upper plan of an anchor, a plan on the stairs of it): the unpinned reading is not their frame
+    moved = {lv for lv, sh in compose_pins(verdicts, p, cx.src).items()
+             if not isinstance(sh, tuple) or math.hypot(float(sh[0]), float(sh[1])) > p["apply_check_pin_m"]}
+    levels = {v["effect"]["level"] for v in todo} - moved
+    for v in todo:
+        if v["effect"]["level"] in moved:
+            v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", False, v["effect"]["level"], None, "the level is moved by a pin of this file")]
+    if not levels or unp is None:
+        if unp is None:
+            for v in todo:
+                if v["effect"]["level"] in levels:
+                    v["message"] += f" [not measured as apply builds it on the draft: {note or 'the reading without the agent decisions is not available'}]"
+        return []
+    rows = AP.decisions_of({"verdicts": [v for v in verdicts if (v.get("effect") or {}).get("level") in levels], "round": n, "model": model})
+    ub = copy.deepcopy(unp.src.building)
+    decisions = {lv: unp.src.decisions(lv) for lv in levels}
+    outs = {o["id"]: o for o in AR.apply_building(ub, {"decisions": rows, "model": model, "round": n}, None, None, decisions)}
+    changed = []
+    for v in todo:
+        o = outs.get(v["id"])
+        if o is None or v["effect"]["level"] not in levels or o["outcome"] not in ("applied", "confirmed"):
+            continue
+        mine = APPLY_CHECKS[v["effect"]["op"]](v, o, wall_lines(ub, (o.get("changed") or {}).get("walls") or []), float(C.params()["hull_join_m"]))
+        if mine is None:
+            continue
+        v["effect"]["hull_packet_reading"] = v["effect"].get("hull")
+        v["effect"]["hull"] = mine
+        v["changes_draft"] = bool(mine["walls"] or mine["rooms"]) or bool(v.get("changes_draft"))
+        lead = re.match(r"^\[inherited from [^\]]*\] ", v["message"])           # the prefix of a decision of the published file stays
+        v["message"] = ((lead.group(0) if lead else "") + f"{v['effect']['level']}: {o['message']} [measured as apply builds it on this commit's draft; the packet's reading differs there: "
+                        f"the dry measure on it found {len((v['effect'].get('hull_packet_reading') or {}).get('walls') or [])} wall(s) to close]")
+        v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", True, {"walls": len(mine["walls"]), "rooms": len(mine["rooms"])}, None,
+                                                         "apply's own function on the draft built what this verdict says")]
+        changed.append(v["id"])
+    return changed
+
+
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
            allow_unnamed_packet: bool = True, published=None, commit_mismatch: Optional[dict] = None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
@@ -3876,6 +4186,10 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                 skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
                                 "why": "it no longer fits the drawing: " + v["message"][:240]})
         supersede_inherited(cx, dict(enumerate(verdicts)))        # round R9 (cause 3): after the standing marks (they set ``changes_draft``) and for the anchors kept as they were
+        # review 4 (UL823): what a hull would build is also measured as apply builds it, on the draft (no decision of the agent) with this file
+        if any(v["verdict"] != REJECTED and (v.get("effect") or {}).get("op") in APPLY_CHECKS for v in verdicts):
+            apply_unp, apply_note = (unp, unp_note) if unp is not None else unpinned_ctx(packet, project, projects_dir, cx, qs)
+            apply_check(cx, apply_unp, verdicts, n, (doc or {}).get("model"), str(apply_note or ""))
         if (anchors or consumed_all) and unp is None:
             baseline_unavailable = {"why": str(unp_note), "packet_commit": packet_commit, "code_commit": _head(),
                                     "same_commit": _same_commit(packet_commit, _head()),

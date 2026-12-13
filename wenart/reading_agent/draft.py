@@ -151,7 +151,8 @@ def completions_of(building: dict) -> tuple:
     try:
         from wenart.blender import build as BD
         out = BD.prepare_once(copy.deepcopy(building))
-        return [dict(c) for c in (out.get("building") or {}).get("completions") or []], None
+        # round S6 (review 1, B3): the records a decision of the reasoning reader wrote (``by: reading_agent``) are not what the PLANNER makes
+        return [dict(c) for c in (out.get("building") or {}).get("completions") or [] if c.get("by") != "reading_agent"], None
     except Exception as exc:  # noqa: BLE001
         return [], f"the build's planner could not run on this reading: {type(exc).__name__}: {str(exc)[:160]}"
 
