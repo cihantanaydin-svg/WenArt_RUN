@@ -984,6 +984,55 @@ def check_anchor_effect(e: dict, where: str) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- storey labels
+def check_storey_labels(building) -> list:
+    """Round S4 (13 Dec 2026): a room named after the same room on another storey (``ingest/storey_labels.py``) carries
+    ``label_inferred`` with ``method`` ``storey_twin``, the room and storey it is read from (``of``, ``of_level``), the numbers
+    that matched (``iou`` in 0..1, ``hausdorff_m`` >= 0), the voting storeys (``votes``: level_id, room_id, label) and a
+    ``reason``, and is ``inferred``; ``level_inference.storey_labels`` lists ``named``, ``disagree``, ``split`` (optional: named by a
+    majority, the dissenting drawings in ``dissent``) and ``unnamed`` rooms (each with ``room`` and ``level_id``). Consumers:
+    the report (``warnings``, ``needs_review``), ``reading_check`` (``storey_label_findings``: the disagreements and splits as
+    RC6 advisory findings, and the section "Room names from other storeys" of ``inferred_lines``: named, split and unnamed
+    rooms), the furniture program (it reads the room's type, which the twin gave)."""
+    if not isinstance(building, dict):
+        return []
+    out = []
+    for i, r in enumerate(building.get("rooms") or []):
+        li = r.get("label_inferred") if isinstance(r, dict) else None
+        if not isinstance(li, dict) or li.get("method") != "storey_twin":
+            continue
+        where = f"rooms/{i} {_id(r)}"
+        for key in ("of", "of_level", "reason"):
+            if not _text(li.get(key)):
+                out.append(f"{where}: label_inferred.{key} is {li.get(key)!r}, not text (a storey_twin names its source)")
+        if not (_num(li.get("iou")) and 0.0 <= li["iou"] <= 1.0):
+            out.append(f"{where}: label_inferred.iou is {li.get('iou')!r}, not a number from 0 to 1")
+        if not (_num(li.get("hausdorff_m")) and li["hausdorff_m"] >= 0.0):
+            out.append(f"{where}: label_inferred.hausdorff_m is {li.get('hausdorff_m')!r}, not a distance")
+        votes = li.get("votes")
+        if not (isinstance(votes, list) and votes and all(isinstance(v, dict) and _text(v.get("level_id"))
+                                                           and _text(v.get("room_id")) and _text(v.get("label")) for v in votes)):
+            out.append(f"{where}: label_inferred.votes is not a list of storeys that voted (level_id, room_id, label)")
+        if r.get("inferred") is not True:
+            out.append(f"{where}: a room named by a storey twin is not marked inferred")
+        if r.get("label_raw"):
+            out.append(f"{where}: a room named by a storey twin has a label_raw (no text names it)")
+    rec = (building.get("level_inference") or {}).get("storey_labels") if isinstance(building.get("level_inference"), dict) else None
+    if rec is not None:
+        if not isinstance(rec, dict):
+            return out + [f"level_inference.storey_labels: is {type(rec).__name__}, not a record"]
+        for key in ("named", "disagree", "unnamed"):
+            rows = rec.get(key)
+            if not (isinstance(rows, list) and all(isinstance(x, dict) and _text(x.get("room")) and _text(x.get("level_id"))
+                                                   for x in rows)):
+                out.append(f"level_inference.storey_labels.{key}: is not a list of rows with a room and a level_id")
+        rows = rec.get("split")
+        if rows is not None and not (isinstance(rows, list) and all(isinstance(x, dict) and _text(x.get("room")) and _text(x.get("level_id"))
+                                                                    and isinstance(x.get("dissent"), list) and x["dissent"] for x in rows)):
+            out.append("level_inference.storey_labels.split: is not a list of rows with a room, a level_id and the dissent")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- the building
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
@@ -1018,6 +1067,7 @@ def check_building(building) -> list:
     out += check_agent_removed_walls(building)
     out += check_agent_merged_openings(building)
     out += check_agent_completion_skips(building)
+    out += check_storey_labels(building)
     return out
 
 

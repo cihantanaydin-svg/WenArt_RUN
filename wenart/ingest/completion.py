@@ -519,6 +519,9 @@ def _thin_inner(level: Level, w: dict, outer_t: float) -> bool:
 def _new_opening(kind: str, oid: str, level: Level, wall_id: str, t: float, width: float, height: float,
                  sill: Optional[float], reason: str, room: dict, face: dict, ev_file: str, region: Optional[str],
                  size_source: str) -> dict:
+    li = room.get("label_inferred") if isinstance(room.get("label_inferred"), dict) else {}
+    if li.get("method") == "storey_twin":          # round S4: the room's type is itself inferred, from its twin on another storey
+        reason += f" (the room's type comes from its twin {li.get('of')} on {li.get('of_level')}: label_inferred)"
     o = {"id": oid, "type": kind, "level_id": level.lid, "wall_id": wall_id, "center": level.at(wall_id, t),
          "width": round(width, 3), "height": round(height, 3), "sill_height": None if sill is None else round(sill, 3),
          "swing_side": None, "status": "unverified", "assumed": ["height"] + (["sill_height"] if sill is not None

@@ -3053,6 +3053,29 @@ def _building_m10(build: ProjectBuild, project_dir: Path) -> None:
     # real10 (1 Nov 2026): one of two mirrored halves labelled only: the other's faces take the mirrored labels.
     for line in TW.mirror_labels(b["rooms"], b["walls"]):
         build.warn(f"mirror label: {line}")
+    # 13 Dec 2026 (round S4, real19: the east flat of L1 has no texts, L3 names the same rooms): a room still no text names
+    # takes the name of the same room on another storey of its block; what stays unnamed is listed
+    from wenart.ingest import storey_labels as SL
+    notes, rec = SL.storey_twin_labels(b["rooms"], b.get("levels"))
+    for line in notes:
+        build.warn(f"storey label: {line}")
+    if rec["named"] or rec["disagree"] or rec["split"] or rec["unnamed"]:
+        b.setdefault("level_inference", {})["storey_labels"] = rec
+    for item in rec["split"]:                  # a majority names the room, the dissenting drawings are never silent
+        b.setdefault("needs_review", []).append({
+            "id": f"storey_label_split:{item['room']}", "kind": "storey_label_split", "severity": "minor", "crop": None,
+            "room_id": item["room"], "level_id": item["level_id"],
+            "reason": f"named '{item['label']}' by a majority of the drawings of its stack; the others say " + ", ".join(
+                f"{v['level_id']} {v['room_id']} '{v['label']}'" for v in item["dissent"]) + ": a storey may be re-purposed"})
+    for item in rec["disagree"]:
+        b.setdefault("needs_review", []).append({
+            "id": f"storey_label:{item['room']}", "kind": "storey_label_disagree", "crop": None, "room_id": item["room"],
+            "level_id": item["level_id"],
+            "reason": "the storeys of its stack name this room differently: " + ", ".join(
+                f"{v['level_id']} {v['room_id']} '{v['label']}'" for v in item["votes"]) + "; left unnamed"})
+    for item in rec["unnamed"]:
+        build.warn(f"unnamed room: {item['level_id']}: {item['room']} ({item['area_m2']:g} m2) has no text and no twin on "
+                   f"another storey to name it; it stays unknown (listed)")
     # 3 Nov 2026 (real09): the room holding the stair that stacks through the levels is the stair core
     for line in TW.stair_cores(b["rooms"], b["furniture"]):
         build.warn(f"stair core: {line}")

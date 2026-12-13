@@ -87,6 +87,26 @@ def _finding(check: str, severity: str, level: Optional[str], message: str, **ex
                  "message": message}, **extra)
 
 
+def storey_label_findings(building: dict) -> list:
+    """13 Dec 2026 (round S4): the room names the reading took from another storey that need a look, as RC6 findings (advisory,
+    minor): a room the storeys of its stack name differently (left unnamed) and a room named by a majority against dissenting
+    drawings (``level_inference.storey_labels``, ``wenart.ingest.storey_labels``)."""
+    rec = (building.get("level_inference") or {}).get("storey_labels") or {}
+    out = []
+
+    def votes(rows):
+        return ", ".join(f"{v.get('level_id')} {v.get('room_id')} '{v.get('label')}'" for v in rows)
+
+    for d in rec.get("disagree") or []:
+        out.append(_finding("RC6", "minor", d.get("level_id"), f"room {d['room']}: the storeys of its stack name it differently "
+                            f"({votes(d.get('votes') or [])}); it stays unnamed", element_ids=[d["room"]]))
+    for d in rec.get("split") or []:
+        out.append(_finding("RC6", "minor", d.get("level_id"), f"room {d['room']} is named '{d.get('label')}' by a majority of the "
+                            f"drawings of its stack; the others say {votes(d.get('dissent') or [])}: a storey may be re-purposed",
+                            element_ids=[d["room"]]))
+    return out
+
+
 def _apply(tf, p):
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
@@ -1067,7 +1087,11 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     for f in regulations:
         f["advisory"] = True
     findings += regulations
-    advisory = cross + sense + vision + structural
+    names = storey_label_findings(building)                   # round S4: room names from other storeys that need a look
+    for f in names:
+        f["advisory"] = True
+    findings += names
+    advisory = cross + sense + vision + structural + names
     refuted = agent_verdicts(findings, building)              # round R2 (item 5): findings the reasoning reader refuted, with evidence
     counts = {s: sum(1 for f in findings if f["severity"] == s and not f.get("advisory") and f.get("status") != AGENT_STATUS)
               for s in ("critical", "major", "minor")}
@@ -1082,6 +1106,13 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         inferred = CP.summary(building)
     except Exception as exc:  # noqa: BLE001 - the list never stops the reading check
         inferred = {"error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    sl = (building.get("level_inference") or {}).get("storey_labels")
+    if isinstance(inferred, dict) and sl:                    # round S4: every room named from, or left unnamed by, another storey
+        areas = {r["id"]: r.get("area_computed") for r in building.get("rooms") or []}
+        inferred["storey_labels"] = {
+            "named": [dict(x, area_m2=areas.get(x["room"])) for x in sl.get("named") or []],
+            "split": list(sl.get("split") or []), "disagree": list(sl.get("disagree") or []),
+            "unnamed": list(sl.get("unnamed") or [])}
     return {"project": (building.get("project") or {}).get("id"), "levels_checked": checked, "reference": ref,
             "conventions": conv, "inferred": inferred,
             "findings": findings, "counts": counts, "notes": notes, "agent_verdicts": refuted,
@@ -1167,7 +1198,8 @@ def inferred_lines(inf: dict) -> list:
     st = inf.get("storeys") or {}
     ops = inf.get("openings") or {}
     wells = inf.get("light_wells") or {}
-    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules"):
+    names = inf.get("storey_labels") or {}
+    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names:
         return []
     lines = ["", "## What the reading inferred (the documents are silent)", ""]
     if st.get("inferred"):
@@ -1215,6 +1247,21 @@ def inferred_lines(inf: dict) -> list:
         lines += ["", "| core rule | count | first reason |", "|---|---|---|"]
         for k, v in rules.items():
             lines.append(f"| {k} | {len(v)} | {str(v[0]).replace('|', '/')[:220]} |")
+    if names:
+        lines += ["", "### Room names from other storeys", "",
+                  "| level | room | size m2 | result | source / votes |", "|---|---|---|---|---|"]
+        split = {x["room"]: x for x in names.get("split") or []}
+        for x in names.get("named") or []:
+            sp = split.get(x["room"])
+            lines.append(f"| {x['level_id']} | {x['room']} | {x.get('area_m2') if x.get('area_m2') is not None else '-'} | named '{x['label']}'"
+                         f"{' (split vote)' if sp else ''} | {x['of']} on {x['of_level']}"
+                         + (f"; dissent: {', '.join(str(v.get('level_id')) + ' ' + str(v.get('label')) for v in sp['dissent'])}" if sp else "")
+                         + " |")
+        for x in names.get("disagree") or []:
+            lines.append(f"| {x['level_id']} | {x['room']} | - | **finding: the storeys disagree, left unnamed** | "
+                         + ", ".join(f"{v.get('level_id')} {v.get('label')}" for v in x.get("votes") or []) + " |")
+        for x in names.get("unnamed") or []:
+            lines.append(f"| {x['level_id']} | {x['room']} | {x.get('area_m2', '-')} | stays unknown | no text, no twin on another storey |")
     return lines
 
 
