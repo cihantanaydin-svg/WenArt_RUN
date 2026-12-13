@@ -13788,13 +13788,13 @@ without its own work with the apply's own function (verify, apply, next packet, 
 A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed, never solid; a tag is as far from a line as its nearest part. A room a
 stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound and keeps the door onto a balcony.
 
-**Measured before / after (real13 round 6, re-verify made at `f43ec198`: packet, verify, apply and gate all at that one commit; nothing published).**
+**Measured before / after (real13 round 6, re-verify made at `59a3d8a0`: packet, verify, apply and gate all at that one commit; nothing published).**
 
 | | before (`p2/r6final`, `54d4743e`) | after (S6) |
 |---|---|---|
 | verdicts | 135: 133 accepted, 2 rejected | 132: 131 accepted, 1 rejected (3 inherited reader findings gone from the packet) |
 | DÜKKAN (p011) | rejected (gap 0.325 m, no closed face) | accepted_inferred, room `r_L-1_a1` 131.2 m2 built (label 127 m2); a drawn partition still cuts the face |
-| west salons L0 to L3 | open corners, recorded only | `i4_p041` to `p044` applied: 4 closure walls each (0.45 m legs on the piers, 0.30 m along the wall) and a SALON of 18.5 m2 each; L-1: 2 walls of 0.08 m (0.30 m each) between the shop fronts, none left open (`left_open` empty) |
+| west salons L0 to L3 | open corners, recorded only | `i4_p041` to `p044` applied: 4 closure walls each (0.45 m legs on the piers, 0.30 m along the wall) and a SALON of 18.5 m2 each; L-1: 2 walls of 0.08 m (0.30 m each) between the shop fronts, none left open (`left_open` empty); verify now names the same two walls as apply (`w_L-1_f1_1`, `w_L-1_f1_2`: measured as apply builds it on the draft, the packet's reading found none to close) |
 | round trip (UL823) | "accepted, not applied (recorded)" | the next round's verify finds the same closures, `changes_draft` true, the decision's own records are no planner completions |
 | glazed walls | shop fronts p004 to p008, p010 solid; salon window wall `w_L0_a1` solid | p004 to p008, p010 and `i4_p053/059/065/071` (P4 355/270) glazed: 8 shop-front openings on L-1 (windows 3.15, 2.15, 4.70, 4.49, 1.15, 2.05, 1.62 m, door 1.0 m) and a 3.35 m window on each of L0 to L3 |
 | self-check findings | draft 299, after apply 284 | draft 285, after apply 264 (same as at `4367c5ac`) |
