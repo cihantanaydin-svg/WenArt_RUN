@@ -138,6 +138,45 @@ def test_the_visitor_checks_ask_nothing_of_a_roof_with_no_floor():
     assert not [f for f in findings if _canopy(n)["id"] in str(f.get("target"))], findings
 
 
+# ------------------------------------------------------------------------------------------------ doors and rectangles
+def test_an_interior_door_is_never_the_landing_of_a_space_it_stands_next_to():
+    b = _l_building()
+    poly = [[6.0, 3.0], [9.0, 3.0], [9.0, 4.6], [6.0, 4.6]]           # beside the inner door d_inner (7.5, 4.0)
+    assert "d_inner" not in OC.doors_near(b, "L0", poly)
+
+
+def test_an_outer_door_facing_the_space_is_its_landing():
+    b = _l_building()
+    poly = [[0.5, 2.0], [4.9, 2.0], [4.9, 3.9], [0.5, 3.9]]           # south of d_garden (3.0, 4.0) on the outer wall
+    assert "d_garden" in OC.doors_near(b, "L0", poly)
+
+
+def test_an_outer_door_facing_away_from_the_space_is_not_its_landing():
+    b = _l_building()
+    poly = [[1.0, 4.05], [5.0, 4.05], [5.0, 5.0], [1.0, 5.0]]         # inside the living room, behind d_garden
+    assert "d_garden" not in OC.doors_near(b, "L0", poly)
+
+
+def test_an_inferred_rectangle_never_crosses_a_room_the_wall_outline_leaves_out():
+    b = _box_building()
+    # a bay room drawn south of the facade, no wall round it: the level's wall outline does not hold it
+    b["rooms"].append(F._room("r_bay", [(6.6, -1.6), (9.4, -1.6), (9.4, -0.2), (6.6, -0.2)], "living", label="Salon"))
+    b["site"]["areas"] = [_area("VERANDA", (8.0, -2.4), texts=("9,00m²",))]
+    n = M.infer_levels(b)
+    v = n["site"]["outdoor_spaces"][0]
+    assert v["method"].startswith("rectangle")
+    bay = Polygon([(6.6, -1.6), (9.4, -1.6), (9.4, -0.2), (6.6, -0.2)])
+    assert Polygon(v["polygon"]).intersection(bay).area < 1e-3, "the veranda stays outside the bay room"
+    assert v["building_cut"]["cut_m2"] > 0.5 and v["building_cut"]["rule"] == OC.OUTSIDE_RULE
+
+
+def test_building_cut_is_exact_on_a_generated_case():
+    b = F.building()
+    sp = Polygon([(4.0, 2.0), (12.0, 2.0), (12.0, 6.0), (4.0, 6.0)])
+    cut, rec = OD.building_cut(sp, b, ["L0"], {"L0": [[0, 0], [10, 0], [10, 8], [0, 8]]}, always=True)
+    assert rec["kept"] and cut.area == pytest.approx(2.0 * 4.0 - 0.0, abs=1.0) and cut.bounds[0] >= 9.9
+
+
 def test_the_entrance_kit_adds_no_second_canopy_under_a_drawn_one():
     from wenart.blender import facade as FA
 

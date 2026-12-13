@@ -1356,13 +1356,14 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             continue
         sp = _shp(poly)
         # the building cut out where the outline overlaps it (a rectangle; a drawn face that reaches into the walls)
+        # 13 Dec 2026 (round S7, real13: a rectangle reached into a bathroom the level's wall outline leaves out, so the
+        # bathroom's interior doors 'landed' on it): an inferred rectangle never crosses the building, the outline of its
+        # level and the rooms of its level both; a drawn face is cut only past ``overlap_m2``
         from wenart import robust as RB
-        if len(outline) >= 3 and RB.overlay("intersection", sp, _shp(outline)).area > SPACE["overlap_m2"]:
-            rest = RB.overlay("difference", sp, _shp(outline))
-            if not rest.is_empty and rest.area > 0.05:
-                parts = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon"]
-                sp = next((g for g in parts if g.buffer(0.01).contains(Point(a["anchor"]))),
-                          max(parts, key=lambda g: g.area))
+        cut_rec = None
+        if len(outline) >= 3 or building.get("rooms"):
+            sp, cut_rec = building_cut(sp, building, [level_id], {level_id: outline},
+                                       always=str(method or "").startswith("rectangle"), anchor=a["anchor"])
         poly = _coords(sp)
         area = round(sp.area, 3)
         on = space_doors(poly, level_id, doors)
@@ -1453,6 +1454,11 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             used = m.setdefault("used_for", [])
             if f"outdoor_floor:{sid}" not in used:
                 used.append(f"outdoor_floor:{sid}")
+        if cut_rec is not None:
+            rec["building_cut"] = dict(cut_rec, rule=OC.OUTSIDE_RULE,
+                                       reason="the building (its level's wall outline and rooms) is cut out of an inferred "
+                                              "rectangle (round S7)" if str(method or "").startswith("rectangle") else
+                                              "the building's wall outline and rooms are cut out of the space")
         if r16:
             rec["finding"] = {"rule": OC.RULE, "reason": r16}     # 28 Nov 2026 (R16 fix-up): built, with its finding
         if upper_rec is not None:
