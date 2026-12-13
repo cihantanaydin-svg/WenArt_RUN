@@ -13748,3 +13748,42 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S6: hull completions apply, a gap is snapped, a tagged frame line is glazed (13 Dec 2026)
+
+Reader round 6 of real13 (diag #2, #5 of the structure pod 9cptbj0ife95m0). Worktree `struct-S6`, six commits on `54d4743e`; nothing pushed, nothing published.
+
+**Cause.** (a) A reader "close the hull" completion was accepted by verify but only recorded (`recorded_only`), so the shop storey stayed an empty plate and the west
+salons of L0 to L3 stayed open at their corners. (b) The shop room_add was rejected over a 0.3 m gap between two free wall ends ("no closed face holds the label"). (c) Shop
+fronts (lines on a door or window frame layer, tagged with window codes) were built as solid walls: the tag's code stood under its numbers (`373`, `205` above `P11`) and
+`join_split` never joined them, the tag was wider than its line (3.73 m on 3.15 m, 4.7 m on 2.15 m), and the reader answered `wall`. (d) A room a stage adds (`add_room`)
+had no `has_documented_furniture`, which the report reads.
+
+**Rule.** A completion the reader proposes and code confirms is applied (the hull closed along drawn lines, inferred, the proposal as evidence, `adjusted_by_ai`, `made_by`);
+verify runs the apply's own function on a copy, so the next round measures the same verdict (UL823). A face is closed for a room label when its free wall ends of different
+lines meet within `room_face_gap_m` (the bridge is logged in the face evidence, the drawn ends are kept); when the drawn lines hold no closed face the walls alone are tried.
+A wall answered on a frame-layer line with a size tag on it is a glazed wall, never solid (`frame_line_with_tags_is_glazed`, `auto_glazed`); a tag wider than its line that
+covers it within `tag_span_slack_m` glazes the whole line; a tag whose code says window and that is wider than `glazed_door_max_width_m` is a window however high.
+
+**Thresholds** (each in `wenart/defaults.yaml` and the module's BUILTIN, pinned by a test): `room_face_gap_m` 0.35, `tag_span_slack_m` 0.5, `glazed_door_max_width_m` 1.8
+(reading_agent block); `hull_label_m` 4.0 (`complete:` block); `HULL_TIER` 1.5 in `reading_agent/order.py` (a hull completion that names no drawn line is applied after the
+walls and before the rooms).
+
+**Files.** `wenart/ingest/tag_grammar.py` (`join_split`), `wenart/ingest/agent_build.py` (`snap_gaps`, `_gap_between_free_ends`, `room_face`, `gap_evidence`, `add_room`),
+`wenart/ingest/agent_hull.py` (new: `measure`, `apply_hull`), `wenart/blender/complete/hulls.py` (a wall a decision made is no column or recess, stack end, anchors count as a
+room behind; all only under `made_ok`, the build's own F1 closer is unchanged), `wenart/ingest/agent_reading.py`, `wenart/reading_agent/verify.py` (`frame_glazed`,
+`glazed_openings`, `glazed_tags`, `v_completion`, `dry_apply`), `wenart/reading_agent/order.py`, `wenart/schema/contracts.py` (`check_agent_hulls`: a hull the reader made names
+its decision, round and model, and its walls carry the rule `reading_agent_hull`).
+
+**Tests.** `tests/test_structS6_hull_20261213.py` (13; 9 fail on `54d4743e`): split-code tag, wider covering tag, non-covering tag, window code and the door-width bound,
+`frame_glazed`, face gap closes and a door width does not, the rule off, a drawn arm that falls back to walls only, the hull closed and the label's room, the round trip
+(measure, apply, measure finds none, a second apply is `confirmed`), a pier a decision laid is no column, two names in one face, no closure without a room behind, thresholds
+named. Four earlier tests state the new rules (R4 x3, R5 x1); R10's "a wider tag stays refused" is now "a wider tag that does not cover stays refused".
+
+**Measured before / after (real13 round 6, stored packet).** DÜKKAN: rejected -> accepted_inferred, face 131.4 m^2. West salons: `apply_hull` closes L0 to L3 (4 closure walls
+and a SALON room of 18.60 m^2 each; label area 18.90 m^2); L-1 `confirmed`. Glazed: p004 to p008 and p010 auto-glazed (P11 373/205 on a 3.15 m line: window of 3.152 m); p009
+door 2.05 -> window P6 2.05 + door K1 1.0. Re-verify at head, self-check and gate: see the follow-up below.
+
+Lesson (text for lessons add, the coordinator numbers it): A completion the reader proposes and code confirms is applied, not recorded, and verify and apply run the same
+function, so the next round measures the same verdict. A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed,
+never solid. A room a stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound, or it overrides an earlier typing test.
