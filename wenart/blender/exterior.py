@@ -115,6 +115,7 @@ lens 14-20 m from the near corner. Without ``sun`` the set is chosen as before (
 from __future__ import annotations
 
 import math
+import time
 from typing import Optional, Sequence
 
 import numpy as np
@@ -1325,6 +1326,16 @@ def _view_angle_deg(a: dict, b: dict) -> float:
     return min(diff, 360.0 - diff)
 
 
+def _first_reason(text, limit: int = 200) -> str:
+    """The first reason of a refusal text (reasons are joined by `` | `` or ``; ``) and how many more there are, at most
+    ``limit`` characters (pure): a decision or a warning carries this, the full text stays in the candidate list."""
+    parts = [x.strip() for x in str(text or "").replace(" | ", "; ").split("; ") if x.strip()]
+    if not parts:
+        return ""
+    first = parts[0] if len(parts[0]) <= limit else parts[0][:limit - 3] + "..."
+    return first + (f" (and {len(parts) - 1} more)" if len(parts) > 1 else "")
+
+
 def sun_outcome_text(status: str, rec: Optional[dict]) -> str:
     """The reason a view of ``status`` is not sunlit, in one line (pure; the manifest's candidate log)."""
     if rec is None:
@@ -1362,6 +1373,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     north_known = not north_src.startswith("assumed")
     plans, dropped = [], []
     sun_dir = sun_vector(sun)
+    started = time.perf_counter()
 
     def keep(plan):
         (dropped if plan.get("dropped") else plans).append(plan)
@@ -1385,7 +1397,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     low = long_low(model)
     eye_note = LONG_LOW_NOTE.format(length=low["length_m"], height=low["height_m"]) if low else ""
     eye_extra = {"long_low": dict(low)} if low else {}
-    sun_log = {"candidates": [], "kept": {}, "replaced": {}}
+    sun_log = {"candidates": [], "kept": {}, "replaced": {}, "notes": []}
+    fixed_axis: dict = {}            # camera name -> the facade direction ("+x" ...) a fixed view looks at
 
     # ---- the drawn elevations and the frontal view of the entrance facade (planned first: a shaded one takes the set's
     # shaded allowance before the corner views are chosen; they show what no other view shows, so they are never dropped
@@ -1410,6 +1423,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             dist = max(4.0, fit * frac)
             p = (face[0] + u[0] * dist, face[1] + u[1] * dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {side} facade"))
+        fixed_axis[name] = S.nearest_axis(u)
         elevation_plans.append(with_sun(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
                                              extra={"side": side, "sides": [side], "region_id": ev["region_id"],
                                                     "variant": variant}, keep_best_share=True)))
@@ -1417,6 +1431,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     # Milestone 11 E14: one frontal view of the entrance facade, unless a drawn elevation already looks at it.
     main_side = S.side_of(md, north, north_known)
     frontal_plan = None
+    fixed_axis[f"ext_{6 + len(views)}"] = S.nearest_axis(md)
     if not any(ev["outward"][0] * md[0] + ev["outward"][1] * md[1] > math.cos(math.radians(30.0)) for ev in views):
         along = [p[0] * md[0] + p[1] * md[1] for p in model.outline]
         w = (-md[1], md[0])
@@ -1442,10 +1457,15 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         if p.get("sun") and p["sun"]["status"] != "sunlit":
             p["sun"]["decision"] = (f"kept although {sun_outcome_text(p['sun']['status'], p['sun'])}: it shows the "
                                     f"{p.get('side') or 'entrance'} facade ({'entrance' if p.get('view') == 'frontal' else 'drawn elevation'}), "
-                                    f"which no sunlit view shows")
+                                    f"never dropped for its light")
             sun_log["kept"][p["name"]] = p["sun"]["decision"]
         elif p.get("sun"):
             sun_log["kept"][p["name"]] = sun_outcome_text("sunlit", p["sun"])
+    if sun_dir is not None and shaded_used > SHADED_VIEWS_MAX:
+        sun_log["notes"].append(
+            f"{shaded_used} fixed views (drawn elevations or the entrance view) are shaded or into the sun, more than the "
+            f"{SHADED_VIEWS_MAX} shaded view(s) a set may have: they are never dropped for their light, so no corner view "
+            f"is shaded")
 
     # ---- the four eye-level corner views
     lens_order = [CORNER_LENS_MM] + ([EYE_LENS_MM] if abs(CORNER_LENS_MM - EYE_LENS_MM) > 1e-6 else [])
@@ -1506,6 +1526,13 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         cache[(k, ori, ang_deg)] = with_sun(plan)
         return cache[(k, ori, ang_deg)]
 
+    def axis_of(p):
+        """The facade direction (``"+x"`` ...) a plan of any kind looks at (corner: its ``faces`` facade, by its
+        orientation; elevation and frontal: the facade drawn or the entrance's)."""
+        if p.get("view") == "corner" and p.get("orientation") in ("A", "B"):
+            return S.nearest_axis(corner_normals(p["corner"] - 1, p["orientation"])[0])
+        return fixed_axis.get(p.get("name"))
+
     def usable(p):
         return p is not None and not p.get("dropped")
 
@@ -1532,10 +1559,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     a0 = CORNER_ANGLES_DEG[0]
     for k in range(4):
         p = corner_plan(k, "A", a0)
-        if sun_dir is None or (sunlit(p) and apart(p, [c[0] for c in chosen.values()])):
+        if sun_dir is None or (sunlit(p) and apart(p, [c[0] for c in chosen.values()] + fixed_views)):
             chosen[k] = (p, (k, "A", a0))
         else:
-            why_default[k] = p["dropped_reason"] if p.get("dropped") else sun_outcome_text(p["sun"]["status"], p["sun"])
+            why_default[k] = _first_reason(p["dropped_reason"]) if p.get("dropped") else \
+                sun_outcome_text(p["sun"]["status"], p["sun"])
     if sun_dir is not None:
         # a slot whose own view is into the sun, shaded or refused: first the same corner (the same facade nearer square
         # on, then its other facade), then the best sunlit view of any other corner, each not looking along the line of a
@@ -1543,7 +1571,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         for k in range(4):
             if k in chosen:
                 continue
-            taken = [c[0] for c in chosen.values()]
+            taken = [c[0] for c in chosen.values()] + fixed_views
             own = [(k, "A", a) for a in CORNER_ANGLES_DEG[1:]] + [(k, "B", a) for a in CORNER_ANGLES_DEG]
             others = [(j, o, a) for j in range(4) if j != k for o in ("A", "B") for a in CORNER_ANGLES_DEG]
             # the views are planned in the order of how squarely their facade faces the sun; a facade that turns away
@@ -1561,17 +1589,16 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         for k in range(4):
             if k in chosen:
                 continue
-            taken = [c[0] for c in chosen.values()]
-            # a shaded view only where it shows a facade no sunlit view of the set shows
-            shown = {c[0].get("faces") for c in chosen.values() if c[0]["sun"]["status"] == "sunlit"} | \
-                    {p.get("side") for p in fixed_views if (p.get("sun") or {}).get("status") == "sunlit"}
+            taken = [c[0] for c in chosen.values()] + fixed_views
+            # a shaded view only where it shows a facade no sunlit view of the set shows (facades compared by direction)
+            shown = {axis_of(c[0]) for c in chosen.values() if c[0]["sun"]["status"] == "sunlit"} | \
+                    {axis_of(p) for p in fixed_views if (p.get("sun") or {}).get("status") == "sunlit"}
             if budget > 0:               # the views not planned for facing away from the sun may show a facade no other shows
                 for jo in sorted(not_tried):
-                    if jo[2] == a0 and jo not in cache and \
-                            S.side_of(corner_normals(*jo[:2])[0], north, north_known) not in shown:
+                    if jo[2] == a0 and jo not in cache and S.nearest_axis(corner_normals(*jo[:2])[0]) not in shown:
                         corner_plan(*jo)
             shaded = sorted((p for p in cache.values() if usable(p) and p["sun"]["status"] == "shaded"
-                             and p.get("faces") not in shown), key=lambda p: -p["sun"]["sunlit_share"])
+                             and axis_of(p) not in shown), key=lambda p: -p["sun"]["sunlit_share"])
             shaded = [p for p in shaded if apart(p, taken)]
             if budget > 0 and shaded:
                 chosen[k] = (shaded[0], (shaded[0]["corner"] - 1, shaded[0]["orientation"], shaded[0]["angle_deg"]))
@@ -1580,7 +1607,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     used_keys = {jo: k for k, (_p, jo) in chosen.items()}
     for k in range(4):
         if k not in chosen:
-            reason = (f"no sunlit view for this slot: its own view {why_default.get(k, 'was refused')}; no other sunlit "
+            reason = (f"no sunlit view for this slot: its own view {why_default.get(k) or 'was refused'}; no other sunlit "
                       f"view looks along a different line, and a shaded view is allowed only {SHADED_VIEWS_MAX} time(s) "
                       f"and only where it shows a facade no sunlit view shows")
             keep({"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
@@ -1679,23 +1706,35 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     else:
         tried = []
         aerial = None
+        eye_views = [p for p in plans if p.get("view") == "corner"] + fixed_views
         for kc in (order if sun_dir is not None else order[:1]):
             plan = aerial_plan(kc)
+            gap = None
             if sun_dir is not None:
                 entry = {"candidate": f"aerial from corner {kc + 1}", "lens_mm": plan.get("lens_mm")}
                 if plan.get("dropped"):
                     entry.update(status="dropped", outcome=f"refused: {plan['dropped_reason']}"[:400])
                 else:
                     s = plan["sun"]
+                    gap = min([_view_angle_deg(plan, v) for v in eye_views], default=180.0)
+                    plan["sun"] = dict(s, apart_deg=round(gap, 1))
                     entry.update(position=plan["position"], offset_deg=s["offset_deg"], sunlit_share=s["sunlit_share"],
-                                 status=s["status"])
+                                 status=s["status"], apart_deg=round(gap, 1))
                 tried.append((plan, entry))
-            if sunlit(plan) or sun_dir is None:
+            if sun_dir is None:
+                aerial = plan
+                break
+            if sunlit(plan) and gap is not None and gap >= VIEW_APART_DEG - 1e-9:
                 aerial = plan
                 break
         if sun_dir is not None:
-            if aerial is None:           # no corner gives a sunlit aerial: the best-ranked one that is not into the sun
-                aerial = next((p for p, _e in tried if usable(p) and p["sun"]["status"] != "into_sun"), None)
+            if aerial is None:           # no corner gives a sunlit aerial apart from the eye-level views: the sunlit one
+                # farthest from them, else the best-ranked one that is not into the sun
+                lit = [p for p, _e in tried if sunlit(p)]
+                if lit:
+                    aerial = max(lit, key=lambda p: p["sun"]["apart_deg"])
+                else:
+                    aerial = next((p for p, _e in tried if usable(p) and p["sun"]["status"] != "into_sun"), None)
             for p, entry in tried:
                 if p is aerial:
                     entry["outcome"] = "kept as ext_5"
@@ -1703,17 +1742,25 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     pass
                 elif entry["status"] != "sunlit":
                     entry["outcome"] = f"not used: {sun_outcome_text(entry['status'], p['sun'])}"
+                elif entry["apart_deg"] < VIEW_APART_DEG - 1e-9:
+                    entry["outcome"] = (f"not used: sunlit, but it looks only {entry['apart_deg']:g} degrees off an "
+                                        f"eye-level view (at least {VIEW_APART_DEG:g})")
                 else:
                     entry["outcome"] = "not used: sunlit, but a better-ranked corner gave the aerial"
                 sun_log["candidates"].append(entry)
             if aerial is not None:
+                gap = aerial["sun"]["apart_deg"]
+                apart_text = (f"{gap:g} degrees from the nearest eye-level view" if gap >= VIEW_APART_DEG - 1e-9 else
+                              f"the farthest sunlit aerial, only {gap:g} degrees from the nearest eye-level view (at least "
+                              f"{VIEW_APART_DEG:g} wanted; no corner gives more)")
                 aerial["sun"] = dict(aerial["sun"], decision=(
-                    sun_outcome_text("sunlit", aerial["sun"]) if aerial["sun"]["status"] == "sunlit" else
+                    f"{sun_outcome_text('sunlit', aerial['sun'])}; {apart_text}" if aerial["sun"]["status"] == "sunlit" else
                     f"kept although {sun_outcome_text(aerial['sun']['status'], aerial['sun'])}: no corner gives a sunlit "
                     f"aerial"))
                 if aerial["corner"] - 1 != best:
                     aerial["sun"]["replaces"] = {"corner": best + 1, "why": "the corner with the most openings gives a view "
-                                                                            "that is shaded or into the sun"}
+                                                                            "that is shaded, into the sun or looks along "
+                                                                            "an eye-level view"}
                     sun_log["replaced"]["ext_5"] = aerial["sun"]["replaces"]
                 sun_log["kept"]["ext_5"] = aerial["sun"]["decision"]
         if aerial is None:
@@ -1765,7 +1812,10 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                    "shaded_views_max": SHADED_VIEWS_MAX, "view_apart_deg": VIEW_APART_DEG,
                                    "corner_lens_mm": CORNER_LENS_MM},
                     "main_facade": {"axis": main["axis"], "source": main.get("source")},
-                    "shaded_views": shaded_used, **sun_log})
+                    "shaded_views": shaded_used, "elapsed_s": round(time.perf_counter() - started, 1),
+                    "candidates_planned": len(cache) + len([c for c in sun_log["candidates"]
+                                                            if str(c.get("candidate", "")).startswith("aerial")]),
+                    **sun_log})
     return plans, dropped
 
 

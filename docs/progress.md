@@ -13813,3 +13813,26 @@ The angle is the named `exterior.SUN_TO_MAIN_FACADE_DEG` (`exterior_sun.sun_to_m
 **Measured** (real19, pod building): before, `site.main_facade` without outlines `+y` and the build's `-y`; frontal view ext_6 at 45 deg, 0 % lit; after, both `-y`, ext_6 135 deg, 88 % lit (part 1 and 2 together: the set of part 1 above).
 
 Lesson (text for lessons add, the coordinator numbers it): The main facade is decided once per build (`prep["main_facade"]`) and the sun's aim and the exterior cameras both read that record; a second `site.main_facade` call with other inputs made real19's sun light one facade while every camera looked at the opposite one.
+
+## Looks round L2, part 3: review pass 1 (13 Dec 2026)
+
+**Cause** (review pass 1 of L2). The 30 degree "views apart" rule of part 1 was checked between corner views only: on real19 ext_2 stood 29.3 deg from the frontal view and the aerial 16.4 deg from ext_1. Smaller points: the text of a fixed
+shaded view said "which no sunlit view shows" (it is never dropped for its light); an excess of shaded fixed views was not logged; "shown" facades were compared by name (`front`/`faces`), two tables; the log had no time and no count; decision and warning
+texts carried the whole refusal list; the contract said the report reads `exterior_sun`, nothing did.
+
+**Rule.** In sun mode the drawn elevations and the frontal view are in the list a corner view must stay `view_apart_deg` (30) away from (all three selection passes). The aerial is taken from the sunlit corners at least `view_apart_deg` from the
+eye-level views (kept corner views and fixed views), first by openings order; if none is, the sunlit one with the largest gap; its gap is `sun.apart_deg`, in the candidate list and in the decision text. Fixed shaded views read "never dropped for its light
+(drawn elevation / entrance)"; when they exceed `shaded_views_max` a note goes to `exterior_sun.notes` and to the build warnings. Facades are compared by direction (`S.nearest_axis`). `exterior_sun` carries `elapsed_s` and `candidates_planned`
+(one build line `EXTERIOR_SUN ...`); decision and drop texts carry the first reason and a count (`exterior._first_reason`), the full list stays in `candidates`. `wenart.agent.inspector.exterior_sun` reads the record and `orchestrator/inspector.md`
+lists one line per kept view.
+
+**Files.** `wenart/blender/exterior.py`, `wenart/blender/build.py`, `wenart/schema/contracts.py` (notes, elapsed_s, candidates_planned optional; docstring), `wenart/agent/inspector.py`, `tests/test_looksL2_sun_views_20261213.py` (+7 tests, real19 test extended).
+Tests that fail before and pass after: the aerial gap (6), the log fields, the real19 pairs.
+
+**Measured** (real19, sun 225 deg, 35 deg up, 16 candidates planned, 44 s on a loaded machine). Corner views now stay >= 30 deg from every eye-level view (ext_1 38.0 deg and ext_2 114.9 deg from the frontal view). Only corner 1 gives a sunlit aerial,
+so the aerial stays 16.4 deg from ext_1 and the decision says so. The slot that was ext_3 (corner 4, 29 deg from the frontal view before) is now corner 2 (right facade, 27 % lit): the one shaded view allowed, because no sunlit view shows that facade.
+
+**The merge with L3** changes real13's main facade to +y (the reading's main entrance) and the sun to 45 deg: 6 sunlit views there (the reviewer's trial-merge table). Rule for the merge (the coordinator does it): L2 wins `build.py` / `exterior.py` conflicts, L3's docstring
+sentence is kept, both yaml blocks are kept.
+
+Lesson (text for lessons add, the coordinator numbers it): A "views apart" rule holds between every pair of views of the set, the fixed ones (drawn elevations, the entrance view) and the aerial included, not only among the views the search chooses; and a rule that cannot be met is logged with its gap, never skipped.

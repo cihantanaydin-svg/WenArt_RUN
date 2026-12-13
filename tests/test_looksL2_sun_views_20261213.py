@@ -285,6 +285,84 @@ def test_exterior_sun_of_turns_the_style_azimuth_into_the_building_frame():
     assert B.exterior_sun_of({}, _box()) == {"azimuth_deg": 210.0, "elevation_deg": 35.0}
 
 
+# ---------------------------------------------------------------------------------------------------- views apart (pass 1 of the review)
+@pytest.mark.parametrize("az", [225.0, 45.0, 135.0, 315.0, 0.0, 180.0, 100.0, 260.0])
+def test_no_two_eye_level_views_look_along_one_line(box, az):
+    """The ``view_apart_deg`` rule holds between a corner view and every other eye-level view, the drawn elevations and the
+    frontal view included (review pass 1: it was checked between corner views only)."""
+    plans, _dropped, _log = _plan(box, _sun(az))
+    eye = [p for p in plans if p["view"] in ("corner", "frontal", "elevation")]
+    for i, a in enumerate(eye):
+        for b in eye[i + 1:]:
+            if a["view"] == "corner" or b["view"] == "corner":
+                assert E._view_angle_deg(a, b) >= E.VIEW_APART_DEG - 1e-6, (a["name"], b["name"], az)
+
+
+@pytest.mark.parametrize("az", [225.0, 45.0, 135.0, 315.0, 0.0, 100.0])
+def test_the_aerial_is_apart_from_the_eye_level_views_or_the_farthest(box, az):
+    plans, _dropped, log = _plan(box, _sun(az))
+    aerial = next(p for p in plans if p["view"] == "aerial" and not p.get("site_view"))
+    eye = [p for p in plans if p["view"] in ("corner", "frontal", "elevation")]
+    gap = min(E._view_angle_deg(aerial, v) for v in eye)
+    assert aerial["sun"]["apart_deg"] == pytest.approx(gap, abs=0.1)
+    lit = [c for c in log["candidates"] if c["candidate"].startswith("aerial") and c["status"] == "sunlit"]
+    if any(c["apart_deg"] >= E.VIEW_APART_DEG - 1e-9 for c in lit):
+        assert gap >= E.VIEW_APART_DEG - 0.1                       # a sunlit corner gives an aerial apart: it is the one kept
+    else:
+        assert gap >= max(c["apart_deg"] for c in lit) - 0.1       # else the farthest, and the decision says so
+        assert "farthest" in log["kept"]["ext_5"]
+    assert "degrees from the nearest eye-level view" in log["kept"]["ext_5"] or "farthest" in log["kept"]["ext_5"]
+
+
+def test_a_fixed_view_is_one_of_the_views_the_corners_keep_apart_from(box):
+    """Without the fixed views in ``taken`` the default view of a corner 30 degrees off the main facade stands within 30 degrees
+    of the frontal view; with them it is replaced and the replacement is logged."""
+    plans, _dropped, _log = _plan(box, _sun(225.0))
+    frontal = next(p for p in plans if p["view"] == "frontal")
+    for p in plans:
+        if p["view"] == "corner":
+            assert E._view_angle_deg(p, frontal) >= E.VIEW_APART_DEG - 1e-6, p["name"]
+    plans2, _d, log2 = _plan(box, _sun(225.0), main={"axis": "+x", "direction": (1.0, 0.0), "source": "test"})
+    frontal2 = next(p for p in plans2 if p["view"] == "frontal")
+    assert all(E._view_angle_deg(p, frontal2) >= E.VIEW_APART_DEG - 1e-6 for p in plans2 if p["view"] == "corner")
+
+
+def test_a_fixed_view_that_is_shaded_is_never_dropped_and_the_excess_is_logged(box, monkeypatch):
+    monkeypatch.setattr(E, "SHADED_VIEWS_MAX", 0)
+    plans, _dropped, log = _plan(box, _sun(225.0))
+    shaded_fixed = [p for p in plans if p["view"] in ("frontal", "elevation") and p["sun"]["status"] != "sunlit"]
+    for p in shaded_fixed:
+        assert "never dropped for its light" in p["sun"]["decision"] and "no sunlit view shows" not in p["sun"]["decision"]
+    if log["shaded_views"] > 0:
+        assert log["notes"] and "more than" in log["notes"][0]
+    assert K.check_exterior_sun(log) == []
+
+
+def test_the_log_carries_the_time_the_count_and_short_texts(box):
+    _plans, dropped, log = _plan(box, _sun(225.0))
+    assert log["elapsed_s"] >= 0 and log["candidates_planned"] >= 4 and isinstance(log["notes"], list)
+    for d in dropped:
+        assert len(d["dropped_reason"]) < 700, d["dropped_reason"]
+    assert E._first_reason("a | b | c") == "a (and 2 more)" and E._first_reason("only one") == "only one"
+    assert E._first_reason("x" * 500).endswith("...") and len(E._first_reason("x" * 500)) <= 201
+
+
+def test_the_inspector_lists_one_line_per_kept_view(box, tmp_path):
+    import json
+    from wenart.agent import inspector as INS
+    _plans, _dropped, log = _plan(box, _sun(225.0))
+    (tmp_path / "scene").mkdir()
+    (tmp_path / "scene" / "scene_manifest.json").write_text(json.dumps({"whole_building": {"exterior_sun": log}}))
+    ext = INS.exterior_sun(tmp_path)
+    assert ext and set(ext["kept"]) == set(log["kept"])
+    rec = {"round": 1, "counts": {"seen": 0, "visitor": 0, "fixed": 0, "handed": 0, "open": 0, "dropped": 0, "stale": 0,
+                                  "architect_open": 0, "architect_open_major": 0},
+           "vision": [], "code": [], "dropped": [], "architect_open": [], "model_review": None, "exterior_sun": ext}
+    md = INS.report_md(rec, "p")
+    assert "## The exterior views and the sun" in md and all(f"- {name}: " in md for name in log["kept"])
+    assert INS.exterior_sun(tmp_path / "nowhere") is None
+
+
 # ---------------------------------------------------------------------------------------------------- the contract
 def test_contract_of_the_record():
     _p, _d, log = None, None, {
@@ -331,3 +409,12 @@ def test_real19_set_before_and_after():
     assert {p["name"]: p["sun"]["status"] for p in after if p["view"] == "frontal"} == {"ext_6": "sunlit"}
     assert next(p for p in after if p["view"] == "frontal")["main_facade"] == prep["main_facade"]["axis"]
     assert K.check_exterior_sun(log) == []
+    # review pass 1: on real19 ext_2 stood 29.3 degrees from the frontal view; no corner view is within 30 degrees of an
+    # eye-level view now, and the aerial (only corner 1 is sunlit) carries its gap with the decision that says so
+    eye = [p for p in after if p["view"] in ("corner", "frontal", "elevation")]
+    for i, a in enumerate(eye):
+        for b in eye[i + 1:]:
+            if "corner" in (a["view"], b["view"]):
+                assert E._view_angle_deg(a, b) >= E.VIEW_APART_DEG - 1e-6, (a["name"], b["name"])
+    aerial = next(p for p in after if p["view"] == "aerial" and not p.get("site_view"))
+    assert aerial["sun"]["status"] == "sunlit" and "apart_deg" in aerial["sun"] and log["elapsed_s"] > 0

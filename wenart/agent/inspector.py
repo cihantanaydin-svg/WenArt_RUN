@@ -85,6 +85,21 @@ def architect_open(project_out: Path) -> list[dict]:
     return out
 
 
+def exterior_sun(project_out: Path) -> Optional[dict]:
+    """The exterior views and the sun of the built scene (looks round L2: ``whole_building.exterior_sun`` of
+    ``scene/scene_manifest.json``, ``schema.contracts.check_exterior_sun``): the sun, the main facade, one decision text
+    per kept view and the notes. None without the record (no sun, or no scene)."""
+    try:
+        man = json.loads((Path(project_out) / "scene" / "scene_manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rec = ((man.get("whole_building") or {}) if isinstance(man, dict) else {}).get("exterior_sun")
+    if not isinstance(rec, dict) or not rec.get("kept"):
+        return None
+    return {"sun": rec.get("sun"), "main_facade": rec.get("main_facade"), "kept": rec.get("kept"),
+            "notes": rec.get("notes") or [], "shaded_views": rec.get("shaded_views")}
+
+
 def model_review(project_out: Path) -> Optional[dict]:
     """The review of the 3D model as built (``scene/model_review.json``, ``wenart.blender.model_review``)."""
     try:
@@ -129,7 +144,7 @@ def report(project_out, round_no: int, findings: dict, accepted: list[dict]) -> 
         counts["model_checks"] = {k: v.get("failed") for k, v in (model.get("checks") or {}).items()}
         counts["model_open"] = sum(1 for r in code if str(r.get("check", "")).startswith("M"))
     return {"round": round_no, "counts": counts, "vision": kept, "code": code, "dropped": dropped,
-            "architect_open": arch, "model_review": model}
+            "architect_open": arch, "model_review": model, "exterior_sun": exterior_sun(Path(project_out))}
 
 
 def report_md(rec: dict, project: str = "") -> str:
@@ -155,6 +170,15 @@ def report_md(rec: dict, project: str = "") -> str:
                   + " (M1 doors on their floors, M2 working heights, M3 guards, M4 doors into the air, M5 rain water, "
                     "M6 one door and window language, M7 rooms that make sense, M8 entrances that make sense; "
                     "`scene/model_review.md`).", ""]
+    ext = rec.get("exterior_sun")
+    if isinstance(ext, dict):
+        # looks round L2: the exterior views were chosen with the sun; one line per kept view
+        sun = ext.get("sun") or {}
+        lines += ["## The exterior views and the sun", "",
+                  f"Sun {sun.get('azimuth_deg', '-')} degrees in the building frame, {sun.get('elevation_deg', '-')} degrees "
+                  f"up; main facade {(ext.get('main_facade') or {}).get('axis', '-')}; {ext.get('shaded_views', 0)} shaded "
+                  f"view(s)."] + [f"- {n}: {t}" for n, t in sorted((ext.get("kept") or {}).items())] + \
+                 [f"- note: {t}" for t in ext.get("notes") or []] + [""]
     order = {"critical": 0, "major": 1, "minor": 2}
     rows = sorted(rec["vision"] + rec["code"], key=lambda r: (order.get(r.get("severity"), 3), not r["visitor"]))
     if rows:

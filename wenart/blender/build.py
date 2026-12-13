@@ -2902,6 +2902,12 @@ def main(argv: list[str]) -> int:
                     for name, text in ext_sun_log["kept"].items():
                         if text.startswith(("replaces", "kept")):
                             warnings.append(f"{name}: exterior view chosen with the sun: {text}")
+                    warnings.extend(f"exterior views and the sun: {t}" for t in ext_sun_log.get("notes") or [])
+                    print(f"EXTERIOR_SUN azimuth {ext_sun_log['sun']['azimuth_deg']:g} deg, main facade "
+                          f"{ext_sun_log['main_facade']['axis']}: {len(ext_sun_log['kept'])} view(s) kept, "
+                          f"{len(ext_sun_log['replaced'])} replaced, {ext_sun_log['shaded_views']} shaded; "
+                          f"{ext_sun_log['candidates_planned']} candidate(s) planned in {ext_sun_log['elapsed_s']:g} s",
+                          flush=True)
                 if ext_replayed:
                     for p in ext_plans:
                         p["name"] = p["name"] + EXTRA_CAMERA_SUFFIX

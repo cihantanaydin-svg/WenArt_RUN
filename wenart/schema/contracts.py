@@ -1057,11 +1057,13 @@ SUN_VIEW_STATUSES = ("sunlit", "shaded", "into_sun", "dropped")
 
 def check_exterior_sun(rec) -> list:
     """``whole_building["exterior_sun"]`` of the scene manifest (looks round L2, 13 Dec 2026; written by
-    ``build.main`` from ``exterior.plan_exterior(log=...)``, read by the report and by Argus): the ``sun`` (``azimuth_deg``
+    ``build.main`` from ``exterior.plan_exterior(log=...)``, read by the inspector, ``wenart.agent.inspector.exterior_sun``,
+    which lists one line per kept view in ``orchestrator/inspector.md``): the ``sun`` (``azimuth_deg``
     in the building frame, ``elevation_deg``, a unit ``direction`` of three numbers), the ``thresholds``, the main facade
     the views were framed on (``main_facade.axis``), every candidate view (``candidate`` text, ``status`` one of
     ``SUN_VIEW_STATUSES``, ``outcome`` a non-empty text; a candidate that was not dropped also its ``offset_deg`` and
-    ``sunlit_share``) and, per kept view, the ``kept`` decision text. An empty record (no sun: the set was chosen as
+    ``sunlit_share``) and, per kept view, the ``kept`` decision text; optional: ``notes`` (texts: a fixed view that is shaded beyond the allowance), ``elapsed_s`` and
+    ``candidates_planned`` (numbers). An empty record (no sun: the set was chosen as
     before) holds."""
     if rec in (None, {}):
         return []
@@ -1098,4 +1100,10 @@ def check_exterior_sun(rec) -> list:
     kept = rec.get("kept")
     if not isinstance(kept, dict) or not all(_text(k) and _text(v) for k, v in kept.items()):
         out.append("exterior_sun: kept is not {camera name: decision text}")
+    notes = rec.get("notes")
+    if notes is not None and not (isinstance(notes, list) and all(_text(t) for t in notes)):
+        out.append("exterior_sun: notes is not a list of texts")
+    for key in ("elapsed_s", "candidates_planned"):
+        if rec.get(key) is not None and not _num(rec[key]):
+            out.append(f"exterior_sun: {key} is not a number")
     return out
