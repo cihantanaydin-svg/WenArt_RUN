@@ -692,5 +692,22 @@ def test_an_elevation_never_goes_below_the_policys_lens_to_fit(monkeypatch):
     model = E.build_model(b, b["levels"], None, plan)
     monkeypatch.setitem(S.INFERRED_STREET, "elevation_lens_min_mm", 40.0)      # no candidate fits at 40 mm
     plans, dropped = E.plan_exterior(model, b, b["levels"], plan["plot"], variant="base", main=plan["main_facade"])
-    assert not any(p["view"] == "elevation" for p in plans)
-    assert any(d["view"] == "elevation" and "does not fit at 40 mm" in d["dropped_reason"] for d in dropped)
+    ev = next(p for p in plans if p["view"] == "elevation")                     # a finding, never a shorter lens
+    assert ev["lens_mm"] == 40.0 and "does not fit at 40 mm" in ev["warning"] and "finding" in ev["warning"]
+
+
+def test_a_drawn_elevation_opposite_the_main_facade_keeps_distance_and_lens_with_neighbours_on(monkeypatch):
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    from wenart.blender import exterior as E
+    b = _box()                                                                 # the door is on -y: the main facade
+    b["facade"] = {"elevations": [{"region_id": "r9", "side": "north", "view_bearing_deg": -90.0}]}   # looks -y at the +y face
+    outline, _ = geom2d.wall_outline(b["walls"])
+    plan = S.site_plan(b, b["levels"], outline, "full", options=O.site_options(b, "auto"))
+    assert plan["main_facade"]["axis"] == "-y" and plan["neighbours"]
+    north = Polygon(S.view_corridor(outline, (0.0, 1.0)))
+    assert all(Polygon(nb["polygon"]).intersection(north).area < 0.01 for nb in plan["neighbours"])
+    model = E.build_model(b, b["levels"], None, plan)
+    plans, _d = E.plan_exterior(model, b, b["levels"], plan["plot"], variant="base", main=plan["main_facade"])
+    ev = next(p for p in plans if p["view"] == "elevation")
+    assert ev["lens_mm"] >= S.INFERRED_STREET["elevation_lens_min_mm"] and not ev["warning"]
+    assert ev["position"][1] > 16.0 + 10.0                                     # well in front of the +y face, as without neighbours

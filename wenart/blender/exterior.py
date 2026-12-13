@@ -1057,6 +1057,7 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     pts = building_points(model)
     reasons = []
     best = None                 # (share, k, pos, how, lens, shift_y, target, warn, fill, check) of a share-only fail
+    short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
     for k, (pos, how) in enumerate(candidates):
         inside = model.inside(pos)
         if inside:
@@ -1078,6 +1079,9 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             if lens_max is not None and lens > lens_max:
                 lens = float(lens_max)
             if lens_min is not None and lens < lens_min - 1e-6:        # review pass 3 of L3: never under the policy's lens
+                # the policy's lens is kept and the view cropped: the nearest free distance that does not fit is the
+                # fallback (a finding in the plan's warning), a farther one that fits is taken when there is one
+                short = short or (k, pos, how, aim, lens)
                 reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
                 continue
         check = view_check(model, pos, target, lens, shift_y, aim)
@@ -1089,6 +1093,16 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
         warning = "; ".join([w for w in ([warn] + ([f"moved: {reasons[-1]}"] if reasons else [])) if w]) or None
         return _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
                         check, extra)
+    if short is not None and lens_min is not None:
+        k, pos, how, aim_, need = short
+        lens, shift_y, target, warn = frame(pos, aim_, pts, level=level_cam)
+        lens = float(lens_min)
+        check = view_check(model, pos, target, lens, shift_y, aim_)
+        if check["ok"]:
+            warning = (f"the building does not fit at {lens_min:g} mm from {how}: it needs {need:g} mm; the policy's lens is "
+                       f"kept and the view is cropped (finding, never a shorter lens)")
+            return _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, None,
+                            check, extra)
     if keep_best_share and best is not None:
         share, k, pos, how, lens, shift_y, target, warn, fill, check = best
         kept = SHARE_KEPT_WARNING.format(share=share, floor=MIN_BUILDING_SHARE)

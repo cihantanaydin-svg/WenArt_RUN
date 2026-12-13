@@ -4357,7 +4357,7 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
 # (not restated). ``INFERRED_STREET`` is a copy of the ``inferred_street:`` block of wenart/defaults.yaml (tests pin the two).
 INFERRED_STREET = {"enabled": True, "street_half_length_m": 100.0, "view_corridor_m": 50.0, "start_mismatch_m": 1.0,
                    "route_clear_m": 1.0, "lead_step_m": 0.25, "lead_max_m": 6.0, "goal_inset_m": 1.0, "goal_edge_m": 1.5,
-                   "fence_sight_clear_m": 20.0, "neighbour_plot_top_m": 3.0, "elevation_lens_min_mm": 18.0}
+                   "fence_sight_clear_m": 20.0, "neighbour_plot_top_m": 3.0, "elevation_lens_min_mm": 16.0}
 INFERRED_STREET_RULE = "site.inferred_street"
 
 

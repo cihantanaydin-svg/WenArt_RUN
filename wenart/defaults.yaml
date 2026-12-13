@@ -278,7 +278,7 @@ inferred_street:
   goal_inset_m: 1.0                # a path meets the plot edge square: its last stretch this long
   goal_edge_m: 1.5                 # ... at a point this far from the edge's ends at least
   fence_sight_clear_m: 20.0        # an eye-level exterior view is refused when a neighbour's fence crosses its line to the aim within this distance
-  elevation_lens_min_mm: 18.0      # a drawn elevation's view is never framed with a lens shorter than this (the camera policy's 18 mm): it stands farther back
+  elevation_lens_min_mm: 16.0      # a drawn elevation's view is never framed with a lens shorter than this (the camera policy's floor): a farther place that fits is taken, else the lens is kept and the view cropped (a finding)
   neighbour_plot_top_m: 3.0        # no eye-level exterior camera stands in a neighbouring plot below this height over its ground
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
