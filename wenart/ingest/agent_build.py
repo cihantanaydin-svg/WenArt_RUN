@@ -1097,7 +1097,7 @@ def open_ends_note(lines: list, bridges: list, point, p: dict, subject: int = No
 
 
 def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=(), mpu: Optional[float] = None, info: Optional[dict] = None,
-              snap_m: Optional[float] = None, _walls_only: bool = False) -> tuple:
+              snap_m: Optional[float] = None, _walls_only: bool = False, _cut_with=()) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
     ``[lo, hi]`` m2; ``(None, None, why)`` otherwise.
@@ -1109,7 +1109,8 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
 
     Round S6 (cause 2): two free ends within ``room_face_gap_m`` of each other are bridged (``snap_gaps`` ``gap``: a wall that stops a few decimetres short
     of the wall it belongs to; each bridge in ``info["gap_bridges"]``, the drawn ends kept), and when the walls with the drawn lines hold no closed face round the point (a
-    drawn symbol's arms, a column's cross, cut the network) the built walls alone are tried (``info["built_walls_only"]``: the drawn lines add nothing that closes it)."""
+    drawn symbol's arms, a column's cross, hold the free ends apart) the gaps are bridged on the built walls alone and the drawn lines only cut the face
+    (``info["built_walls_only"]``: a drawn partition or shaft still bounds it, no end moves)."""
     from shapely.geometry import LineString, Point
     from shapely.ops import polygonize, unary_union
 
@@ -1132,14 +1133,18 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
                     duplicates=[{"line": [[round(c, 4) for c in all_lines[d["kept"]][0]], [round(c, 4) for c in all_lines[d["kept"]][1]]],
                                  "duplicates": [[[round(c, 4) for c in all_lines[j][0]], [round(c, 4) for c in all_lines[j][1]]] for j in d["dropped"]]}
                                 for d in dups][:int(p["room_face_duplicates_max"])])
-    faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges])))
+    cut = [LineString([tuple(a[:2]), tuple(b[:2])]) for a, b in _cut_with]
+    faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges] + cut)))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
     if not hit and extra_lines and not _walls_only:
-        again = room_face(building, lid, point, lo, hi, p, (), mpu=mpu, info=info, snap_m=snap_m, _walls_only=True)
+        # the ends of the drawn lines (a symbol's arm, a column's cross) can keep the free wall ends from pairing: the pairing and the bridges are made
+        # on the built walls alone, and the drawn lines then only CUT the face (a drawn partition or shaft still bounds it), never move an end
+        again = room_face(building, lid, point, lo, hi, p, (), mpu=mpu, info=info, snap_m=snap_m, _walls_only=True, _cut_with=extra_lines)
         if again[0] is not None:
             if info is not None:
-                info["built_walls_only"] = f"the {len(all_lines) - len(walls)} drawn wall line(s) hold no closed face round the label with the walls; the walls alone do"
+                info["built_walls_only"] = (f"the {len(all_lines) - len(walls)} drawn wall line(s) hold no closed face round the label together with the walls' own ends; "
+                                            f"the gaps of the walls are bridged on the walls alone and the drawn lines still cut the face")
             return again
     if not hit:
         return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, subject)

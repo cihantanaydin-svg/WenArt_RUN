@@ -172,15 +172,30 @@ def test_s6_cause2_a_drawn_symbol_that_cuts_the_network_does_not_keep_the_built_
     info: dict = {}
     ring, area, why = AB.room_face(b, "L0", (3.0, 2.0), 6.0, 60.0, p, extra_lines=extra, info=info)
     assert ring is not None, why
-    assert "walls alone" in info["built_walls_only"] and len(info["gap_bridges"]) == 1
+    assert "bridged on the walls alone" in info["built_walls_only"] and len(info["gap_bridges"]) == 1
     from wenart.reading_agent import verify as VF
 
-    assert "bridged in the face only" in VF.face_note(info) and "walls alone do" in VF.face_note(info)
+    assert "bridged in the face only" in VF.face_note(info) and "still cut the face" in VF.face_note(info)
     assert "bridged in the face only" in AB.face_evidence(info)
     # the same lines with a face that closes with them keep their drawn lines (no retry)
     b2, extra2 = _room(0.0)
     info2: dict = {}
     assert AB.room_face(b2, "L0", (3.0, 2.0), 6.0, 60.0, p, extra_lines=extra2, info=info2)[0] is not None and "built_walls_only" not in info2
+
+
+def test_s6_review_s4_a_drawn_partition_still_cuts_the_face_the_walls_alone_close():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    b, extra = _room(0.30, arm=0.5)
+    partition = ((4.5, 0.12), (4.5, 4.0))          # a drawn partition the reading did not build, wall to wall
+    info: dict = {}
+    ring, area, why = AB.room_face(b, "L0", (2.0, 2.0), 1.0, 60.0, p, extra_lines=extra + [partition], info=info)
+    assert ring is not None and info.get("built_walls_only"), why
+    whole, a_whole, _ = AB.room_face(b, "L0", (2.0, 2.0), 1.0, 60.0, p, extra_lines=extra, info={})
+    assert a_whole is not None and area < a_whole - 3.0, (area, a_whole)
+    assert all(x <= 4.5 + 1e-6 for x, _ in ring), "the face stops at the drawn partition"
 
 
 # ------------------------------------------------------------------------------------------------------ cause 1: an accepted hull completion is applied
