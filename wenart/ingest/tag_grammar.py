@@ -359,6 +359,12 @@ def join_split(items, text_of, centre_of, height_of, layer_of=lambda t: None, ro
         if texts[0][:1].isalpha() and len(texts) >= 3:
             forms.append(texts[0] + " " + "/".join(texts[1:]))
         forms.append("/".join(texts))
+        # round S6 (cause: a tag whose code stands UNDER its numbers, 'P11' below '373' '205', was never joined): the code is the one
+        # part that starts with a letter; written first it is the same tag. Reading order is only the order of the other forms.
+        codes = [t for t in texts if t[:1].isalpha()]
+        nums = [t for t in texts if not t[:1].isalpha()]
+        if len(codes) == 1 and len(nums) >= 2 and texts[0] != codes[0]:
+            forms.insert(1, codes[0] + " " + "/".join(nums))
         layer = g[0][5]
         text = next((f for f in forms if (t := parse(f, layer, convention)) is not None and not t.ambiguous
                      and TAG_PART_SIZE_CM[0] <= t.w_cm <= TAG_PART_SIZE_CM[1] and TAG_PART_SIZE_CM[0] <= t.h_cm <= TAG_PART_SIZE_CM[2]), None)
