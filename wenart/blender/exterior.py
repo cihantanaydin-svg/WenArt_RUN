@@ -1147,11 +1147,13 @@ def elevation_views(building: dict) -> tuple[list[dict], list[str]]:
 
 
 def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], plot: Sequence = (),
-                  variant: Optional[str] = None) -> tuple[list[dict], list[dict]]:
+                  variant: Optional[str] = None, main: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
     """``(plans, dropped)`` of the exterior cameras of a variant (pure; module docstring). Every record has
     the scene manifest's camera fields (§1.6b row 11): ``kind`` exterior, ``room_id`` / ``level_id`` null,
     ``index``, ``variant``, ``view`` (corner / aerial / elevation), ``sides`` (the ``$defs/side`` names of the
-    facades it looks at), ``region_id`` (the drawn elevation's) and ``dropped_reason`` (null for a plan)."""
+    facades it looks at), ``region_id`` (the drawn elevation's) and ``dropped_reason`` (null for a plan). ``main``: the
+    one main-facade decision of the build (``prep["main_facade"]``, ``site.main_facade``; 13 Dec 2026, looks round L3):
+    the street and the sun use it too; decided here from the model's outline only when not given (tests)."""
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
@@ -1170,7 +1172,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         return [S.side_of(v, north, north_known) for v in _corner_axes(corner, rect)]
 
     terrain = model.terrain or {"kind": "flat", "z": {a: model.z_range[0] for a in S.AXES}}
-    main = S.main_facade(building, levels, terrain, model.outline)
+    main = main or S.main_facade(building, levels, terrain, model.outline)
     md = main["direction"]
     pts_all = building_points(model)
     # fix round after P5 (module docstring): a long, low building's corner and frontal views are framed closer, on

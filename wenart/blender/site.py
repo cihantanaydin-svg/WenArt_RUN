@@ -1549,26 +1549,88 @@ def record_entrances(building: dict, levels: Sequence[dict]) -> Optional[list[di
     return out
 
 
+def reaches_ground(e: dict) -> bool:
+    """Whether an entrance door can be walked to from the ground (pure; 13 Dec 2026, looks round L3): its threshold lies at
+    most ``INFERRED["entrance_max_rise"]`` over the ground outside, or the entrance has a way down (steps, a ramp, a
+    landing or a drive: a ``solution`` other than none). A balcony or terrace door high over the ground with no flight
+    does not reach it."""
+    rec = e.get("record") or {}
+    if float(e.get("rise") or 0.0) <= INFERRED["entrance_max_rise"] + 1e-9:
+        return True
+    return str(rec.get("solution") or "none") not in ("none", "")
+
+
+def longest_facade_direction(outline: Sequence) -> tuple[tuple[float, float], str]:
+    """The outward direction of the outline's longest facade (pure): the oriented rectangle's long sides face along its
+    short axis; of the two sides the one nearer the drawing's front (-Y) is taken (on a tie the plus-X one).
+    ``(direction, source text)``."""
+    v = geom2d.oriented_rectangle(outline)["v"]
+    if abs(v[1]) > 1e-9:
+        d = v if v[1] < 0 else (-v[0], -v[1])
+    else:
+        d = v if v[0] >= 0 else (-v[0], -v[1])
+    return (round(d[0], 6), round(d[1], 6)), "the longest facade (no entrance door at grade and no outside opening)"
+
+
 def main_facade(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
                 outlines: Optional[dict] = None) -> dict:
-    """The main (entrance) facade (pure; docs/milestone11.md §4.1 X6, X7, §7): the side with the most entrance
-    doors, else the one with the most outside openings, else the drawing's front (-Y). ``{"axis", "direction",
-    "source", "opening_ids"}``."""
+    """The main (entrance) facade: the ONE decision the street, the sun and the exterior cameras share (pure;
+    docs/milestone11.md §4.1 X6, X7, §7; 13 Dec 2026, looks round L3). In this order: (1) the entrance the reading marks
+    ``main`` (``site.entrances``: ``main: true``, its ``main_reason``); (2) the side with the most entrance doors that
+    reach the ground (``reaches_ground``: a balcony door high up with no flight is no entrance); (3) the side with the
+    most outside openings; (4) the outline's longest facade; (5) the drawing's front (-Y) when there is no outline.
+    ``{"axis", "direction", "source", "opening_ids", "decided_by", "reason"}``; the caller logs it in ``assumed``."""
     ents = entrances(building, levels, terrain, outline, outlines) if len(outline) >= 3 else []
-    counts: dict[str, list[str]] = {}
-    source = "entrance doors"
+    order = ("-y", "+y", "-x", "+x")
+
+    def pick(counts: dict) -> str:
+        return max(counts, key=lambda k: (len(counts[k]), -order.index(k)))
+
+    def done(axis: str, ids: list, source: str, by: str, why: str) -> dict:
+        rec = {"axis": axis, "direction": AXES[axis], "source": source, "opening_ids": ids, "decided_by": by,
+               "reason": why}
+        from wenart.schema import contracts as K          # three stages read it: its contract
+
+        K.enforce(K.check_main_facade(rec), "site.main_facade")
+        return rec
+
+    marked = [e for e in ents if (e.get("record") or {}).get("main")]
+    if marked:
+        counts: dict[str, list[str]] = {}
+        for e in marked:
+            counts.setdefault(e["axis"], []).append(e["opening_id"])
+        axis = pick(counts)
+        e0 = next(e for e in marked if e["axis"] == axis)
+        note = (e0.get("record") or {}).get("main_reason") or "marked main by the reading"
+        return done(axis, counts[axis], "the reading's main entrance", "reading_main_entrance",
+                    f"the reading marks {', '.join(counts[axis])} as the main entrance ({note}): the {axis} facade")
+    counts = {}
+    skipped = []
     for e in ents:
-        counts.setdefault(e["axis"], []).append(e["opening_id"])
-    if not counts and len(outline) >= 3:
-        source = "most outside openings (no entrance door at grade)"
+        if reaches_ground(e):
+            counts.setdefault(e["axis"], []).append(e["opening_id"])
+        else:
+            skipped.append(e["opening_id"])
+    if counts:
+        axis = pick(counts)
+        return done(axis, counts[axis], "entrance doors", "entrance_doors",
+                    f"the {axis} facade has the most entrance doors that reach the ground ({len(counts[axis])})"
+                    + (f"; {', '.join(skipped)} open high over the ground with no way down and do not count"
+                       if skipped else ""))
+    if len(outline) >= 3:
         for rec in outer_openings(building, levels, outline, outlines):
             counts.setdefault(rec["axis"], []).append(rec["opening"]["id"])
-    if not counts:
-        return {"axis": "-y", "direction": AXES["-y"], "source": "assumed: the drawing's front (no outside opening)",
-                "opening_ids": []}
-    order = ("-y", "+y", "-x", "+x")
-    axis = max(counts, key=lambda k: (len(counts[k]), -order.index(k)))
-    return {"axis": axis, "direction": AXES[axis], "source": source, "opening_ids": counts[axis]}
+    if counts:
+        axis = pick(counts)
+        return done(axis, counts[axis], "most outside openings (no entrance door at grade)", "outside_openings",
+                    f"no entrance door reaches the ground: the {axis} facade has the most outside openings "
+                    f"({len(counts[axis])})")
+    if len(outline) >= 3:
+        d, source = longest_facade_direction(outline)
+        axis = nearest_axis(d)
+        return done(axis, [], source, "longest_facade", f"no entrance door and no outside opening: {source} ({axis})")
+    return done("-y", [], "assumed: the drawing's front (no outside opening)", "drawing_front",
+                "no outline: the drawing's front (-y) is assumed")
 
 
 def inferred_plot(outline: Sequence[Sequence[float]], margin: float = INFERRED["plot_margin"]) -> list:
@@ -3180,7 +3242,7 @@ def space_paths(spaces: Sequence[dict]) -> tuple[list[dict], dict]:
 def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
                   outlines: Optional[dict], plot: Sequence, plot_source: str, options: dict,
                   drawn_trees: bool, spaces: Sequence[dict] = (), stops: Sequence[dict] = (),
-                  street: Optional[dict] = None) -> dict:
+                  street: Optional[dict] = None, main: Optional[dict] = None) -> dict:
     """What the build adds where the documents are silent (pure; docs/milestone11.md §1.1 E11, §7, CLAUDE.md
     evidence rules: every item ``inferred`` and listed): the plot (``inferred_plot`` when none is drawn), the
     entrances with their steps, the paths, the boundary (hedge or fence on an inferred plot), the trees (when
@@ -3192,10 +3254,12 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
     ``members``; ``entrance_groups`` lists the groups; the members get no path of their own).
     13 Dec 2026 (looks round L3): ``street`` (``street_side``, the street inferred where no drive or street is drawn)
     is returned as ``street``, and an entrance whose straight way out does not meet the street's plot edge gets a path
-    round the building to it (``street_paths``; ``routed``)."""
+    round the building to it (``street_paths``; ``routed``), and an entrance on the street's side that cannot be reached
+    (a door high over the ground with no flight) is a finding (``unreachable``, ``warnings``). ``main``: the one
+    main-facade decision of ``site_plan`` (``main_facade``; computed here when not given)."""
     out = {"plot": list(plot), "plot_inferred": False, "main": None, "entrances": [], "steps": [], "paths": [],
            "boundary": [], "trees": [], "assumed": [], "warnings": [], "tree_stats": None, "entrance_groups": [],
-           "pads": [], "street": street}
+           "pads": [], "street": street, "unreachable": []}
     if len(outline) < 3:
         return out
     if not plot:
@@ -3204,7 +3268,7 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
         out["assumed"].append({"field": "plot", "value": [[round(x, 3), round(y, 3)] for x, y in out["plot"]],
                                "reason": f"no site plan: the plot is the outline's rectangle + "
                                          f"{INFERRED['plot_margin']:g} m (inferred)"})
-    out["main"] = main_facade(building, levels, terrain, outline, outlines)
+    out["main"] = main or main_facade(building, levels, terrain, outline, outlines)
     ents = entrances(building, levels, terrain, outline, outlines)
     # 30 Oct 2026 (lesson UL203): a flush entrance gets a step up into the house (or a level threshold), unless the
     # documents give its level
@@ -3216,6 +3280,33 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
                 out["assumed"].append({"field": f"threshold:{e['opening_id']}", "value": "as drawn",
                                        "reason": th["reason"]})
     out["entrances"] = [{k: (list(v) if isinstance(v, tuple) else v) for k, v in e.items()} for e in ents]
+    if street is not None:
+        # 13 Dec 2026 (looks round L3): an entrance on the street's side that cannot be reached is a finding, never silence
+        ring = geom2d.ccw(out["plot"])
+        side = _edge_of(ring, street["edge_a"], street["edge_b"])
+        for e in ents:
+            hit = _ray_to_edge(tuple(e["centre"]), tuple(e["outward"]), ring)
+            if reaches_ground(e) or hit is None or hit[1] != side:
+                continue
+            onto = (e.get("record") or {}).get("onto")
+            why = (f"entrance {e['opening_id']} faces the street but its threshold stands {float(e['rise']):.2f} m over "
+                   f"the ground{f' (it opens onto {onto})' if onto else ''} and no flight leads down: it cannot be "
+                   f"reached from the street (visitor check Q9, entrances; {INFERRED_STREET_RULE}; inferred)")
+            out["unreachable"].append({"opening_id": e["opening_id"], "rise": round(float(e["rise"]), 3), "onto": onto,
+                                       "reason": why})
+            out["warnings"].append(why)
+            out["assumed"].append({"field": f"entrance_unreachable:{e['opening_id']}", "value": round(float(e["rise"]), 3),
+                                   "reason": why})
+        if ents and not any(reaches_ground(e) for e in ents):
+            why = ("no entrance door reaches the ground: the street leads to no door (visitor check Q9, entrances; "
+                   f"{INFERRED_STREET_RULE}; inferred)")
+            out["warnings"].append(why)
+            out["assumed"].append({"field": "entrance_unreachable", "value": None, "reason": why})
+        if not ents:
+            why = (f"no entrance door is drawn at grade: the street at the {street['axis']} edge leads to no door "
+                   f"(visitor check Q9, entrances; {INFERRED_STREET_RULE}; inferred)")
+            out["warnings"].append(why)
+            out["assumed"].append({"field": "entrance_unreachable", "value": None, "reason": why})
     # 26 Oct 2026 (real06): the entrances are laid out together: doors whose steps would meet share one platform and
     # one flight, a ramp keeps clear of the other doors (entrance_layout)
     layout = entrance_layout(ents, outline)
@@ -3276,7 +3367,8 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
             around = [outline] + [q for q in (outlines or {}).values() if len(q or []) >= 3] \
                 + [s["polygon"] for s in stops if s.get("kind") == "building"]
             out["paths"] += street_paths(routed_ents, all_steps, out["plot"], street, around,
-                                         stops=[s for s in stops if s.get("kind") != "building"], dropped=dropped)
+                                         stops=[s for s in stops if s.get("kind") != "building"], dropped=dropped,
+                                         terrain=terrain)
         for p in out["paths"]:
             end = p.get("ends_at")
             out["assumed"].append({"field": f"path:{','.join(p['opening_ids'])}", "value": p["length"],
@@ -3289,8 +3381,16 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
                                               + (f"the {end['id']} it arrives at" if end and end["kind"] == "surface"
                                                  else f"the front of {end['id']} (it never runs into a building)"
                                                  if end else "the plot edge") + " (inferred)")})
+        facing = {e["opening_id"] for e in every} if street is not None else set()
         for d in dropped:
+            if street is not None and not d.get("finding") and facing & set(d["opening_ids"]):
+                # a door that faces the street and gets no path is a finding, never silence (visitor check Q9)
+                d["finding"] = True
+                d["reason"] += (f"; {', '.join(d['opening_ids'])} faces the street and no path leads from the street to "
+                                f"it (visitor check Q9, entrances; {INFERRED_STREET_RULE})")
             out["assumed"].append({"field": f"path:{','.join(d['opening_ids'])}", "value": None, "reason": d["reason"]})
+            if d.get("finding"):
+                out["warnings"].append(d["reason"])
         out["paths_dropped"] = dropped
     kind = options.get("fence", "hedge")
     if out["plot_inferred"] and kind in ("hedge", "fence"):
@@ -4023,10 +4123,12 @@ def _edge_of(plot: Sequence, a, b, tol: float = 0.05) -> Optional[int]:
     return None
 
 
-def _edge_street(plot: Sequence, j: int) -> tuple:
+def _edge_street(plot: Sequence, j: int, half: Optional[float] = None) -> tuple:
     """The street along edge ``j`` of the counter-clockwise ``plot`` (pure; ``ROADS``, ``STREET``): ``(carriageway
     polygon, {"line", "lamp_side", "kind"}, edge direction, edge outside)``: ``street_w_m`` wide, its near side
-    ``pave_m`` out from the edge (the pavement lies between), 1000 m long each way."""
+    ``pave_m`` out from the edge (the pavement lies between). The street of a drive runs 1000 m each way from the edge's
+    start; the inferred street (``half`` given: ``INFERRED_STREET["street_half_length_m"]``) ``half`` metres each way
+    from the middle of the edge."""
     from shapely.geometry import LineString, Polygon
 
     pave, sw = STREET["pave_m"], ROADS["street_w_m"]
@@ -4034,7 +4136,9 @@ def _edge_street(plot: Sequence, j: int) -> tuple:
     ln = G.distance(pa, pb) or 1.0
     eu = ((pb[0] - pa[0]) / ln, (pb[1] - pa[1]) / ln)
     eo = (eu[1], -eu[0])                                    # the plot edge's outside
-    far = 1000.0
+    far = 1000.0 if half is None else float(half)
+    if half is not None:
+        pa = ((pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0)
     q0 = (pa[0] + eo[0] * pave, pa[1] + eo[1] * pave)       # the carriageway's near edge (UL196: its pavement)
     street = Polygon([(q0[0] - eu[0] * far, q0[1] - eu[1] * far), (q0[0] + eu[0] * far, q0[1] + eu[1] * far),
                       (q0[0] + eu[0] * far + eo[0] * sw, q0[1] + eu[1] * far + eo[1] * sw),
@@ -4093,7 +4197,7 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
     for sd in seeds:
         j = _edge_of(plot, sd["edge_a"], sd["edge_b"])
         if j is not None:
-            street, line, _eu, _eo = _edge_street(plot, j)
+            street, line, _eu, _eo = _edge_street(plot, j, INFERRED_STREET["street_half_length_m"])
             streets.append(street)
             lines.append(line)
     seeded = bool(seeds) and not links
@@ -4174,60 +4278,74 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
 # inferred: along the plot edge in front of the main (entrance) facade, else the side most openings face, else the longest
 # facade, with its pavement, kerbs, centre line and lamps (``outside_roads`` ``seeds``), the fenced neighbouring plots and
 # their houses (``neighbour_plots``, ``neighbour_houses``), and a paved path from every entrance at grade to the street's
-# pavement (``street_paths``, round past the building). A drawn drive, street or plot keeps winning. The street's width and
-# its pavement are ``ROADS["street_w_m"]`` and ``STREET["pave_m"]``, the plot's margin ``INFERRED["plot_margin"]``; a copy of
-# them with the routing thresholds is the ``inferred_street:`` block of wenart/defaults.yaml (tests pin the two).
-INFERRED_STREET = {"enabled": True, "street_w_m": ROADS["street_w_m"], "pave_m": STREET["pave_m"],
-                   "plot_margin_m": INFERRED["plot_margin"], "route_clear_m": 1.0, "lead_step_m": 0.25, "lead_max_m": 6.0,
-                   "goal_inset_m": 1.0, "goal_edge_m": 1.5}
+# pavement (``street_paths``, round past the building). What is drawn wins: a drive that joins the plot edge makes the
+# street (``outside_roads``), a drive that stops short of the edge points the street at its edge, the drawn plot is the plot
+# edge (the building JSON has no other road: site areas are parking, garden, paving, pool, terrace, other). The street's
+# width and its pavement are ``ROADS["street_w_m"]`` and ``STREET["pave_m"]``, the plot's margin ``INFERRED["plot_margin"]``
+# (not restated). ``INFERRED_STREET`` is a copy of the ``inferred_street:`` block of wenart/defaults.yaml (tests pin the two).
+INFERRED_STREET = {"enabled": True, "street_half_length_m": 100.0, "view_corridor_m": 50.0, "start_mismatch_m": 1.0,
+                   "route_clear_m": 1.0, "lead_step_m": 0.25, "lead_max_m": 6.0, "goal_inset_m": 1.0, "goal_edge_m": 1.5}
 INFERRED_STREET_RULE = "site.inferred_street"
 
 
-def longest_facade_direction(outline: Sequence) -> tuple[tuple[float, float], str]:
-    """The outward direction of the outline's longest facade (pure): the oriented rectangle's long sides face along its
-    short axis; of the two sides the one nearer the drawing's front (-Y) is taken (on a tie the plus-X one).
-    ``(direction, source text)``."""
-    v = geom2d.oriented_rectangle(outline)["v"]
-    if abs(v[1]) > 1e-9:
-        d = v if v[1] < 0 else (-v[0], -v[1])
-    else:
-        d = v if v[0] >= 0 else (-v[0], -v[1])
-    return (round(d[0], 6), round(d[1], 6)), "the longest facade (no entrance door at grade and no outside opening)"
-
-
-def street_side(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
-                outlines: Optional[dict], plot: Sequence) -> Optional[dict]:
-    """Which edge of the plot the inferred street runs along (pure; ``INFERRED_STREET``): the edge a ray from the
-    outline's centre leaves the plot by, along the main facade's direction (``main_facade``: the side with the most
-    entrance doors, else the most outside openings; the longest facade when the plan draws neither). ``{"rule", "edge"
-    (index in the counter-clockwise plot), "edge_a", "edge_b", "direction", "axis", "source", "opening_ids", "reason"}``
-    or None (the switch off, no outline or plot, or no edge in that direction)."""
+def street_side(main: dict, outline: Sequence[Sequence[float]], plot: Sequence,
+                dead_ends: Sequence[dict] = ()) -> Optional[dict]:
+    """Which edge of the plot the inferred street runs along (pure; ``INFERRED_STREET``). ``main``: the one main-facade
+    decision (``main_facade``, taken once by ``site_plan`` and stored as ``prep["main_facade"]``; the street never decides
+    it again). A drawn drive that stops short of the plot's edge (``dead_ends`` of ``road_dead_ends``, farther than
+    ``ROADS["link_m"]``) points the street at the edge it leads to; else the street runs along the edge a ray from the
+    outline's centre leaves the plot by, along the main facade's direction. ``{"rule", "edge" (index in the
+    counter-clockwise plot), "edge_a", "edge_b", "direction", "axis", "source", "decided_by", "opening_ids", "reason"}`` or
+    None (the switch off, no outline or plot, or no edge in that direction)."""
     cfg = INFERRED_STREET
-    if not cfg["enabled"] or len(outline) < 3 or len(plot or []) < 3:
+    if not cfg["enabled"] or len(outline) < 3 or len(plot or []) < 3 or not main:
         return None
-    main = main_facade(building, levels, terrain, outline, outlines)
-    direction, source, ids = main["direction"], main["source"], list(main["opening_ids"])
-    if not ids:
-        direction, source = longest_facade_direction(outline)
     ring = geom2d.ccw(plot)
-    c = G.polygon_centroid(outline)
-    hit = _ray_to_edge(c, direction, ring)
-    if hit is None:
-        return None
-    j = hit[1]
+    pointed = None
+    for e in dead_ends:                       # a drawn drive keeps winning: the street goes where it points
+        hit = _ray_to_edge(e["mid"], e["out"], ring)
+        if hit is not None and (pointed is None or hit[0] < pointed[0][0]):
+            pointed = (hit, e)
+    if pointed is not None:
+        (dist, j), e = pointed
+        direction = e["out"]
+        ids: list = []
+        by = "drawn_drive"
+        source = (f"the drawn drive {e['platform']} points at this edge ({dist:.1f} m short of it, more than the "
+                  f"{ROADS['link_m']:g} m a drive is joined over)")
+    else:
+        direction, source, ids, by = main["direction"], main["source"], list(main["opening_ids"]), main["decided_by"]
+        hit = _ray_to_edge(G.polygon_centroid(outline), direction, ring)
+        if hit is None:
+            return None
+        j = hit[1]
     a, b = ring[j], ring[(j + 1) % len(ring)]
     axis = nearest_axis(direction)
     rec = {"rule": INFERRED_STREET_RULE, "edge": j, "edge_a": [round(a[0], 4), round(a[1], 4)],
-            "edge_b": [round(b[0], 4), round(b[1], 4)], "direction": [round(direction[0], 4), round(direction[1], 4)],
-            "axis": axis, "source": source, "opening_ids": ids,
-            "reason": (f"no drive and no street drawn: a {cfg['street_w_m']:g} m street with a {cfg['pave_m']:g} m "
-                       f"pavement on each side runs along the plot edge in front of the main facade ({axis}; {source}); "
-                       f"a path leads from it to each entrance at grade, fenced neighbouring plots with houses stand "
-                       f"around (looks round L3; inferred)")}
+           "edge_b": [round(b[0], 4), round(b[1], 4)], "direction": [round(direction[0], 4), round(direction[1], 4)],
+           "axis": axis, "source": source, "decided_by": by, "opening_ids": ids,
+           "reason": (f"no drive reaches the plot and no street is drawn: a {ROADS['street_w_m']:g} m street with a "
+                      f"{STREET['pave_m']:g} m pavement on each side, {cfg['street_half_length_m']:g} m each way, runs "
+                      f"along the plot edge in front of the main facade ({axis}; {source}); a path leads from it to "
+                      f"each entrance at grade, fenced neighbouring plots with houses stand around (looks round L3; "
+                      f"inferred)")}
     from wenart.schema import contracts as K              # a record the build and the report read: its contract
 
     K.enforce(K.check_inferred_street(rec), "site.street_side")
     return rec
+
+
+def view_corridor(outline: Sequence, direction: Sequence[float], length_m: Optional[float] = None) -> list:
+    """The strip in front of the main facade the exterior views look through (pure; ``INFERRED_STREET``): as wide as the
+    outline across the facade, ``view_corridor_m`` out from its front. No neighbouring house stands in it (the frontal
+    view and the corner views stand in it and look back at the building)."""
+    length = float(INFERRED_STREET["view_corridor_m"] if length_m is None else length_m)
+    u = (float(direction[0]), float(direction[1]))
+    w = (-u[1], u[0])
+    along = [p[0] * u[0] + p[1] * u[1] for p in outline]
+    across = [p[0] * w[0] + p[1] * w[1] for p in outline]
+    a0, a1, c0, c1 = max(along), max(along) + length, min(across), max(across)
+    return geom2d.ccw([(u[0] * a + w[0] * c, u[1] * a + w[1] * c) for a, c in ((a0, c0), (a1, c0), (a1, c1), (a0, c1))])
 
 
 def _route_nodes(obstacle, plot_inner) -> list[tuple[float, float]]:
@@ -4305,14 +4423,19 @@ def street_route(start, out_dir, goal, goal_out, obstacle, plot_poly) -> Optiona
 
 
 def street_paths(ents: Sequence[dict], steps: dict, plot: Sequence, street: dict, obstacle_polys: Sequence,
-                 stops: Sequence[dict] = (), dropped: Optional[list] = None) -> list[dict]:
+                 stops: Sequence[dict] = (), dropped: Optional[list] = None,
+                 terrain: Optional[dict] = None) -> list[dict]:
     """The paths from the entrances whose straight way out does not meet the street's plot edge, round the building to
     that edge (pure; ``INFERRED_STREET``): each ``{"opening_ids", "polygon", "outward", "length", "width", "routed":
-    True, "route", "ends_at"}`` like ``entrance_paths`` (a path that arrives at a surface ends there; one shorter than
-    ``PATH_STOP["min_m"]``, or with no way round, is not made: ``dropped`` gets the door and the reason). The path
-    leaves from the end of the entrance's steps and ends square on the plot edge."""
-    from shapely.geometry import LineString, Point, Polygon
+    True, "route", "areas", "ends_at"}``. The route is built as straight legs with a level landing at each bend
+    (``architect.path_areas``: one path area per leg), so ``grading.graded_paths`` steps or slopes and pins every leg
+    (a bent polygon is not a strip and was draped as drawn). A path that arrives at a surface ends there; one shorter than
+    ``PATH_STOP["min_m"]``, one with no way round, and one whose start lies more than ``start_mismatch_m`` over or
+    under the door's ground (a door below the ground, a balcony door: the steps cannot bridge it) is not made:
+    ``dropped`` gets the door, the reason and ``finding: True`` (the site plan lists it as a warning)."""
+    from shapely.geometry import LineString, Polygon
     from shapely.ops import substring, unary_union
+    from wenart.blender import architect as AR
     from wenart.schema import contracts as K
 
     cfg = INFERRED_STREET
@@ -4330,6 +4453,20 @@ def street_paths(ents: Sequence[dict], steps: dict, plot: Sequence, street: dict
         out_dir = tuple(st.get("path_dir") or e["outward"])
         start = (face[0] + out_dir[0] * st["end"], face[1] + out_dir[1] * st["end"])
         ids = list(st.get("doors") or [e["opening_id"]])
+
+        def drop(why: str, stop=None) -> None:
+            if dropped is not None:
+                dropped.append({"opening_ids": ids, "stop": stop, "reason": why, "finding": True})
+
+        if terrain:
+            z0, zd = ground_z(terrain, start[0], start[1]), float(e.get("ground_z") if e.get("ground_z") is not None
+                                                                   else e.get("bottom") or 0.0)
+            if abs(z0 - zd) > cfg["start_mismatch_m"] + 1e-9:
+                drop(f"no path to the street from {', '.join(ids)}: the ground at the end of its steps lies {z0:.2f} m "
+                     f"against {zd:.2f} m at the door ({abs(z0 - zd):.2f} m apart, more than the "
+                     f"{cfg['start_mismatch_m']:g} m the steps bridge): a door below or high over the ground, no way "
+                     f"to the street ({INFERRED_STREET_RULE}; inferred)")
+                continue
         # the goal: the plot edge's point nearest the start, kept ``goal_edge_m`` off its ends
         ex, ey = eb[0] - ea[0], eb[1] - ea[1]
         ln = math.hypot(ex, ey) or 1.0
@@ -4338,39 +4475,41 @@ def street_paths(ents: Sequence[dict], steps: dict, plot: Sequence, street: dict
         goal = (ea[0] + ex / ln * t, ea[1] + ey / ln * t)
         route = street_route(start, out_dir, goal, so, obstacle, plot_poly)
         if route is None:
-            if dropped is not None:
-                dropped.append({"opening_ids": ids, "stop": None,
-                                "reason": f"no path to the street: no way from the entrance round the building to the "
-                                          f"plot edge in front of the main facade ({INFERRED_STREET_RULE}; inferred)"})
+            drop(f"no path to the street from {', '.join(ids)}: no way from the entrance round the building to the plot "
+                 f"edge in front of the main facade ({INFERRED_STREET_RULE}; inferred)")
             continue
         line = LineString(route)
         # a path ends where it arrives at another surface (a terrace, a parking), as ``path_stop``
-        live = [s for s in stops if len(s.get("polygon") or []) >= 3 and not G.point_in_polygon(route[0], s["polygon"])
-                and not G.point_in_polygon(route[1], s["polygon"])]
+        live = [q for q in stops if len(q.get("polygon") or []) >= 3 and not G.point_in_polygon(route[0], q["polygon"])
+                and not G.point_in_polygon(route[1], q["polygon"])]
         end_at, hit = line.length, None
         pos = PATH_STOP["sample_m"]
         while pos < line.length and live:
             q = line.interpolate(pos)
-            hit = next((s for s in live if G.point_in_polygon((q.x, q.y), s["polygon"])), None)
+            hit = next((x for x in live if G.point_in_polygon((q.x, q.y), x["polygon"])), None)
             if hit is not None:
                 end_at = min(line.length, pos + PATH_STOP["overlap_m"])
                 break
             pos += PATH_STOP["sample_m"]
         if hit is not None and end_at < PATH_STOP["min_m"]:
-            if dropped is not None:
-                dropped.append({"opening_ids": ids, "stop": hit["id"],
-                                "reason": f"no path: {hit['kind']} {hit['id']} stands {end_at:.1f} m out from the door's "
-                                          f"steps (lesson UL129; inferred)"})
+            drop(f"no path: {hit['kind']} {hit['id']} stands {end_at:.1f} m out from the door's steps (lesson UL129; "
+                 f"inferred)", stop=hit["id"])
             continue
         if hit is not None:
             line = substring(line, 0.0, end_at)
-        poly = line.buffer(half, cap_style=2, join_style=2, mitre_limit=2.0)
-        if poly.geom_type != "Polygon" or poly.is_empty:
+        pts = [tuple(c) for c in line.coords]
+        why = (f"a paved path of {line.length:.1f} m from the entrance round the building to the street's pavement, "
+               f"straight legs with a level landing at each bend ({INFERRED_STREET_RULE}; inferred)")
+        areas = AR.path_areas(f"street_{'_'.join(ids)}", pts, half, why, end_extend=False, start_back=0.0)
+        if not areas:
             continue
-        ring_pts = geom2d.ccw(geom2d.clean_polygon([tuple(c) for c in list(poly.exterior.coords)[:-1]]))
+        merged = unary_union([Polygon(a["polygon"]) for a in areas])
+        if merged.geom_type != "Polygon" or merged.is_empty:
+            continue
+        ring_pts = geom2d.ccw(geom2d.clean_polygon([tuple(c) for c in list(merged.exterior.coords)[:-1]]))
         rec = {"opening_ids": ids, "outward": [so[0], so[1]], "polygon": ring_pts, "length": round(line.length, 3),
                "width": round(2 * half, 3), "routed": True, "rule": INFERRED_STREET_RULE,
-               "route": [[round(x, 3), round(y, 3)] for x, y in line.coords],
+               "route": [[round(x, 3), round(y, 3)] for x, y in pts], "areas": areas,
                **({"ends_at": {"kind": hit["kind"], "id": hit["id"]}} if hit is not None else {})}
         K.enforce(K.check_routed_path(rec, f"path {','.join(ids)}"), "site.street_paths")
         out.append(rec)
@@ -4509,13 +4648,15 @@ def _front_edge(nb: dict, keep_out: Sequence) -> int:
 
 
 def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequence = (), avoid: Sequence = (),
-                     cfg: Optional[dict] = None) -> dict:
+                     cfg: Optional[dict] = None, view_free: Sequence = ()) -> dict:
     """The house massing on each neighbour plot (pure; the comment above ``NEIGHBOUR_HOUSES``): ``{"houses": [{"id",
     "plot", "footprint" (4 corners, counter-clockwise), "front" [a, b], "facing" (unit, out of the front), "width_m",
     "depth_m", "storeys", "roof" (gable | flat), "pitch_deg", "setback_m", "base_z", "ground_z", "eave_z", "top_z",
     "axes" {"u", "n", "origin"}, "facade", "roof_look", "window", "inferred", "source", "context", "hidden_rays",
     "reason"}], "skipped": [{"plot", "reason"}], "reason"}``. ``keep_out``: polygons no house comes within ``clear_m`` of
-    (our plot, the building, the copies); ``avoid``: polygons a house never covers (the trees' crowns)."""
+    (our plot, the building, the copies); ``avoid``: polygons a house never covers (the trees' crowns);
+    ``view_free`` (13 Dec 2026, looks round L3: ``view_corridor``): polygons a house never covers, the strip the exterior
+    views look through (a house is moved along its plot's front or left out, with the reason)."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
@@ -4524,6 +4665,8 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     ours_u = unary_union(ours).buffer(float(c["clear_m"]), join_style=2) if ours else None
     blocks = [Polygon(p) for p in avoid if len(p or []) >= 3]
     blocks_u = unary_union(blocks).buffer(float(c["tree_clear_m"])) if blocks else None
+    free = [Polygon(p) for p in view_free if len(p or []) >= 3]
+    free_u = unary_union(free) if free else None
     houses, skipped = [], []
     tan_p = math.tan(math.radians(float(c["pitch_deg"])))
     for k, nb in enumerate(neighbours):
@@ -4571,6 +4714,9 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
                     continue
                 if blocks_u is not None and blocks_u.intersects(foot):
                     why = "a tree stands where the house would go"
+                    continue
+                if free_u is not None and free_u.intersects(foot):
+                    why = "it would stand in the strip in front of the main facade that the exterior views look through"
                     continue
                 found = (rect, w, d, sc)
                 break
@@ -4729,7 +4875,7 @@ def extend_drives(pfs: Sequence[dict], links: Sequence[dict]) -> list[str]:
 
 
 def inferred_forecourt(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
-                       outlines: Optional[dict], plot: Sequence) -> Optional[dict]:
+                       outlines: Optional[dict], plot: Sequence, main: Optional[dict] = None) -> Optional[dict]:
     """real10 (1 Nov 2026, lesson UL252: no site drawn: an inferred street, pavement, entrance and planting): the
     paved forecourt of the main entrance (the widest entrance door on the main facade, ``main_facade``) from the
     facade to the inferred plot's edge, ``FORECOURT["width"]`` (the door + 1 m a side, within the bounds), where the
@@ -4738,7 +4884,7 @@ def inferred_forecourt(building: dict, levels: Sequence[dict], terrain: dict, ou
     if len(outline) < 3 or len(plot or []) < 3:
         return None
     ents = entrances(building, levels, terrain, outline, outlines)
-    main = main_facade(building, levels, terrain, outline, outlines)
+    main = main or main_facade(building, levels, terrain, outline, outlines)
     pick = [e for e in ents if e["axis"] == main["axis"]] or ents
     if not pick:
         return None
@@ -4768,17 +4914,24 @@ def inferred_forecourt(building: dict, levels: Sequence[dict], terrain: dict, ou
 FORECOURT = {"width": (3.0, 8.0)}
 
 
+def drawn_surfaces(site: dict) -> list[dict]:
+    """The site's drawn paving, parking and pools as surfaces for ``road_dead_ends`` (pure): ``[{"id", "kind", "polygon"}]``
+    (``PLATFORM_KINDS``)."""
+    surf = []
+    for key in ("paving", "parking", "pools"):
+        for a in _built(site.get(key)):
+            if len(a.get("polygon") or []) >= 3:
+                surf.append({"id": str(a.get("id")), "kind": PLATFORM_KINDS[key], "polygon": geom2d.ccw(a["polygon"])})
+    return surf
+
+
 def with_outside_roads(site: dict, plot: Sequence, extent: Sequence, outline: Sequence = (),
                        copy_holes: Sequence = (), extra: Sequence[dict] = (),
                        seeds: Sequence[dict] = ()) -> tuple[dict, dict]:
     """``(site, roads)`` (pure; lesson UL162): the site's drawn paving, parking and pools as surfaces, their road dead
     ends (``outside_roads``), and a copy of ``site`` whose parking areas have grown by their links to the plot's
     edge (``extend_drives``); ``site`` itself is unchanged."""
-    surf = []
-    for key in ("paving", "parking", "pools"):
-        for a in _built(site.get(key)):
-            if len(a.get("polygon") or []) >= 3:
-                surf.append({"id": str(a.get("id")), "kind": PLATFORM_KINDS[key], "polygon": geom2d.ccw(a["polygon"])})
+    surf = drawn_surfaces(site)
     surf.extend(dict(x) for x in extra)              # real10: the inferred forecourt, a way in from the street
     roads = outside_roads(surf, plot, extent, outline, copy_holes, seeds=seeds)
     if not roads["links"]:
@@ -7566,11 +7719,14 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
     # platforms, kerbs and paths all see it) and joins a street outside the plot
     roads = {"areas": [], "links": [], "dead_ends": []}
     forecourt = None
+    # 13 Dec 2026 (looks round L3): the ONE main-facade decision of the build (``main_facade``): the street, the sun
+    # (``build.prepare`` stores it as ``prep["main_facade"]``) and the exterior cameras take this record
+    main = main_facade(building, levels, terrain, outline, outlines) if len(outline) >= 3 else None
     if mode == "full" and len(plot or []) < 3 and options is not None and len(outline) >= 3:
         # real10 (1 Nov 2026, lesson UL252): no site drawn: the main entrance's forecourt runs to the inferred plot's
         # edge and a street with its pavement passes there (inferred)
         from wenart.blender import copies as CP
-        forecourt = inferred_forecourt(building, levels, terrain, outline, outlines, inferred_plot(outline))
+        forecourt = inferred_forecourt(building, levels, terrain, outline, outlines, inferred_plot(outline), main)
         if forecourt is not None:
             site = dict(site, paving=list(site.get("paving") or []) + [
                 {"id": forecourt["id"], "polygon": forecourt["polygon"], "inferred": True,
@@ -7593,10 +7749,10 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
     if mode == "full" and options is not None and len(outline) >= 3 and not roads.get("areas"):
         from wenart.blender import copies as CP
         own_plot = geom2d.ccw(plot) if len(plot or []) >= 3 else inferred_plot(outline)
-        street = street_side(building, levels, terrain, outline, outlines, own_plot)
+        fps = [geom2d.ccw(fp) for fp in CP.footprints(building)]
+        street = street_side(main, outline, own_plot, road_dead_ends(drawn_surfaces(site), [outline] + fps))
         if street is not None:
-            site, roads = with_outside_roads(site, own_plot, extent, outline,
-                                             [geom2d.ccw(fp) for fp in CP.footprints(building)], seeds=[street])
+            site, roads = with_outside_roads(site, own_plot, extent, outline, fps, seeds=[street])
             site = dict(site, street_areas=[a["polygon"] for a in roads["areas"] if a.get("kind") == "road"])
             if not roads.get("areas"):
                 street = None
@@ -7611,6 +7767,10 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
             assumed.append({"field": "street", "value": len(roads["areas"]),
                             "reason": "no site plan: a street and its pavement pass the forecourt's end (lesson UL252, "
                                       "inferred)"})
+    if main is not None:
+        assumed.append({"field": "main_facade", "value": main["axis"],
+                        "reason": f"{main['reason']} (decided by {main['decided_by']}; one decision for the street, the "
+                                  f"sun and the exterior cameras; looks round L3; inferred)"})
     if street is not None:
         assumed.append({"field": "street_side", "value": {"axis": street["axis"], "edge": [street["edge_a"],
                                                                                            street["edge_b"]]},
@@ -7754,13 +7914,16 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         stops += [{"kind": "surface", "id": pf["id"], "polygon": pf["polygon"], "road": pf.get("kind") in ROAD_KINDS}
                   for pf in pfs if not pf.get("elevated") and len(pf.get("polygon") or []) >= 3]
         inferred = inferred_site(building, levels, terrain, outline, outlines, plot, plot_src, options, drawn_trees,
-                                 spaces=[pf for pf in pfs if pf.get("space")], stops=stops, street=street)
+                                 spaces=[pf for pf in pfs if pf.get("space")], stops=stops, street=street, main=main)
         if inferred.get("pads"):
             # 30 Oct 2026 (lesson UL203): the ground at a step up into the house lies at its landing and falls away
             terrain = dict(terrain, grading=list(terrain.get("grading") or []) + list(inferred["pads"]))
         assumed += inferred["assumed"]
         warnings += inferred["warnings"]           # fix round after P4b: fewer inferred trees than asked
         for p in inferred["paths"]:
+            if p.get("areas"):                       # looks round L3: a routed path is straight legs and corner landings
+                areas.extend(dict(a) for a in p["areas"])
+                continue
             areas.append({"id": f"path_{'_'.join(p['opening_ids'])}", "kind": "path", "polygon": p["polygon"],
                           "z": None, "material": None, "colour": None, "source": "assumed", "area_id": None,
                           "lift": PAVING_LIFT, "inferred": True})
@@ -7813,7 +7976,8 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         keep_out = ([geom2d.ccw(own)] if len(own) >= 3 else []) + [geom2d.ccw(outline)] + list(copy_holes)
         crowns = [disc_polygon(t["center"], max(0.3, max(float(v) for v in (t.get("size") or [1.0, 1.0])[:2])) / 2.0)
                   for t in trees if t.get("center")]
-        houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns)
+        free = [view_corridor(outline, main["direction"])] if main is not None and len(outline) >= 3 else []
+        houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns, view_free=free)
         for h in houses["houses"]:
             assumed.append({"field": f"neighbour_house:{h['id']}", "value": h["footprint"], "reason": h["reason"]})
         for s in houses["skipped"]:
@@ -7832,6 +7996,7 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
             "inferred": inferred, "copy_holes": copy_holes, "pools": pools, "hedges": hedges, "platforms": pfs,
             "climate": climate, "levers": levers, "near_extent": near_extent, "species": species, "context": context,
             "aprons": aprons, "glazing_runs": glazing_runs, "platform_check": pcheck,
+            "main_facade": main,
             # 30 Oct 2026 (lesson UL172): the fenced neighbouring plots (outside_roads)
             "neighbours": roads.get("neighbours") or [],
             # 2 Nov 2026: the neighbouring houses on them (neighbour_houses; site context, inferred)

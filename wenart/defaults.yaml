@@ -264,14 +264,14 @@ complete:
 
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
 # INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the
-# two). street_w_m, pave_m and plot_margin_m restate ROADS["street_w_m"], STREET["pave_m"] and INFERRED["plot_margin"] of the
-# same module (the test pins those too). The street runs along the plot edge in front of the main facade; a path leads
-# from it to each entrance at grade (round the building, route_clear_m off its walls).
+# two). The street's width (6 m, site.ROADS["street_w_m"]), its pavement (1.8 m, STREET["pave_m"]) and the plot's margin
+# (6 m, INFERRED["plot_margin"]) stay where they were. The street runs along the plot edge in front of the main facade; a
+# path leads from it to each entrance at grade (round the building, route_clear_m off its walls).
 inferred_street:
-  enabled: true                    # the switch: false = no street unless a drive is drawn (the rule of before)
-  street_w_m: 6.0                  # the carriageway between its kerbs
-  pave_m: 1.8                      # the pavement on each side, between the plot edge and the carriageway
-  plot_margin_m: 6.0               # the plot's margin round the building where no plot is drawn
+  enabled: true                    # the switch: false = no street unless a drive joins the plot (the rule of before)
+  street_half_length_m: 100.0      # the street runs this far each way from the middle of its plot edge (the neighbour ring and a plot more)
+  view_corridor_m: 50.0            # no neighbouring house stands in this strip in front of the main facade (the exterior views look through it)
+  start_mismatch_m: 1.0            # a routed path is not made when the ground at the end of its steps is farther than this from the door's ground
   route_clear_m: 1.0               # a path round the building keeps this far off its walls (and off the other buildings)
   lead_step_m: 0.25                # a path leaves its steps straight out in steps of this ...
   lead_max_m: 6.0                  # ... to the first point clear of the building, at most this far

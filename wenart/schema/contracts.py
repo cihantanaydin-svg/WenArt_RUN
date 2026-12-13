@@ -138,7 +138,27 @@ def check_inferred_street(rec, where: str = "inferred street") -> list:
         out.append(f"{where}: axis {rec.get('axis')!r} is none of {', '.join(COMPASS_AXES)}")
     if not isinstance(rec.get("opening_ids"), list):
         out.append(f"{where}: opening_ids is not a list")
-    for key in ("source", "reason"):
+    for key in ("source", "reason", "decided_by"):
+        if not _text(rec.get(key)):
+            out.append(f"{where}: {key} is missing (text)")
+    return out
+
+
+def check_main_facade(rec, where: str = "main facade") -> list:
+    """The one main-facade decision ``site.main_facade`` returns (``site_plan["main_facade"]``, ``prep["main_facade"]``):
+    consumers are ``street_side`` and ``view_corridor`` (``direction``, ``decided_by``, ``source``, ``opening_ids``),
+    ``build.sun_from_main_facade`` (``direction``, ``axis``), ``exterior.plan_exterior`` (``axis``, ``direction``,
+    ``source``) and the exterior checks (``axis``)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if rec.get("axis") not in COMPASS_AXES:
+        out.append(f"{where}: axis {rec.get('axis')!r} is none of {', '.join(COMPASS_AXES)}")
+    if not _point(rec.get("direction")):
+        out.append(f"{where}: direction is not a point (got {rec.get('direction')!r})")
+    if not isinstance(rec.get("opening_ids"), list):
+        out.append(f"{where}: opening_ids is not a list")
+    for key in ("source", "decided_by", "reason"):
         if not _text(rec.get(key)):
             out.append(f"{where}: {key} is missing (text)")
     return out
@@ -147,8 +167,8 @@ def check_inferred_street(rec, where: str = "inferred street") -> list:
 def check_routed_path(rec, where: str = "routed path") -> list:
     """A path ``site.street_paths`` makes (an item of ``inferred["paths"]`` with ``routed`` true): consumers are the site
     plan's path areas (``polygon``), ``boundary_segments`` (the hedge's gap where the route's end meets the plot edge),
-    ``place_trees`` (``polygon``, ``outward``), the manifest (``opening_ids``, ``length``, ``width``, ``route``) and the
-    exterior checks (``opening_ids``)."""
+    ``place_trees`` (``polygon``, ``outward``), the manifest (``opening_ids``, ``length``, ``width``, ``route``), the exterior
+    checks (``opening_ids``) and ``site_plan`` (``areas``: the legs and corner landings, straight strips ``grading`` steps)."""
     if not isinstance(rec, dict):
         return [f"{where}: is {type(rec).__name__}, not a record"]
     out = []
@@ -166,6 +186,11 @@ def check_routed_path(rec, where: str = "routed path") -> list:
         out.append(f"{where}: outward is not a direction")
     if rec.get("routed") is not True:
         out.append(f"{where}: routed is not true")
+    areas = rec.get("areas")
+    if not (isinstance(areas, list) and areas and all(isinstance(a, dict) and _text(a.get("id")) and a.get("kind") == "path"
+                                                       and isinstance(a.get("polygon"), list) and len(a["polygon"]) >= 3
+                                                       for a in areas)):
+        out.append(f"{where}: areas is not a list of path areas (one per leg and corner landing)")
     return out
 
 
