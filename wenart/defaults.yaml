@@ -475,7 +475,8 @@ reading_agent:
 looks:
   wb_min_incident_per_wm2: 1.0e-4  # block-median incident light a candidate needs per W/m2 of the scene's sun (0.1 at 1000 W/m2; real13's car park 0.0108, real19's pick 1.69)
   wb_reference_sun_wm2: 1000.0     # the sun of a scene without a sun lamp
-  wb_kelvin_range: [4500.0, 6500.0]   # Blender's reading of a daylight white point (real13's car park read 2890.7 K, real19's pick 5434.2 K)
+  wb_kelvin_range: [4500.0, 6500.0]   # the daylight reading a candidate must be inside when the scene has no sun lamp (real13's car park read 2890.7 K, real19's pick 5434.2 K)
+  wb_kelvin_mired_tolerance: 60.0  # ... else this many mired either side of the reading of the scene's own sun with the mood's residual (warm daylight 5600 K, golden evening 4311 K, overcast 6900 K)
   wb_meter_max_tries: 8            # candidates metered in all, while fewer than WB_METER_MAX_CAMERAS (3) qualify
   wb_above_ground_z_m: 0.0         # a camera at or above this height (m) is on a storey above the ground
   wb_exterior_meter_max_cameras: 6 # exterior views metered for the scene's own daylight

@@ -10,7 +10,9 @@ import argparse, json, math, sys
 import bpy
 from pathlib import Path
 
-root, out_json, work = sys.argv[sys.argv.index("--") + 1:][:3]
+_args = sys.argv[sys.argv.index("--") + 1:]
+root, out_json, work = _args[:3]
+MODE = _args[3] if len(_args) > 3 else "render"      # "render" (real13's stored record), "reuse" (real19's, lock only)
 sys.path.insert(0, root)
 from wenart.blender import lighting as L, materials as M, render as R   # noqa: E402
 import numpy as np                                                       # noqa: E402
@@ -121,7 +123,18 @@ previous = {"whitepoint": [1.851575, 0.818008, 0.295235], "from_camera": "cam_r_
             "residual": 0.35, "metered_on": "cam_r_L-3_otopark_2", "daylight_only": True, "kelvin": 2890.7,
             "candidates": [{"camera": "cam_r_L-3_otopark_2", "room_id": "r", "daylight": True, "sunlit": True,
                             "incident_p50": 0.010763, "kelvin": 2890.7}]}
+if MODE == "reuse":
+    # real19's record of the pod (5,434.2 K from a room at incident 1.69, no `decision`: an older run wrote it): a record that passes today's rule
+    previous = {"whitepoint": [1.134093, 0.977155, 0.831453], "from_camera": "cam_r_L0_oda_2_1", "residual": 0.35,
+                "source": "metered on cam_r_L0_oda_2_1 (daylight only: 88 rig objects hidden; the most incident light of 3 candidates)",
+                "metered_on": "cam_r_L0_oda_2_1", "daylight_only": True, "kelvin": 5434.2, "tint": 4.8, "tried": ["cam_r_L0_oda_1"],
+                "candidates": [{"camera": "cam_r_L0_oda_2_1", "room_id": "r", "daylight": True, "sunlit": True,
+                                "incident_p50": 1.692024, "kelvin": 5434.2}]}
 record = look.lock_project_whitepoint([cam, dark], WORK, RES, previous)
+if MODE == "reuse":
+    Path(out_json).write_text(json.dumps({"record": record, "usable": R.previous_whitepoint_usable(previous, R.wb_min_incident(1000.0))},
+                                         default=str))
+    sys.exit(0)
 
 
 def read(path):

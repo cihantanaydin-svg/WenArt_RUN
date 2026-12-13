@@ -101,6 +101,37 @@ def test_minimum_light_follows_the_scenes_sun():
                                         R.wb_min_incident(3.0))
 
 
+def test_kelvin_window_follows_the_scenes_sun_and_mood():
+    # centres measured in Blender 5.2.2 (render.Look: sun lamp colour -> whitepoint_from(residual) -> whitepoint_kelvin):
+    # warm daylight 5,200 K sun, residual 0.35: about 5,600 K; golden evening 3,200 K, residual 0.5: 4,311 K; overcast 6,900 K, 0
+    for centre, inside, outside in ((5600.0, (4800.0, 5434.2, 6502.0, 7600.0), (2890.7, 3063.4, 9500.0)),
+                                    (4311.0, (3600.0, 4311.0, 5200.0), (6000.0, 2890.7)),
+                                    (6900.0, (5600.0, 6900.0, 8200.0), (4300.0, 2890.7))):
+        lo, hi = R.wb_kelvin_window(centre)
+        assert lo < centre < hi
+        for k in inside:
+            assert lo <= k <= hi, (centre, k, lo, hi)
+        for k in outside:
+            assert not lo <= k <= hi, (centre, k, lo, hi)
+        row = {"camera": "c", "whitepoint": [1.1, 1.0, 0.9], "incident_p50": 1.5, "kelvin": inside[1]}
+        assert R.wb_candidate_verdict(row, 0.1, (lo, hi)) is None
+    # the width is the same in mired on both sides; no sun lamp: the named range
+    lo, hi = R.wb_kelvin_window(5600.0)
+    assert 1e6 / lo - 1e6 / 5600.0 == pytest.approx(R.WB_KELVIN_MIRED_TOLERANCE, abs=0.2)
+    assert 1e6 / 5600.0 - 1e6 / hi == pytest.approx(R.WB_KELVIN_MIRED_TOLERANCE, abs=0.2)
+    assert R.wb_kelvin_window(None) == R.WB_KELVIN_RANGE and R.wb_kelvin_window(float("nan")) == R.WB_KELVIN_RANGE
+    # a cool-sun scene never gets a window past Blender's 100,000 K
+    assert R.wb_kelvin_window(90000.0)[1] <= 100000.0
+    # a stored record: judged by the window it was set under, and a record set from the daylight is not judged by it
+    golden = dict(REAL19, kelvin=4300.0, candidates=[{"camera": "cam_r_L0_oda_2_1", "incident_p50": 1.7, "kelvin": 4300.0}])
+    assert not R.previous_whitepoint_usable(golden)                                      # the fixed range would refuse it
+    assert R.previous_whitepoint_usable(golden, kelvin_range=R.wb_kelvin_window(4311.0))
+    from_daylight = dict(REAL13, metered_on=None, from_camera=None, kelvin=4311.0, decision="no interior candidate qualified",
+                         source="the scene's own daylight (the light of 6 exterior view(s))")
+    assert R.previous_whitepoint_usable(from_daylight)
+    assert R.previous_whitepoint_usable(from_daylight, kelvin_range=(5000.0, 6000.0))   # never re-judged by an interior range
+
+
 def test_stored_record_outside_the_rule_is_measured_again():
     assert not R.previous_whitepoint_usable(REAL13)                         # 2,890.7 K from a car park at 0.0108
     assert R.previous_whitepoint_usable(REAL19)
@@ -111,6 +142,11 @@ def test_stored_record_outside_the_rule_is_measured_again():
     # the user's own lock is kept whatever its value
     assert R.previous_whitepoint_usable({"whitepoint": [1.7, 1.0, 0.4], "source": "kelvin:3200", "kelvin": 3200.0})
     assert not R.previous_whitepoint_usable(dict(REAL19, daylight_only=False))
+    # a record that breaks the contract is not kept (a candidate without a camera name; a whitepoint of zeros)
+    assert not R.previous_whitepoint_usable(dict(REAL19, candidates=[{"incident_p50": 1.7}]))
+    assert not R.previous_whitepoint_usable(dict(REAL19, exterior_daylight={"whitepoint": [1.0, 1.0], "source": "x"}))
+    # real19's record has no `decision` (an older run wrote it) and is still kept
+    assert "decision" not in REAL19 and R.previous_whitepoint_usable(REAL19)
 
 
 def test_exterior_daylight_record():
@@ -165,6 +201,7 @@ def test_contract_of_the_white_balance_record():
     assert any("whitepoint" in p and "three positive" in p for p in problems)
     assert any("exterior_daylight" in p for p in problems)
     assert any("no decision" in p for p in K.check_white_balance_project({k: v for k, v in good.items() if k != "decision"}))
+    assert K.check_white_balance_project({k: v for k, v in good.items() if k != "decision"}, require_decision=False) == []
     assert any("rejected" in p for p in K.check_white_balance_project(dict(good, candidates=[{"camera": "c", "rejected": 3}])))
     assert any("views" in p for p in K.check_white_balance_project(dict(good, exterior_daylight_views="ext_1")))
     with pytest.raises(K.ContractError):
@@ -193,3 +230,22 @@ def test_tiny_render_exterior_takes_the_daylight_white_point(tmp_path):
     assert 0.9 <= after["wall_b_over_r"] <= 1.1                                     # a neutral sunlit wall
     r, g, b = after["lawn_srgb"]
     assert g > r and g > 1.5 * b                                                    # a green lawn
+
+
+@pytest.mark.skipif(BLENDER is None, reason="no Blender binary (WENART_BLENDER, /workspace/tools/blender, PATH)")
+def test_a_good_stored_record_is_reused_and_passes_the_contract(tmp_path):
+    """Review pass 1, finding 1: real19's stored record (5,434.2 K at incident 1.69, no `decision`) is kept by today's rule, but the reuse
+    branch wrote no `decision` and `check_white_balance_project` raised ContractError, so the render stopped. Run through
+    ``Look.lock_project_whitepoint`` in Blender: the record is reused, says why, carries the scene's daylight and passes the contract."""
+    out = tmp_path / "out.json"
+    script = ROOT / "tests" / "fixtures" / "looks_tiny_exterior.py"
+    proc = subprocess.run([BLENDER, "-b", "--python", str(script), "--", str(ROOT), str(out), str(tmp_path / "w"), "reuse"],
+                          capture_output=True, text=True, timeout=600)
+    assert out.exists(), proc.stdout[-2000:] + proc.stderr[-2000:]
+    res = json.loads(out.read_text())
+    rec = res["record"]
+    assert res["usable"] is True
+    assert rec["whitepoint"] == REAL19["whitepoint"] and rec["source"].startswith("previous manifest")
+    assert "passes today's rule" in rec["decision"] and "reused" in rec["decision"] and "cam_r_L0_oda_2_1" in rec["decision"]
+    assert rec["exterior_daylight"]["whitepoint"] and rec["exterior_daylight"]["metered_on"] == ["ext_1"]
+    assert K.check_white_balance_project(rec) == []

@@ -568,7 +568,8 @@ WB_METER_MAX_CAMERAS = 3
 LOOKS_BUILTIN = {
     "wb_min_incident_per_wm2": 1.0e-4,       # a candidate needs this much incident p50 per W/m2 of the scene's sun (0.1 at 1000)
     "wb_reference_sun_wm2": 1000.0,          # ... and the sun of a scene without a sun lamp counts as this
-    "wb_kelvin_range": [4500.0, 6500.0],     # Blender's reading of a daylight white point: a candidate outside is rejected
+    "wb_kelvin_range": [4500.0, 6500.0],     # the daylight reading a candidate must be inside when the scene has no sun lamp to centre on
+    "wb_kelvin_mired_tolerance": 60.0,       # ... else this many mired either side of the reading of the scene's own sun (mood residual included)
     "wb_meter_max_tries": 8,                 # candidates metered in all, while fewer than WB_METER_MAX_CAMERAS qualify
     "wb_above_ground_z_m": 0.0,              # a camera whose eye is at or above this height is on a storey above the ground
     "wb_exterior_meter_max_cameras": 6,      # exterior views metered for the scene's own daylight
@@ -586,6 +587,7 @@ WB_MIN_INCIDENT_PER_WM2 = LOOKS_BUILTIN["wb_min_incident_per_wm2"]
 WB_REFERENCE_SUN_WM2 = LOOKS_BUILTIN["wb_reference_sun_wm2"]
 WB_MIN_INCIDENT_P50 = WB_MIN_INCIDENT_PER_WM2 * WB_REFERENCE_SUN_WM2     # the minimum under the reference sun (0.1)
 WB_KELVIN_RANGE = tuple(LOOKS_BUILTIN["wb_kelvin_range"])
+WB_KELVIN_MIRED_TOLERANCE = LOOKS_BUILTIN["wb_kelvin_mired_tolerance"]
 WB_METER_MAX_TRIES = LOOKS_BUILTIN["wb_meter_max_tries"]
 WB_ABOVE_GROUND_Z_M = LOOKS_BUILTIN["wb_above_ground_z_m"]
 WB_EXTERIOR_METER_MAX_CAMERAS = LOOKS_BUILTIN["wb_exterior_meter_max_cameras"]
@@ -961,6 +963,26 @@ def wb_min_incident(sun_wm2=None, per_wm2: float = WB_MIN_INCIDENT_PER_WM2,
     if not math.isfinite(sun) or sun <= 0.0:
         sun = float(reference_wm2)
     return float(per_wm2) * sun
+
+
+def wb_kelvin_window(centre_kelvin, tolerance_mired: float = WB_KELVIN_MIRED_TOLERANCE,
+                     fallback=WB_KELVIN_RANGE) -> tuple[float, float]:
+    """The Kelvin window a metered candidate's reading must be inside (pure; looks round L1 review): ``tolerance_mired`` either side
+    of ``centre_kelvin``, Blender's reading of the scene's own daylight (the sun lamp's colour through the mood's residual,
+    ``whitepoint_from``), so the window follows the mood: a golden evening (3,200 K sun, residual 0.5) reads 4,311 K, overcast
+    6,900 K, warm daylight about 5,600 K, and none of them is judged by a fixed 4,500-6,500 K. ``fallback`` (the named range) when the
+    scene has no sun lamp (``centre_kelvin`` None). Mired is the scale of a colour temperature's visible effect, so the window
+    is wider in Kelvin for a cool sun and narrower for a warm one."""
+    try:
+        centre = float(centre_kelvin)
+    except (TypeError, ValueError):
+        centre = float("nan")
+    if not math.isfinite(centre) or centre <= 0.0:
+        return float(fallback[0]), float(fallback[1])
+    mired = 1e6 / centre
+    tol = float(tolerance_mired)
+    hi_mired, lo_mired = mired + tol, max(mired - tol, 1e6 / 100000.0)         # Blender's range ends at 100,000 K
+    return round(1e6 / hi_mired, 1), round(1e6 / lo_mired, 1)
 
 
 def wb_candidate_verdict(row: dict, min_incident: float = WB_MIN_INCIDENT_P50,
@@ -2913,15 +2935,26 @@ def previous_whitepoint_usable(previous: dict | None, min_incident: float = WB_M
     """Whether a previous manifest's ``white_balance_project`` record is kept for this render (pure; round 3, looks round
     L1): it needs a whitepoint and must have been metered on daylight (``daylight_only``) or set from ``kelvin:<K>`` (the
     user's own lock is kept whatever its value). A record metered with the rig lit (the P1 runs) is metered again, and so
-    is a metered one that would not pass today's rule: its Kelvin (when recorded) outside ``kelvin_range``, or the
-    incident light of the camera it was metered on (read from its ``candidates``, when listed) under ``min_incident``
-    (real13's 2,890.7 K from a car park stayed locked from the 9 Dec pod to the 13 Dec one)."""
+    is a metered one that would not pass today's rule: its Kelvin (when recorded) outside ``kelvin_range`` (the window of
+    ``wb_kelvin_window``), or the incident light of the camera it was metered on (read from its ``candidates``, when listed)
+    under ``min_incident`` (real13's 2,890.7 K from a car park stayed locked from the 9 Dec pod to the 13 Dec one). A record
+    that breaks ``contracts.check_white_balance_project`` (a stored record has no ``decision`` to require: older runs) is not
+    kept either, and a record set from the scene's own daylight (``metered_on`` None) is kept: it was never an interior
+    reading."""
     if not previous or not isinstance(previous.get("whitepoint"), list) or len(previous["whitepoint"]) != 3:
         return False
     if str(previous.get("source") or "").startswith("kelvin:"):
         return True
     if not previous.get("daylight_only"):
         return False
+    from wenart.schema.contracts import check_white_balance_project
+
+    if check_white_balance_project(previous, require_decision=False):      # a record that breaks the contract is metered again
+        return False
+    if previous.get("metered_on") is None:
+        # set from the scene's own daylight (no interior candidate qualified): it is that daylight by definition, so the
+        # interior range and light minimum do not judge it (golden evening and overcast scenes would never lock otherwise)
+        return True
     row = {"whitepoint": previous["whitepoint"], "kelvin": previous.get("kelvin")}
     for c in previous.get("candidates") or ():
         if isinstance(c, dict) and c.get("camera") == previous.get("metered_on") and c.get("incident_p50") is not None:
@@ -3577,7 +3610,7 @@ class Look:
         Looks round L1 (13 Dec 2026): (1) the cameras are taken storey by storey, above the ground first
         (``wb_camera_order``), and metering goes on past ``WB_METER_MAX_CAMERAS`` tries until that many candidates
         qualify (at most ``WB_METER_MAX_TRIES``); a candidate with less than ``WB_MIN_INCIDENT_P50`` of light or a
-        reading outside ``WB_KELVIN_RANGE`` is rejected with the reason (``candidates[].rejected``), and a stored
+        reading outside the Kelvin window of the scene's own sun (``wb_kelvin_window``) is rejected with the reason (``candidates[].rejected``), and a stored
         record that would be rejected is metered again. (2) The scene's own daylight is recorded as
         ``exterior_daylight`` (``exterior_daylight_record``: the exterior views' light, else the sun lamp's colour);
         the views under the exterior sky take it (``_view_white``), and so does the project white point when no
@@ -3585,6 +3618,12 @@ class Look:
         in ``self.project``)."""
         record: dict
         residual, _note = wb_residual(self.mood)
+        # the Kelvin window follows the scene's own sun and the mood (``wb_kelvin_window``), not a fixed range
+        lamp = sun_lamp_colour(self.scene)
+        centre = None
+        if lamp is not None and whitepoint_from(lamp[0], residual) is not None:
+            centre = whitepoint_kelvin(self.scene, whitepoint_from(lamp[0], residual))[0]
+        window = wb_kelvin_window(centre)
         if self.wb_mode == "kelvin":
             vs = self.scene.view_settings
             saved = (vs.use_white_balance, tuple(vs.white_balance_whitepoint))
@@ -3595,8 +3634,11 @@ class Look:
             record = {"whitepoint": wp, "from_camera": None, "source": f"kelvin:{float(self.wb_fixed[0]):g}",
                       "residual": None, "kelvin": float(self.wb_fixed[0]), "metered_on": None, "daylight_only": False,
                       "decision": "the user's own colour temperature: every view, exterior ones too"}
-        elif previous_whitepoint_usable(previous, wb_min_incident(self.sun_wm2)):
+        elif previous_whitepoint_usable(previous, wb_min_incident(self.sun_wm2), window):
             record = dict(previous, source=f"previous manifest ({previous.get('source')})")
+            record["decision"] = (f"the stored white point ({previous.get('kelvin')} K, "
+                                  f"{'metered on ' + str(previous.get('metered_on')) if previous.get('metered_on') else 'the scene' + chr(39) + 's own daylight'}"
+                                  f") passes today's rule (light, {window[0]:.0f}-{window[1]:.0f} K): reused")
             day = record.get("exterior_daylight")
             if not isinstance(day, dict) or not day.get("whitepoint") or "sunlit_wall_incident" not in day:
                 record["exterior_daylight"] = self.exterior_daylight(cameras, out_dir, res, residual)
@@ -3635,11 +3677,11 @@ class Look:
                            "sunlit": is_day and str(room) in sunlit, "incident_p50": meter.get("incident_p50"),
                            "whitepoint": wp_c, "z": camera_height(cam),
                            "kelvin": whitepoint_kelvin(self.scene, wp_c)[0] if wp_c else None}
-                    row["rejected"] = wb_candidate_verdict(row, min_incident)
+                    row["rejected"] = wb_candidate_verdict(row, min_incident, window)
                     rows.append(row)
             finally:
                 unhide_objects(hidden)
-            best = pick_wb_candidate(rows, min_incident)
+            best = pick_wb_candidate(rows, min_incident, window)
             if best is not None:
                 wp = best["whitepoint"]
                 name = best["camera"]
@@ -3676,7 +3718,7 @@ class Look:
                       "sunlit_rooms": sorted(sunlit), "daylight_camera": bool(best and best["daylight"]),
                       "sunlit_camera": bool(best and best["sunlit"]), "exterior_daylight": exterior_day,
                       "min_incident_p50": round(min_incident, 6), "sun_wm2": self.sun_wm2,
-                      "kelvin_range": list(WB_KELVIN_RANGE)}
+                      "kelvin_range": list(window), "kelvin_centre": centre}
             if wp is not None:
                 record["kelvin"], record["tint"] = whitepoint_kelvin(self.scene, wp)
         # looks round L1: the camera sky under the sunlit wall (every scene with an exterior world, any white balance mode)

@@ -13825,3 +13825,15 @@ lawn, so a sunlit view lands near the cap (wall about 205, one step brighter tha
 
 Lesson (text for lessons add, the coordinator numbers it): An exterior exposure aims the sunlit wall, not the median of the facade, at a named display value measured by rendering a white wall; the lawn is judged against its own target and found by material, not slope, and the camera sky is set a
 named number of stops under the sunlit wall on the camera's rays only. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
+
+### Looks round L1, review pass 1, white point fixes (13 Dec 2026)
+
+Finding 1 (blocker): a stored record that passes today's rule crashed the render. The reuse branch copied the old record without `decision`, and `check_white_balance_project` (enforced on every written record)
+raised `ContractError`; real19's stored 5,434.2 K record is this case. Now the reuse branch writes `decision` ("the stored white point (K, camera) passes today's rule: reused"), and
+`previous_whitepoint_usable` refuses a stored record that breaks the contract (`require_decision=False` for it: an older record has no `decision`). Test: real19's stored record through
+`Look.lock_project_whitepoint` in Blender (`test_a_good_stored_record_is_reused_and_passes_the_contract`; `looks_tiny_exterior.py reuse`).
+Finding 3: the Kelvin range 4500-6500 ignored the mood (golden evening 3,200 K sun reads 4,311 K, overcast about 6,900 K; both fell back to daylight and never locked). The window is now
+`wb_kelvin_mired_tolerance` (60 mired) either side of Blender's reading of the scene's own sun with the mood's residual (`wb_kelvin_window`, `Look.lock_project_whitepoint`); the named
+4500-6500 range is only the fallback for a scene without a sun lamp. A record set from the scene's own daylight (`metered_on` None) is never judged by the interior window or minimum
+(`previous_whitepoint_usable`). Test: windows for warm daylight, golden evening and overcast; the car park (2,890.7 K) is outside all three.
+Pod time: the lock now runs up to 8 interior and 6 exterior metering passes (3 before): seconds at 1/8 resolution, 16 samples.

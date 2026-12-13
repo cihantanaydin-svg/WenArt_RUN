@@ -1055,7 +1055,7 @@ def _rgb3(v) -> bool:
     return isinstance(v, (list, tuple)) and len(v) == 3 and all(_num(c) and c > 0 for c in v)
 
 
-def check_white_balance_project(rec, where: str = "white_balance_project") -> list:
+def check_white_balance_project(rec, where: str = "white_balance_project", require_decision: bool = True) -> list:
     """The render manifest's ``white_balance_project`` record (looks round L1, 13 Dec 2026; written by
     ``render.Look.lock_project_whitepoint``, read by ``render.load_project_whitepoint`` /
     ``previous_whitepoint_usable`` of the next render, by ``Look._view_white`` and by ``run/ab.py``): ``whitepoint`` is
@@ -1064,7 +1064,8 @@ def check_white_balance_project(rec, where: str = "white_balance_project") -> li
     point and why; ``exterior_daylight`` (the white point of the scene's own daylight that every view under the exterior
     sky takes) is None or has ``whitepoint`` (three positive numbers) and ``source`` text; ``exterior_daylight_views``
     (written with the manifest) is None or a list of names. A stored record that breaks this is metered again, not
-    reused."""
+    reused (``render.previous_whitepoint_usable``; with ``require_decision`` False, because a record of an older run has no
+    ``decision`` to ask for: a record the code writes now always has one, the reuse branch included)."""
     if not isinstance(rec, dict):
         return [f"{where}: is {type(rec).__name__}, not a record"]
     out = []
@@ -1082,7 +1083,7 @@ def check_white_balance_project(rec, where: str = "white_balance_project") -> li
                     out.append(f"{where}/candidates/{i}: no camera")
                 elif "rejected" in c and c["rejected"] is not None and not _text(c["rejected"]):
                     out.append(f"{where}/candidates/{i}: rejected is not a reason text")
-        if rec.get("daylight_only") and not _text(rec.get("decision")):
+        if require_decision and rec.get("daylight_only") and not _text(rec.get("decision")):
             out.append(f"{where}: a metered record has no decision (which camera set the white point and why)")
     day = rec.get("exterior_daylight")
     if day is not None:
