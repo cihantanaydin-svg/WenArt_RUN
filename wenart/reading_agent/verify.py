@@ -1119,6 +1119,42 @@ def v_wall_extension(cx: Ctx, rec: dict):
     return extension_verdict(cx, ref, best[0], line, best[1], effect, checks, on_wall_layer)
 
 
+def nearer_wall(cx: Ctx, lid, line, points: list):
+    """Review 2 (S2): ``(wall id, distance)`` of a built wall of the level that a size tag (the places of its numbers, ``points``) stands nearer to
+    than to ``line`` by more than ``glazed_tag_nearer_m``, that runs parallel to the line (within ``line_pair_angle_deg``), and that the tag runs along (the place projects within the wall's span plus
+    ``glazed_tag_along_m``): one tag belongs to one line, the nearest. A wall that is this line's own (parallel, its centre within its half
+    thickness and the margin of the line) is no competitor. None when no wall is nearer."""
+    from shapely.geometry import LineString, Point
+
+    p = cx.p
+    ls = LineString([tuple(line[0]), tuple(line[1])])
+    margin, along_tol = float(p["glazed_tag_nearer_m"]), float(p["glazed_tag_along_m"])
+
+    def off(a, b, q):            # the distance of q from the line through a, b and its place along it
+        n = math.hypot(b[0] - a[0], b[1] - a[1])
+        ux, uy = (b[0] - a[0]) / n, (b[1] - a[1]) / n
+        return abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux), (q[0] - a[0]) * ux + (q[1] - a[1]) * uy, n
+
+    d_self = min(off(line[0], line[1], q)[0] for q in points)
+    best = None
+    reading = getattr(cx.src, "reading", None)
+    for w in (reading.of_level("walls", lid) if reading is not None else []):
+        a, b = (w.get("start") or [None, None])[:2], (w.get("end") or [None, None])[:2]
+        if None in a or None in b or math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-6:
+            continue
+        wl = LineString([tuple(a), tuple(b)])
+        ang = abs(math.atan2(b[1] - a[1], b[0] - a[0]) - math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0])) % math.pi
+        if math.degrees(min(ang, math.pi - ang)) > p["line_pair_angle_deg"]:
+            continue                                       # a tag is written along its wall: only a parallel wall competes (a wall at the corner is no neighbour)
+        if ls.distance(wl.interpolate(0.5, normalized=True)) <= float(w.get("thickness") or 0.0) / 2.0 + margin:
+            continue                                       # the line's own wall
+        for q in points:
+            dist, along, n = off(a, b, q)
+            if -along_tol <= along <= n + along_tol and dist < d_self - margin and (best is None or dist < best[1]):
+                best = (w.get("id"), dist)
+    return best
+
+
 def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
     """``(tags, notes)``: the drawn size tags beside a wall's line (round R4, cause 4). A text of the drawing that ``tag_grammar.parse`` reads
     as a door or window size tag (``P6 100/150``, ``K1 100/220``), whose place lies within ``glazed_tag_reach_m`` of the line; the same text
@@ -1150,7 +1186,7 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         rows = [r for r in rows if id(r) not in gone] + [
             {"id": "+".join(x["id"] for x in j["items"]), "text": j["text"], "at": [round(j["centre"][0], 3), round(j["centre"][1], 3)],
              "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]],
-             "parts_at": [list(x["at"]) for x in j["items"] if x.get("at")]} for j in joined]
+             "parts_at": [list(x["at"]) for x in j["items"] if x.get("at") and not str(x.get("text") or "")[:1].isalpha()] or [list(x["at"]) for x in j["items"] if x.get("at")]} for j in joined]
         notes.append(f"{len(joined)} size tag(s) written as several texts read as one: " + "; ".join(f"{' + '.join(x['id'] for x in j['items'])} = {j['text']!r}" for j in joined[:4]))
     out: list = []
     for r in rows:
@@ -1163,13 +1199,20 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
         d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
+        seen_at = [(at[0], at[1])]
         for q in r.get("parts_at") or []:
-            # round S6 (cause 3): a tag written as several texts stands where its NEAREST part stands, not at the mean of its parts: a code written
-            # under the numbers pulls the mean off the line the numbers stand on
+            # round S6 (cause 3): a tag written as several texts stands where its NUMBERS stand, not at the mean of its parts: a code written under
+            # the numbers pulls the mean off the line the numbers stand on. Review 2 (S2): the code only joins the parts; it never reaches further
             bq = src.to_building(t.level, q)
             if bq:
                 d = min(d, abs((bq[0] - x0) * uy - (bq[1] - y0) * ux))
+                seen_at.append((bq[0], bq[1]))
         if d > p["glazed_tag_reach_m"]:
+            continue
+        # review 2 (S2): one tag, one line: a built wall of the level that the numbers of the tag stand nearer to (and that the tag runs along) has the tag
+        near = nearer_wall(cx, t.level, line, seen_at[1:] or seen_at)
+        if near is not None:
+            notes.append(f"{r['id']} ({tg.text}): stands nearer to the wall {near[0]} ({near[1]:.2f} m) than to this line: the tag is that wall's")
             continue
         if not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:
             # round S6 (cause 3): a tag standing ON the line whose width covers it names a run of panes this line belongs to, though its place

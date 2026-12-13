@@ -31,11 +31,11 @@ def test_s6_cause1_a_tag_whose_code_stands_under_its_numbers_is_one_tag():
 from types import SimpleNamespace
 
 
-def _glaze_cx(rows, layer="TAGS", rooms=()):
+def _glaze_cx(rows, layer="TAGS", rooms=(), walls=()):
     from wenart.reading_agent import params as RAP
 
     src = SimpleNamespace(texts_in=lambda f, b, limit=0: [dict(r) for r in rows], to_building=lambda lid, at: tuple(at),
-                        reading=SimpleNamespace(of_level=lambda kind, lid: [dict(r) for r in rooms] if kind == "rooms" else []))
+                        reading=SimpleNamespace(of_level=lambda kind, lid: [dict(r) for r in rooms] if kind == "rooms" else ([dict(w) for w in walls] if kind == "walls" else [])))
     return SimpleNamespace(p=RAP(), src=src)
 
 
@@ -337,7 +337,7 @@ def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
     from wenart.reading_agent import BUILTIN
 
     data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
-    for k in ("tag_span_slack_m", "room_face_gap_m", "glazed_door_max_width_m", "glazed_open_air_m"):
+    for k in ("tag_span_slack_m", "room_face_gap_m", "glazed_door_max_width_m", "glazed_open_air_m", "glazed_tag_nearer_m"):
         assert data["reading_agent"][k] == BUILTIN[k], k
     assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]
     assert data["complete"]["hull_side_probe_m"] == C.BUILTIN["hull_side_probe_m"]
@@ -486,3 +486,25 @@ def test_s6_review2_the_hull_sees_the_room_a_decision_of_the_same_file_adds_in_e
         # the next round (the same file again, on the applied reading): nothing more to close, the same decisions are confirmed
         again = AR.apply_building(b, {"decisions": order, "model": "m", "round": 5})
         assert all(o["outcome"] == "confirmed" for o in again), again
+
+
+def test_s6_review2_s2_one_tag_one_line_a_partition_behind_a_tagged_facade_gets_no_opening():
+    """The numbers of a tag stand 0.27 m off the facade, the code under them; a built wall the facade is: a parallel line behind it (or just in front of
+    the numbers, farther from them than the facade) never takes the facade's tag, however far the code reaches. The facade's own line keeps it."""
+    from wenart.reading_agent import verify as VF
+
+    rows = _parts(("P4", 1.675, 0.5), ("355", 1.55, 0.27), ("270", 1.8, 0.27), h=0.15)
+    facade = {"id": "w_facade", "level_id": "L0", "start": [0.0, 0.0], "end": [3.35, 0.0], "thickness": 0.2}
+    cx = _glaze_cx(rows, walls=[facade])
+    ops, notes = VF.glazed_openings(cx, _line_thing(3.35), ((0.0, 0.0), (3.35, 0.0)), "L0")
+    assert len(ops) == 1 and ops[0]["width"] == 3.35, (ops, notes)           # the facade's own line (its wall stands on it) keeps the tag
+    for y in (-0.3, 0.6, 0.75):
+        ops, notes = VF.glazed_openings(cx, _line_thing(3.35), ((0.0, y), (3.35, y)), "L0")
+        assert ops == [] and any("w_facade" in n and "that wall's" in n for n in notes), (y, ops, notes)
+    # no wall nearer: the line takes the tag, as before (a tag is one line's, not nobody's)
+    ops, _ = VF.glazed_openings(_glaze_cx(rows), _line_thing(3.35), ((0.0, 0.3), (3.35, 0.3)), "L0")
+    assert len(ops) == 1
+    # a wall across the line (a pier at its end) is no competitor: the tag is written along its wall
+    pier = {"id": "w_pier", "level_id": "L0", "start": [3.5, 0.0], "end": [3.5, 2.0], "thickness": 0.3}
+    ops, _ = VF.glazed_openings(_glaze_cx(rows, walls=[pier]), _line_thing(3.35), ((0.0, 0.0), (3.35, 0.0)), "L0")
+    assert len(ops) == 1
