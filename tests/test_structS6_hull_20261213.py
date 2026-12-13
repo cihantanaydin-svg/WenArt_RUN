@@ -324,7 +324,7 @@ def test_s6_cause1_no_closure_without_a_room_or_label_behind_it_and_a_hull_compl
     eff = {"op": "completion", "completion": "hull_wall", "level": "L0", "target": "L0"}
     assert VF.recorded_only(eff) is False
     assert VF.recorded_only({"op": "completion", "completion": "roof_flat"}) is True, "the other completions are still the planner's"
-    assert OD.tier_of_effect(eff) == OD.HULL_TIER and 1 < OD.HULL_TIER < 2, "after every wall, before a room or an opening"
+    assert OD.tier_of_effect(eff) == OD.HULL_TIER and OD.HULL_TIER > 2, "after every wall, room and opening of the file"
     assert OD.tier_of_rec({"kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}}, lambda ref: False) == OD.HULL_TIER
 
 
@@ -453,3 +453,36 @@ def test_s6_review_c_the_wider_tag_keeps_its_own_width_the_rejects_carry_a_kind_
     bad = copy.deepcopy(d2)
     next(x for x in bad["walls"] if "_f1_" in x["id"]).pop("made_by")
     assert any("names no maker" in x for x in K.check_agent_hulls(bad)), K.check_agent_hulls(bad)
+
+
+def _slit_building():
+    """A 6 x 4 m storey of four outer walls with a 0.30 m slit in the south wall, no room, no label: the face is open and no room lies behind the slit."""
+    b, _ = _room(0.30, dy=0.0)
+    for w in b["walls"]:
+        w.update(exterior=True, height=2.7)
+    b.update(levels=[{"id": "L0", "reading_places": []}], rooms=[], openings=[], symbols=[], furniture=[])
+    return b
+
+
+def test_s6_review2_the_hull_sees_the_room_a_decision_of_the_same_file_adds_in_every_file_order():
+    """Review 2, B (UL823): the hull is applied after the rest of the file, so a room a ``room_add`` of the same file builds is a room behind its line,
+    in verify's dry apply and in apply alike, whatever the order the reader wrote the decisions in."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import order as OD
+
+    alone = AH.measure(_slit_building(), "L0", AB._p())
+    assert alone["gaps"] == [] and any("no room lies behind" in r["reason"] for r in alone["rejected"]), "no room, no label: the slit is not closed"
+    room = {"id": "i4_p7", "kind": "room_add", "label": "inferred", "reason": "r", "model": "m", "round": 4, "confidence": 0.5,
+            "effect": {"op": "room_add", "level": "L0", "at": [3.0, 2.0], "target": "ALPHA", "size": "medium", "label": "ALPHA"}}
+    hull = _hull_dec()
+    assert [d["id"] for d in sorted([hull, room], key=lambda d: OD.tier_of_effect(d["effect"]))] == ["i4_p7", "i4_p41"]
+    for order in ([hull, room], [room, hull]):
+        b = _slit_building()
+        outs = AR.apply_building(b, {"decisions": order, "model": "m", "round": 4})
+        assert [o["outcome"] for o in outs] == ["applied", "applied"] and [o["id"] for o in outs] == ["i4_p7", "i4_p41"], outs
+        assert [x["id"] for x in b["walls"] if "_f1_" in x["id"]] == ["w_L0_f1_1"] and [r["id"] for r in b["rooms"]] == ["r_L0_a1"]
+        # the next round (the same file again, on the applied reading): nothing more to close, the same decisions are confirmed
+        again = AR.apply_building(b, {"decisions": order, "model": "m", "round": 5})
+        assert all(o["outcome"] == "confirmed" for o in again), again
