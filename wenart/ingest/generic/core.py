@@ -1391,6 +1391,9 @@ def _outer_gaps(ex, where: str, walls2: list, openings: list, blocks: list, leve
     if cands and RG.active("angled_wall"):
         # 13 Dec 2026 (S2 review, real17's porch): a gap with a drawn door set back in it is the mouth of the space the door
         # opens from (a porch, a vestibule), not an opening to bridge with an inferred wall
+        # (review pass 2, C1: the filter applies to walls on the plan's axes too; it is the other half of the openings
+        # reader's ``recess_cut`` and has no switch of its own: the rule ``angled_wall`` (R35) switches both, so a misfire
+        # hunt that turns it off gets the bridged gap back)
         doors = [(tuple(o.center), float(o.width)) for o in openings if o.kind == "door" and not o.virtual]
         mouths = [b for b in cands
                   if O.door_behind_span(b["start"], b["end"], float(walls2[b["wall"]].thickness), doors)]
