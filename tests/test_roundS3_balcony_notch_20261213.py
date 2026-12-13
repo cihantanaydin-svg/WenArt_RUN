@@ -70,8 +70,23 @@ def test_no_written_area_needs_a_region_of_a_balcony_size():
     assert rec is not None and rec["outer_line"]["area_check"] == "no_written_area" and rec["off"] is None
     big = facade_with_notch(4.0)                                           # a 16 m2 notch: over the named range
     assert OD.read_outline(label(at=(8.0, 6.0)), [], big, outer_lines(4.0)) is None
-    lo, hi = OD.SPACE["outer_line_unstated_m2"]
+    lo, hi = OD.SPACE["outer_line_unstated_m2"]["balcony"]
     assert (lo, hi) == (1.5, 12.0)
+    assert "a typical balcony size (inferred)" in rec["reason"] and "a typical balcony size (inferred)" in rec["outer_line"]["reason"]
+
+
+def test_the_unstated_range_is_per_kind_and_only_for_the_strip_kinds():
+    """Review S3 pass 1 (finding 4): a balcony-size range is no rule for a terrace, a veranda or a courtyard."""
+    f, lines = facade_with_notch(), outer_lines()                          # a 4 m2 notch
+    assert OD.read_outline(label("BALKON"), [], f, lines)["outer_line"]["area_check"] == "no_written_area"
+    por = OD.read_outline(label("SUNDURMA"), [], f, lines)
+    assert por is not None and "a typical porch size (inferred)" in por["reason"]
+    for word in ("TERAS", "VERANDA", "AVLU", "PATIO", "DECK"):
+        assert OD.read_outline(label(word), [], f, lines) is None, word + ": no typical size, no written area: not closed by the outer line"
+        assert OD.read_outline(label(word + " 4 m2"), [], f, lines) is not None, word + ": with its written area it is"
+    big = facade_with_notch(3.6)                                           # 13 m2: over a balcony's 12, inside a porch's 15
+    assert OD.read_outline(label("BALKON", at=(8.5, 6.5)), [], big, outer_lines(3.6)) is None
+    assert OD.read_outline(label("SUNDURMA", at=(8.5, 6.5)), [], big, outer_lines(3.6)) is not None
 
 
 def test_free_ends_are_bridged_up_to_the_named_gap_only():
@@ -156,11 +171,21 @@ def _levels_block():
 
 def test_the_outer_line_thresholds_are_one_value_in_the_defaults_the_builtin_and_the_module():
     yaml_levels, builtin, reading_keys = _levels_block()
-    for k in ("outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off", "outer_line_unstated_m2"):
-        assert yaml_levels[k] == builtin[k] and k in reading_keys, k
     for k in ("outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off"):
+        assert yaml_levels[k] == builtin[k] and k in reading_keys, k
         assert OD.SPACE[k] == builtin[k], k
-    assert tuple(OD.SPACE["outer_line_unstated_m2"]) == tuple(builtin["outer_line_unstated_m2"])
+    assert "outer_line_unstated_m2" not in builtin and "outer_line_unstated_m2" not in yaml_levels, "one source: round R7's strip_area_m2"
+
+
+def test_the_unstated_areas_are_round_r7s_strip_areas_in_the_defaults_the_builtin_and_the_module():
+    import yaml
+
+    from wenart import reading_agent as RA
+
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    table = data["reading_agent"]["strip_area_m2"]
+    assert table == RA.BUILTIN["strip_area_m2"] == {"balcony": [1.5, 12.0], "porch": [1.5, 15.0]}
+    assert OD.SPACE["outer_line_unstated_m2"] == {k: tuple(v) for k, v in table.items()}
 
 
 # ------------------------------------------------------------------------------ a balcony on a room wall gets a door from that room
