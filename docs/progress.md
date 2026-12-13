@@ -13804,20 +13804,23 @@ path (never through the building, inside the plot, square end, hedge gap, straig
 path that ends at a surface, an entrance on the street side that cannot be reached and a street-facing door with a dropped path (findings), the thresholds against
 `defaults.yaml`, the contracts. The broader site and exterior tests: see the run noted in the commit.
 
-**Measured on the stored `building_built.json` of the pod run `20261213-094121-full` (CPU, `site_plan` and `prepare` as the build calls them).**
+**Measured on the stored `building_built.json` of the pod run `20261213-094121-full` (CPU, `site_plan` and `prepare` as the build calls them; final head after review pass 2; real19 with `site.streets` written by the reading's own `_street_records` from the stored sheets).**
 
-| | real13 before | real13 after | real19 before | real19 after |
+| | real13 before | real13 final | real19 before | real19 final |
 |---|---|---|---|---|
-| main facade | -y | +y (reading's main entrance `d_L-1_002`) | +y | -y (most openings) |
-| street | none | 1 carriageway + 2 pavements, +y edge, about 81 m (ground extent) | none | 1 + 1, -y edge, 200 m |
-| kerb runs, dashes, lamps | 0, 0, 0 | 2, 9, 3 | 0, 0, 0 | 4, 22, 7 |
-| neighbouring plots, houses | 0, 0 | 4, 2 (2 plots too small for a house) | 0, 0 | 8, 7 (1 skipped: in the view corridor) |
-| paths | 0 | 0: `d_L-1_002` faces the street, its path is stopped by the drawn `os_L0_giris_sacagi` 0.5 m out (UL129) and is now a finding | 0 | 0 (no door at grade: a finding) |
-| exterior cameras | 6 (ext_2 to ext_7) | 5: the frontal view is not made, a drawn elevation (ext_6) already looks at the +y main facade | 6 (ext_1 to ext_6) | 6 (ext_6 frontal kept; the first L3 commit had 5) |
+| main facade | -y | -y (`outside_openings`: the reading's main door `d_L-1_002` conflicts with the terrain, so it decides nothing) | +y (cameras), -y (sun) | -y (`outside_openings`) |
+| streets | none | 1 inferred, -y edge, 81 m (the ground extent) | none | 3 named by the drawing (`drawn_street`): -y Aşık Mahzuni Sokağı, +y Türkü Sokağı, +x Birey Sokağı; 200 m each way across the crossing, no street on -x |
+| kerb runs, dashes, lamps | 0, 0, 0 | 2, 9, 3 | 0, 0, 0 | 20, 66, 21 |
+| neighbouring plots, houses | 0, 0 | 3, 2 (1 plot too small for a house) | 0, 0 | 1, 1 (only the -x side: the sides with a named street get none) |
+| paths | 0 | 0 (`d_L-1_002` conflicts with the terrain: no path; `d_L0_012` is a balcony door, no flight) | 0 | 0 (no door at grade) |
+| findings (Q9) | none | `entrance_conflict:d_L-1_002` (threshold -3.00 against terrain -0.24), `entrance d_L0_012 faces the street ... cannot be reached`, "no entrance door reaches the ground" | none | "no entrance door is drawn at grade: the street at the -y edge leads to no door" |
+| exterior cameras | 6 (ext_2 to ext_7) | 6 (ext_2 to ext_7; the frontal ext_7 is back; the elevation ext_6 moved 19.4 m in front of its facade with the 14 mm lens: "the building does not fit", a neighbour's fence stood in the way) | 6 (ext_1 to ext_6) | 6 (ext_1 to ext_6, ext_6 frontal at the same place, no plot or fence on its sight line) |
 
-Evidence: plan views of the site plan (street, pavement, kerbs, lamps, hedge, neighbour plots and houses, paths, trees), `L3_evidence/` of the session. Not done: a
-Blender top view of the real scene (Blender 5.2.2 is at `/home/user/tools/blender-5.2.2-linux-x64/blender`; the full scene build was not run), so the street, kerbs and neighbour houses are
-measured on the plan PNGs, not rendered. The real13 main entrance has no path: the drawn entrance canopy stands 0.5 m out of its steps; starting the path past a drawn surface is a next step.
+The first L3 commit had 5 cameras on real19 (ext_6 lost) and review pass 1's single main facade gave real13 5 cameras (+y); both are 6 now. Top views of the same site plans, drawn
+in Blender 5.2.2 (Cycles CPU, flat emission colours, orthographic from above, `l3_blender_top.py`; the full scene build was not run), named here:
+`/tmp/claude-0/s/802876671724/scratchpad/looks/L3_evidence/real13_site_top_blender.png` and `real19_site_top_blender.png` (matplotlib plans of the first commit: `real13_site_after.png`,
+`real19_site_after.png`). A street text counts only inside the drawing's own box (the reader's rule, `sheets.classify.street_word_texts`): the real19 text "temel sokak" lies outside the box of its plan, so
+it is no street and the -x side keeps its neighbour.
 
 Lesson (text for lessons add, the coordinator numbers it): When the documents draw no drive and no street, the site still gets a street: a street with its pavement
 runs along the plot edge in front of the one main (entrance) facade, the neighbouring fenced plots with their houses stand around but never in the strip the exterior
@@ -13835,6 +13838,7 @@ real06 -y to +x (the door in the open porch, level mark 0.50 m under its floor),
 conflicts with the terrain). (S3) `site.streets` (schema, `check_site_streets`): the reading writes the street texts of each plan on their side of that plan's outline
 (`completion._street_records`, `facades.street_sides`, language neutral); `named_streets` builds a street on every named plot edge (`decided_by: drawn_street`), no neighbour
 plot on those sides, the entrance's side first; streets on all four sides close a ring that never fills the plot (`_hole_free`). Gated as the inferred street (no drive street).
-(C1) The forecourt street entry is only written when the forecourt's own road made it. (C2) Blender 5.2.2 is installed (see above). Not done in this commit: the replay of
-real13 and real19, the full site batch run to its end, the Blender top views, and a re-measurement of real19 with `site.streets` on the camera set.
-
+(C1) The forecourt street entry is only written when the forecourt's own road made it. (C2) Blender 5.2.2 is installed (see above). Checked at the end of the round: the site and exterior batch (`test_blender_site`, `test_outside_roads_20261030`, `test_streets_access_20261030`, `test_blender_exterior`, `test_m11_exterior`,
+`test_exterior_sky_20261102`, `test_outdoor_spaces_20261026`, `test_m13_exterior_framing`, `test_site_buildings`, `test_m13_site`, `test_site_grading_20261028`, `test_levels_build`) 187 passed,
+7 skipped (one known base failure deselected); the round file 39 passed; `python -m wenart.replay run --projects real13,real19` ok on both (22 ok, 2 warnings, 0 failed). A street text counts only inside the drawing's own box
+(the reader's rule), so real19 has three named streets (see the table above).
