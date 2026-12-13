@@ -482,4 +482,6 @@ angled_walls:
   small_bin_deg: 0.25          # the openings reader's frames within angled_deg of the plan's own are this fine
   join_touch_m: 0.05           # walls of one drawn line that touch or stop this near each other are one wall
   line_gap_m: 3.0              # one drawn line is decided as a whole across gaps up to this (the openings reader's gap_max_m)
+  recess_door_setback_m: 0.10  # a bare gap of a near-axis wall with a drawn door set back behind it by more than this ...
+  recess_door_slack_m: 0.30    # ... and the gap wider than that door by this much is the mouth of a recess: the wall is cut there
   join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner

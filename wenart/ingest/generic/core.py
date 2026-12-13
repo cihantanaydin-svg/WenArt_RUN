@@ -1387,6 +1387,17 @@ def _outer_gaps(ex, where: str, walls2: list, openings: list, blocks: list, leve
     from wenart.ingest.generic import wide_gaps as WG
 
     cands = WG.bridges(walls2)
+    from wenart.ingest import rule_guards as RG
+    if cands and RG.active("angled_wall"):
+        # 13 Dec 2026 (S2 review, real17's porch): a gap with a drawn door set back in it is the mouth of the space the door
+        # opens from (a porch, a vestibule), not an opening to bridge with an inferred wall
+        doors = [(tuple(o.center), float(o.width)) for o in openings if o.kind == "door" and not o.virtual]
+        mouths = [b for b in cands
+                  if O.door_behind_span(b["start"], b["end"], float(walls2[b["wall"]].thickness), doors)]
+        if mouths:
+            ex.notes.append(f"{where}: {len(mouths)} wide gap(s) left open: a drawn door stands set back in each (the mouth "
+                            f"of a porch or a vestibule): " + ", ".join(f"{b['width']:.2f} m" for b in mouths))
+            cands = [b for b in cands if b not in mouths]
     # 3 Nov 2026: the glazed runs (``joinery_bridges``) are left to the facade closure that follows (``facade``): its
     # walls follow the frames and carry the windows and doors drawn on them, where a run's bridge was a hole
     cands = _sound_bridges(ex, where, walls2, cands, strokes or [], labels=blocks)

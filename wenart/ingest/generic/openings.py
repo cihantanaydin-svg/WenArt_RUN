@@ -2429,9 +2429,11 @@ def _gaps_and_openings_passes(walls, strokes_m, file_rel, page_no, units_to_m, d
         # a bare gap of an angled wall with an outdoor label in or just behind it is the mouth of a recessed balcony or
         # terrace: the wall is cut there (its pieces end at the recess) and no opening spans it (``recess_cut``)
         recess = {}
+        set_back = [(q.center, float(q.width)) for q in openings
+                    if q.kind == "door" and not getattr(q, "virtual", False)]
         for j, o in enumerate(o2):
             if j not in ends:
-                why = recess_cut(o, w2, ang, outdoor_points)
+                why = recess_cut(o, w2, ang, outdoor_points, set_back)
                 if why:
                     recess[j] = why
         for j, o in enumerate(o2):
@@ -2462,6 +2464,8 @@ def _gaps_and_openings_passes(walls, strokes_m, file_rel, page_no, units_to_m, d
 
 
 RECESS_BEHIND_M = 1.0           # R35: an outdoor label this far from an angled wall's face (or in its band) at a gap ...
+RECESS_DOOR_SETBACK_M = 0.10    # S2 review: ... or a drawn door set back from the wall's face by more than this (and at most
+RECESS_DOOR_SLACK_M = 0.30      # ... RECESS_BEHIND_M), a bare gap this much wider than that door, is the mouth of a recess
 
 
 def _host_along(o: OpeningItem, walls: list[WallItem], ang: float):
@@ -2482,14 +2486,19 @@ def _host_along(o: OpeningItem, walls: list[WallItem], ang: float):
     return None
 
 
-def recess_cut(o: OpeningItem, walls: list[WallItem], ang: float, outdoor_points=()) -> Optional[str]:
+def recess_cut(o: OpeningItem, walls: list[WallItem], ang: float, outdoor_points=(), set_back_doors=()) -> Optional[str]:
     """R35 (20 Nov 2026; real20's north balcony, recessed into its 16-degree facade, became a 1 m2 room behind a
     2.5 m window once the facade was one wall): a bare gap (``opening``, no door or window drawn in it) of a wall of
     the angled frame ``ang`` with an outdoor-space label (``outdoor_points``: balcony, terrace ...) inside its band or
     within ``RECESS_BEHIND_M`` of it, within the gap's span, is the mouth of that recessed space: its host wall is cut
     at the gap (``walls`` changed in place: the host keeps the part before the gap, the part after it is appended) and
-    the reason is returned; None leaves the gap as it is."""
-    if getattr(o, "virtual", False) or o.kind != "opening" or not outdoor_points:
+    the reason is returned; None leaves the gap as it is. S2 review (13 Dec 2026, real17's porch: the 1.89-degree facade
+    became one line and its 2.1 m porch mouth a gap, which made the porch a closed 1 m2 hall and the entrance door of the
+    building the mouth, not the double door set back in it): a drawn door (``set_back_doors``: ``(centre, width)``) inside
+    the gap's span, set back from the wall's face by more than ``RECESS_DOOR_SETBACK_M`` and at most ``RECESS_BEHIND_M``,
+    with the bare gap wider than it by ``RECESS_DOOR_SLACK_M``, says the same: the gap is the mouth of the space the door
+    opens from."""
+    if getattr(o, "virtual", False) or o.kind != "opening" or not (outdoor_points or set_back_doors):
         return None
     host = _host_along(o, walls, ang)
     if host is None:
@@ -2506,6 +2515,15 @@ def recess_cut(o: OpeningItem, walls: list[WallItem], ang: float, outdoor_points
         if a0 - 0.05 <= pa <= a1 + 0.05 and pc <= reach:
             hit = p
             break
+    what, kind = "its label", "recessed outdoor space"
+    if hit is None:
+        for c, qw in set_back_doors:
+            rx, ry = c[0] - w.start[0], c[1] - w.start[1]
+            pa, pc = rx * ux + ry * uy, abs(-rx * uy + ry * ux)
+            if a0 - 0.05 <= pa <= a1 + 0.05 and float(w.thickness) / 2.0 + RECESS_DOOR_SETBACK_M < pc <= reach \
+                    and float(o.width) >= qw + RECESS_DOOR_SLACK_M:
+                hit, what, kind = c, f"the {qw:.2f} m door set back in it", "recessed space"
+                break
     if hit is None:
         return None
     length = math.dist(w.start, w.end)
@@ -2518,8 +2536,27 @@ def recess_cut(o: OpeningItem, walls: list[WallItem], ang: float, outdoor_points
             walls.append(rest)
     elif length - a1 > 0.05:
         walls[k] = rest
-    return (f"the mouth of a recessed outdoor space (its label at ({hit[0]:.2f}, {hit[1]:.2f})): the angled wall is cut "
+    return (f"the mouth of a {kind} ({what} at ({hit[0]:.2f}, {hit[1]:.2f})): the angled wall is cut "
             f"at the {float(o.width):.2f} m gap, no opening spans it (R35)")
+
+
+def door_behind_span(p0, p1, thickness: float, doors) -> Optional[tuple]:
+    """S2 review (13 Dec 2026): the ``(centre, width)`` of a drawn door that stands set back behind the span ``p0``-``p1`` of a
+    gap (a wall's thickness, ``doors``: ``(centre, width)``), or None: its centre lies within the span, set back from the
+    wall's line by more than half the thickness plus ``RECESS_DOOR_SETBACK_M`` and at most half the thickness plus
+    ``RECESS_BEHIND_M``, and the gap is wider than it by ``RECESS_DOOR_SLACK_M``: the gap is the mouth of the space the door
+    opens from, not a place for a wall (pure)."""
+    length = math.dist(p0, p1)
+    if length <= 1e-9:
+        return None
+    ux, uy = (p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length
+    for c, qw in doors:
+        rx, ry = c[0] - p0[0], c[1] - p0[1]
+        along, across = rx * ux + ry * uy, abs(-rx * uy + ry * ux)
+        if -0.05 <= along <= length + 0.05 and thickness / 2.0 + RECESS_DOOR_SETBACK_M < across \
+                <= thickness / 2.0 + RECESS_BEHIND_M and length >= qw + RECESS_DOOR_SLACK_M:
+            return (c, qw)
+    return None
 
 
 def _fits_angled_host(o: OpeningItem, walls: list[WallItem], ang: float, tol: float = 0.1) -> bool:

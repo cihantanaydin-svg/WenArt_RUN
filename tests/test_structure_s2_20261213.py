@@ -212,7 +212,8 @@ def test_the_thresholds_match_defaults_yaml():
                      "join_angle_deg": W.ANGLED_JOIN_ANGLE_DEG, "join_off_m": W.ANGLED_JOIN_OFF_M,
                      "join_gap_m": W.ANGLED_JOIN_GAP_M, "join_overlap_m": W.ANGLED_JOIN_OVERLAP_M, "small_bin_deg": O.ANGLED_SMALL_BIN_DEG,
                      "join_touch_m": W.ANGLED_JOIN_TOUCH_M, "line_gap_m": W.ANGLED_LINE_GAP_M,
-                     "join_slack_m": W.ANGLED_JOIN_SLACK_M}
+                     "join_slack_m": W.ANGLED_JOIN_SLACK_M,
+                     "recess_door_setback_m": O.RECESS_DOOR_SETBACK_M, "recess_door_slack_m": O.RECESS_DOOR_SLACK_M}
     assert W.ANGLED_LINE_GAP_M == O.GAP_MAX_M
 
 
@@ -397,3 +398,34 @@ def test_a_filled_band_wall_carries_the_angled_record():
     prim = W.WallPrim(kind="dxf_hatch", entity="h", stroke_ids=[], method="vector", confidence=0.9, polygons=[_band(8.0, 1.5, t)])
     out = W.angled_band_walls([prim], 0.0, "t.pdf", 1, None)
     assert len(out) == 1 and out[0][1].evidence["angled"]["rule"] == "angled_wall"
+
+
+def _gap_item(w, c, deg=0.0):
+    from wenart.ingest.model import OpeningItem
+    return OpeningItem(kind="opening", width=w, center=c, rotation_deg=deg, box=[0, 0, 1, 1], entity="g", evidence={},
+                       type_raw="unclassified gap content")
+
+
+def test_a_bare_gap_with_a_drawn_door_set_back_in_it_is_a_recess_mouth_not_an_opening():
+    """real17's porch: the facade is one 1.9 deg line, its 2.1 m mouth a gap, the double door stands a metre behind it."""
+    s = math.tan(math.radians(1.9))
+    host = _wall((0.0, 5.0), (12.0, 5.0 + 12.0 * s))
+    gap = _gap_item(2.1, (6.0, 5.0 + 6.0 * s), 1.9)
+    walls = [host]
+    why = O.recess_cut(gap, walls, 1.9, (), [((6.0, 4.0 + 6.0 * s), 1.5)])        # a door 1 m behind, in the span
+    assert why and "set back" in why and len(walls) == 2 and walls[0].end[0] < 5.0 and walls[1].start[0] > 7.0
+    # a door on the wall's own line, one outside the span, one as wide as the gap: the gap stays
+    for doors in ([((6.0, 5.0 + 6.0 * s), 0.9)], [((9.5, 4.0 + 9.5 * s), 0.9)], [((6.0, 4.0 + 6.0 * s), 2.0)],
+                  [((6.0, 3.0 + 6.0 * s), 0.9)]):
+        walls = [_wall((0.0, 5.0), (12.0, 5.0 + 12.0 * s))]
+        assert O.recess_cut(_gap_item(2.1, (6.0, 5.0 + 6.0 * s), 1.9), walls, 1.9, (), doors) is None and len(walls) == 1
+
+
+
+def test_a_wide_gap_with_a_drawn_door_set_back_in_it_is_no_bridge():
+    """The outer ring's wide-gap bridging leaves the mouth of a porch open: ``openings.door_behind_span``."""
+    p0, p1 = (0.0, 0.0), (0.0, 2.1)
+    assert O.door_behind_span(p0, p1, 0.2, [((-1.0, 1.0), 1.5)]) == ((-1.0, 1.0), 1.5)
+    assert O.door_behind_span(p0, p1, 0.2, [((1.0, 1.0), 0.9)]) is not None             # behind on the other side too
+    for door in (((0.0, 1.0), 0.9), ((-1.0, 3.0), 0.9), ((-3.0, 1.0), 0.9), ((-1.0, 1.0), 2.0)):
+        assert O.door_behind_span(p0, p1, 0.2, [door]) is None                          # on the line, outside, far, as wide
