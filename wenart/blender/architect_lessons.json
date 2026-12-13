@@ -8624,6 +8624,71 @@
    "request": "An outdoor site is never a bare lawn to the horizon: where the documents draw no drive and no street, the street is inferred on the plot edge in front of the one main facade (the same main-facade record the sun and the cameras read), with a pavement, kerbs and fenced neighbour plots on the other sides, and a path leads from it to each entrance that reaches the ground; no neighbour house stands in the view corridor in front of the main facade, so the frontal and corner views never look into a neighbour; a drawn elevation's view never takes a lens under the policy's 16 mm floor to fit, it is a finding instead; a site note repeated outside the outline with no house number names the street, and a drawn drive that reaches the plot edge keeps winning over an inferred street.",
    "lesson": "An outdoor site is never a bare lawn to the horizon: where the documents draw no drive and no street, the street is inferred on the plot edge in front of the one main facade (the same main-facade record the sun and the cameras read), with a pavement, kerbs and fenced neighbour plots on the other sides, and a path leads from it to each entrance that reaches the ground; no neighbour house stands in the view corridor in front of the main facade, so the frontal and corner views never look into a neighbour; a drawn elevation's view never takes a lens under the policy's 16 mm floor to fit, it is a finding instead; a site note repeated outside the outline with no house number names the street, and a drawn drive that reaches the plot edge keeps winning over an inferred street.",
    "question": null
+  },
+  {
+   "id": "UL841",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS1_blocks_20261213.py::test_the_labels_of_a_copy_are_carried_into_the_representative_where_it_lacks_them",
+    "test:tests/test_roundS1_blocks_20261213.py::test_one_shared_label_on_the_outlines_symmetry_axis_carries_nothing_and_names_both_fits"
+   ],
+   "request": "Of the copies of one typical floor the representative is the plan with the most labelled rooms, and the labels of the other copies are carried into it only through the turn or mirror of its outline that puts the room labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.",
+   "lesson": "Of the copies of one typical floor the representative is the plan with the most labelled rooms, and the labels of the other copies are carried into it only through the turn or mirror of its outline that puts the room labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.",
+   "question": null
+  },
+  {
+   "id": "UL842",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS1_blocks_20261213.py::test_plans_of_two_blocks_are_not_stacked_into_one_house",
+    "test:tests/test_roundS1_blocks_20261213.py::test_a_plan_shared_by_two_blocks_belongs_to_each_and_stays_with_the_one_built"
+   ],
+   "request": "A plan is stacked only with the plans of its own block (a block title, the area table and the outline size say which; one block is built, the others are listed as not built); a plan shared by several blocks is built whole, but the part of its outline outside the built block is measured and reported (and what belongs to no block); a reading that would measure the outline of a huge plan is bounded by its geometry box, with a warning.",
+   "lesson": "A plan is stacked only with the plans of its own block (a block title, the area table and the outline size say which; one block is built, the others are listed as not built); a plan shared by several blocks is built whole, but the part of its outline outside the built block is measured and reported (and what belongs to no block); a reading that would measure the outline of a huge plan is bounded by its geometry box, with a warning.",
+   "question": null
+  },
+  {
+   "id": "UL843",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS1_blocks_20261213.py::test_a_plan_without_a_title_takes_the_block_whose_table_and_outline_agree",
+    "test:tests/test_roundS1_blocks_20261213.py::test_a_plan_no_block_claims_and_that_fits_no_block_is_left_out_not_stacked"
+   ],
+   "request": "Before plans are stacked into one house, every plan must be matched to its own block by the drawing's evidence (a block title on or near the plan, the block's area table, its outline size); plans of different blocks are never stacked silently: one block is built (the brief's or the architect's choice, else the one with the most plans, a tie to the one with a ground plan), the others are listed as \"another block, not built\", the storeys the block has no plan for repeat its typical floor (inferred), the brief's plan_levels stays a brief input and is asked again (N1b:block); the measure is the storey outlines' IoU of the typical floors (1.0) and no slab overhang past the storey below; a plan no block claims and that does not fit the built block is left out too (its storey is the typical floor repeated), unless the user's choice keeps it.",
+   "lesson": "Before plans are stacked into one house, every plan must be matched to its own block by the drawing's evidence (a block title on or near the plan, the block's area table, its outline size); plans of different blocks are never stacked silently: one block is built (the brief's or the architect's choice, else the one with the most plans, a tie to the one with a ground plan), the others are listed as \"another block, not built\", the storeys the block has no plan for repeat its typical floor (inferred), the brief's plan_levels stays a brief input and is asked again (N1b:block); the measure is the storey outlines' IoU of the typical floors (1.0) and no slab overhang past the storey below; a plan no block claims and that does not fit the built block is left out too (its storey is the typical floor repeated), unless the user's choice keeps it.",
+   "question": null
+  },
+  {
+   "id": "UL844",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structS6_hull_20261213.py::test_s6_cause1_the_hull_a_decision_asks_to_close_is_closed_and_the_label_gets_its_room",
+    "test:tests/test_structS6_hull_20261213.py::test_s6_cause1_the_round_trip_the_next_packet_measures_the_same_verdict"
+   ],
+   "request": "A completion the reader proposes and code confirms is applied, not recorded, and the next round measures the decision on the draft without its own work with the apply's own function (verify, apply, next packet, verify give the same verdict and effect). A closure of the outer hull needs the outside on one side of it. A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed, never solid; a tag is as far from a line as its nearest part. A room a stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound and keeps the door onto a balcony.",
+   "lesson": "A completion the reader proposes and code confirms is applied, not recorded, and the next round measures the decision on the draft without its own work with the apply's own function (verify, apply, next packet, verify give the same verdict and effect). A closure of the outer hull needs the outside on one side of it. A face is closed for a label across a named gap of free wall ends. A frame line that carries window tags is glazed, never solid; a tag is as far from a line as its nearest part. A room a stage adds carries every field the schema and the report read. A rule that retypes an opening has a width bound and keeps the door onto a balcony.",
+   "question": null
+  },
+  {
+   "id": "UL845",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structS6_hull_20261213.py::test_s6_review4_a_hull_is_also_measured_as_apply_builds_it_on_the_draft",
+    "test:tests/test_structS6_hull_20261213.py::test_s6_review_b3_the_round_trip_through_verify_gives_the_same_verdict_and_effect_in_the_next_round"
+   ],
+   "request": "A decision that builds is also measured by apply's own function on the draft, because the packet's reading may hold earlier runs' walls joined differently. Verify never says 'nothing to apply' for a decision whose apply builds geometry.",
+   "lesson": "A decision that builds is also measured by apply's own function on the draft, because the packet's reading may hold earlier runs' walls joined differently. Verify never says 'nothing to apply' for a decision whose apply builds geometry.",
+   "question": null
   }
  ]
 }
