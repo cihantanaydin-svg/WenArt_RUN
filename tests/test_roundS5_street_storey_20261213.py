@@ -336,7 +336,7 @@ def test_a_surface_with_pins_counts_marks_and_pins_apart_and_is_inferred():
 
 
 def _ramp_door_on_a_porch_under_the_ground():
-    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS PORCH", "label_raw": "GIRIS PORCH", "polygon": None,
             "anchor": [5.0, -1.2], "kind": "porch"}
     b = with_marks(*PAVEMENT, areas=[area])
     b["site"]["drawn_ramps"] = [{"door_id": "d_m1_front", "text": "RAMPA", "point": [5.0, -1.5]}]
@@ -371,7 +371,7 @@ def test_a_below_ground_main_entrance_with_a_drawn_ramp_stays_main_and_says_how_
 
 
 def test_a_below_ground_door_with_no_drawn_way_down_is_no_main_entrance_and_gets_a_finding():
-    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS PORCH", "label_raw": "GIRIS PORCH", "polygon": None,
             "anchor": [5.0, -1.2], "kind": "porch"}
     pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
     b = M.infer_levels(with_marks(pav, areas=[area]))              # one drawn mark holds the side: no pin lowers it
@@ -381,6 +381,21 @@ def test_a_below_ground_door_with_no_drawn_way_down_is_no_main_entrance_and_gets
     assert len(f) == 1 and f[0]["element_ids"][0] == "d_m1_front" and "excluded from the main entrance" in f[0]["description"]
     from wenart.blender import door_states
     assert door_states.main_entrance(b) != "d_m1_front"
+
+
+def test_a_canopy_word_in_front_of_a_buried_ramp_door_is_a_roof_and_the_door_is_still_reached_by_its_ramp():
+    """Rounds S5 and S7 together (merge of 13 Dec 2026): a canopy label (saçak) is a roof over the door, never a floor the door
+    opens onto; the buried door then takes the no-space branch: below the ground, reached by its drawn ramp, still the main entrance."""
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+            "anchor": [5.0, -1.2], "kind": "porch"}
+    b = with_marks(*PAVEMENT, areas=[area])
+    b["site"]["drawn_ramps"] = [{"door_id": "d_m1_front", "text": "RAMPA", "point": [5.0, -1.5]}]
+    b = M.infer_levels(b)
+    sp = [x for x in b["site"]["outdoor_spaces"] if x["id"] == "os_L-1_giris"]
+    assert len(sp) == 1 and sp[0]["kind"] == "canopy" and sp[0]["roof_only"] is True and sp[0]["doors"] == []
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert not e.get("onto") and e["below_ground"] is True and e["rise"] < -0.3
+    assert e["reached_by"] == "ramp" and e["drawn"] is True and e["main"] is True
 
 
 import pytest as _pytest
@@ -436,7 +451,7 @@ def test_the_main_facade_counts_the_below_ground_main_entrance_with_a_drawn_way_
     mf = SS.main_facade(b, levels, tm, outline, outlines)
     assert "d_m1_front" in mf["opening_ids"] and mf["axis"] == "-y"             # before: no entrance door, the outside openings
     # a below-ground door with no drawn way down is no entrance: the facade does not count it
-    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS PORCH", "label_raw": "GIRIS PORCH", "polygon": None,
             "anchor": [5.0, -1.2], "kind": "porch"}
     pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
     b2 = M.infer_levels(with_marks(pav, areas=[area]))
