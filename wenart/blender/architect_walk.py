@@ -282,7 +282,7 @@ def fix_flight(site: dict, rec: dict, f: dict) -> Optional[str]:
             continue
         mid = G.segment_midpoint(poly[i], poly[(i + 1) % n])
         cands.append((G.distance(mid, toward) if toward else 0.0, abs(drop), i, way))
-    others = [q["polygon"] for q in site.get("platforms") or [] if q is not pf and not q.get("sloped")
+    others = [q["polygon"] for q in S.ground_platforms(site.get("platforms")) if q is not pf and not q.get("sloped")
               and len(q.get("polygon") or []) >= 3]
     others += [p for h in site.get("hedges") or [] for p in S._hedge_footprints(h)]
     others += [p["polygon"] for p in site.get("pools") or [] if len(p.get("polygon") or []) >= 3]

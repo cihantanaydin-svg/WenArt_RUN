@@ -61,7 +61,7 @@
         "height_class": {"enum": ["low", "mid", "high"]}, "species": {"type": ["string", "null"]}, "inferred": {"type": "boolean"}, "evidence": {}
       }}},
       "platforms": {"type": "array", "description": "Milestone 13 (T6): one level per terrace, pool or parking polygon with its edge treatment (retaining wall, kerb, steps)", "items": {"type": "object", "required": ["polygon", "z", "kind"], "properties": {
-        "polygon": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3}, "z": {"type": "number"}, "kind": {"enum": ["terrace", "pool", "parking", "path"]}, "edge": {"enum": ["retaining", "kerb", "steps", "none"]}, "source": {"type": "string"}
+        "polygon": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3}, "z": {"type": "number"}, "kind": {"enum": ["terrace", "pool", "parking", "path", "canopy", "roof_surface"]}, "edge": {"enum": ["retaining", "kerb", "steps", "none"]}, "source": {"type": "string"}
       }}},
       "boundary_walls": {"type": "array", "items": {"type": "object", "required": ["id", "start", "end", "thickness", "evidence", "kind"], "properties": {
         "id": {"type": "string", "description": "sw_<level>_<n>"},

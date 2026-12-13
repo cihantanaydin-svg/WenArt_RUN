@@ -291,3 +291,24 @@ def test_the_ground_mesh_has_no_hole_under_a_canopy_or_a_roof_surface():
 def _l_building_nonwalk_p2(label="NON-WALKABLE TERRACE"):
     from tests.test_outdoor_spaces_20261026 import _l_building
     return _l_building(label=label)
+
+
+# ------------------------------------------------------------------------------------------------ a roof only has its own kind
+def test_a_roof_only_platform_has_its_own_kind_and_gets_no_access_answer_and_no_flight_cut():
+    from wenart.blender import architect as A
+    for n in (_canopy_site()[0], M.infer_levels(_l_building_nonwalk_p2())):
+        roofs = [pf for pf in S.platforms(n["site"]) if pf.get("roof_only")]
+        assert roofs and all(pf["kind"] in ("canopy", "roof_surface") for pf in roofs)
+        assert {pf["kind"] for pf in roofs} <= {"canopy", "roof_surface"} and all(pf["kind"] not in ("terrace", "pool") for pf in roofs)
+        prep = {"site": {"platforms": roofs, "terrain": None, "areas": []}}
+        q = A.review_access(prep, [])
+        assert not q.get("answers"), q
+        assert all("outside_access" not in pf for pf in roofs)
+        assert [] == [p for p in A.site_keep_out(prep["site"], "x") if p in [r["polygon"] for r in roofs]]
+    sq = [[0, 0], [4, 0], [4, 4], [0, 4]]
+    flight = {"footprint": [[1, 1], [3, 1], [3, 3], [1, 3]]}
+    deck = {"id": "deck", "kind": "terrace", "polygon": [[1, 1], [3, 1], [3, 3], [1, 3]], "flight": flight, "z": 1.0}
+    roof = {"id": "roof", "kind": "canopy", "roof_only": True, "polygon": sq, "z": 2.5}
+    ground = {"id": "ground", "kind": "terrace", "polygon": sq, "z": 0.0}
+    assert S.cut_flights([deck, roof]) == [] and not roof.get("cuts")
+    assert len(S.cut_flights([deck, ground])) == 1 and ground["cuts"]

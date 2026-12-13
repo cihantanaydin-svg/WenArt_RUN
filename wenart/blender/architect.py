@@ -188,7 +188,7 @@ def access_edge(platform: dict, site: Optional[dict] = None) -> Optional[int]:
         from wenart.blender import grading as GR
         from wenart.blender import site as S
         gz = (lambda x, y: S.ground_z(site["terrain"], x, y))
-        others = [q["polygon"] for q in site.get("platforms") or [] if q is not platform and q.get("id") !=
+        others = [q["polygon"] for q in S.ground_platforms(site.get("platforms")) if q is not platform and q.get("id") !=
                   platform.get("id") and not q.get("sloped") and len(q.get("polygon") or []) >= 3]
         others += [p for h in site.get("hedges") or [] for p in S._hedge_footprints(h)]
         free = []
@@ -486,7 +486,9 @@ def site_keep_out(site: dict, skip_id: str, plants: bool = True) -> list:
     keep += [h for h in site.get("copy_holes") or [] if len(h) >= 3]
     keep += [p["polygon"] for p in site.get("pools") or [] if len(p.get("polygon") or []) >= 3]
     keep += [w["polygon"] for w in site.get("wells") or [] if len(w.get("polygon") or []) >= 3]
-    for pf in site.get("platforms") or []:
+    from wenart.blender import site as S
+
+    for pf in S.ground_platforms(site.get("platforms")):             # round S7: a roof only is no ground a path keeps out of
         if pf["id"] == skip_id or pf.get("kind") == "parking" or pf.get("sloped"):
             continue
         keep.append(pf["polygon"])

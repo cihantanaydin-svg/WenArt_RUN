@@ -3839,6 +3839,7 @@ def cut_flights(pfs: Sequence[dict]) -> list[dict]:
     cheeks) gets the footprint as a cut (``cuts``: ``{"by", "polygon", "reason"}``; ``platform_parts`` makes it a
     hole in its slab), and the flight records ``cut_into``. Returns the cuts made."""
     made = []
+    pfs = ground_platforms(pfs)                    # round S7: a roof only (a canopy) is no surface a flight is buried under
     for pf in pfs:
         fl = pf.get("flight")
         if not isinstance(fl, dict) or len(fl.get("footprint") or []) < 3:
@@ -5173,6 +5174,9 @@ def roof_only_platform(space: dict, gz) -> Optional[dict]:
     if pf is None:
         return None
     n = len(pf["polygon"])
+    # round S7 pass 2: a roof only has a kind of its own (``canopy``, ``roof_surface``), so every reader that asks for a
+    # ``terrace`` or a ``pool`` (the architect's access answers, the tree keep-outs, the railings) skips it by construction
+    pf["kind"] = "canopy" if space.get("kind") == "canopy" else "roof_surface"
     pf.update(roof_only=True, edge="none", drop_m=0.0, rise_m=0.0, steps_edge=None, railing_edges=[], against_edges=[],
               wall_max_m=0.0, cap_exceeded=[], elevated=False, posts=[], guard_edges=[])
     pf["reason"] = (f"{space.get('kind')} {space['id']}: a roof only, at {pf['z']:+.2f} m: "
@@ -8197,7 +8201,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
             # 25 Oct 2026 (real04 ext_7: the stepped bands read as paved concrete boxes): a stepped band is a planted
             # terrace of the garden, its top the garden's look
             slab_area = {"kind": "grass" if pf.get("parent") else
-                         "paving" if pf["kind"] in ("terrace", "pool", "path") else "parking",
+                         "paving" if pf["kind"] in ("terrace", "pool", "path", "canopy", "roof_surface") else "parking",
                          "id": pf["id"], "material": None if pf.get("parent") else pf.get("material"),
                          "colour": None if pf.get("parent") else pf.get("colour")}
             # 28 Oct 2026: a terrace, pool deck, drive or path platform takes its use's floor (grading.floor_set)
