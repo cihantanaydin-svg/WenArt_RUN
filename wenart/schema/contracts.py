@@ -144,6 +144,32 @@ def check_inferred_street(rec, where: str = "inferred street") -> list:
     return out
 
 
+def check_site_streets(recs, where: str = "site.streets") -> list:
+    """``site.streets`` (the reading writes it, ``ingest.completion._street_records``; ``site.named_streets`` reads it;
+    review pass 2 of L3, S3): the streets the drawing names, ``[{"id", "side", "name", "at", "evidence"}]``: ``side`` the
+    plot side in the building frame (``+x`` ...), ``name`` the text as drawn, ``at`` where the text stands (building frame,
+    metres) and ``evidence`` (file, page, layer or entity, method, confidence)."""
+    if not isinstance(recs, list):
+        return [f"{where}: is {type(recs).__name__}, not a list"]
+    out = []
+    for k, r in enumerate(recs):
+        tag = f"{where}[{k}]"
+        if not isinstance(r, dict):
+            out.append(f"{tag}: is {type(r).__name__}, not a record")
+            continue
+        if r.get("side") not in COMPASS_AXES:
+            out.append(f"{tag}: side {r.get('side')!r} is none of {', '.join(COMPASS_AXES)}")
+        for key in ("id", "name"):
+            if not _text(r.get(key)):
+                out.append(f"{tag}: {key} is missing (text)")
+        if not _point(r.get("at")):
+            out.append(f"{tag}: at is not a point (got {r.get('at')!r})")
+        ev = r.get("evidence")
+        if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and x.get("method") for x in ev):
+            out.append(f"{tag}: evidence is missing (a list of records with a method)")
+    return out
+
+
 def check_main_facade(rec, where: str = "main facade") -> list:
     """The one main-facade decision ``site.main_facade`` returns (``site_plan["main_facade"]``, ``prep["main_facade"]``):
     consumers are ``street_side`` and ``view_corridor`` (``direction``, ``decided_by``, ``source``, ``opening_ids``),

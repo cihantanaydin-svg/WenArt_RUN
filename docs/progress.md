@@ -13816,10 +13816,25 @@ path that ends at a surface, an entrance on the street side that cannot be reach
 | exterior cameras | 6 (ext_2 to ext_7) | 5: the frontal view is not made, a drawn elevation (ext_6) already looks at the +y main facade | 6 (ext_1 to ext_6) | 6 (ext_6 frontal kept; the first L3 commit had 5) |
 
 Evidence: plan views of the site plan (street, pavement, kerbs, lamps, hedge, neighbour plots and houses, paths, trees), `L3_evidence/` of the session. Not done: a
-Blender top view (Blender is not installed in this session: no `blender` binary and no `bpy`), so the draped street, kerbs and neighbour houses are measured on the
-plan, not rendered. The real13 main entrance has no path: the drawn entrance canopy stands 0.5 m out of its steps; starting the path past a drawn surface is a next step.
+Blender top view of the real scene (Blender 5.2.2 is at `/home/user/tools/blender-5.2.2-linux-x64/blender`; the full scene build was not run), so the street, kerbs and neighbour houses are
+measured on the plan PNGs, not rendered. The real13 main entrance has no path: the drawn entrance canopy stands 0.5 m out of its steps; starting the path past a drawn surface is a next step.
 
 Lesson (text for lessons add, the coordinator numbers it): When the documents draw no drive and no street, the site still gets a street: a street with its pavement
 runs along the plot edge in front of the one main (entrance) facade, the neighbouring fenced plots with their houses stand around but never in the strip the exterior
 views look through, and a path of straight, graded legs leads from the street to each entrance at grade; an entrance the street cannot reach is a finding (visitor check
 Q9); all `inferred` with the reason, a drawn drive, street or plot wins (user, 13 Dec 2026: "Terrible renders continues you need to fix them"; looks round L3).
+
+**Review pass 2 of L3 (13 Dec 2026).** (B1) Neighbour plots, not only houses, stay out of the view corridor (`neighbour_plots(keep_free=)`); `ExteriorModel` knows
+the neighbour fences (a closed wall of the fence height) and the neighbour plots: no eye-level camera stands in a plot below `neighbour_plot_top_m`, and a view is
+refused when a fence crosses its line to the aim within `fence_sight_clear_m` (both in `inferred_street:`). real19's frontal view no longer stands behind a gate. (B2) The Q9
+"no entrance door is drawn" warning needs at least one door in the building. (S1) `site.ground_conflict`: an entrance flush by the reading but farther than
+`start_mismatch_m` from the ground marks' terrain at its face is a finding naming both levels; `reaches_ground(e, terrain)` and `main_facade` skip it, no path, forecourt or
+street goes to it (real13 `d_L-1_002`: -3.0 against -0.24). (S2) Main facade against the base on the stored readings, each following the reading's main entrance (`main_reason`):
+real06 -y to +x (the door in the open porch, level mark 0.50 m under its floor), real11 -y to +y (a 1.67 m swing door into the hall of the apartment entrance), real17 -x to +x
+(named as the building entrance, 1.65 m outside the walls), real18 -y to -x (the bedroom door is refused as main, d_L0_009 instead). real13 no longer flips (-y, the main door
+conflicts with the terrain). (S3) `site.streets` (schema, `check_site_streets`): the reading writes the street texts of each plan on their side of that plan's outline
+(`completion._street_records`, `facades.street_sides`, language neutral); `named_streets` builds a street on every named plot edge (`decided_by: drawn_street`), no neighbour
+plot on those sides, the entrance's side first; streets on all four sides close a ring that never fills the plot (`_hole_free`). Gated as the inferred street (no drive street).
+(C1) The forecourt street entry is only written when the forecourt's own road made it. (C2) Blender 5.2.2 is installed (see above). Not done in this commit: the replay of
+real13 and real19, the full site batch run to its end, the Blender top views, and a re-measurement of real19 with `site.streets` on the camera set.
+

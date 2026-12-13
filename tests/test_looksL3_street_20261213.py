@@ -328,7 +328,8 @@ def test_named_thresholds_are_pinned_between_defaults_yaml_and_the_module():
     assert data["inferred_street"] == S.INFERRED_STREET
     assert 60.0 <= S.INFERRED_STREET["street_half_length_m"] <= 100.0                  # the neighbour ring and a plot more
     import inspect
-    body = inspect.getsource(S)
+    from wenart.blender import exterior as EX
+    body = inspect.getsource(S) + inspect.getsource(EX)
     for key in S.INFERRED_STREET:                                                       # every named value is read
         assert f'["{key}"]' in body.replace('INFERRED_STREET["' + key + '"] =', ""), key
 
@@ -456,3 +457,181 @@ def test_a_street_facing_door_whose_path_is_stopped_by_a_drawn_surface_is_a_find
     gone = plan["inferred"]["paths_dropped"]
     assert gone and all(d["finding"] for d in gone)
     assert any("faces the street and no path leads" in w and "visitor check Q9" in w for w in plan["warnings"])
+
+
+# ------------------------------------------------------------------------------------- neighbour fences and the cameras
+def _box_plan(monkeypatch):
+    from wenart.blender import exterior as E
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    b = _box()
+    outline, _ = geom2d.wall_outline(b["walls"])
+    plan = S.site_plan(b, b["levels"], outline, "full", options=O.site_options(b, "auto"))
+    model = E.build_model(b, b["levels"], None, plan)
+    plans, dropped = E.plan_exterior(model, b, b["levels"], plan["plot"], variant="base", main=plan["main_facade"])
+    return plan, model, plans, dropped
+
+
+def test_no_neighbour_plot_or_fence_lies_in_the_view_corridor(monkeypatch):
+    plan, _m, _p, _d = _box_plan(monkeypatch)
+    corridor = Polygon(S.view_corridor(geom2d.wall_outline(_box()["walls"])[0], plan["main_facade"]["direction"]))
+    assert plan["neighbours"]
+    for nb in plan["neighbours"]:
+        assert Polygon(nb["polygon"]).intersection(corridor).area < 0.01
+        assert all(not corridor.intersects(__import__("shapely.geometry", fromlist=["LineString"]).LineString(
+            [s["start"], s["end"]])) for s in nb["fence"])
+
+
+def test_no_camera_stands_in_a_neighbour_plot_and_no_fence_crosses_its_sight_line(monkeypatch):
+    from shapely.geometry import LineString
+    plan, model, plans, _d = _box_plan(monkeypatch)
+    near = S.INFERRED_STREET["fence_sight_clear_m"]
+    assert model.neighbour_fences and model.neighbour_plots and plans
+    for p in plans:
+        pos = (p["position"][0], p["position"][1])
+        if p["view"] != "aerial":
+            assert not any(Polygon(nb["polygon"]).contains(Point(pos)) for nb in plan["neighbours"]), p["name"]
+            line = LineString([pos, tuple(p["target"][:2])])
+            for nb in plan["neighbours"]:
+                for sgm in nb["fence"]:
+                    hit = line.intersection(LineString([sgm["start"], sgm["end"]]))
+                    assert hit.is_empty or Point(pos).distance(hit) > near, (p["name"], nb["id"], sgm["kind"])
+    # the model refuses a camera in a plot and a view with a fence in front
+    nb = plan["neighbours"][0]
+    c = Polygon(nb["polygon"]).representative_point()
+    assert model.inside((c.x, c.y, S.ground_z(model.terrain, c.x, c.y) + 1.45)) in ("neighbour plot", "neighbour")
+    assert model.inside((c.x, c.y, S.ground_z(model.terrain, c.x, c.y) + 30.0)) not in ("neighbour plot", "neighbour")   # an aerial view is over it
+    seg = nb["fence"][0]
+    mid = G.segment_midpoint(seg["start"], seg["end"])
+    out_pt = (mid[0] + 2.0, mid[1] + 2.0)
+    assert model.fence_on_sight(out_pt, (mid[0] - 3.0, mid[1] - 3.0)) is not None
+
+
+# ----------------------------------------------------------------------- the reading's door level against the terrain (S1)
+def _record(door="d_L-1_001", z=2.5, main=True):
+    return {"door_id": door, "level_id": "L-1", "centre": [2.125, 0.125], "outward": [0.0, -1.0], "width": 1.0,
+            "main": main, "main_reason": "named as the building entrance", "rise": 0.0, "solution": "none",
+            "ground_z": z, "threshold_z": z}
+
+
+def test_ground_conflict_names_both_levels_and_ignores_a_door_that_fits_the_terrain():
+    b = house(plot=rect(-6.0, -8.0, 16.0, 14.0))
+    terrain = S.terrain_model(b, OUTLINE, 0.0)
+    flush = {"opening_id": "d", "centre": (2.125, 0.125), "outward": (0.0, -1.0), "half_t": 0.125, "bottom": 2.5,
+             "ground_z": 2.5, "rise": 0.0, "width": 1.0, "record": {"main": True}}
+    c = S.ground_conflict(flush, terrain)
+    tz = S.ground_z(terrain, 2.125, -0.3)
+    assert c and c["gap"] == pytest.approx(abs(2.5 - tz), abs=0.01) and "threshold" in c["reason"] and "ground marks" in c["reason"]
+    assert S.ground_conflict(dict(flush, ground_z=tz, bottom=tz), terrain) is None             # it fits
+    assert S.ground_conflict(dict(flush, rise=2.0), terrain) is None                          # steps bridge their own height
+    assert S.ground_conflict({k: v for k, v in flush.items() if k != "record"}, terrain) is None   # no record: no claim
+    assert S.ground_conflict(flush, None) is None
+    assert not S.reaches_ground(flush, terrain) and S.reaches_ground(flush)
+
+
+def test_a_main_entrance_in_conflict_with_the_terrain_decides_nothing_and_is_a_finding(monkeypatch):
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    b = house(plot=rect(-6.0, -8.0, 16.0, 14.0))
+    b["site"]["entrances"] = [_record()]
+    plan = plan_of(b)
+    assert plan["main_facade"]["decided_by"] != "reading_main_entrance"
+    assert "conflict with the terrain" in plan["main_facade"]["reason"]
+    inf = plan["inferred"]
+    assert [c["opening_id"] for c in inf["conflicts"]] == ["d_L-1_001"]
+    assert any("reading conflict" in w and "ground marks" in w for w in plan["warnings"])
+    assert any(a["field"] == "entrance_conflict:d_L-1_001" for a in plan["assumed"])
+    assert not any("d_L-1_001" in p["opening_ids"] for p in inf["paths"])               # no path is built to it
+
+
+def test_no_forecourt_is_inferred_to_a_door_in_conflict_with_the_terrain():
+    b = house()
+    b["site"]["entrances"] = [_record()]
+    terrain = S.terrain_model(b, OUTLINE, 0.0)
+    plot = S.inferred_plot(OUTLINE)
+    assert S.inferred_forecourt(b, b["levels"], terrain, OUTLINE, None, plot) is None
+    b["site"]["entrances"] = [_record(z=S.ground_z(terrain, 2.125, -0.3))]
+    assert S.inferred_forecourt(b, b["levels"], terrain, OUTLINE, None, plot) is not None
+
+
+# --------------------------------------------------------------------------- the streets the drawing names (S3)
+def _named(axis, name, at, k=1):
+    return {"id": f"street_{axis}_{k}", "side": axis, "name": name, "at": list(at), "source": "documents",
+            "evidence": [{"file": "plan.dwg", "page": 1, "layer": "T", "entity": f"TEXT:{k}", "method": "vector",
+                          "confidence": 1.0}]}
+
+
+def test_street_texts_become_the_plot_sides_they_lie_on():
+    from wenart.ingest import facades as FC
+    outline = Polygon(OUTLINE)
+    items = [{"text": "a", "at": (5.0, -8.0)}, {"text": "b", "at": (5.0, 20.0)}, {"text": "c", "at": (20.0, 4.0)},
+             {"text": "d", "at": (-5.0, 4.0)}, {"text": "e", "at": (5.0, 4.0)}]
+    sides = [(ax, it["text"]) for ax, it in FC.street_sides(outline, items)]
+    assert sides == [("-y", "a"), ("+y", "b"), ("+x", "c"), ("-x", "d")]            # the text inside the box has no side
+    assert FC.street_sides(None, items) == []
+
+
+def test_the_reading_writes_the_streets_the_drawing_names_with_their_evidence():
+    from wenart.ingest import completion as C
+    b = copy.deepcopy(EXAMPLE)
+    lid = b["levels"][0]["id"]
+    xs = [p[0] for p in OUTLINE]
+    side = {lid: [{"kind": "street", "text": "  Elm   Street ", "at": [5.0, -9.0], "entity": "TEXT:1", "layer": "T"},
+                  {"kind": "street", "text": "Elm Street", "at": [6.0, -9.5], "entity": "TEXT:2", "layer": "T"},
+                  {"kind": "party", "text": "party", "at": [20.0, 4.0]},
+                  {"kind": "street", "text": "Oak Road", "at": [max(xs) + 12.0, 4.0], "entity": "TEXT:3", "layer": "T"}]}
+    recs = C._street_records(b, side, {lid: {"id": "r1", "file": "plan.dwg", "page": 1}})
+    assert [(r["side"], r["name"]) for r in recs] == [("-y", "Elm Street"), ("+x", "Oak Road")]    # one per side and name
+    assert K.check_site_streets(recs) == [] and recs[0]["evidence"][0]["file"] == "plan.dwg"
+    assert any("evidence" in p for p in K.check_site_streets([dict(recs[0], evidence=[])]))
+    assert any("side" in p for p in K.check_site_streets([dict(recs[0], side="north")]))
+
+
+def test_a_plot_with_two_named_sides_gets_two_streets_and_neighbours_only_on_the_other_sides(monkeypatch):
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    plot = rect(-6.0, -8.0, 16.0, 14.0)
+    b = house(plot=plot)
+    b["site"]["streets"] = [_named("-y", "Elm Street", (5.0, -10.0)), _named("+x", "Oak Road", (30.0, 4.0), 2)]
+    plan = plan_of(b)
+    streets = plan["inferred"]["streets"]
+    assert sorted(x["axis"] for x in streets) == ["+x", "-y"] and all(x["decided_by"] == "drawn_street" for x in streets)
+    assert plan["inferred"]["street"]["axis"] == plan["main_facade"]["axis"] == "-y"        # the entrance's street first
+    assert plan["inferred"]["street"]["name"] == "Elm Street" and "Elm Street" in plan["inferred"]["street"]["source"]
+    ring = Polygon(plot)
+    for x in streets:
+        assert K.check_inferred_street(x) == [] and x["evidence"]
+    road = [Polygon(a["polygon"]) for a in plan["areas"] if a["kind"] == "road"]
+    mid = S.STREET["pave_m"] + S.ROADS["street_w_m"] / 2.0
+    assert any(q.contains(Point(5.0, -8.0 - mid)) for q in road)                                   # one south of the plot
+    assert any(q.contains(Point(16.0 + mid, 4.0)) for q in road)                                   # one east of it
+    assert all(q.intersection(ring).area < 0.01 for q in road)
+    assert all(a["source"] == "documents" and not a["inferred"] for a in plan["areas"] if a["kind"] in ("road", "pavement"))
+    assert plan["neighbours"], "the other sides keep their neighbours"
+    for nb in plan["neighbours"]:
+        c = Polygon(nb["polygon"]).centroid
+        assert c.y > -8.0 and c.x < 16.0                                                          # none on a named side
+    for h in plan["neighbour_houses"]["houses"]:
+        c = Polygon(h["footprint"]).centroid
+        assert c.y > -8.0 and c.x < 16.0
+    assert any(a["field"] == "street_side:+x" for a in plan["assumed"])
+
+
+def test_streets_on_every_side_close_a_ring_that_never_fills_the_plot(monkeypatch):
+    monkeypatch.setattr(S, "inferred_forecourt", lambda *a, **k: None)
+    plot = rect(-6.0, -8.0, 16.0, 14.0)
+    b = house(plot=plot)
+    b["site"]["streets"] = [_named("-y", "A", (5.0, -10.0), 1), _named("+y", "B", (5.0, 20.0), 2),
+                            _named("+x", "C", (30.0, 4.0), 3), _named("-x", "D", (-20.0, 4.0), 4)]
+    plan = plan_of(b)
+    assert len(plan["inferred"]["streets"]) == 4 and not plan["neighbours"]
+    centre = Point(5.0, 3.0)
+    for a in plan["areas"]:
+        if a["kind"] in ("road", "pavement"):
+            assert len(a["polygon"]) >= 3 and not Polygon(a["polygon"]).contains(centre), a["id"]
+            assert Polygon(a["polygon"]).intersection(Polygon(plot)).area < 0.05, a["id"]
+
+
+def test_a_drawn_drive_that_makes_a_street_keeps_it_over_the_named_streets(monkeypatch):
+    plot = rect(-6.0, -8.0, 16.0, 14.0)
+    b = house(plot=plot, drive=rect(11.0, -8.0, 14.0, -1.0))
+    b["site"]["streets"] = [_named("+y", "B", (5.0, 20.0))]
+    plan = plan_of(b)
+    assert plan["inferred"]["street"] is None and plan["inferred"]["streets"] == []

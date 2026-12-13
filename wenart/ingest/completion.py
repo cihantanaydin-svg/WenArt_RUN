@@ -926,6 +926,15 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                 if _on_side(w, edges[i]) and not RG.blocked("party_wall", b, {"level_id": lid, "wall": w["id"],
                                                                               "why": ev["text"]}):
                     party_by_level.setdefault(lid, {}).setdefault(w["id"], ev)
+    # the streets the drawing names (review pass 2 of L3, S3): the site builds a street along each
+    streets = _street_records(b, side_by_level, region_by_level)
+    if streets:
+        from wenart.schema import contracts as K
+
+        K.enforce(K.check_site_streets(streets), "completion.site.streets")
+        if not isinstance(b.get("site"), dict):
+            b["site"] = {}
+        b["site"]["streets"] = streets
     vetoed = party_vetoes(b, party_by_level)
     if vetoed:
         b["level_inference"]["party_vetoes"] = vetoed
@@ -1922,6 +1931,36 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
                       f"with a free exterior face and no opening on it gets one ({PARTIAL_ID})"
                       + (" (windows only on its exposed facades, R24)" if under else ""))
     return True, "the plan draws no window" + (" (windows only on its exposed facades, R24)" if under else "")
+
+
+def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list:
+    """``site.streets`` (review pass 2 of L3, S3; pure but for the record): the streets the drawing names, from the side
+    texts of kind street of every plan (``sheets.storeys.side_texts``: the language-neutral street pattern), each on the
+    side of the building it lies on (``facades.street_sides``) with its evidence. One record per side and name."""
+    from wenart.ingest import facades as FC
+
+    found = []
+    for lid, side in side_by_level.items():           # each text lies beside its own plan: its side of that plan's outline
+        outline = Level(b, lid).outline
+        reg = region_by_level.get(lid) or {}
+        items = [dict(sp, _region=reg) for sp in side or []
+                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip()]
+        found += FC.street_sides(outline, items)
+    out, seen = [], set()
+    for axis, it in found:
+        name = " ".join(str(it["text"]).split())
+        key = (axis, _fold(name))
+        if key in seen:
+            continue
+        seen.add(key)
+        reg = it["_region"]
+        out.append({"id": f"street_{axis}_{len([r for r in out if r['side'] == axis]) + 1}", "side": axis, "name": name,
+                    "at": [round(it["at"][0], 3), round(it["at"][1], 3)],
+                    "evidence": [{"file": reg.get("file"), "page": reg.get("page"), "layer": it.get("layer"),
+                                  "entity": it.get("entity"), "method": "vector", "confidence": 1.0,
+                                  "region_id": reg.get("id")}],
+                    "source": "documents"})
+    return out
 
 
 def _facades(b: dict, texts_by_level: dict, side_by_level: dict, party_by_level: dict) -> dict:
