@@ -27,6 +27,9 @@ BUILTIN = {
     "exposed_wall_tol_m": 0.05,          # an edge this close to the storey above's outline is its wall: no parapet
     "exposed_below_reach_m": 0.30,       # the roof lies over the storey below: its outline plus this much (an eaves lip)
     "exposed_open_air_types": ["balcony", "terrace", "loggia", "garden", "roof"],   # rooms of these types under the slab are no roof
+    # the top storey takes the style's upper cladding only when it is its own volume
+    "upper_setback_min_m": 0.30,         # a strip of this width (either way) between its outline and a storey below's: a set-back
+    "upper_iou_min": 0.95,               # ... or an overlap under this share (intersection over union): a different outline
 }
 
 

@@ -13780,3 +13780,23 @@ storey under L0 is a basement, the storeys above stand on each other; left and l
 white render to the style's anthracite. Not run here: the pod render.
 
 Lesson (text for lessons add, the coordinator numbers it): A finish rule names what it keeps, not what it paints: a window's hardware is a slot named like hardware, every other non-glass slot is the frame, the sash or a mullion and takes the style's frame finish (a small unnamed metal slot is a sash, not a handle); glass is found by its name or transmission, never by its slot index; the reveal follows the frame finish; a flat slab surface under the open sky (no storey above, no terrace) is a roof and takes the style's flat covering with a parapet on its free edges. Log the role of every slot per asset.
+
+## Looks round L4b: the top storey takes its own cladding only as its own volume (13 Dec 2026)
+
+Coordinator addition to round L4 (diagnosis `looks/diag_real19.md` item 5, user: "Terrible renders continues you need to fix them").
+
+**Cause.** `facade.FACADE_SCHEMES["modern"]["upper"] = "wood_cladding"` clads the top storey of every building with two or more storeys above the ground (`upper_level`), whatever its plan. real19's top
+storey L3 repeats the plan of L1 (outline overlap 99.8 %), yet it was walnut over three white storeys.
+
+**Rule.** The top storey takes the scheme's upper cladding only when it is its own volume (`facade.upper_storey`): its outline (the level outlines of the build, else the walls' outline) is set back from, or differs from,
+the outline of every storey below. `same_outline`: overlap >= `finishes.upper_iou_min` (0.95) and no strip as wide as `finishes.upper_setback_min_m` (0.30 m) between the two outlines on any side. A top storey that repeats a
+storey below (a straight stack, a typical floor repeated over another plan) takes the facade finish of the storeys below; the decision is a record (`level_id`, `clad`, `reason`, `measured`, `iou`, `setback_m`, `same_as`; contract
+`check_upper_storey`), in the face's reason when clad and in `assumed` (`facade_upper_storey`, "same as below") when not; Argus U26 does not call a repeated top storey a missed cladding. Without outlines to compare (no walls) the earlier rule stands (clad)
+and the record says `measured: false`.
+
+**Files.** `wenart/blender/facade.py` (`storey_outlines`, `same_outline`, `upper_storey`, `scheme_faces(..., outlines)`), `build.py`, `audit/lessons.py`, `schema/contracts.py`, `finish_rules.py`, `defaults.yaml`, `tests/test_looksL4_upper_20261213.py` (7 tests; 6 fail on the commit before).
+
+**Measured (the pod's stored buildings).** real19 (L0..L3, modern): L3 vs L1 overlap 99.8 %, set-back 0.09 m, so `clad: false`, `same_as: L1` (the L3 walnut face is gone); L3 vs L2 overlap 82 %, L0 vs L1 77 % (the plans of the four storeys are not one block, see diag_real19 item 1: not touched here).
+real13 (L0..L4): L4 vs L3 overlap 50 %, set-back 4.7 m, so `clad: true` (a real penthouse keeps the upper finish); L0 to L2 are one plan (100 %, nothing to clad).
+
+Lesson (text for lessons add, the coordinator numbers it): A cladding of the top storey says "this is a separate volume": give it only to a storey whose outline is set back from, or differs from, every storey below (a named distance and overlap, measured on the level outlines); a straight stack or a typical floor repeated over another plan keeps the finish of the storeys below. Log the decision and its measurement either way.

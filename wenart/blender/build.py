@@ -2472,7 +2472,13 @@ def main(argv: list[str]) -> int:
         # drawing and no brief name the facade, after the drawn parts.
         from wenart.blender import facade as FA
 
-        scheme = FA.scheme_faces(building, style, levels)
+        scheme = FA.scheme_faces(building, style, levels, prep["outlines"])
+        # 13 Dec 2026 (looks round L4): the top storey's own cladding follows its volume; the decision is logged either way
+        upper = FA.upper_storey(building, FA.scheme_of(style), sorted(levels, key=lambda lv: float(lv["elevation"])),
+                                prep["outlines"])
+        if upper is not None and not upper["clad"]:
+            assumed.append({"object": upper["level_id"], "field": "facade_upper_storey", "value": "same as below",
+                            "reason": upper["reason"], "kind": "facade_upper_storey", "same_as": upper["same_as"]})
         mapped, scheme_warnings = facade_faces(dict(building, facade={"faces": scheme}), prep["outlines"])
         warnings.extend(scheme_warnings)
         for wid, faces in mapped.items():

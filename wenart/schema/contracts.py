@@ -1106,3 +1106,23 @@ def check_exposed_roof(rec, where: Optional[str] = None) -> list:
     if not _text(rec.get("reason")):
         out.append(f"{w}: no reason")
     return out
+
+
+def check_upper_storey(rec, where: str = "upper_storey") -> list:
+    """The decision of ``facade.upper_storey`` (read by ``facade.scheme_faces``, the build's ``assumed`` and Argus U26): ``level_id``
+    text, ``clad`` a bool, ``reason`` text; ``measured`` is True when the outlines were compared (then ``iou`` and ``setback_m`` are
+    numbers)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = []
+    if not _text(rec.get("level_id")):
+        out.append(f"{where}: level_id is not text")
+    if not isinstance(rec.get("clad"), bool):
+        out.append(f"{where}: clad is not a bool")
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: no reason")
+    if rec.get("measured") is True:
+        for k in ("iou", "setback_m"):
+            if not _num(rec.get(k)):
+                out.append(f"{where}: {k} is not a number although the outlines were measured")
+    return out

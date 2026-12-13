@@ -178,7 +178,8 @@ def main_entrance(building: dict, levels: Sequence[dict]) -> Optional[dict]:
     return next((o for o in building.get("openings") or [] if o.get("id") == rec.get("door_id")), None)
 
 
-def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict]) -> list[dict]:
+def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict],
+                 outlines: Optional[dict] = None) -> list[dict]:
     """The inferred facade faces of the style's scheme (pure; the caller asks only when no drawing and no brief name
     the facade): the accent band around the main entrance first (``span`` and ``z_range``), then the base cladding
     of every basement level. Each face: ``material``, ``colour``, ``side`` all, ``level_id`` / ``wall_id``, ``source``
@@ -211,12 +212,16 @@ def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict]) 
                           "source": "inferred", "inferred": True,
                           "reason": f"facade scheme ({sch['family']}): {sch['base']} on the basement level "
                                     f"{lv['id']} (not drawn)"})
-    top = upper_level(sch, order)
-    if top is not None:
-        faces.append({"material": sch["upper"], "colour": None, "side": "all", "level_id": top["id"],
+    decision = upper_storey(building, sch, order, outlines)
+    if decision is not None:
+        from wenart.schema import contracts as CT
+
+        CT.enforce(CT.check_upper_storey(decision), "upper storey decision")
+    if decision is not None and decision["clad"]:
+        faces.append({"material": sch["upper"], "colour": None, "side": "all", "level_id": decision["level_id"],
                       "source": "inferred", "inferred": True, "upper": True,
-                      "reason": f"facade scheme ({sch['family']}): {sch['upper']} on the top storey {top['id']} over "
-                                f"the rendered floors below (not drawn)"})
+                      "reason": f"facade scheme ({sch['family']}): {sch['upper']} on the top storey "
+                                f"{decision['level_id']} over the rendered floors below (not drawn); {decision['reason']}"})
     return faces
 
 
@@ -232,6 +237,90 @@ def upper_level(scheme: dict, levels: Sequence[dict]) -> Optional[dict]:
     storeys above the ground, None for a family without one (pure)."""
     up = storeys(levels)
     return up[-1] if scheme.get("upper") and len(up) >= UPPER["min_storeys"] else None
+
+
+def storey_outlines(building: dict, levels: Sequence[dict], outlines: Optional[dict] = None) -> dict:
+    """``{level id: shapely polygon}`` of the storeys: the given outlines, else the walls' outline of each level (pure)."""
+    from shapely.geometry import Polygon
+
+    out = {}
+    for lv in levels:
+        pts = (outlines or {}).get(lv["id"])
+        if not pts or len(pts) < 3:
+            walls = [w for w in building.get("walls") or [] if w.get("level_id") == lv["id"]]
+            try:
+                pts = geom2d.wall_outline(walls)[0] if walls else None
+            except (KeyError, TypeError, ValueError, IndexError):     # walls without a thickness: no outline to compare
+                pts = None
+        if pts and len(pts) >= 3:
+            poly = Polygon([(float(x), float(y)) for x, y in pts])
+            poly = poly if poly.is_valid else poly.buffer(0)
+            if not poly.is_empty and poly.area > 1e-6:
+                out[lv["id"]] = poly
+    return out
+
+
+def same_outline(a, b, setback_min_m: float, iou_min: float) -> tuple[bool, float, float]:
+    """``(same, iou, setback_m)``: whether two storey outlines are one volume (pure): their overlap (intersection over union)
+    reaches ``iou_min`` and no strip as wide as ``setback_min_m`` lies between them on any side (one outline's edge set back from
+    the other's). ``setback_m`` is the widest strip's width (the largest ``w`` at which the difference still survives an erosion
+    of ``w / 2``, bisected to 1 cm)."""
+    union = a.union(b).area
+    iou = a.intersection(b).area / union if union > 0 else 0.0
+    diff = a.symmetric_difference(b)
+    lo, hi = 0.0, 100.0
+    if diff.is_empty:
+        hi = 0.0
+    while hi - lo > 0.01:
+        mid = (lo + hi) / 2.0
+        if diff.buffer(-mid / 2.0, join_style=2).is_empty:
+            hi = mid
+        else:
+            lo = mid
+    width = lo
+    return (iou >= iou_min and width < setback_min_m), round(float(iou), 4), round(float(width), 3)
+
+
+def upper_storey(building: dict, scheme: dict, levels: Sequence[dict], outlines: Optional[dict] = None,
+                 params: Optional[dict] = None) -> Optional[dict]:
+    """The decision about the top storey's own cladding (pure; looks round L4, 13 Dec 2026): None when the scheme has no upper
+    cladding or the house has too few storeys, else ``{"level_id", "clad", "reason", "measured", "iou", "setback_m",
+    "same_as", "material"}`` (contract ``contracts.check_upper_storey``).
+
+    The top storey takes the scheme's ``upper`` cladding only when it is its own volume: its outline is set back from, or
+    differs from, the outline of EVERY storey below (``same_outline``: an overlap under ``finishes.upper_iou_min`` or a strip
+    of ``finishes.upper_setback_min_m`` between them). A top storey whose plan repeats a storey below (a straight stack, a typical
+    floor) is not a penthouse: it takes the facade finish of the storeys below. Without outlines to compare (a level with no
+    walls) the rule before this round stands (clad), and the record says ``measured`` False."""
+    from wenart.blender import finish_rules as FR
+
+    top = upper_level(scheme, levels)
+    if top is None:
+        return None
+    P = params or FR.params()
+    up = storeys(levels)
+    polys = storey_outlines(building, up, outlines)
+    base = {"level_id": top["id"], "material": scheme["upper"], "measured": False, "iou": None, "setback_m": None,
+            "same_as": None}
+    if top["id"] not in polys or not any(lv["id"] in polys for lv in up[:-1]):
+        return dict(base, clad=True, reason=f"the outlines of the storeys cannot be compared (no walls): the scheme's "
+                                            f"{scheme['upper']} stays on the top storey {top['id']} (the rule before looks round L4)")
+    best = None
+    for lv in reversed(up[:-1]):                      # nearest storey first
+        if lv["id"] not in polys:
+            continue
+        same, iou, width = same_outline(polys[top["id"]], polys[lv["id"]], float(P["upper_setback_min_m"]),
+                                        float(P["upper_iou_min"]))
+        if best is None:
+            best = (lv["id"], iou, width)
+        if same:
+            return dict(base, clad=False, measured=True, iou=iou, setback_m=width, same_as=lv["id"],
+                        reason=(f"the top storey {top['id']} repeats the plan of {lv['id']} (overlap {iou:.0%}, no set-back of "
+                                f"{P['upper_setback_min_m']:.2f} m): not its own volume, it keeps the facade finish of the "
+                                f"storeys below instead of {scheme['upper']}"))
+    return dict(base, clad=True, measured=True, iou=best[1], setback_m=best[2],
+                reason=(f"the top storey {top['id']} is its own volume (against {best[0]}, the storey below: overlap "
+                        f"{best[1]:.0%}, widest set-back {best[2]:.2f} m; it repeats no storey below): {scheme['upper']}"))
 
 
 def on_span(point, span, tol: float = 1e-3) -> bool:
