@@ -13739,3 +13739,12 @@ Gates at the merged head: full tests 17223 passed, 20 failed (all 20 fail at the
 projects, 0 worse (real19 ready, real13 fix before a pod run as before); replay 63 projects ok; fuzz 100 projects mean 93.74, holds against 850329063b84; score synthetic overall 98.5, holds against 381016c0d787.
 Reader round 6 published for real19 (L1, L2, L3 placed mirrored, 0 critical, loop 33 -> 31) and real13 (8 piers and the glazed walls
 applied, 0 critical, 18 unpaired frame-line walls built and listed as RC7 minors). Next: one structure pod on real19 and real13.
+
+**Structure pod after rounds R7 to R10 and reader round 6 (13 Dec 2026, pod 9cptbj0ife95m0, RTX PRO 6000, 47 min, $2.09, user OK
+over $5).** Profile `structure` on real19 and real13 at dd6f6abc: reading with the published round-6 decisions, fit, decor, refit,
+build, top-down plan per floor, exterior views; exit 0, stopped by the runner, no pod left. Against the phase-1 pod of 9 Dec
+(77321oogrvuusy): real19 30 -> 16 critical, 218 -> 207 major (L1 to L3 now placed mirrored; the remaining criticals are M10 balconies
+no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (the new ones: M32 hung kitchen counters over a door on
+L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
+round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
+review page of phase 4.
