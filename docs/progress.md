@@ -13772,7 +13772,7 @@ stair and no landing door (`S7-roof-surface`). The facade's entrance canopy kit 
 and the brief's `params`): `canopy_door_reach_m` 4.5, `canopy_depth_m` 1.5, `canopy_depth_min_m` 0.8, `canopy_depth_max_m` 4.0,
 `canopy_side_m` 0.5, `canopy_head_gap_m` 0.10, `canopy_label_margin_m` 0.3. Review pass 1 adds `canopy_storey_reach_m` 3.0, `canopy_door_height_m` 2.1, `canopy_min_area_m2` 0.3,
 `canopy_open_edge_m` 0.3, `canopy_mark_reach_m` 1.0, `canopy_slab_max_m` 0.5, `canopy_span_reach_m` 8.0, `canopy_wing_m` 0.5,
-`door_probe_m` 0.3, `roof_surface_support_min` 0.5, `roof_surface_parapet_m` 0.9, `roof_surface_parapet_t_m` 0.2.
+`door_probe_m` 0.3, `roof_surface_support_min` 0.5, `roof_surface_parapet_m` 0.30 (pass 2; was 0.9), `roof_surface_parapet_t_m` 0.2. Pass 2 adds `canopy_span_max_m` 7.0.
 
 **Files.** `wenart/levels/outdoor.py` (vocabulary, `canopy_space`, `building_cut`, `roof_surface`, the branches of
 `outdoor_spaces`), `wenart/ingest/outdoor_checks.py` (`faces_outdoors`, rules), `wenart/levels/model.py` (params passed, a roof is no
@@ -13810,6 +13810,30 @@ Correction: `o_L0_003` is not "a door into the air" in a pipeline run. That came
 onto the terrace); `facade_gaps` now makes its own earlier typing again from the drawn opening, and a fresh run types it a window like its
 L1 to L3 copies, with the reason "the terrace outside it is a roof surface". Follow-up (not done): a canopy word held by a room (the text
 stands in the entrance hall) is left out by the room's hold; it should name the canopy of that room's outer door.
+
+Review pass 2 (same day). **N1 (blocker)** `site.ground_holes` takes `ground_platforms(pfs)`, so the ground mesh has no hole under a
+canopy or a roof surface (the roof sits over a lawn that stays). **N2** a roof only is a platform of its own kind, `canopy` or
+`roof_surface` (the platform schema's kind enum has both), so every reader that asks `kind in ("terrace", "pool")` skips it by
+construction (the architect's A2 access answer, A5 deck-door question, the railings, the tree keep-outs); the readers that take every
+platform as ground use `ground_platforms`. **N3** a canopy spans an inner corner only up to `canopy_span_max_m` 7.0 (a real entrance
+canopy of glass or steel runs 2 to 6 m wide; a brief may set it): a door between two wings 15 m apart gets the door's default and the
+`S7-canopy-shape` finding with the reason. **N4** one parapet height for a roof nobody walks, 0.30 m (`roof_surface_parapet_m`; the
+exposed-roof parapet of L4 must use this one value when the two rounds merge); 0.9 m is a guard height for walked surfaces only.
+**N5** when the rectangle check (R16) and the roof-surface rule both find something in one space, both stay (`findings`; `finding`
+carries both reasons). **C2** where two labels reach one door, the winning canopy record carries `canopy.evidence_compared`
+(`decided_by: "code"`, the winner's and the others' evidence tuples: drawn face, closed strokes, level marks, stated area).
+
+Every reader of `site.platforms` after the grep of pass 2 (`grep -rn 'platforms' wenart`), by what it does with a roof only.
+*Use `ground_platforms`:* `landing_at` (both loops), the paths' stops, `stand_terrain`, `facade_aprons`, `wells_on_platforms`,
+`_hedge_keeps`, `over_lower_space`, `ground_holes`, `cut_flights`, the architect's path keep-out (`site_keep_out`), the flight-step
+obstacle lists (`architect.access_edge`, `architect_walk.fix_flight`), and in `grading.py` `walk_surfaces` (a path never arrives at a
+roof), the path holes and `walkable` (a path is not edged against a roof). *Skip it by kind (`terrace`, `pool`, `parking`):* the A2/A5/S1
+architect answers, `architect_rules` tree keep, the railings, `landscape` beds (1039), the parking and vehicle-access readers, `site_walk`
+`USE_KINDS`. *Read it on purpose:* `landscape` 334 (a canopy is hard ground a tree keeps out of), `model_review` and `build` (pass
+the list to `landing_at`, which skips it), `exterior_checks`, `conservation` and `site_sense` (list what was built), `outdoor_review`
+(a roof only is judged as a roof), `site.py` plan summary, `pool_extras`, `architect_details` (read railing edges, a roof has none), the
+plan-vs-model and audit readers (they list the platform and its kind). *Merge requirement:* L4's `exposed_roof._spaces` must skip
+`roof_only` records, and its parapet is this round's 0.30 m.
 
 Lesson (text for lessons add, the coordinator numbers it): A label that names a roof over an entrance is a roof over its outer
 door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the

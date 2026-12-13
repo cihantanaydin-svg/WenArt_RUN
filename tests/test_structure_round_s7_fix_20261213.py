@@ -363,3 +363,17 @@ def test_the_winning_canopy_record_says_code_decided_and_shows_both_evidence_tup
     assert len(ev["others"]) == 1 and ev["others"][0]["evidence"][2] == 0
     solo = _the(_canopy_site()[0])
     assert "evidence_compared" not in solo["canopy"]
+
+
+def test_a_path_never_arrives_at_runs_around_or_edges_across_a_roof_only():
+    from wenart.blender import grading as GR
+    for n in (_canopy_site()[0], M.infer_levels(_l_building_nonwalk_p2())):
+        plan = _plan_of(n)
+        roofs = [pf for pf in plan["platforms"] if pf.get("roof_only")]
+        assert roofs
+        gz = (lambda x, y: 0.0)
+        assert not [s for s in GR.walk_surfaces(plan, gz, None) if str(s["id"]).startswith("platform:") and s["id"].split(":", 1)[1] in {r["id"] for r in roofs}]
+        assert all(r["polygon"] not in GR.walkable(plan) for r in roofs)
+    walk = _plan_of(M.infer_levels(_l_building_nonwalk_p2(label="TERAS")))
+    flat = [pf for pf in walk["platforms"] if not pf.get("roof_only")]
+    assert flat and all(pf["polygon"] in GR.walkable(walk) for pf in flat)
