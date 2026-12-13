@@ -3979,6 +3979,75 @@ def unpinned_ctx(packet, project: str, projects_dir, cx: Ctx, questions: list) -
     return Ctx(src, cx.draft, questions, cx.p), f"{how}: {Path(folder).name}"
 
 
+def _compare_hull(v: dict, out: dict) -> Optional[dict]:
+    """The hull verdict ``v`` against the outcome ``out`` that apply's own function gave the same decision on the draft: ``None`` when they agree
+    (the same walls and rooms), else the hull effect as apply builds it."""
+    ch = out.get("changed") or {}
+    mine = {"outcome": out["outcome"], "walls": sorted(ch.get("walls") or []), "rooms": sorted(ch.get("rooms") or []), "left_open": ch.get("left_open") or [],
+            "labels_left": ch.get("labels_left") or []}
+    was = (v.get("effect") or {}).get("hull") or {}
+    if sorted(was.get("walls") or []) == mine["walls"] and sorted(was.get("rooms") or []) == mine["rooms"]:
+        return None
+    return mine
+
+
+APPLY_CHECKS = {"completion": _compare_hull}      # the ops of ``DRY_OPS`` that have a measure against apply's own build, the hull first (the others follow, one by one)
+
+
+def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None, note: str = "") -> list:
+    """Review 4 (UL823): a dry apply on the packet's reading cannot see what apply builds on the DRAFT (this commit's reading without any decision of the
+    agent plus the file in tier order): the packet's reading holds the published run's walls, joined end to end where the draft's stand apart, so a hull
+    that closes two slits there 'has nothing to apply'. ``apply_building`` (apply's own function) runs on a copy of the unpinned reading ``unp`` with this
+    file's accepted decisions of the levels measured, and each verdict whose op is in ``APPLY_CHECKS`` is compared with the outcome of its decision; on a
+    difference the verdict takes apply's measurement (the effect, the message, ``changes_draft``). A level a pin of the file moves by more than
+    ``apply_check_pin_m`` is not checked (the unpinned frame is not the frame the effects hold). Returns the ids of the verdicts that changed. With no
+    unpinned reading (``unp`` None) a verdict that would say 'nothing to apply' says that it was not measured against apply's build (``note``)."""
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import apply as AP
+
+    p = cx.p
+    todo = [v for v in verdicts if v["verdict"] != REJECTED and (v.get("effect") or {}).get("op") in APPLY_CHECKS and (v.get("effect") or {}).get("level")
+            and ((v["effect"].get("op") != "completion") or v["effect"].get("completion") == "hull_wall")]
+    if not todo:
+        return []
+    moved: set = set()
+    for v in verdicts:
+        e = v.get("effect") or {}
+        if v["verdict"] != REJECTED and e.get("op") == "stacking_anchor" and e.get("shift_m") and math.hypot(*[float(x) for x in e["shift_m"][:2]]) > p["apply_check_pin_m"]:
+            moved |= set(e.get("levels") or [])
+    levels = {v["effect"]["level"] for v in todo} - moved
+    for v in todo:
+        if v["effect"]["level"] in moved:
+            v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", False, v["effect"]["level"], None, "the level is moved by a pin of this file")]
+    if not levels or unp is None:
+        if unp is None:
+            for v in todo:
+                if v["effect"]["level"] in levels:
+                    v["message"] += f" [not measured as apply builds it on the draft: {note or 'the reading without the agent decisions is not available'}]"
+        return []
+    rows = AP.decisions_of({"verdicts": [v for v in verdicts if (v.get("effect") or {}).get("level") in levels], "round": n, "model": model})
+    ub = copy.deepcopy(unp.src.building)
+    decisions = {lv: unp.src.decisions(lv) for lv in levels}
+    outs = {o["id"]: o for o in AR.apply_building(ub, {"decisions": rows, "model": model, "round": n}, None, None, decisions)}
+    changed = []
+    for v in todo:
+        o = outs.get(v["id"])
+        if o is None or v["effect"]["level"] not in levels or o["outcome"] not in ("applied", "confirmed"):
+            continue
+        mine = APPLY_CHECKS[v["effect"]["op"]](v, o)
+        if mine is None:
+            continue
+        v["effect"]["hull_packet_reading"] = v["effect"].get("hull")
+        v["effect"]["hull"] = mine
+        v["changes_draft"] = bool(mine["walls"] or mine["rooms"]) or bool(v.get("changes_draft"))
+        v["message"] = (f"{v['effect']['level']}: {o['message']} [measured as apply builds it on this commit's draft; the packet's reading differs there: "
+                        f"the dry measure on it found {len((v['effect'].get('hull_packet_reading') or {}).get('walls') or [])} wall(s) to close]")
+        v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", True, {"walls": len(mine["walls"]), "rooms": len(mine["rooms"])}, None,
+                                                         "apply's own function on the draft built what this verdict says")]
+        changed.append(v["id"])
+    return changed
+
+
 def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Optional[int] = None, reader_packet=None,
            allow_unnamed_packet: bool = True, published=None, commit_mismatch: Optional[dict] = None) -> dict:
     """Measure ``proposals`` (a path) against the packet; write ``verdicts.json``, ``feedback.md`` and the log into ``out``. Review of
@@ -4091,6 +4160,10 @@ def verify(project: str, packet, proposals, out, projects_dir=None, round_n: Opt
                 skipped.append({"standing": meta["standing"], "from": meta["from"], "round": meta["round"], "how": "dropped",
                                 "why": "it no longer fits the drawing: " + v["message"][:240]})
         supersede_inherited(cx, dict(enumerate(verdicts)))        # round R9 (cause 3): after the standing marks (they set ``changes_draft``) and for the anchors kept as they were
+        # review 4 (UL823): what a hull would build is also measured as apply builds it, on the draft (no decision of the agent) with this file
+        if any(v["verdict"] != REJECTED and (v.get("effect") or {}).get("op") in APPLY_CHECKS for v in verdicts):
+            apply_unp, apply_note = (unp, unp_note) if unp is not None else unpinned_ctx(packet, project, projects_dir, cx, qs)
+            apply_check(cx, apply_unp, verdicts, n, (doc or {}).get("model"), str(apply_note or ""))
         if (anchors or consumed_all) and unp is None:
             baseline_unavailable = {"why": str(unp_note), "packet_commit": packet_commit, "code_commit": _head(),
                                     "same_commit": _same_commit(packet_commit, _head()),

@@ -337,7 +337,7 @@ def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
     from wenart.reading_agent import BUILTIN
 
     data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
-    for k in ("tag_span_slack_m", "room_face_gap_m", "glazed_door_max_width_m", "glazed_open_air_m", "glazed_tag_nearer_m"):
+    for k in ("tag_span_slack_m", "room_face_gap_m", "glazed_door_max_width_m", "glazed_open_air_m", "glazed_tag_nearer_m", "apply_check_pin_m"):
         assert data["reading_agent"][k] == BUILTIN[k], k
     assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]
     assert data["complete"]["hull_side_probe_m"] == C.BUILTIN["hull_side_probe_m"]
@@ -611,3 +611,51 @@ def test_s6_review3_s2_the_distance_starts_from_the_numbers_and_a_tag_near_two_w
             ops, _ = VF.glazed_openings(_glaze_cx(rows, walls=walls), _line_thing(3.35), ((0.0, y), (3.35, y)), "L0")
             got.append(len(ops))
         assert got == ([1, 0] if ny < 0.3 else [0, 1]), (ny, got)
+
+
+def _joined_and_apart():
+    """The same storey twice: the packet's reading (the published run's walls joined end to end across the 0.30 m slit) and the draft (the slit stands)."""
+    import copy
+
+    draft = _slit_building()
+    draft["levels"][0]["reading_places"] = [{"kind": "unplaced_label", "text": "ALPHA", "at": [3.0, 2.0]}]
+    pinned = copy.deepcopy(draft)
+    pinned["walls"][1]["start"] = list(pinned["walls"][0]["end"])          # the second piece of the south wall starts where the first ends
+    pinned["levels"][0]["reading_places"] = []                             # and the label has its room there (nothing is left to place)
+    return pinned, draft
+
+
+def test_s6_review4_a_hull_is_also_measured_as_apply_builds_it_on_the_draft():
+    """Review 4 (UL823): verify's dry apply runs on the packet's reading, where neighbour walls the published run built are joined; apply builds on the
+    draft, where they stand apart and the hull closes the slit. The verdict must not say 'nothing to apply' then: apply's own function runs on the draft
+    with the file's decisions and the verdict takes its measurement."""
+    import copy
+
+    from wenart.reading_agent import verify as VF
+    from wenart.reading_agent.source import Source
+
+    pinned, draft = _joined_and_apart()
+    hull = {"id": "ph", "kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}, "reason": "close the slit", "confidence": 0.5}
+    cx = _file_cx(copy.deepcopy(pinned))
+    verdicts = [copy.deepcopy(v) for v in VF.verify_all(cx, [hull]).values()]
+    assert verdicts[0]["effect"]["hull"]["walls"] == [] and verdicts[0]["changes_draft"] is False, verdicts[0]
+    unp = VF.Ctx(Source("p", copy.deepcopy(draft), {}), {}, [], VF.params())
+    assert VF.apply_check(cx, unp, verdicts, 4, "m") == ["ph"]
+    v = verdicts[0]
+    assert v["effect"]["hull"]["walls"] == ["w_L0_f1_1"] and v["effect"]["hull_packet_reading"]["walls"] == [] and v["changes_draft"] is True, v
+    assert "nothing to apply" not in v["message"] and "as apply builds it" in v["message"] and any(c["name"] == "measured_as_apply_builds_it" and c["ok"] for c in v["checks"])
+    # apply's own build on the draft gives exactly these walls
+    from wenart.ingest import agent_reading as AR
+
+    b = copy.deepcopy(draft)
+    out = AR.apply_building(b, {"decisions": [{"id": "ph", "kind": "completion", "label": "inferred", "reason": "r", "model": "m", "round": 4, "confidence": 0.5,
+                                               "effect": v["effect"]}], "model": "m", "round": 4})
+    assert out[0]["changed"]["walls"] == v["effect"]["hull"]["walls"]
+    # a reading that agrees is left as it is, and a level a pin of the file moves is not measured
+    same = _file_cx(copy.deepcopy(draft))
+    again = [copy.deepcopy(x) for x in VF.verify_all(same, [hull]).values()]
+    before = copy.deepcopy(again)
+    assert VF.apply_check(same, VF.Ctx(Source("p", copy.deepcopy(draft), {}), {}, [], VF.params()), again, 4, "m") == [] and again == before
+    anchor = {"id": "pa", "verdict": VF.INFERRED, "effect": {"op": "stacking_anchor", "levels": ["L0", "L1"], "shift_m": [1.0, 0.0]}}
+    moved = [copy.deepcopy(x) for x in VF.verify_all(cx, [hull]).values()] + [anchor]
+    assert VF.apply_check(cx, unp, moved, 4, "m") == [] and moved[0]["effect"]["hull"]["walls"] == []
