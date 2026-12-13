@@ -262,6 +262,22 @@ complete:
   door_twin_open_air_types: [balcony, terrace, loggia, garden, roof]   # review of R8 (P3-2): a door onto a room of these types is a balcony door: never an entrance, never interior
   door_twin_entrance_room_types: [hall, corridor, entry, vestibule, lobby, foyer]   # ... a door to the outside is an entrance when the room it leaves is of these types (or the storey is the one nearest the ground)
 
+# Looks round L4 (13 Dec 2026): the exterior finishes (a copy is BUILTIN in wenart/blender/finish_rules.py: Blender's Python has
+# no PyYAML; tests/test_looksL4_finishes_20261213.py pins the two).
+finishes:
+  frame_hardware_by_name_only: true   # a library window's or glazed door's non-glass slots all take the style's frame finish; only a slot named like hardware keeps its look
+  reveal_follows_frame: true          # the window reveal takes the style's frame finish (a fixed white before)
+  exposed_min_area_m2: 1.0            # a flat slab surface under the open sky (no storey above, no terrace): at least this large ...
+  exposed_min_width_m: 0.5            # ... and this wide takes the roof finish
+  exposed_cover_m: 0.03               # the covering laid on the slab top
+  exposed_parapet_m: 0.30             # the parapet on every free edge (none along a wall)
+  exposed_parapet_thick_m: 0.10
+  exposed_coping_m: 0.03              # the cap on the parapet ...
+  exposed_coping_over_m: 0.02         # ... overhanging it by this much each side
+  exposed_wall_tol_m: 0.05            # an edge this near the storey above's outline is its wall: no parapet
+  exposed_below_reach_m: 0.30         # the roof lies over the storey below: its outline plus this much
+  exposed_open_air_types: [balcony, terrace, loggia, garden, roof]   # a room of these types under the slab is no roof
+
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
 # tests/test_roundR1_reading_agent_20261209.py pins the two). The reader runs outside the pipeline, in a session before the

@@ -105,9 +105,16 @@ def is_metal(mat) -> bool:
     return metallic is not None and metallic > 0.5
 
 
-def is_hardware(mat, share: float | None = None) -> bool:
+def is_hardware(mat, share: float | None = None, by_name_only: bool = False) -> bool:
     """A metal the style's finish leaves as it is: named like hardware (``HARDWARE_WORDS``), or a metal covering at
-    most ``HARDWARE_MAX_SHARE`` of the model's surface (``share`` None: every metal, the rule before 26 Oct 2026)."""
+    most ``HARDWARE_MAX_SHARE`` of the model's surface (``share`` None: every metal, the rule before 26 Oct 2026).
+
+    13 Dec 2026 (looks round L4, ``by_name_only``): for the frame of a window or a glazed door a slot is hardware only
+    when it is NAMED so (a handle, a hinge, a lock ...). A small metal slot with another name is a sash or a mullion:
+    HSSD windows carry their sash and mullion as an untextured metal slot of a few percent of the surface, which the
+    share rule kept white while the frame slot was repainted anthracite."""
+    if by_name_only:
+        return any(w in str(getattr(mat, "name", "")).lower() for w in HARDWARE_WORDS)
     if not is_metal(mat):
         return False
     if any(w in mat.name.lower() for w in HARDWARE_WORDS):
@@ -115,19 +122,46 @@ def is_hardware(mat, share: float | None = None) -> bool:
     return share is None or share <= HARDWARE_MAX_SHARE
 
 
-def material_map(materials, glass, look, shares=None):
+def material_map(materials, glass, look, shares=None, frame_slots: bool = False):
     """The model's materials as built: glass -> the scene glass; metal hardware keeps its own; every other material
     -> the style's ``look`` (26 Oct 2026: textured frames and leaves and large metals too, when ``shares``, the
-    ``material_shares`` of the model, are given; without them plain non-metal materials only, as before)."""
+    ``material_shares`` of the model, are given; without them plain non-metal materials only, as before).
+    ``frame_slots`` (13 Dec 2026, looks round L4: a window or a glazed door): hardware is a slot named so only
+    (``is_hardware(by_name_only)``), every other non-glass slot is the frame, the sash or a mullion."""
     out = []
     for i, m in enumerate(materials):
         share = None if shares is None else (shares[i] if i < len(shares) else 0.0)
         if is_glass(m):
             out.append(glass)
-        elif look is None or is_hardware(m, share) or (shares is None and has_image(m)):
+        elif look is None or is_hardware(m, share, frame_slots) or (shares is None and has_image(m)):
             out.append(m)
         else:
             out.append(look)
+    return out
+
+
+def slot_report(materials, built, look, shares=None) -> list[dict]:
+    """One record per material slot of a library model: what it is and what was built for it (pure; looks round L4,
+    13 Dec 2026: "log the repainted slots per asset"). ``role``: ``glass`` (the scene glass), ``hardware`` (kept: named
+    like a handle, a hinge ...; or a small metal under the old share rule), ``frame`` (repainted in the style's finish) or
+    ``kept`` (no finish: the style names none). ``reason`` says why."""
+    out = []
+    for i, (m, b) in enumerate(zip(materials, built)):
+        share = None if shares is None else (shares[i] if i < len(shares) else 0.0)
+        name = str(getattr(m, "name", ""))
+        low = name.lower()
+        if is_glass(m):
+            role, why = "glass", "recognised as glass by its name or its transmission/alpha, not by its index"
+        elif look is not None and b is look:
+            role, why = "frame", "non-glass slot: takes the style's frame finish"
+        elif look is None:
+            role, why = "kept", "the style names no finish"
+        else:
+            role = "hardware"
+            named = [w for w in HARDWARE_WORDS if w in low]
+            why = f"named like hardware ({', '.join(named)})" if named else "a small metal slot"
+        out.append({"slot": name, "role": role, "share": None if share is None else round(float(share), 4),
+                    "repainted": bool(look is not None and b is look and m is not look), "reason": why})
     return out
 
 
@@ -573,7 +607,13 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
                                                                                        "satin_glass"))
     if satin:
         glass = ctx["library"].satin_glass()                 # UL191: narrow lites of an inside door: satin glass
-    materials = material_map(model["materials"], glass, look, shares)
+    # 13 Dec 2026 (looks round L4): a window's and a glazed door's every non-glass slot is the frame finish (sash and
+    # mullions too); a plain door keeps the share rule for its metal slots
+    from wenart.blender import finish_rules as FR
+
+    frame_slots = bool(FR.params()["frame_hardware_by_name_only"]) and (
+        kind == "window" or lib.get("category") in ("glazed_door", "terrace_door"))
+    materials = material_map(model["materials"], glass, look, shares, frame_slots)
     face_materials = list(model["face_materials"])
     if twins:
         if glass not in materials:
@@ -582,6 +622,11 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
         for k in twins:
             face_materials[k] = g
     repainted = sorted({m.name for m, b in zip(model["materials"], materials) if b is look and m is not look})
+    slots = slot_report(model["materials"], materials, look, shares)
+    if slots:                                   # the record's contract (wenart.schema.contracts.check_library_slots)
+        from wenart.schema import contracts as CT
+
+        CT.enforce(CT.check_library_slots(slots, str(opening.get("id"))), "library window/door slots")
     created = []
     (wx0, wy0), (wx1, wy1) = wall["start"][:2], wall["end"][:2]
     along = (wx1 - wx0, wy1 - wy0)
@@ -620,7 +665,8 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
                                     "attribution": asset.get("attribution"), "category": lib.get("category"),
                                     "panel": i, "panels": panels, "fit": info, "family": lib.get("family"),
                                     "look": lib.get("look"), "finish": None if look is None else look.name,
-                                    "repainted": repainted, "glass_twins": len(twins), "satin_glass": satin,
+                                    "repainted": repainted, "slots": slots, "frame_slots": frame_slots,
+                                    "glass_twins": len(twins), "satin_glass": satin,
                                     # 28 Oct 2026: the role and the audit's fields (Argus: door_variety_problems)
                                     "role": lib.get("role"), "model_role": lib.get("model_role"),
                                     # the model's stated operation: opening_models.model_operation reads it here too

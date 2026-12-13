@@ -2761,6 +2761,19 @@ def main(argv: list[str]) -> int:
         if slabs:
             plan = dict(slabs, slabs=[s for s in slabs["slabs"] if s["above_level_id"] in built_ids])
             shell.build_slabs(plan, level_collections, library, style, manifest_objects, assumed)
+            # 13 Dec 2026 (looks round L4): the part of a slab no storey above stands on is the lower storey's flat roof:
+            # the style's flat covering with a parapet and a coping, not the slab's bare plaster
+            from wenart.blender import exposed_roof as XR
+            from wenart.blender import facade as FA_
+            xr_plan = XR.plan(building, levels, plan, prep["outlines"])
+            gm, gc, _gw = FA_.KIT_LOOKS["gutter"]
+            xr_coping = {"material": gm, "colour": gc, "rgb": None, "asset": None, "source": "build", "assumed": True,
+                         "reason": "coping of an exposed flat roof: slim anthracite aluminium, like a flat roof's fascia",
+                         "evidence": []}
+            whole_info["exposed_roofs"] = XR.build(
+                xr_plan, level_collections, building, prep["outlines"], flat_covering(looks["roof"]),
+                looks.get("facade") if isinstance(looks.get("facade"), dict) else {"material": "render", "colour": "white"},
+                xr_coping, lambda look: shell.look_material(library, look), manifest_objects, assumed)
             whole_info["slabs"] = [{"id": s["id"], "z_top": s["z_top"], "thickness": s["thickness"],
                                     "source": s["source"], "openings": len(s["voids"]), "stairs": s["stairs"],
                                     "assumed": s["assumed"]} for s in plan["slabs"]]
@@ -3313,9 +3326,7 @@ def roof_slot_looks(roof: dict, looks: dict) -> tuple[dict, dict, dict | None]:
         # roof takes a flat covering (gravel on the membrane, unless the style names a flat one) and a slim
         # anthracite aluminium fascia on its edge, the modern coping
         from wenart.blender import facade as FA
-        if str(covering.get("material") or "") not in FLAT_COVERINGS:
-            covering = {"material": "gravel", "colour": "grey", "rgb": None, "asset": None, "source": "build",
-                        "assumed": True, "reason": FLAT_ROOF_REASON, "evidence": []}
+        covering = flat_covering(covering)
         material, colour, _why = FA.KIT_LOOKS["gutter"]
         fascia = {"material": material, "colour": colour, "rgb": None, "asset": None, "source": "build",
                   "assumed": True, "reason": FLAT_FASCIA_REASON.format(material=material), "evidence": []}
@@ -3323,6 +3334,15 @@ def roof_slot_looks(roof: dict, looks: dict) -> tuple[dict, dict, dict | None]:
                 "reason": FLAT_FASCIA_REASON.format(material=material)}
         return covering, fascia, note
     return covering, covering, None
+
+
+def flat_covering(covering: dict) -> dict:
+    """The covering of a flat surface: the style's roof look when it is a flat covering, else gravel on the membrane
+    (pure; shared by a flat roof and, since looks round L4 of 13 Dec 2026, the exposed flat slab of a set-back storey)."""
+    if str((covering or {}).get("material") or "") in FLAT_COVERINGS:
+        return covering
+    return {"material": "gravel", "colour": "grey", "rgb": None, "asset": None, "source": "build",
+            "assumed": True, "reason": FLAT_ROOF_REASON, "evidence": []}
 
 
 FLAT_COVERINGS = ("gravel", "green_roof", "concrete_exposed", "concrete_polished", "standing_seam", "decking", "paving",

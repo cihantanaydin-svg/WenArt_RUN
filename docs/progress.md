@@ -13748,3 +13748,35 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Looks round L4: window, reveal and roof finishes follow the style (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis `looks/diag_looks.md` items 6 and 9 (real19, real13; pod 9cptbj0ife95m0, run 20261213-094121-full).
+
+**Cause.** (1) A library window (HSSD) has several material slots but `opening_build.is_hardware` kept every metal slot of at most `HARDWARE_MAX_SHARE` (5 %) of the
+surface as hardware: HSSD windows carry the sash and the mullion as small untextured metal slots, so one slot (`FP_DOORFRAME.002`) was repainted anthracite and the sash and mullions stayed
+white. The scene manifests list one repainted slot of three for 53 of the 58 library windows of real19 (assets 3753-20, -3, -6; the glass is one, one more is left; -7: 4 materials, 2 repainted) and for all
+114 library windows and 6 glazed doors of real13 (224-27, -82, -115, -123: 3 materials, 1 repainted; 208-11, -15: 5 materials, 2 repainted). (2) `facade.KIT_LOOKS["reveal"]` was a fixed white
+render for the 108 (real19) and 153 (real13) reveal boxes round windows whose style frame is `aluminium_anthracite`. (3) The part of a slab no storey above stands on (real19: the two strips of
+L0's roof, 29.6 + 21.2 m2, and L2's roof beyond L3) is built as the slab itself (`shell.build_slabs`, the walls' plaster): a bare white plate in the top-down and the exterior.
+
+**Rule.** (1) For a window and a glazed or terrace door every non-glass slot takes the style's frame finish; only a slot named like hardware (handle, knob, lock, hinge, lever, pull, bolt, letter,
+screw) keeps its own look (`finishes.frame_hardware_by_name_only`); glass is recognised by name or transmission/alpha (`is_glass`), never by index; a plain door keeps the share rule. Every slot is
+logged per asset in the scene manifest: `library_model.slots` = `[{slot, role: glass | frame | hardware | kept, share, repainted, reason}]` (contract `check_library_slots`; `repainted` stays). (2) The reveal
+takes the style's window frame finish (`facade.reveal_look`, switch `finishes.reveal_follows_frame`), the agent's `reveal` slot still wins, and the kit's `assumed` entry states the finish and why.
+(3) New `wenart/blender/exposed_roof.py`: exposed = slab outline - (outline and rooms of the storey standing on it) - open-air rooms of the storey below, within the outline of the storey below + 0.30 m;
+slivers (< 1 m2, < 0.5 m wide) and a basement below are left and listed. Each piece gets the style's flat covering (`build.flat_covering`: the style's roof look when it is a flat covering, else gravel on
+the membrane) 3 cm thick, a 0.30 m x 0.10 m parapet in the facade look on every free edge (none along a wall) and a 3 cm anthracite aluminium coping, all `inferred` with the reason, in
+`whole_building.exposed_roofs`, in `assumed` (`exposed_slab_roof`) and as objects of kind `roof`, detail `exposed_slab_roof`, in the collection of the storey above (so its top-down shows them). Contract `check_exposed_roof`.
+Thresholds: new block `finishes:` of `wenart/defaults.yaml` = `finish_rules.BUILTIN`.
+
+**Files.** `wenart/blender/finish_rules.py` (new), `exposed_roof.py` (new), `opening_build.py`, `facade.py`, `build.py`, `schema/contracts.py`, `defaults.yaml`, `tests/test_looksL4_finishes_20261213.py` (12 tests; the
+window, reveal and roof tests fail on `54d4743e`: no `frame_slots`, `reveal_look`, `exposed_roof`).
+
+**Measured (CPU, on the pod's stored buildings, `looks/measure_L4.py`; a Blender 5.2 Cycles top view at 6 samples, `looks/L4_top.png`, builds and shows the pieces).** real19: 8 exposed pieces: L0's roof under L1 as two strips
+of 29.6 m2 (19.7 m free edge) and 21.2 m2 (16.5 m), L2's roof beyond L3 as six pieces (28.1, 2.7, 2.5, 2.1, 2.1, 1.2 m2), one 0.41 m2 sliver left and listed; before: all 8 were bare plaster. real13: 0 pieces (every
+storey under L0 is a basement, the storeys above stand on each other; left and listed). Windows: the HSSD files are not in this session, so the exact slots that change are logged by the next pod run
+(`library_model.slots`); from the manifests, every one of the 58 (real19) and 120 (real13) library windows and glazed doors has one or two material slots that are neither glass nor repainted (each is a second glass slot or the kept small metal); the slots log says which. Reveal: 108 (real19) and 153 (real13) boxes from
+white render to the style's anthracite. Not run here: the pod render.
+
+Lesson (text for lessons add, the coordinator numbers it): A finish rule names what it keeps, not what it paints: a window's hardware is a slot named like hardware, every other non-glass slot is the frame, the sash or a mullion and takes the style's frame finish (a small unnamed metal slot is a sash, not a handle); glass is found by its name or transmission, never by its slot index; the reveal follows the frame finish; a flat slab surface under the open sky (no storey above, no terrace) is a roof and takes the style's flat covering with a parapet on its free edges. Log the role of every slot per asset.

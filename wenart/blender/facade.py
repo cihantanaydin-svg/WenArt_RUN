@@ -130,6 +130,34 @@ KIT_LOOKS = {
 KIT_KINDS = tuple(KIT_LOOKS)
 
 
+def reveal_look(style: Optional[dict], fallback: dict) -> dict:
+    """The look of the window reveal (pure; looks round L4, 13 Dec 2026): the style's window frame finish, so a reveal
+    reads as the frame's outer lip, never a fixed white box round an anthracite window (``KIT_LOOKS["reveal"]`` is the
+    fallback where the style names no frame or the switch ``finishes.reveal_follows_frame`` is off). Logged with its
+    reason in the kit's looks."""
+    from wenart.blender import finish_rules as FR
+
+    if not FR.params()["reveal_follows_frame"]:
+        return fallback
+    try:
+        from wenart.blender import looks as LK
+
+        frame = LK.window_frame_look(style or {})
+    except Exception:  # noqa: BLE001 - the fixed fallback stays
+        return fallback
+    slot = ((style or {}).get("window_frame") or {}) if isinstance((style or {}).get("window_frame"), dict) else {}
+    if not frame.get("material") or not slot.get("material"):
+        return fallback              # the style names no window frame: no finish to follow
+    outside = slot.get("outside") if isinstance(slot.get("outside"), dict) and slot["outside"].get("material") else None
+    if outside is not None:          # the reveal is the frame's OUTER lip: the style's outside finish where it has one
+        frame = dict(frame, material=outside["material"], colour=outside.get("colour"), asset=None)
+    return {"material": frame["material"], "asset": frame.get("asset"), "colour": frame.get("colour"),
+            "source": "build", "assumed": True, "inferred": True,
+            "reason": (f"window reveal in the style's window frame finish ({frame['material']}"
+                       + (f", {frame['colour']}" if frame.get("colour") else "")
+                       + "): the lip of the frame, not a fixed white (looks round L4)")}
+
+
 def scheme_of(style: Optional[dict]) -> dict:
     """The facade scheme of the style's family (``FACADE_SCHEMES``), with ``family``."""
     fam = str((style or {}).get("family") or "").lower()
@@ -1091,6 +1119,8 @@ def facade_kit(building: dict, levels: Sequence[dict], outlines: dict, ground_ou
     for kind, (slug, colour, reason) in KIT_LOOKS.items():
         out_looks[kind] = looks.get(kind) or {"material": slug, "colour": colour, "source": "build", "assumed": True,
                                               "reason": reason, "inferred": True}
+    if not looks.get("reveal"):
+        out_looks["reveal"] = reveal_look(style, out_looks["reveal"])
     # 1. reveals (modern families: no surround)
     if not rules.get("surround"):
         w_, proud = KIT["reveal_width"], KIT["reveal_proud"]
@@ -1257,7 +1287,10 @@ def facade_kit(building: dict, levels: Sequence[dict], outlines: dict, ground_ou
         if kind in counts:
             counts[kind] = len({b.get("parent") for b in boxes if b["kind"] == kind})
     for kind, n in sorted(counts.items()):
-        assumed.append({"field": f"kit:{kind}", "value": n, "reason": KIT_LOOKS[kind][2] + " (inferred)"})
+        why = KIT_LOOKS[kind][2] + " (inferred)"
+        if kind == "reveal":                  # looks round L4: the finish it takes, with its reason
+            why += f"; finish {out_looks['reveal'].get('material')}: {out_looks['reveal'].get('reason')}"
+        assumed.append({"field": f"kit:{kind}", "value": n, "reason": why})
     used = {k: v for k, v in out_looks.items() if k in counts}
     return {"boxes": boxes, "looks": used, "assumed": assumed,
             "summary": {"counts": counts, "eaves_edges": len(edges), "entrances": [e["opening_id"] for e in ents],
