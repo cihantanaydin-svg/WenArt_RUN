@@ -26,7 +26,9 @@ def test_every_lesson_is_well_formed_and_its_rules_exist():
         if x["area"] == "reading":          # its measures are reading checks, gates and tests (RC<n>, gate:<name>, test:<file>::<test>); one with none is shown in the packet
             assert L.reading_measure_problems(x) == [], (x["id"], x["checks"])
         else:
-            assert set(x.get("checks") or []) <= known, (x["id"], x["checks"])
+            tests = [c for c in x.get("checks") or [] if str(c).startswith("test:")]     # a named test pins the rule of an architect lesson too (round M1)
+            assert L.reading_measure_problems({"checks": tests}) == [], (x["id"], x["checks"])
+            assert set(x.get("checks") or []) - set(tests) <= known, (x["id"], x["checks"])
             assert x["status"] == "process" or x["checks"], x["id"]          # a lesson is checked, or how we work
     # the user's requests of this round are there: taste, decor, groups, pillows, terraces, details, the pool deck
     words = " ".join(x["request"] for x in xs).lower()
@@ -51,9 +53,9 @@ def test_the_ai_prompt_and_the_report_carry_the_lessons():
 def test_a_new_request_becomes_a_lesson_with_or_without_ai(tmp_path):
     path = tmp_path / "lessons.json"
     shutil.copy(L.LESSONS_FILE, path)
-    n = len(L.lessons(path))
+    want = L.next_id(L.lessons(path))                 # ids have gaps, so the next id is not the count + 1
     raw = LA.add_with_ai("the bathrooms need towels", None, path=path)
-    assert raw["id"] == f"UL{n + 1:02d}" and raw["status"] == "open" and raw["lesson"] == "the bathrooms need towels"
+    assert raw["id"] == want and raw["status"] == "open" and raw["lesson"] == "the bathrooms need towels"
 
     def reply(body):
         enum = body["response_format"]["json_schema"]["schema"]["properties"]["checks"]["items"]["enum"]
