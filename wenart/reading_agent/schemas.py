@@ -431,10 +431,12 @@ POINTS_CELL = {
                  "reads the lines in the box, a parallel pair gives the wall, a single line a wall of the level's thickness) or a drawn entity; `glazed_wall`: a "
                  "wall whose line is drawn on a window or door layer and has drawn size tags beside it (`P6 100/150`): code builds the wall and cuts one "
                  "opening per tag, its width and height from the tag; a `wall` answered on a line set that lies on a door or window FRAME layer is built on the "
-                 "drawn wall pair beside the frame (the frame line is kept as evidence) and, with no pair beside it, on the line itself; `wall_extension`: the drawn line of a wall that the reading built SHORT of it (a built wall "
+                 "drawn wall pair beside the frame (the frame line is kept as evidence) and, with no pair beside it, on the line itself; but a frame line that a drawn size tag stands on is built as GLAZED (one opening per tag, a tag wider than its line and covering it makes the whole line one opening), never as a solid wall; `wall_extension`: the drawn line of a wall that the reading built SHORT of it (a built wall "
                  "lies on the line and the line runs on past its end): code moves the wall's end to the line's end, the new stretch must cut no room", "opening_type": "an opening id or a gap id (`gp_...`)",
     "stair_route": "a stair id", "completion": "a room, level or region id; `hull_wall`: the drawn line or pair the hull wall stands on (a pixel box or "
-                  "a line-set id), code builds it as a wall decision",
+                  "a line-set id), code builds it as a wall decision; at a LEVEL id (`hull_wall` pointing at a storey) code closes the gaps of that storey's outer hull along the "
+                  "lines of the walls (an L corner or a straight stretch, never a diagonal) and gives every room label that then has a closed face its room, so name the level when the "
+                  "walls stop short of a corner or a room has no closed face",
     "storey_from_section": "the section region id, then the level texts or marks it reads",
     "finding_verdict": "the EVIDENCE: the ids of the drawn or read things at the finding's place that show it false (a wall, a room, a text, "
                        "a line set); at least one, two for a critical finding. What fits depends on the kind (code measures it): a room or the label's text "
