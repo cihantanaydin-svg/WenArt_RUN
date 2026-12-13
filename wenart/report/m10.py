@@ -473,7 +473,8 @@ def level_summary(b: dict) -> Optional[dict]:
              "rise": e.get("rise"), "solution": e.get("solution"), "main": bool(e.get("main")),
              "risers": (e.get("steps") or {}).get("count"), "riser": (e.get("steps") or {}).get("riser"),
              "ramp": (e.get("ramp") or {}).get("ratio"), "into_air": bool(e.get("into_air")),
-             "below_ground": bool(e.get("below_ground")), "landing": entrance_landing(b, e)}
+             "below_ground": bool(e.get("below_ground")), "reached_by": e.get("reached_by"),
+             "landing": entrance_landing(b, e)}
             for e in site.get("entrances") or [] if isinstance(e, dict)]
     plinth = site.get("plinth") if isinstance(site.get("plinth"), dict) else None
     return {"marks": len(marks), "kinds": kinds, "datum": _num(datum), "datum_state": _rec_state(datum)[1]
@@ -514,7 +515,11 @@ def level_lines(block: Optional[dict], fmt: Fmt = metres) -> list[str]:
                 lz = land.get("z")
                 rise = (float(e["threshold_z"]) - float(lz)) if isinstance(lz, (int, float)) else 0.0
                 lines.append(f"| {e['door_id']} | {fmt(e['threshold_z'])} | {fmt(e['ground_z'])} | {fmt(rise)} | "
-                             f"lands on the {land.get('kind')} {land.get('id')} | {'yes' if e['main'] else ''} |")
+                             f"lands on the {land.get('kind')} {land.get('id')}"
+                             + (f", below the ground, reached by a drawn {e['reached_by']} (not built)"
+                                if e.get("below_ground") and e.get("reached_by") else
+                                ", below the ground (L3)" if e.get("below_ground") else "")
+                             + f" | {'yes' if e['main'] else ''} |")
                 continue
             if e["risers"]:
                 sol += f" ({e['risers']} x {e['riser']:.3f} m)"
@@ -523,7 +528,8 @@ def level_lines(block: Optional[dict], fmt: Fmt = metres) -> list[str]:
             if e["into_air"]:
                 sol += " - door into the air (L2)"
             if e["below_ground"]:
-                sol += " - below the ground (L3)"
+                sol += (f" - below the ground, reached by a drawn {e['reached_by']} (not built)" if e.get("reached_by")
+                        else " - below the ground (L3)")
             lines.append(f"| {e['door_id']} | {fmt(e['threshold_z'])} | {fmt(e['ground_z'])} | {fmt(e['rise'])} | "
                          f"{sol} | {'yes' if e['main'] else ''} |")
     if block["inferred"]:

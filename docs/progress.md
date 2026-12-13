@@ -13858,3 +13858,24 @@ false -> true, the ramp finding); `infer_levels` over the stored readings: see t
 Lesson (text for lessons add, the coordinator numbers it): "A level inferred from a door (an entrance pin) never overrides a drawn
 mark and is never written as drawn; a door that lands under the ground in front stays below the ground with its true rise, and a drawn
 ramp that no solution builds is a finding, never silent."
+
+**Review pass 3 (13 Dec 2026), applied.** One cause: the eligibility rule of a main entrance was copied into many modules and only
+some were updated. Now `levels.rules.entrance_eligible(rec)` (not into the air; not below the ground unless `reached_by`),
+`eligible_entrances(building)` and `main_entrance_of(building)` are the one rule, like `ground_floor_of`, and every consumer takes
+them: `blender/architect_actions.main_entrance_id` (real11 returned d_L-1_001, the terrace sliding door; the base and now d_L-1_019;
+its readers `architect_rules` D5, `reading_check/score.py` and `furniture/room_details.intercoms` follow), `blender/facade.py`,
+`blender/door_states.py`, `blender/opening_models.py`, `blender/exterior.py`, `blender/architect.py` (`entrance_rooms`, E1),
+`levels/checks.py` (L7), `ingest/core_rules.py` (the main choice) and `blender/site.py:entrances()`. `entrances()` keeps a below-ground
+entrance with a drawn way down and marks it `way_down_unbuilt: true`: `main_facade` and the paths see it; the steps, thresholds, rails,
+the canopy (`facade.py`) and the exterior checks X3/X4 skip it (nothing of its way down is built). Also: `report/m10.py` writes "below
+the ground, reached by a drawn ramp (not built)" (the landing row of a door onto a space too); `reached_by: ramp` is set for every
+below-ground door in `ramp_doors`, with or without a space in front (with the "drawn ramp not built" finding); the signed rise is
+written in the no-space branch too (one convention). Measured: real11 `main_entrance_id`, `facade.main_entrance`,
+`door_states.main_entrance` and `levels.rules.main_entrance_of` all give d_L-1_019; `site.entrances()` carries it with
+`way_down_unbuilt`; S5 alone the main facade stays -y by door count (two terrace doors against one), as on the base; a merge with a
+version of `main_facade` that reads the main record first decides +y (L3's side, tested at the merge). Not done, a later round: an
+inferred way down (a sunken landing with steps or a ramp from the drawn mark to the threshold, `reached_by: inferred_*`) for projects
+with 1-2 ground points, where a street door still stays under a drawn mark and has no main entrance at all.
+
+Lesson (text for lessons add, the coordinator numbers it): "A rule that several modules need is written once in a shared helper
+(`levels.rules`) and every module takes it; a copy of a filter in another module is the next regression."

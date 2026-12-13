@@ -108,6 +108,7 @@ from wenart import geometry as G
 from wenart.blender import geom2d
 from wenart.blender import roof as R
 from wenart.blender import site as S
+from wenart.levels.rules import entrance_eligible as _eligible     # the one rule (S5, review 3)
 
 EYE_HEIGHT = 1.6
 AERIAL_PITCH_DEG = 30.0                                 # the cap of the aerial view's downward pitch
@@ -1334,8 +1335,7 @@ def entrance_views(building: dict, model: "ExteriorModel") -> list[tuple[list, t
     docstring): ``_try_entrance`` frames them level on that aim (``entrance_frame``; the camera looks 20 degrees off
     the door's axis, straight at the door) and keeps a place only with its door and the sky in the frame."""
     recs = [r for r in ((building.get("site") or {}).get("entrances") or [])
-            if isinstance(r, dict) and r.get("centre") and r.get("outward") and not r.get("into_air")
-            and not (r.get("below_ground") and not r.get("reached_by"))      # S5: a drawn way down keeps it
+            if isinstance(r, dict) and r.get("centre") and r.get("outward") and _eligible(r)     # S5, review 3
             and not (r.get("upper_floor") and r.get("onto"))]   # no upper balcony door
     recs.sort(key=lambda r: (not r.get("main"), r["door_id"]))
     out = []

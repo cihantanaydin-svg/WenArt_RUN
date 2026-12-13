@@ -325,12 +325,14 @@ def test_a_surface_with_pins_counts_marks_and_pins_apart_and_is_inferred():
     surface = b["site"]["ground"]["surface"]
     assert surface["kind"] in ("planar", "tin") and surface["inferred"] is True
     assert "4 ground marks and 1 entrance pins" in surface["reason"]            # before: "5 ground marks", inferred False
-    # no pin: the surface is as drawn
-    b2 = M.infer_levels(with_marks(*PAVEMENT[:2], F.mark("lm_p5", 0.0, kind="ground_finished", point=(-4.0, -4.0),
-                                                         level="L-1", raw="+-0.00", z=-3.0), PAVEMENT[3]))
-    s2 = b2["site"]["ground"]["surface"]
-    if not any(p.get("pinned_by") for p in b2["site"]["ground"]["points"]):
-        assert s2["inferred"] is False and "entrance pins" not in s2["reason"]
+    # no pin: the surface is as drawn (three drawn marks over the threshold of the door: no pin, a flat-free surface)
+    low = [F.mark(f"lm_q{i}", 0.0, kind="ground_finished", point=pt, level="L-1", raw="+-0.00", z=-3.0)
+           for i, pt in enumerate(((2.0, -4.0), (9.0, -4.0), (5.0, 12.0)))]
+    b2 = M.infer_levels(with_marks(*low))
+    g2 = b2["site"]["ground"]
+    assert not any(p.get("pinned_by") for p in g2["points"])                    # the case really has no pin
+    s2 = g2["surface"]
+    assert s2["kind"] in ("planar", "tin") and s2["inferred"] is False and "entrance pins" not in s2["reason"]
 
 
 def _ramp_door_on_a_porch_under_the_ground():
@@ -379,3 +381,80 @@ def test_a_below_ground_door_with_no_drawn_way_down_is_no_main_entrance_and_gets
     assert len(f) == 1 and f[0]["element_ids"][0] == "d_m1_front" and "excluded from the main entrance" in f[0]["description"]
     from wenart.blender import door_states
     assert door_states.main_entrance(b) != "d_m1_front"
+
+
+import pytest as _pytest
+
+
+def _levels_tm(b):
+    levels, outlines = M.base_levels(b), M.outlines_of(b)
+    outline = BB.ground_outline(b, outlines)
+    return levels, M.terrain_for(b, levels, outline, outlines), outline, outlines
+
+
+def _main_door_of_each_consumer(name, b):
+    from wenart.blender import architect_actions as AA, door_states as DS, facade as FA, site as SS
+    from wenart.levels import rules as R
+    levels, tm, outline, outlines = _levels_tm(b)
+    if name == "rules.main_entrance_of":
+        return R.main_entrance_of(b)["door_id"]
+    if name == "architect_actions.main_entrance_id":
+        return AA.main_entrance_id(b)
+    if name == "door_states.main_entrance":
+        return DS.main_entrance(b)
+    if name == "facade.main_entrance":
+        return FA.main_entrance(b, levels)["id"]
+    if name == "reading_check.score._main_entrance":
+        from wenart.reading_check import score
+        return score._main_entrance(dict(b))
+    if name == "room_details.intercoms":
+        from wenart.furniture import room_details as RD
+        return sorted(RD.intercoms(b, lambda *a, **k: "x", None) or {}) or ["(none)"]
+    if name == "site.entrances":
+        ents = {e["opening_id"]: e for e in SS.entrances(b, levels, tm, outline, outlines)}
+        return "d_m1_front" if ents.get("d_m1_front", {}).get("way_down_unbuilt") is True else None
+    raise AssertionError(name)
+
+
+@_pytest.mark.parametrize("name", ["rules.main_entrance_of", "architect_actions.main_entrance_id", "door_states.main_entrance",
+                                   "facade.main_entrance", "reading_check.score._main_entrance", "site.entrances"])
+def test_a_below_ground_main_entrance_with_a_drawn_ramp_is_the_main_entrance_for_every_consumer(name):
+    b = _ramp_door_on_a_porch_under_the_ground()
+    assert next(e for e in b["site"]["entrances"] if e["door_id"] == "d_m1_front")["main"] is True
+    assert _main_door_of_each_consumer(name, b) == "d_m1_front"
+
+
+def test_the_main_facade_counts_the_below_ground_main_entrance_with_a_drawn_way_down():
+    from wenart.blender import site as SS
+    b = _ramp_door_on_a_porch_under_the_ground()
+    levels, tm, outline, outlines = _levels_tm(b)
+    ents = {e["opening_id"]: e for e in SS.entrances(b, levels, tm, outline, outlines)}
+    assert ents["d_m1_front"]["way_down_unbuilt"] is True and ents["d_m1_front"]["axis"] == "-y"
+    mf = SS.main_facade(b, levels, tm, outline, outlines)
+    assert "d_m1_front" in mf["opening_ids"] and mf["axis"] == "-y"             # before: no entrance door, the outside openings
+    # a below-ground door with no drawn way down is no entrance: the facade does not count it
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+            "anchor": [5.0, -1.2], "kind": "porch"}
+    pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
+    b2 = M.infer_levels(with_marks(pav, areas=[area]))
+    levels, tm, outline, outlines = _levels_tm(b2)
+    assert "d_m1_front" not in [e["opening_id"] for e in SS.entrances(b2, levels, tm, outline, outlines)]
+
+
+def test_a_below_ground_door_with_a_drawn_ramp_and_no_space_in_front_is_reached_by_the_ramp_with_its_signed_rise():
+    b = with_marks(*PAVEMENT)
+    b["site"] = {"boundary_walls": [], "areas": [], "decor": [], "openings": [],
+                 "drawn_ramps": [{"door_id": "d_m1_front", "text": "RAMPA", "point": [5.0, -1.5]}]}
+    pav = F.mark("lm_p0", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
+    b = M.infer_levels(with_marks(pav, b=b))                    # one drawn mark holds the side: the door stays under it
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e["below_ground"] is True and e["rise"] == pytest.approx(-0.5, abs=0.05)      # before: 0.0 (clamped)
+    assert e["reached_by"] == "ramp" and e["drawn"] is True and e["main"] is True
+    assert any(c.get("rule") == "S5" and "drawn ramp not built" in c["description"] for c in b["level_inference"]["conflicts"])
+
+
+def test_the_report_table_names_the_drawn_way_down_of_a_below_ground_entrance():
+    from wenart.report import m10
+    b = _ramp_door_on_a_porch_under_the_ground()
+    lines = m10.level_lines(m10.level_summary(b))
+    assert any("d_m1_front" in line and "below the ground, reached by a drawn ramp (not built)" in line for line in lines)

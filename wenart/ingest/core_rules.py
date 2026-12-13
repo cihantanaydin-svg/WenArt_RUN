@@ -1496,7 +1496,8 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
             cores[lid] = core_rooms(b, CP.Level(b, lid)) if lid in levels else set()
         return cores[lid]
     # one main entrance, never into a bedroom, a wet room or a kitchen (nor a flat's room with a common core)
-    usable = [e for e in keep if not e.get("into_air") and not e.get("below_ground") and not e.get("upper_floor")]
+    from wenart.levels.rules import entrance_eligible          # S5, review 3: a drawn way down keeps a below-ground door
+    usable = [e for e in keep if entrance_eligible(e) and not e.get("upper_floor")]
 
     def bad(e):
         r = rooms.get(e.get("room_id")) or {}

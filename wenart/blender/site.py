@@ -1518,7 +1518,11 @@ def entrances(building: dict, levels: Sequence[dict], terrain: dict, outline: Se
 
 def record_entrances(building: dict, levels: Sequence[dict]) -> Optional[list[dict]]:
     """The entrances of ``site.entrances`` (Milestone 12) in the format of ``entrances``, or None when the building
-    has none written (the M10/M11 rule applies then). Doors into the air and below the ground are left out."""
+    has none written (the M10/M11 rule applies then). Doors into the air and below the ground are left out, except
+    a below-ground door the drawing gives a way down (``reached_by``, ``levels.rules.entrance_eligible``): it stays with
+    ``way_down_unbuilt: true``, so the main facade and the paths see it and the steps, rails and canopy skip it (13 Dec
+    2026, round S5, review 3: the way down is not built yet)."""
+    from wenart.levels.rules import entrance_eligible
     site = building.get("site") if isinstance(building.get("site"), dict) else {}
     recs = site.get("entrances")
     if not isinstance(recs, list):
@@ -1531,7 +1535,7 @@ def record_entrances(building: dict, levels: Sequence[dict]) -> Optional[list[di
     out = []
     for r in recs:
         # 26 Oct 2026: an upper floor's door onto a labelled balcony (``onto``, ``upper_floor``) is no entrance
-        if not isinstance(r, dict) or r.get("level_id") not in ids or r.get("into_air") or r.get("below_ground") \
+        if not isinstance(r, dict) or r.get("level_id") not in ids or not entrance_eligible(r) \
                 or (r.get("upper_floor") and r.get("onto")):
             continue
         if kinds.get(r.get("door_id"), "door") != "door":
@@ -1544,7 +1548,7 @@ def record_entrances(building: dict, levels: Sequence[dict]) -> Optional[list[di
                     "axis": nearest_axis(outward), "width": float(r.get("width") or 0.9),
                     "bottom": float(r["threshold_z"]), "ground_z": float(r["ground_z"]),
                     "rise": max(0.0, float(r.get("rise") or 0.0)), "half_t": float(r.get("half_t") or 0.1),
-                    "record": r})
+                    "record": r, **({"way_down_unbuilt": True} if r.get("below_ground") else {})})
     return out
 
 
@@ -3199,9 +3203,12 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
                                          f"{INFERRED['plot_margin']:g} m (inferred)"})
     out["main"] = main_facade(building, levels, terrain, outline, outlines)
     ents = entrances(building, levels, terrain, outline, outlines)
+    # 13 Dec 2026 (S5, review 3): a below-ground main entrance with a drawn way down (way_down_unbuilt) is seen by the main
+    # facade and the paths; its steps, threshold and rails wait for the way down
+    built = [e for e in ents if not e.get("way_down_unbuilt")]
     # 30 Oct 2026 (lesson UL203): a flush entrance gets a step up into the house (or a level threshold), unless the
     # documents give its level
-    for e in ents:
+    for e in built:
         th = entrance_threshold(e, building)
         if th is not None:
             e["threshold"] = th
@@ -3211,7 +3218,7 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
     out["entrances"] = [{k: (list(v) if isinstance(v, tuple) else v) for k, v in e.items()} for e in ents]
     # 26 Oct 2026 (real06): the entrances are laid out together: doors whose steps would meet share one platform and
     # one flight, a ramp keeps clear of the other doors (entrance_layout)
-    layout = entrance_layout(ents, outline)
+    layout = entrance_layout(built, outline)
     steps = layout["steps"]
     out["steps"] = [s for s in steps.values() if s["blocks"] or s.get("solution") == "drive"]   # a drive: a ramp only
     out["entrance_groups"] = layout["groups"]

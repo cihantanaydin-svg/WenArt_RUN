@@ -2259,6 +2259,21 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
             rec["below_ground"] = True
             rec["reason"] = (f"the door is {-rise:.2f} m below the ground in front: the ground there must be lowered "
                              f"(a sunken court) or the door is no entrance (L3)")
+            rec["rise"] = _r(rise)              # 13 Dec 2026 (S5, review 3): the signed rise, one convention with the onto branch
+            if o["id"] in ramp_doors and onto.get(o["id"]) is None:
+                # a drawn ramp at a door under the ground is its way down (not built): the door stays eligible as main
+                ramp_row = next((r for r in (b.get("site") or {}).get("drawn_ramps") or []
+                                 if isinstance(r, dict) and r.get("door_id") == o["id"]), {})
+                msg = (f"{o['id']}: the drawn ramp {ramp_row.get('text') or ''} at {ramp_row.get('point')} is not built: "
+                       f"the door is {-rise:.2f} m below the ground in front (threshold {threshold:+.2f} m, ground "
+                       f"{gz:+.2f} m, {gsrc})")
+                warnings.append(f"levels: S5 {msg}")
+                conflicts.append({"kind": "other", "element_ids": [o["id"]], "rule": "S5",
+                                  "description": f"drawn ramp not built (S5): {msg}",
+                                  "resolution": "listed: the door stays eligible as the main entrance (a drawn way down); "
+                                                "the ramp from the pavement mark to the threshold is not built yet"})
+                rec.update(reached_by="ramp", drawn=True)
+                rec["reason"] += "; a drawn ramp leads to it (not built)"
         elif rise <= float(params["flush_max"]):
             rec["reason"] = ("flush threshold: the terrain on its side is lowered to its floor (basement door)"
                              if o["id"] in lowered else f"flush threshold (rise {max(rise, 0):.2f} m)")

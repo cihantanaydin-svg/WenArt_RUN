@@ -41,6 +41,26 @@ BUILTIN_PARAMS = {
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m")
 
 
+def entrance_eligible(rec) -> bool:
+    """Whether a ``site.entrances`` record can be the building's entrance (pure; 13 Dec 2026, round S5, review 3: the one
+    rule every module takes): not a door into the air, and not a door under the ground unless the drawing gives it a way
+    down (``reached_by``: a drawn ramp or flight, written by ``levels.model._entrances``)."""
+    return (isinstance(rec, dict) and not rec.get("into_air")
+            and not (rec.get("below_ground") and not rec.get("reached_by")))
+
+
+def eligible_entrances(building: dict) -> list:
+    """The ``site.entrances`` records that ``entrance_eligible`` keeps, in order."""
+    site = (building or {}).get("site")
+    return [r for r in ((site or {}).get("entrances") or []) if entrance_eligible(r)] if isinstance(site, dict) else []
+
+
+def main_entrance_of(building: dict) -> Optional[dict]:
+    """The main entrance record: the eligible one marked ``main``, else the first eligible one, else None."""
+    recs = eligible_entrances(building)
+    return next((r for r in recs if r.get("main")), None) or (recs[0] if recs else None)
+
+
 def ground_floor_of(levels, level_inference: Optional[dict] = None) -> Optional[dict]:
     """The ground floor among ``levels`` (pure; 13 Dec 2026, round S5: the one rule every module takes, none keeps its own
     copy): the street storey the levels model decided when it differs from the title's

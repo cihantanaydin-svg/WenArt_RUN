@@ -479,7 +479,8 @@ def _x3(building: dict, prep: dict, out: list) -> None:
     site = prep.get("site")
     if site is None:
         return
-    ents = S.entrances(vb, levels, site["terrain"], prep.get("ground_outline") or [], prep.get("outlines"))
+    ents = [e for e in S.entrances(vb, levels, site["terrain"], prep.get("ground_outline") or [], prep.get("outlines"))
+            if not e.get("way_down_unbuilt")]                       # S5, review 3: a way down not built has no steps yet
     if not ents and any(r["opening"].get("type") == "door" for r in outer):
         out.append(_v("X3", "minor", "entrance", "no outside door at or near the ground (entrance)"))
     inferred = site.get("inferred") or {}
@@ -530,8 +531,9 @@ def _x4(building: dict, prep: dict, scene_manifest: Optional[dict], out: list) -
     if site.get("mode") != "full":
         return
     inferred = site.get("inferred") or {}
-    ents = S.entrances(prep["building"], _base_levels(prep["building"]), site["terrain"],
-                       prep.get("ground_outline") or [], prep.get("outlines"))
+    ents = [e for e in S.entrances(prep["building"], _base_levels(prep["building"]), site["terrain"],
+                                   prep.get("ground_outline") or [], prep.get("outlines"))
+            if not e.get("way_down_unbuilt")]
     pathed = {i for p in inferred.get("paths") or [] for i in p["opening_ids"]}
     drawn = [a["polygon"] for a in site.get("areas") or [] if a.get("kind") in ("paving", "parking")]
     for e in ents:
