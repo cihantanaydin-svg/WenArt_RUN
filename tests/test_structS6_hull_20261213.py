@@ -533,3 +533,14 @@ def test_s6_review2_s3_only_a_room_of_the_open_air_within_the_door_cap_makes_the
     assert 4.7 > TB.DOOR_MAX_W_M
     got, notes = kinds(wide, outside("terrace", "Terrace"), 4.7)
     assert got and got[0][0] == "window", (got, notes)
+
+
+def test_s6_review2_c1_a_label_outside_the_facade_is_no_room_behind_a_closure_line():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    p = AB._p()
+    b = _hull_building()
+    b["levels"][0]["reading_places"].append({"kind": "unplaced_label", "text": "NOTE", "at": [-2.0, 0.3]})         # a text outside the west wall, within the label reach
+    m = AH.measure(b, "L0", p)
+    assert len(m["gaps"]) == 1 and m["gaps"][0]["kind"] == "corner", m

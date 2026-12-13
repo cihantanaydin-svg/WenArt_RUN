@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from wenart.blender import complete as C
 
@@ -168,7 +168,7 @@ def _recess(line, wa, wb, segs: list, p: dict, made_ok: bool = False) -> bool:
 def _passage(lines: list, rooms: list, marks: list, p: dict) -> bool:
     """Round S6: a closure LINE (or leg of an L) with a room or an unplaced room label on BOTH of its sides is a passage inside the storey, not
     the outer edge: the outside lies on one side of a hull wall. A side is occupied by a room that holds the point ``hull_side_probe_m`` off the
-    line's middle, or by a label within ``hull_label_m`` of the line that lies on that side."""
+    line's middle, or by a label within ``hull_label_m`` of the line that lies on that side (the caller passes only the labels inside the storey's outline)."""
     probe, reach = float(p["hull_side_probe_m"]), float(p["hull_label_m"])
     for line in lines:
         (x0, y0), (x1, y1) = line.coords[0], line.coords[-1]
@@ -265,6 +265,9 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                     continue
                 if not q.is_empty:
                     inner.append(q)
+        # review 2 (C1): a label counts as a room on a side of a closure line only when it lies inside the storey's outline (the hull of its walls'
+        # ends, grown by the side probe): a label outside a facade is no room behind it
+        outline = MultiPoint([pt for w in walls for pt in (tuple(w["start"][:2]), tuple(w["end"][:2]))]).convex_hull.buffer(float(p["hull_side_probe_m"]))
         shells = []
         for r in building.get("rooms") or []:
             if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3 and not _open_air(r):
@@ -314,7 +317,7 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                         if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3 and not _open_air(r))
                         or any(line.distance(Point(m)) <= float(p["hull_label_m"]) for m in marks)):
                     why = "no room lies behind the line (a wall that closes nothing)"
-                elif made_ok and _passage(lines, shells, marks, p):
+                elif made_ok and _passage(lines, shells, [m for m in marks if outline.contains(Point(m))], p):
                     why = "a room or a room label lies on both sides of the line: a passage inside the storey, not its outer edge"
                 else:
                     for o, so in segs:
