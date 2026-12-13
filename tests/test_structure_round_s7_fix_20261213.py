@@ -377,3 +377,17 @@ def test_a_path_never_arrives_at_runs_around_or_edges_across_a_roof_only():
     walk = _plan_of(M.infer_levels(_l_building_nonwalk_p2(label="TERAS")))
     flat = [pf for pf in walk["platforms"] if not pf.get("roof_only")]
     assert flat and all(pf["polygon"] in GR.walkable(walk) for pf in flat)
+
+
+# ------------------------------------------------------------------------------------------------ pass 3: nobody sits on a roof
+def test_a_roof_surface_gets_no_outdoor_set_and_a_walked_terrace_still_does():
+    from wenart.furniture import outdoor_sets as OS
+    roof = M.infer_levels(_l_building_nonwalk_p2())
+    assert roof["site"]["outdoor_spaces"][0]["roof_only"] and roof["site"]["outdoor_spaces"][0]["area_m2"] >= OS.MIN_AREA_M2
+    out, _notes = OS.furnish(roof)
+    assert not [f for f in out["furniture"] if f.get("outdoor_space")]
+    walk = M.infer_levels(_l_building_nonwalk_p2(label="TERAS"))
+    out, _notes = OS.furnish(walk)
+    assert [f for f in out["furniture"] if f.get("outdoor_space")]
+    cano = _canopy_site()[0]
+    assert not [f for f in OS.furnish(cano)[0]["furniture"] if f.get("outdoor_space")]
