@@ -479,3 +479,14 @@ looks:
   wb_meter_max_tries: 8            # candidates metered in all, while fewer than WB_METER_MAX_CAMERAS (3) qualify
   wb_above_ground_z_m: 0.0         # a camera at or above this height (m) is on a storey above the ground
   wb_exterior_meter_max_cameras: 6 # exterior views metered for the scene's own daylight
+  # part 2 (exposure and sky of the exterior views): the sunlit white wall is aimed at exterior_target (the incident-equivalent of
+  # exterior_wall_display_srgb for the off-white render, AgX Punchy), the ground cap judges the lawn against its own target and counts
+  # a green lawn on a bank as ground, the camera sees a sky sky_stops_under_wall under the sunlit wall (camera rays only)
+  exterior_wall_display_srgb: 230.0 # the display value (Rec.709 luma, 0-255) of the sunlit white wall the exterior exposure aims at
+  exterior_target: 7.5             # its incident-equivalent: EV = log2(exterior_target / sunlit wall incident); measured EV -5.0 at 239.9 -> luma 229.7
+  exterior_wall_quantile: 0.9      # the sunlit wall = this quantile of the facade blocks' incident light (the median meters a shaded wall)
+  exterior_wall_albedo: 0.91       # the off-white render of the facades (materials.render 0.392 x tint 2.5)
+  exterior_ground_target: 0.9      # the target the ground cap judges the lawn against (the interior EXPOSURE_TARGET)
+  ground_bank_nz_min: 0.5          # a green lawn facing up more than sideways (nz above this) is ground: a bank, not only a flat lawn
+  sky_stops_under_wall: 2.5        # the camera sky's 2-30 degree band sits this many stops under the sunlit wall (pod: 4.7)
+  sky_gain_range: [0.1, 20.0]      # the camera sky's strength stays within this factor of the world's own

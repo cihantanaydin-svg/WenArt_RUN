@@ -13786,3 +13786,42 @@ Not measured on a pod: real13/real19 renders (no GPU in this round); check on th
 Lesson (text for lessons add, the coordinator numbers it): The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes cameras
 by storey (above ground first), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior
 sky takes the daylight white point. A basement car park at 0.0108 incident set 2,890.7 K and turned every real13 exterior blue; ordering cameras by name hid it ('-' < '0').
+
+### Looks round L1, part 2: the exposure and the sky of the exterior views (13 Dec 2026)
+
+Cause (pod 9cptbj0ife95m0, `diag_looks.md` #3 and #4). A sunlit off-white wall displayed at 168-173 sRGB (grey): `EXPOSURE_TARGET` 0.9 is an interior target, and an exterior view's exposure
+metered the facade MEDIAN, which in a view with a sunlit and a shaded wall is the shaded one. The camera sky was 4.7 stops under the sunlit facade (a clear sky sits 2-3): the cloud HDRI is
+scaled to the physical sky's 2-30 degree band, which is dim. real13 ext_6's lawn bank (world normal z under `GROUND_NZ_MIN` 0.9) was "no ground to meter" (`ground_p50` None), so the ground cap did
+not apply and the view was washed out (lawn median 0.72, saturation 0.25).
+
+Rule (general). (1) The facade exposure of an exterior view meters the sunlit wall, the `exterior_wall_quantile` (0.9) of the facade blocks (`incident_hi`), against `EXTERIOR_TARGET` (7.5), the
+incident-equivalent of a sunlit off-white wall (albedo 0.91) at `exterior_wall_display_srgb` 230 (measured by rendering one, AgX Punchy: EV -5.0 at an incident of 239.9 gives luma 229.7); the lawn is
+judged by its own target (`exterior_ground_target` 0.9) with the same 1.5 stops of headroom. (2) Ground is picked by material: a green (lawn) albedo facing up more than sideways
+(`ground_bank_nz_min` 0.5) counts with the flat ground, in the ground cap and in `lawn_mask`. (3) The camera sees a sky whose band is `sky_stops_under_wall` (2.5) stops under the sunlit wall
+(`camera_sky_strength`, `apply_camera_sky`): the Strength of the world's camera Background only (camera rays; the lighting keeps its own sky), set from the brightest exterior view's sunlit
+wall (`exterior_daylight.sunlit_wall_incident`), within a gain of 0.1-20. Logged: the exposure record (`facade_basis`, `incident_hi`, `target`, `wall_display_srgb`, `ground_target`,
+`ground_cap`, `stops_capped`), `white_balance_project.exterior_sky` (strength, gain, band now and target, reason), the render key (`camera_sky`), `RENDER_CODE_VERSION` m13.8.
+
+Files: `wenart/blender/render.py` (`LOOKS_BUILTIN`, `meter_stats`, `exterior_exposure`, `Look._decide`, `camera_sky_strength`, `apply_camera_sky`, `lawn_mask`, `key_settings`), `wenart/defaults.yaml` (`looks:`),
+`tests/test_looks_L1b_20261213.py`, `tests/fixtures/looks_tiny_exterior.py`. Tests: 7 (pure ones fail on the commit before; the Blender one renders the tiny scene in 30 s);
+`test_m13_light`, `p6a/p6b_render`, `sky_ab`, `blender_exterior`, `render_gpu_logic_m10`, `m13_p3_integration`: 186 passed.
+
+Measured (tiny Blender render, 192 x 108, 24 samples; an off-white box on a lawn, the pipeline's sun and exterior world, the camera sky dimmed to 4.3 stops under the wall as on the pod; AgX Punchy, white point
+of the scene's own daylight):
+
+| Value | Before (old rule) | After |
+|---|---|---|
+| EV | -8.0 (the floor; p50 target 0.9) | -6.33 (the lawn cap binds: 2.9 stops over the lawn's allowance) |
+| sunlit wall luma | 160 (the pod's 168-173) | 205 (230 at the EV the wall alone asks for, -5.0) |
+| lawn saturation | 0.50 | 0.34 (0.20 at -5.0) |
+| camera sky under the wall (linear, strip of the image) | 4.3 stops | 2.2 stops (the rule: 2.5 for the 2-30 degree band) |
+| sky display (R,G,B) | (0, 29, 61) navy | (84, 123, 157) |
+| wall and lawn linear light after the sky change | | the same within 1.5 % (camera rays only) |
+
+The real13 ext_6 lawn bank is covered by the unit test of `meter_stats` (a green bank at nz 0.7 is ground, a grey one and one at nz 0.4 are not); no real render in this round.
+TRADE-OFF for the coordinator: with AgX Punchy a wall at luma 230 and a lawn at saturation 0.35 do not fit one exposure (the table above: 230 needs EV -5.0 and the lawn 0.20 there). The ground cap keeps the
+lawn, so a sunlit view lands near the cap (wall about 205, one step brighter than the pod's 170) and the record says so (`ground_cap`, `stops_capped`). Raising `EXTERIOR_GROUND_HEADROOM_STOPS` (now 1.5) or lowering
+`exterior_wall_display_srgb` moves the balance; look at the next pod's real19 ext_1 and real13 ext_7 before changing either.
+
+Lesson (text for lessons add, the coordinator numbers it): An exterior exposure aims the sunlit wall, not the median of the facade, at a named display value measured by rendering a white wall; the lawn is judged against its own target and found by material, not slope, and the camera sky is set a
+named number of stops under the sunlit wall on the camera's rays only. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
