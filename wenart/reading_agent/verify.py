@@ -1149,7 +1149,8 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         gone = {id(x) for j in joined for x in j["items"]}
         rows = [r for r in rows if id(r) not in gone] + [
             {"id": "+".join(x["id"] for x in j["items"]), "text": j["text"], "at": [round(j["centre"][0], 3), round(j["centre"][1], 3)],
-             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]]} for j in joined]
+             "layer": j["layer"], "height": j["height"], "joined": [x["id"] for x in j["items"]],
+             "parts_at": [list(x["at"]) for x in j["items"] if x.get("at")]} for j in joined]
         notes.append(f"{len(joined)} size tag(s) written as several texts read as one: " + "; ".join(f"{' + '.join(x['id'] for x in j['items'])} = {j['text']!r}" for j in joined[:4]))
     out: list = []
     for r in rows:
@@ -1162,6 +1163,12 @@ def glazed_tags(cx: Ctx, t: Thing, line) -> tuple:
         ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
         along = (at[0] - x0) * ux + (at[1] - y0) * uy
         d = abs((at[0] - x0) * uy - (at[1] - y0) * ux)            # the distance from the LINE: a tag beside the wall's span, not past its end
+        for q in r.get("parts_at") or []:
+            # round S6 (cause 3): a tag written as several texts stands where its NEAREST part stands, not at the mean of its parts: a code written
+            # under the numbers pulls the mean off the line the numbers stand on
+            bq = src.to_building(t.level, q)
+            if bq:
+                d = min(d, abs((bq[0] - x0) * uy - (bq[1] - y0) * ux))
         if d > p["glazed_tag_reach_m"]:
             continue
         if not -p["glazed_tag_along_m"] <= along <= ln + p["glazed_tag_along_m"]:

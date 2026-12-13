@@ -58,6 +58,21 @@ def test_s6_cause3_a_tag_wider_than_its_line_that_covers_it_makes_the_whole_line
     assert o["place"] == [1.075, 0.0]
 
 
+def test_s6_cause3_a_tag_whose_code_stands_under_its_numbers_is_measured_from_its_nearest_part():
+    from wenart.reading_agent import verify as VF
+
+    # a 3.35 m line, the tag 3.55 x 2.70 written as '355' '270' 0.27 m off the line and the code 0.5 m off: the mean of its parts stands 0.35 m
+    # off (past the 0.3 m of a tag ON the line), its numbers stand 0.27 m off: it is the line's, 0.2 m wider than the line, covering it
+    rows = _parts(("P4", 1.675, 0.5), ("355", 1.55, 0.27), ("270", 1.8, 0.27), h=0.15)
+    cx, t = _glaze_cx(rows), _line_thing(3.35)
+    ops, notes = VF.glazed_openings(cx, t, ((0.0, 0.0), (3.35, 0.0)), "L0")
+    assert len(ops) == 1 and ops[0]["width"] == 3.35 and ops[0]["tag_wider_than_line"], (ops, notes)
+    far = _parts(("P4", 1.675, 1.0), ("355", 1.55, 0.77), ("270", 1.8, 0.77), h=0.15)         # the nearest part 0.77 m off: not this line's
+    cx, t = _glaze_cx(far), _line_thing(3.35)
+    ops, _ = VF.glazed_openings(cx, t, ((0.0, 0.0), (3.35, 0.0)), "L0")
+    assert not any(o.get("tag_wider_than_line") for o in ops)
+
+
 def test_s6_cause3_a_wider_tag_that_covers_nothing_of_the_line_stays_the_neighbours():
     from wenart.reading_agent import verify as VF
 
