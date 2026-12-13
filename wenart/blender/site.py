@@ -4257,12 +4257,16 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
                                 (sf[0] - eu[0] * hw + eo[0] * far, sf[1] - eu[1] * hw + eo[1] * far)]))
         lines.append({"line": LineString([sf, (sf[0] + eo[0] * far, sf[1] + eo[1] * far)]), "lamp_side": eu,
                       "kind": "branch"})
+    named_depth: dict = {}                                  # the drawn street's side -> how far its pavement reaches out
     for sd in seeds:
         j = _edge_of(plot, sd["edge_a"], sd["edge_b"])
         if j is not None:
             street, line, _eu, _eo = _edge_street(plot, j, INFERRED_STREET["street_half_length_m"])
             streets.append(street)
             lines.append(line)
+            if sd.get("drawn"):
+                named_depth[sd["axis"]] = max(named_depth.get(sd["axis"], 0.0),
+                                              _reach_beyond(plot, street.buffer(pave, join_style=2), sd["axis"]))
     seeded = bool(seeds) and not links
     drawn_streets = any(sd.get("drawn") for sd in seeds)
     neighbours: list = []
@@ -4275,7 +4279,7 @@ def outside_roads(pfs: Sequence[dict], plot: Sequence, extent: Sequence, outline
         if crossings is not None:
             walk = walk.difference(crossings)
         neighbours = neighbour_plots(plot, extent, road.buffer(pave, join_style=2), keep_free=keep_free,
-                                     skip_axes=sorted({sd["axis"] for sd in seeds if sd.get("drawn")}))
+                                     street_depth=named_depth)
         carriage = road.intersection(ground)
         walk = walk.intersection(ground)
         geoms = [g for g in getattr(carriage, "geoms", [carriage]) if g.geom_type == "Polygon" and g.area > 1.0]
@@ -4651,16 +4655,28 @@ def street_paths(ents: Sequence[dict], steps: dict, plot: Sequence, street: dict
 NEIGHBOURS = {"gap_m": 8.0, "verge_m": 1.0, "min_share": 0.3, "fence_in_m": 0.3, "piece_m": 6.0, "gate_m": 3.0}
 
 
+def _reach_beyond(plot: Sequence, area, axis: str) -> float:
+    """How far ``area`` reaches out beyond the plot's bounds on the side ``axis`` ("+x", "-x", "+y", "-y"; pure): the street
+    of a named side with its pavements, measured from the plot's edge (0 when it does not reach)."""
+    from shapely.geometry import Polygon
+
+    x0, y0, x1, y1 = Polygon(plot).bounds
+    ax0, ay0, ax1, ay1 = area.bounds
+    return max(0.0, {"+x": ax1 - x1, "-x": x0 - ax0, "+y": ay1 - y1, "-y": y0 - ay0}[axis])
+
+
 def neighbour_plots(plot: Sequence, extent: Sequence, roads=None, keep_free: Sequence = (),
-                    skip_axes: Sequence[str] = ()) -> list[dict]:
+                    street_depth: Optional[dict] = None) -> list[dict]:
     """The fenced plots around the project (pure; lesson UL172, user: "fenced neighbouring plots"): plots of the
     project plot's size on the eight sides of it, ``gap_m`` apart (a street's width and its verges), cut back from the
     roads by ``verge_m`` and kept where at least ``min_share`` of a plot lies on the ground; each fenced
     ``fence_in_m`` inside its edge (the inferred fence, pieces of at most ``piece_m``) with a ``gate_m`` gate in the
     middle of its edge nearest a road. ``[{"id", "polygon", "fence": [{"kind", "start", "end"}], "reason"}]``.
     ``keep_free`` (13 Dec 2026, looks round L3, review pass 2 B1: ``view_corridor``): polygons no plot lies in, so no
-    neighbour's fence or gate stands in the strip the exterior views look through. ``skip_axes`` (review pass 2 of L3,
-    S3): the sides ("+x", "-x", "+y", "-y") of a street the drawing names: no plot lies on that side (the street is there)."""
+    neighbour's fence or gate stands in the strip the exterior views look through. ``street_depth`` (review pass 2 of L3,
+    S3; pass 3: ``{side: metres}``, the sides "+x", "-x", "+y", "-y"): on the side of a street the drawing names, the plots
+    stand across the street, their near edge ``verge_m`` beyond the street and its pavements (``_reach_beyond``: how far
+    they reach out from the plot's edge), never nearer than ``gap_m``; the side is never left empty."""
     from shapely.affinity import translate
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
@@ -4676,14 +4692,16 @@ def neighbour_plots(plot: Sequence, extent: Sequence, roads=None, keep_free: Seq
         keep_out = keep_out.union(unary_union([Polygon(q) for q in keep_free if len(q) >= 3]))
     out = []
     g = NEIGHBOURS["gap_m"]
+    depth = street_depth or {}
+
+    def gap(axis: str) -> float:                       # across a drawn street: beyond its pavements
+        return max(g, float(depth.get(axis, 0.0)) + NEIGHBOURS["verge_m"]) if axis in depth else g
     for i in (-1, 0, 1):
         for j in (-1, 0, 1):
             if i == 0 and j == 0:
                 continue
-            if any((ax == "+x" and i > 0) or (ax == "-x" and i < 0) or (ax == "+y" and j > 0) or (ax == "-y" and j < 0)
-                   for ax in skip_axes):
-                continue
-            cell = translate(pb, i * (w + g), j * (h + g)).intersection(ground).difference(keep_out)
+            gx, gy = gap("+x" if i > 0 else "-x"), gap("+y" if j > 0 else "-y")
+            cell = translate(pb, i * (w + gx), j * (h + gy)).intersection(ground).difference(keep_out)
             for part in getattr(cell, "geoms", [cell]):
                 if part.geom_type != "Polygon" or part.area < NEIGHBOURS["min_share"] * pb.area:
                     continue

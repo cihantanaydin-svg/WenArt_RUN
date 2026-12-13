@@ -669,12 +669,21 @@ def test_a_plot_with_two_named_sides_gets_two_streets_and_neighbours_only_on_the
     assert all(q.intersection(ring).area < 0.01 for q in road)
     assert all(a["source"] == "documents" and not a["inferred"] for a in plan["areas"] if a["kind"] in ("road", "pavement"))
     assert plan["neighbours"], "the other sides keep their neighbours"
+    depth = 2 * S.STREET["pave_m"] + S.ROADS["street_w_m"]                  # a named street with its two pavements
+    across = {"-y": [], "+x": []}
+    surfaces = [Polygon(a["polygon"]) for a in plan["areas"] if a["kind"] in ("road", "pavement")]
     for nb in plan["neighbours"]:
-        c = Polygon(nb["polygon"]).centroid
-        assert c.y > -8.0 and c.x < 16.0                                                          # none on a named side
+        poly = Polygon(nb["polygon"])
+        c = poly.centroid
+        assert all(q.distance(poly) >= S.NEIGHBOURS["verge_m"] - 1e-6 for q in surfaces), nb["id"]      # none on the street
+        if c.y < -8.0:
+            across["-y"].append(c.y)
+        if c.x > 16.0:
+            across["+x"].append(c.x)
+    # review pass 3 of L3, S3: a named side is not left empty, its plots stand across the street and its pavements
+    assert across["-y"] and max(across["-y"]) < -8.0 - depth and across["+x"] and min(across["+x"]) > 16.0 + depth
     for h in plan["neighbour_houses"]["houses"]:
-        c = Polygon(h["footprint"]).centroid
-        assert c.y > -8.0 and c.x < 16.0
+        assert not any(q.intersects(Polygon(h["footprint"])) for q in surfaces)
     assert any(a["field"] == "street_side:+x" for a in plan["assumed"])
 
 
@@ -685,7 +694,9 @@ def test_streets_on_every_side_close_a_ring_that_never_fills_the_plot(monkeypatc
     b["site"]["streets"] = [_named("-y", "A", (5.0, -10.0), 1), _named("+y", "B", (5.0, 20.0), 2),
                             _named("+x", "C", (30.0, 4.0), 3), _named("-x", "D", (-20.0, 4.0), 4)]
     plan = plan_of(b)
-    assert len(plan["inferred"]["streets"]) == 4 and not plan["neighbours"]
+    assert len(plan["inferred"]["streets"]) == 4 and plan["neighbours"], "the plots across the ring stay"
+    assert all(Polygon(n["polygon"]).distance(Polygon(plot)) > 2 * S.STREET["pave_m"] + S.ROADS["street_w_m"]
+               for n in plan["neighbours"])
     centre = Point(5.0, 3.0)
     for a in plan["areas"]:
         if a["kind"] in ("road", "pavement"):
