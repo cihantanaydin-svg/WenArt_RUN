@@ -65,7 +65,7 @@ def measure(building: dict, lid: str, p: dict, cp: Optional[dict] = None) -> dic
     rej: list = []
     rows = HU.gaps(building, cp, rej, [lid], True, {lid: [x["at"] for x in labels]})
     return {"level": lid, "gaps": rows, "rejected": [x for x in rej if x["level_id"] == lid
-                                                       and not x["reason"].startswith("an end is a column")][:12], "labels": labels}
+                                                       and x.get("kind") != "column"][:12], "labels": labels}
 
 
 def _faces(building: dict, lid: str, labels: list, p: dict, decisions) -> tuple:

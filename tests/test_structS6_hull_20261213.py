@@ -424,3 +424,32 @@ def test_s6_review_s9_each_closure_leg_is_as_thick_as_the_wall_it_extends_and_re
     along_west = [x for x in legs.values() if x["inference"]["extends"] == "wmade"][0]
     assert along_south["thickness"] == 0.2 and along_west["thickness"] == 0.3, (along_south["thickness"], along_west["thickness"])
     assert along_west["inference"]["drawn_line_confirms"] is True and along_south["inference"]["drawn_line_confirms"] is False
+
+
+def test_s6_review_c_the_wider_tag_keeps_its_own_width_the_rejects_carry_a_kind_and_the_contract_checks_the_maker():
+    import copy
+
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+    from wenart.schema import contracts as K
+
+    host = {"id": "w1", "level_id": "L0", "start": [0.0, 0.0], "end": [2.15, 0.0], "thickness": 0.2, "height": 2.7}
+    b = {"walls": [host], "openings": []}
+    op = {"place": [1.0, 0.0], "width": 2.15, "fills_line": True, "tag_wider_than_line": True, "tag_width": 4.7, "type": "window", "height": 2.05,
+          "sill": 0.0, "tag": "P10 470/205", "tag_id": "T1"}
+    dec = {"id": "p1", "kind": "line_role", "round": 4, "reason": "the shop front", "model": "m", "confidence": 0.5}
+    ids, _ = AB.cut_glazed_openings(b, host, [op], dec)
+    o = b["openings"][0]
+    assert ids and o["width"] == 2.15 and o["size_tag"]["w"] == 4.7 and o["tag_wider_than_line"] is True, o
+    assert "wider than the drawn line" in o["evidence"][0]["note"] and "covers it" in o["evidence"][0]["note"]
+    # a column the build's own rule rejects carries the kind, the reader's measure leaves it out by it
+    hb = _hull_building()
+    hb["walls"].append({"id": "stub", "level_id": "L0", "start": [7.0, 5.0], "end": [7.0, 4.9], "thickness": 0.2, "exterior": True, "height": 2.7})
+    m = AH.measure(hb, "L0", AB._p())
+    assert all(r.get("kind") != "column" for r in m["rejected"])
+    # the contract: a wall a hull made names its maker
+    d2 = _hull_building()
+    assert AH.apply_hull(d2, _hull_dec(), AB._p())["outcome"] == "applied" and K.check_agent_hulls(d2) == []
+    bad = copy.deepcopy(d2)
+    next(x for x in bad["walls"] if "_f1_" in x["id"]).pop("made_by")
+    assert any("names no maker" in x for x in K.check_agent_hulls(bad)), K.check_agent_hulls(bad)

@@ -51,7 +51,7 @@ def made_by_a_decision(w: dict) -> bool:
     return bool(w.get("made_by"))
 
 
-def free_ends(walls: list, tol: float, made_ok: bool = False) -> list:
+def free_ends(walls: list, tol: float, made_ok: bool = False, angle_deg: float = 5.0) -> list:
     """``[(wall, which, point, outward unit vector)]``: ends of outer walls that touch no other wall of the storey
     (``tol`` plus half the other wall's thickness). Round S6: with ``made_ok`` a wall a decision made counts as an outer wall too (the
     reader built it as the building's edge; its ``exterior`` flag is the build's, set after)."""
@@ -67,17 +67,17 @@ def free_ends(walls: list, tol: float, made_ok: bool = False) -> list:
             p = Point(pt)
             if not any(o is not w and so is not None
                        and so.distance(p) <= tol + float(o.get("thickness") or 0.2) / 2.0
-                       and not (made_ok and _stack_end(w, pt, d, so, tol)) for o, so in segs):
+                       and not (made_ok and _stack_end(w, pt, d, so, tol, angle_deg)) for o, so in segs):
                 out.append((w, which, pt, d))
     return out
 
 
-def _stack_end(w: dict, pt, d, so, tol: float) -> bool:
-    """Round S6: the other wall ``so`` lies along ``w`` (parallel within 5 degrees) and ends where ``w`` ends: a pier laid on the end of a wall, two
+def _stack_end(w: dict, pt, d, so, tol: float, angle_deg: float = 5.0) -> bool:
+    """Round S6: the other wall ``so`` lies along ``w`` (parallel within ``hull_line_angle_deg``) and ends where ``w`` ends: a pier laid on the end of a wall, two
     pieces of one run stacked. It touches the end but joins nothing past it, so the end is still the run's free end."""
     (x0, y0), (x1, y1) = so.coords[0], so.coords[-1]
     ln = math.hypot(x1 - x0, y1 - y0)
-    if ln < 1e-6 or abs(d[0] * (y1 - y0) - d[1] * (x1 - x0)) / ln > math.sin(math.radians(5.0)):
+    if ln < 1e-6 or abs(d[0] * (y1 - y0) - d[1] * (x1 - x0)) / ln > math.sin(math.radians(angle_deg)):
         return False                       # not parallel: a corner or a T joins the end
     return max((qx - pt[0]) * d[0] + (qy - pt[1]) * d[1] for qx, qy in ((x0, y0), (x1, y1))) <= tol     # nothing of it reaches past the end
 
@@ -233,16 +233,16 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
     open_m = float(p["hull_open_m"])
     out = []
 
-    def reject(lid, wa, wb, why):
+    def reject(lid, wa, wb, why, kind=None):
         if rejects is not None:
-            rejects.append({"level_id": lid, "wall_a": wa["id"], "wall_b": wb["id"], "reason": why})
+            rejects.append({"level_id": lid, "wall_a": wa["id"], "wall_b": wb["id"], "reason": why, **({"kind": kind} if kind else {})})
 
     for lv in building.get("levels") or []:
         lid = lv.get("id")
         if levels is not None and lid not in levels:
             continue
         walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
-        ends = free_ends(walls, tol, made_ok)
+        ends = free_ends(walls, tol, made_ok, float(p["hull_line_angle_deg"]))
         marks = [tuple(a[:2]) for a in (anchors or {}).get(lid) or []]
         if len(ends) < 2:
             continue
@@ -283,7 +283,7 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                 if j <= i or wb is wa or math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > gap_max:
                     continue
                 if ta or tb:
-                    reject(lid, wa, wb, f"an end is a {ta or tb} ({'column or stub' if (ta or tb) == 'column' else 'overshoot tip'})")
+                    reject(lid, wa, wb, f"an end is a {ta or tb} ({'column or stub' if (ta or tb) == 'column' else 'overshoot tip'})", ta or tb)
                     continue
                 cl = _closures(wa, pa, da, wb, pb, db, p)
                 if not cl:
@@ -323,7 +323,7 @@ def gaps(building: dict, p: Optional[dict] = None, rejects: Optional[list] = Non
                         dx, dy = so.coords[-1][0] - so.coords[0][0], so.coords[-1][1] - so.coords[0][1]
                         lx, ly = line.coords[-1][0] - line.coords[0][0], line.coords[-1][1] - line.coords[0][1]
                         sin = abs(dx * ly - dy * lx) / max(1e-9, math.hypot(dx, dy) * math.hypot(lx, ly))
-                        if sin <= math.sin(math.radians(5.0)) and so.distance(line) <= float(p["hull_back_m"]) \
+                        if sin <= math.sin(math.radians(float(p["hull_line_angle_deg"]))) and so.distance(line) <= float(p["hull_back_m"]) \
                                 and so.buffer(float(p["hull_back_m"]), cap_style="flat" if made_ok else "round").intersection(line).length >= 0.5 * line.length:
                             why = f"the facade behind it ({o['id']}) already backs the line"
                             break

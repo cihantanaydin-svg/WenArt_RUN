@@ -354,16 +354,21 @@ def cut_glazed_openings(building: dict, host: dict, ops: list, dec: dict, shifts
         ev = AR.evidence(dec, rule)
         ev.update(entity=op.get("tag_id"), note=f"the drawn size tag {op.get('tag')!r} ({op.get('tag_id')}) beside {host['id']}: a {op['type']} of "
                                                 f"{width:.2f} x {float(op['height']):.2f} m"
-                                                + (f"; the tag is as wide as the drawn line ({float(op.get('tag_width') or width):.2f} m tag, {width:.2f} m line): "
-                                                   f"the whole line is the opening, no solid margin" if op.get("fills_line") else "") + f"; {dec.get('reason')}")
+                                                + ((f"; the tag ({float(op.get('tag_width') or width):.2f} m) is wider than the drawn line ({width:.2f} m) and covers it: "
+                                                    f"the whole line is the opening, no solid margin" if op.get("tag_wider_than_line") else
+                                                    f"; the tag is as wide as the drawn line ({float(op.get('tag_width') or width):.2f} m tag, {width:.2f} m line): "
+                                                    f"the whole line is the opening, no solid margin") if op.get("fills_line") else "") + f"; {dec.get('reason')}")
         o = {"id": f"o_{lid}_a{n}", "type": op["type"], "level_id": lid, "wall_id": host["id"], "center": centre, "width": round(width, 3),
              "height": float(op["height"]), "sill_height": float(op["sill"]), "swing_side": None, "status": "unverified", "inferred": True,
-             "size_tag": {"text": op.get("tag"), "w": width, "h": float(op["height"])}, "evidence": [ev], **made_fields(dec),
+             "size_tag": {"text": op.get("tag"), "w": float(op.get("tag_width") or width) if op.get("tag_wider_than_line") else width, "h": float(op["height"])},
+             "evidence": [ev], **made_fields(dec),
              "adjusted_by_ai": AR.adjusted(dec, rule, {"added": [None, f"o_{lid}_a{n}"], "tag": op.get("tag")})}
         if op.get("assumed"):
             o["assumed"] = list(op["assumed"])
         if op.get("fills_line"):
             o["fills_line"] = True
+        if op.get("tag_wider_than_line"):
+            o["tag_wider_than_line"] = True
         building.setdefault("openings", []).append(o)
         made.append(o["id"])
     return made, skipped

@@ -1025,7 +1025,7 @@ def check_building(building) -> list:
 def check_agent_hulls(building) -> list:
     """The hull closures the reasoning reader's accepted ``hull_wall`` completion made (round S6, ``wenart.ingest.agent_hull``; read by the build's
     report, the audit and the next round's packet): the ``completions`` rows with ``by: reading_agent`` name the ``decision`` (its id), the ``round`` (an
-    integer) and the ``model`` key, and every wall they list in ``items`` stands in ``walls`` with the same ``made_by`` and an evidence entry of
+    integer) and the ``model`` key, and every wall they list in ``items`` stands in ``walls`` with a ``made_by`` key (the maker) and an evidence entry of
     the rule ``reading_agent_hull``."""
     out = []
     walls = {w.get("id"): w for w in building.get("walls") or [] if isinstance(w, dict)}
@@ -1045,6 +1045,8 @@ def check_agent_hulls(building) -> list:
                 out.append(f"{where}: the wall {wid} it made is not in walls")
             elif not any(isinstance(e, dict) and e.get("rule") == "reading_agent_hull" for e in w.get("evidence") or []):
                 out.append(f"{where}: the wall {wid} carries no evidence of the rule reading_agent_hull")
+            elif not _text(w.get("made_by")):
+                out.append(f"{where}: the wall {wid} names no maker (made_by)")
     return out
 
 
