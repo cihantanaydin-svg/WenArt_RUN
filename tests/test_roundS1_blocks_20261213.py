@@ -131,22 +131,21 @@ def test_plans_of_two_blocks_are_not_stacked_into_one_house(tmp_path):
     assert reasons["r2"].startswith(ST.OTHER_BLOCK) and reasons["r4"].startswith(ST.OTHER_BLOCK)
     # every level is built from a plan of the built block: none from block A
     assert {lv["base_region"] for lv in doc["levels"]} == {"r1", "r3"}
-    assert [lv["id"] for lv in doc["levels"]] == ["L0", "L1", "L2", "L3"]
+    assert [lv["id"] for lv in doc["levels"]] == ["L0", "L1", "L2"]          # B's ground and 2nd floor: block A's 3rd floor adds none
 
 
-def test_the_storeys_the_brief_counted_stay_counted_and_the_missing_one_repeats_the_typical_floor(tmp_path):
+def test_the_built_blocks_own_plans_count_the_storeys_and_the_missing_one_repeats_the_typical_floor(tmp_path):
     doc = read(tmp_path)
     rec = doc["blocks"]
-    assert rec["levels_count"] == 4
+    assert rec["levels_count"] == 3
     run = rec["typical"][0]
     assert run["region"] == "r3" and run["orders"] == [1, 2] and run["inferred"] == ["L1"]
     assert "L1" in run["reason"] and "typical floor is repeated" in run["reason"]
     st = doc["storeys"]
-    assert st["count"] == 4 and st["rule"] == "plan_levels"
-    assert [i["level_id"] for i in st["inferred"]] == ["L3"]
+    assert st["count"] == 3 and st["rule"] == "plan_levels" and st["inferred"] == []
     assert st["blocks"]["built"] == "B"
     typical = {lv["id"]: lv.get("typical_of") for lv in doc["levels"]}
-    assert typical == {"L0": None, "L1": None, "L2": "L1", "L3": "L1"}
+    assert typical == {"L0": None, "L1": None, "L2": "L1"}
     assert any("block B: r3 stands for L1, L2" in w and "(inferred)" in w for w in doc["warnings"])
 
 
@@ -238,6 +237,8 @@ def test_the_brief_or_the_answer_keeps_a_plan_that_fits_no_block_in_the_stack(tm
     doc = read(tmp_path, rows, brief={"blocks": {"build": "A"}})
     rec = doc["blocks"]
     assert rec["built_by"] == "brief" and rec["undecided"] == ["r1"] and rec["left_out"] == []
+    kept = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert kept["kept_by"] == "brief" and kept["truth_role"] == "brief_input" and CT.check_blocks(rec) == []
     assert use_of(doc)["r1"][0] == "read" and "kept because the choice is the brief" in rec["open_point"]["question"]
 
 
@@ -321,13 +322,13 @@ def test_the_record_keeps_its_contract_and_reaches_the_building_and_the_self_che
     b = json.loads((out / "building.json").read_text(encoding="utf-8"))
     rec = b["level_inference"]["storeys"]["blocks"]
     assert rec["built"] == "B" and CT.check_building(b) == [] and CT.check_blocks(rec) == []
-    assert [lv["id"] for lv in b["levels"]] == ["L0", "L1", "L2", "L3"]
+    assert [lv["id"] for lv in b["levels"]] == ["L0", "L1", "L2"]
     # the plan above the ground floor is one drawing: every upper storey has the outline of the typical floor
     def box(lid):
         xs = [p[0] for w in b["walls"] if w["level_id"] == lid and w.get("exterior") for p in (w["start"], w["end"])]
         ys = [p[1] for w in b["walls"] if w["level_id"] == lid and w.get("exterior") for p in (w["start"], w["end"])]
         return tuple(round(v, 2) for v in (min(xs), min(ys), max(xs), max(ys)))
-    assert box("L1") == box("L2") == box("L3") and round(box("L1")[2] - box("L1")[0], 1) == 14.0
+    assert box("L1") == box("L2") and round(box("L1")[2] - box("L1")[0], 1) == 14.0
     found = block_findings(b)
     assert [f["check"] for f in found] == ["RC6", "RC6"] and all(f["severity"] == "major" for f in found)
     assert "another block" in found[0]["message"] and "N1b:block" in found[0]["message"]
@@ -558,3 +559,164 @@ def test_a_carried_label_record_the_contract_refuses_is_named():
     bad = dict(good, method="vector", evidence={"method": "vector"}, box=[0.0, 1.0])
     problems = "\n".join(CT.check_carried_texts([bad]))
     assert "box" in problems and "copy_plan" in problems and "source plan" in problems
+
+
+# ----------------------------------------------------------------------------------- review pass 2 of S1 (13 Dec 2026)
+def test_two_titles_of_one_tag_at_one_distance_do_not_crash_the_title_search():
+    # real14: a title and the same title from a block definition, both outside the plan at the same distance
+    from types import SimpleNamespace as N
+
+    r = N(id="r1", file="f", box=(0, 0, 100, 100), metres_per_unit=0.01)
+    t1 = N(text="A BLOK", point=(50, 150), height=10, entity="TEXT:1", box=(40, 145, 60, 155), id="TEXT:1")
+    t2 = N(text="A BLOK", point=(50, 150), height=12, entity="TEXT:2", box=(40, 145, 60, 155), id="TEXT:2")
+    tag, method, margin, ev = BK.plan_title(r, [("A", t1, "f"), ("A", t2, "f")], BK.params())
+    assert tag == "A" and method == "title_near" and ev
+
+
+@pytest.mark.parametrize("text", ["A-B BLOK", "A+B BLOK", "A/B BLOK", "A VE B BLOK", "A, B BLOK", "BLOK A-B", "BLOK A VE B",
+                                  "A BLOK - B BLOK", "A-B BLOK BODRUM KAT PLANI"])
+def test_a_title_that_names_several_blocks_is_a_shared_plans_title(text):
+    assert BK.tags_of(text) == ["A", "B"] and BK.tag_of(text) == "A+B"
+
+
+@pytest.mark.parametrize("text,tag", [("A-BLOK NORMAL KAT PLANI", "A"), ("C BLOK BODRUM KAT PLANI", "C"), ("B BLOK 19581", "B"),
+                                      ("2-3 BLOK", "2+3")])
+def test_a_hyphen_before_the_block_word_is_no_second_tag(text, tag):
+    assert BK.tag_of(text) == tag
+
+
+def test_a_plan_shared_by_two_blocks_belongs_to_each_and_stays_with_the_one_built(tmp_path):
+    shared = dict(w=1800.0, d=800.0, ground=150, typical=150)               # 18 x 8 m = 144 m2: the sum of A's 60 and B's 90 ground areas
+    rows = [("BODRUM KAT PLANI", "A-B", shared, (500, 4400), True, False), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)),
+            ("1. KAT PLANI", "A", A, (2500, 800)), ("2. KAT PLANI", "B", B, (500, 800))]
+    for brief, built in ((None, "A"), ({"blocks": {"build": "B"}}, "B")):
+        doc = read(tmp_path, rows, brief=brief, name=f"sh{built}")
+        rec = doc["blocks"]
+        row = next(x for x in rec["plans"] if x["region"] == "r1")
+        assert rec["built"] == built and row["shared"] == ["A", "B"] and row["block"] is None and row["decided_by"] == "title"
+        assert row["built"] is True and use_of(doc)["r1"][0] == "read"        # the shared basement stays with either block
+        assert "r1" not in [n["region"] for n in rec["not_built"]] and "r1" not in rec["undecided"]
+        assert all("r1" in b["plans"] for b in rec["blocks"])
+        assert row["role"] == "ground", row                                  # its area is compared with the sum of the blocks' areas
+        assert CT.check_blocks(rec) == []
+    assert BK.is_shared(row)
+
+
+def test_a_shared_plan_alone_does_not_make_two_blocks(tmp_path):
+    # one block's plans and one plan titled for two blocks: no second block has a plan of its own
+    rows = [("BODRUM KAT PLANI", "A-B", A, (500, 4400)), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)), ("1. KAT PLANI", "A", A, (2500, 800))]
+    doc = read(tmp_path, rows, name="alone")
+    assert "blocks" not in doc and all(v[0] == "read" for v in use_of(doc).values())
+
+
+def test_a_shared_plan_not_naming_the_built_block_is_not_built():
+    row = {"block": None, "shared": ["A", "B"]}
+    assert BK.owns(row, "A") and BK.owns(row, "B") and not BK.owns(row, "C")
+
+
+def test_the_other_blocks_plans_do_not_set_the_built_blocks_storey_count(tmp_path):
+    rows = [("ZEMİN KAT PLANI", "B", B, (500, 4400)), ("1. KAT PLANI", "B", B, (500, 2500)),
+            ("2. KAT PLANI", "B", B, (500, 800)), ("4. KAT PLANI", "A", A, (2500, 2500))]
+    out = read(tmp_path, rows, brief={"blocks": {"build": "B"}})
+    assert out["blocks"]["levels_count"] == 3 and out["storeys"]["count"] == 3
+    names = [x["rung"] for x in out["storeys"]["ladder"]]
+    assert names.index("plan_levels") > max(names.index(r) for r in ("section", "title", "area_table", "zoning"))   # after the drawn rungs
+
+
+def _flat(rid, labels, outline=(10.0, 8.0), order=1):
+    from types import SimpleNamespace as N
+
+    r = N(id=rid, file="f.dxf", metres_per_unit=1.0, use="read", level={"order": order, "label": f"{order}. Kat", "id": f"L{order}"})
+    r._outline_metres = shp_box(0, 0, *outline)
+    r.ents = []
+    r.texts = [N(id=f"{rid}:{i}", text=t, point=p, box=(p[0] - 0.5, p[1] - 0.2, p[0] + 0.5, p[1] + 0.2), height=0.3, rotation_deg=0.0)
+               for i, (t, p) in enumerate(labels)]
+    return r
+
+
+@pytest.fixture
+def plain_rooms(monkeypatch):
+    monkeypatch.setattr(BK, "room_texts", lambda r: list(r.texts))          # the room-name filter, bypassed for the pure checks
+
+
+def test_a_copy_drawn_turned_puts_its_labels_on_the_rooms_they_name(plain_rooms):
+    rep = _flat("rep", [("SALON", (2.5, 4.0))])
+    cp = _flat("cp", [("SALON", (7.5, 4.0)), ("YATAK ODASI", (2.5, 4.0))])        # the same floor turned 180 degrees
+    out, notes = BK.carry_labels(rep, [cp], BK.params())
+    assert [c["text"] for c in out] == ["YATAK ODASI"] and notes == []             # no second SALON in the bedroom
+    assert out[0]["transform"]["rotation_deg"] == 180.0 and out[0]["transform"]["shared_labels"] == ["SALON"]
+    assert 7.0 <= (out[0]["box"][0] + out[0]["box"][2]) / 2 <= 8.0                  # the east room
+
+
+def test_a_mirrored_copy_puts_its_labels_on_the_rooms_they_name(plain_rooms):
+    rep = _flat("rep", [("SALON", (2.5, 3.0))])
+    cp = _flat("cp", [("SALON", (7.5, 3.0)), ("BANYO", (2.5, 6.0))])               # mirrored about the vertical axis
+    out, _notes = BK.carry_labels(rep, [cp], BK.params())
+    assert [c["text"] for c in out] == ["BANYO"] and out[0]["transform"]["mirrored"] is True
+    cx, cy = (out[0]["box"][0] + out[0]["box"][2]) / 2, (out[0]["box"][1] + out[0]["box"][3]) / 2
+    assert 7.0 <= cx <= 8.0 and 5.5 <= cy <= 6.5
+
+
+def test_nothing_is_carried_when_no_shared_label_agrees(plain_rooms):
+    rep = _flat("rep", [("SALON", (2.5, 4.0))])
+    cp = _flat("cp", [("MUTFAK", (7.5, 4.0)), ("BANYO", (2.5, 7.0))])               # no label the plans share
+    out, notes = BK.carry_labels(rep, [cp], BK.params())
+    assert out == [] and len(notes) == 1 and "no label carried" in notes[0]
+
+
+def test_two_labelled_plans_whose_rooms_do_not_agree_are_not_copies(plain_rooms):
+    a = _flat("a", [("SALON", (2.5, 4.0)), ("MUTFAK", (7.5, 4.0))], order=1)
+    b = _flat("b", [("YATAK ODASI", (2.5, 4.0)), ("BANYO", (7.5, 4.0))], order=3)   # the same outline, another floor
+    c = BK._copies(a, b, BK.params())
+    assert c["copy"] is False and "not copies" in c["labels"]
+    same = _flat("same", [("SALON", (2.5, 4.0)), ("MUTFAK", (7.5, 4.0))], order=3)
+    assert BK._copies(a, same, BK.params())["copy"] is True
+
+
+def test_the_representative_choice_is_logged_with_the_counts_and_a_tie_names_the_texts(plain_rooms):
+    a = _flat("a", [("SALON", (2.5, 4.0)), ("MUTFAK", (7.5, 4.0))], order=1)
+    b = _flat("b", [("SALON", (2.5, 4.0)), ("BANYO", (7.5, 4.0))], order=3)         # as many labels, not the same ones
+    runs, merged = BK.typical_runs([a, b], BK.params(), {})
+    rp = runs[0]["representative"]
+    assert rp["region"] == "b" and rp["labelled_rooms"] == {"a": 2, "b": 2} and rp["tie"] is True
+    assert rp["tie_texts"] == {"a": ["MUTFAK"], "b": ["BANYO"]} and "highest" in rp["reason"]
+    c = _flat("c", [("SALON", (2.5, 4.0))], order=1)
+    d = _flat("d", [("SALON", (2.5, 4.0)), ("MUTFAK", (7.5, 4.0))], order=2)
+    rp = BK.typical_runs([c, d], BK.params(), {})[0][0]["representative"]
+    assert rp["region"] == "d" and rp["tie"] is False and "labels the most rooms" in rp["reason"]
+
+
+def test_a_carried_label_is_never_a_drawn_text():
+    from types import SimpleNamespace as N
+    from wenart.ingest.generic import core, labels as LB, model as GM, scale
+
+    assert "inferred" in GM.TEXT_SOURCES
+    run = GM.TextRun(id="c", text="MUTFAK", box=(0, 0, 1, 1), height=500.0, source="inferred")
+    real = GM.TextRun(id="d", text="SALON", box=(0, 0, 1, 1), height=10.0)
+    assert scale._median_text_height(N(texts=[run, real])) == scale._text_height(real)   # the carried height never counts
+    assert core._text_evidence(N(file="f", page=1, source_kind="dxf"), run)["method"] == "inferred"
+    assert LB._evidence(run, "f", None)[0]["method"] == "inferred"
+    carried = GM.TextRun(id="e", text="3.50", box=(0, 0, 1, 1), height=10.0, source="inferred")
+    assert scale._median_text_height(N(texts=[carried])) is None
+
+
+def test_the_sheets_schema_gives_the_block_record_its_required_keys(tmp_path):
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((ROOT / "wenart" / "schema" / "sheets.schema.json").read_text(encoding="utf-8"))
+    doc = read(tmp_path)
+    jsonschema.validate(doc["blocks"], schema["properties"]["blocks"])
+    bad = dict(doc["blocks"])
+    bad.pop("built_reason")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, schema["properties"]["blocks"])
+
+
+def test_the_site_plan_check_reads_the_block_record():
+    from wenart.reading_check import crossdoc
+
+    rec = {"built": "A", "n_blocks": 2, "tags": ["A", "B"], "open_point": {"key": BK.OPEN_POINT_KEY}}
+    b = {"site": {}, "level_inference": {"storeys": {"blocks": rec}}}
+    found = crossdoc.rc10(b, {}, ["A BLOK", "B BLOK"])
+    assert [f["severity"] for f in found if f["check"] == "RC10"] == ["minor"] and "another block, not built" in found[0]["message"]
+    plain = crossdoc.rc10({"site": {}}, {}, ["A BLOK", "B BLOK"])
+    assert [f["severity"] for f in plain if f["check"] == "RC10"] == ["major"]

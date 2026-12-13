@@ -148,7 +148,7 @@ def _evidence_page(page: GenericPage) -> Optional[int]:
 def _text_evidence(page: GenericPage, run: TextRun) -> dict:
     if run.evidence:
         return dict(run.evidence[0])
-    method = "ocr" if run.source == "ocr" else ("ai" if run.source == "ai" else "vector")
+    method = {"ocr": "ocr", "ai": "ai", "inferred": "inferred"}.get(run.source, "vector")
     return B.evidence(page.file, method, 1.0 if method == "vector" else 0.5, page=_evidence_page(page),
                       entity=run.id, text=run.text)
 

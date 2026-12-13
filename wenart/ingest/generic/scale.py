@@ -443,8 +443,8 @@ def find_dimensions(page: GenericPage) -> list[DimCandidate]:
     index = _Index(page)
     options = []           # (rank, text order, DimCandidate, span key)
     for order, run in enumerate(page.texts):
-        if run.source == "ai" or not run.text:
-            continue                            # VLM texts never make a scale (§4.3)
+        if run.source in ("ai", "inferred") or not run.text:
+            continue                            # VLM texts never make a scale (§4.3), nor does a label carried from a copy plan
         length = units.parse_length(run.text, system)
         if length is None or length.metres <= 0:
             continue
@@ -493,7 +493,7 @@ def find_dimensions(page: GenericPage) -> list[DimCandidate]:
 
 
 def _median_text_height(page: GenericPage) -> Optional[float]:
-    heights = [_text_height(run) for run in page.texts if run.source != "ai" and run.text and run.text.strip()]
+    heights = [_text_height(run) for run in page.texts if run.source not in ("ai", "inferred") and run.text and run.text.strip()]
     return statistics.median(heights) if heights else None
 
 
@@ -668,7 +668,7 @@ def _provisional_scale(page: GenericPage, dims: list[DimCandidate]) -> tuple[Opt
     notes = []
     if page.source_kind != "dxf":
         for run in page.texts:
-            if run.source == "ai" or not run.text:
+            if run.source in ("ai", "inferred") or not run.text:
                 continue
             ratio = note_ratio(run.text)
             if ratio:

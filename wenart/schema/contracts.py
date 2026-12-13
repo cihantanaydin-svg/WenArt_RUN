@@ -1049,7 +1049,12 @@ def check_blocks(rec, where: str = "blocks") -> list:
             out.append(f"{w}: region is missing")
         if x.get("decided_by") not in BLOCK_DECIDED_BY:
             out.append(f"{w}: decided_by {x.get('decided_by')!r} is none of {', '.join(BLOCK_DECIDED_BY)}")
-        if (x.get("block") is None) != (x.get("decided_by") == "undecided"):
+        shared = x.get("shared")
+        if shared is not None:
+            if not (isinstance(shared, list) and len(shared) >= 2 and all(_text(t) for t in shared) and x.get("block") is None
+                    and x.get("decided_by") == "title"):
+                out.append(f"{w}: a shared plan names two or more blocks, has no block of its own and is decided by title")
+        elif (x.get("block") is None) != (x.get("decided_by") == "undecided"):
             out.append(f"{w}: block {x.get('block')!r} does not fit decided_by {x.get('decided_by')!r}")
         if x.get("block") is not None and x.get("block") not in tags:
             out.append(f"{w}: block {x.get('block')!r} is none of the tags")
@@ -1063,9 +1068,12 @@ def check_blocks(rec, where: str = "blocks") -> list:
             out.append(f"{w}: a plan the agent decided carries the model and the round")
         if x.get("fits_built") is not None and not isinstance(x.get("fits_built"), bool):
             out.append(f"{w}: fits_built is not true or false")
+        if x.get("kept_by") is not None and not (x.get("kept_by") in ("brief", "architect") and x.get("truth_role") == "brief_input"):
+            out.append(f"{w}: a plan kept by the user's choice names who kept it (brief or architect) and is a brief input")
     for i, n in enumerate(rec.get("not_built") or []):
-        if not (isinstance(n, dict) and _text(n.get("region")) and n.get("block") in tags and _text(n.get("reason"))
-                and n.get("block") != rec.get("built")):
+        if not (isinstance(n, dict) and _text(n.get("region")) and _text(n.get("block"))
+                and all(t in tags or "+" in str(n.get("block")) for t in str(n.get("block")).split("+"))
+                and rec.get("built") not in str(n.get("block")).split("+") and _text(n.get("reason"))):
             out.append(f"{where}/not_built/{i}: needs a region, a block other than the one built and a reason")
     regions = {x.get("region") for x in plans if isinstance(x, dict)}
     for i, m in enumerate(rec.get("merged") or []):
@@ -1086,6 +1094,10 @@ def check_blocks(rec, where: str = "blocks") -> list:
                 and all(r in regions for r in b["plans"])):
             out.append(f"{where}/blocks/{i}: needs a tag and plans that are among the plans")
     for i, t in enumerate(rec.get("typical") or []):
+        rp = t.get("representative") if isinstance(t, dict) else None
+        if rp is not None and not (isinstance(rp, dict) and rp.get("region") == t.get("region") and isinstance(rp.get("labelled_rooms"), dict)
+                                   and isinstance(rp.get("tie"), bool) and _text(rp.get("reason"))):
+            out.append(f"{where}/typical/{i}/representative: needs the region, the labelled rooms per plan, the tie flag and a reason")
         for j, c in enumerate(t.get("carried_labels") or [] if isinstance(t, dict) else []):
             if not (isinstance(c, dict) and _text(c.get("text")) and c.get("method") == "copy_plan"
                     and c.get("into_region") == t.get("region") and c.get("from_region") in (t.get("merged") or [])):

@@ -13,7 +13,7 @@ from typing import Optional
 
 STROKE_KINDS = ("line", "polyline", "arc", "circle", "curve")
 SOURCE_KINDS = ("cad_pdf", "dxf", "raster_scan", "raster_photo")
-TEXT_SOURCES = ("vector", "ocr", "ai")
+TEXT_SOURCES = ("vector", "ocr", "ai", "inferred")   # inferred: a room label carried from a copy of the typical floor (S1)
 
 
 @dataclass

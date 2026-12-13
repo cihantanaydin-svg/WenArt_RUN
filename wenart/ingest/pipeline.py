@@ -2363,8 +2363,8 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
 
         for c in record.carried_texts:
             page.texts.append(TextRun(id=c["id"], text=c["text"], box=tuple(c["box"]), height=float(c["height"]),
-                                      rotation_deg=float(c.get("rotation_deg") or 0.0), source="vector",
-                                      evidence=[dict(c.get("evidence") or {}, file=record.file)]))
+                                      rotation_deg=float(c.get("rotation_deg") or 0.0), source="inferred",
+                                      evidence=[dict(c.get("evidence") or {})]))
         if build is not None:
             build.warn(f"{record.file} {record.region_id}: {len(record.carried_texts)} room label(s) carried from "
                        f"{', '.join(sorted({c['from_region'] for c in record.carried_texts}))} (copy_plan, inferred)")

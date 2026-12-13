@@ -1033,9 +1033,19 @@ def rc10(building: dict, sheets: dict, site_texts: list[str], plan_texts: Option
         out.append(_finding("RC10", "info", None, f"{src} counts dwellings ({'; '.join(dwellings[:4])}): a count of "
                             f"flats or houses, not of buildings, so not compared with the model", [src]))
     if named > model_n:
-        out.append(_finding("RC10", "major", None, f"{src} names {named} buildings ({'; '.join(words[:6])}), the model "
-                            f"has {model_n}" + ("" if copies else " (no copy of the building found on the site plan)"),
-                            [src, "the model"]))
+        # 13 Dec 2026 (structure round S1): the plans name two or more blocks and one is built: the difference is the sheets
+        # stage's own decision (``sheets.blocks``), listed there and asked as N1b:block, a minor here
+        blk = (sheets or {}).get("blocks") or ((building.get("level_inference") or {}).get("storeys") or {}).get("blocks")
+        if isinstance(blk, dict) and blk.get("built") and named <= int(blk.get("n_blocks") or 0):
+            rest = [t for t in blk.get("tags") or [] if t != blk["built"]]
+            out.append(_finding("RC10", "minor", None, f"{src} names {named} buildings ({'; '.join(words[:6])}), the model has "
+                                f"{model_n}: the plans name {blk.get('n_blocks')} blocks, block {blk['built']} is built and "
+                                f"{', '.join(rest)} is another block, not built (open point {(blk.get('open_point') or {}).get('key')})",
+                                [src, "the model"]))
+        else:
+            out.append(_finding("RC10", "major", None, f"{src} names {named} buildings ({'; '.join(words[:6])}), the model "
+                                f"has {model_n}" + ("" if copies else " (no copy of the building found on the site plan)"),
+                                [src, "the model"]))
     if sp and not sp.get("registered"):
         out.append(_finding("RC10", "minor", None, f"{src} is not registered onto the building ({sp.get('note') or ''}):"
                             f" its plot and the buildings it draws are not compared with the model", [src, "plans"]))

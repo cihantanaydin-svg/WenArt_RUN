@@ -64,14 +64,20 @@ BUILTIN = {
     "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
-_LETTER_TAG = r"[A-Z]\d{0,2}"
-_NUMBER_TAG = r"\d{1,2}[A-Z]?"
+_LETTER_TAG = r"[A-Z]\d{0,2}(?![A-Z0-9])"
+_NUMBER_TAG = r"\d{1,2}[A-Z]?(?![A-Z0-9])"
+# a title may name several blocks (``A-B BLOK``, ``A+B BLOK``, ``A/B BLOK``, ``A VE B BLOK``, ``BLOK A-B``): the tags joined by
+# punctuation or a conjunction word of the shared word table; ``A BLOK - B BLOK`` is two titles in one text
+SHARED_SEP = "+"                              # the joiner of the tags of a shared plan in a record (``A+B``)
+_JOIN = r"(?:\s*[-+/&,]\s*|\s+(?:" + "|".join(TF.TAG_CONJUNCTION_WORDS) + r")\s+)"
+_LETTERS = rf"{_LETTER_TAG}(?:{_JOIN}{_LETTER_TAG})*"
+_NUMBERS = rf"{_NUMBER_TAG}(?:{_JOIN}{_NUMBER_TAG})*"
 # A title names its block by a tag (``A``, ``B2``, ``2``) beside a block word. A note that merely carries such a word is not a
 # title: a tag followed by ``=`` or a decimal number is a measure (``BINA H=12.50``); a number followed by a word is a count or
 # a size (``BLOK 20 CM``, ``BINA : 4 KATLI``).
-_AFTER_WORD = (rf"(?:(?P<b>{_LETTER_TAG})(?![A-Z0-9])(?!\s*=)(?!\s*\d+[.,]\d)"
-               rf"|(?P<n>{_NUMBER_TAG})(?![A-Z0-9])(?![.,]\d)(?!\s*[-.:]?\s*[A-Z])(?!\s*=)(?!\s*\d+[.,]\d))")
-TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTER_TAG}|{_NUMBER_TAG})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
+_AFTER_WORD = (rf"(?:(?P<b>{_LETTERS})(?!\s*=)(?!\s*\d+[.,]\d)"
+               rf"|(?P<n>{_NUMBERS})(?![.,]\d)(?!\s*[-.:]?\s*[A-Z])(?!\s*=)(?!\s*\d+[.,]\d))")
+TITLE_RE = re.compile(rf"(?<![A-Z0-9])(?:(?P<a>{_LETTERS}|{_NUMBERS})\s*[-.:]?\s*{_WORDS}(?![A-Z0-9])|{_WORDS}(?![A-Z0-9])\s*[-.:]?\s*{_AFTER_WORD})")
 
 
 def params() -> dict:
@@ -88,10 +94,25 @@ def params() -> dict:
     return out
 
 
+def tags_of(text) -> list:
+    """Every block tag a text names, sorted (``A BLOK`` -> ``[A]``, ``A-B BLOK`` -> ``[A, B]``, ``A BLOK - B BLOK`` -> ``[A, B]``);
+    empty when the text is no block title (pure)."""
+    out = set()
+    for m in TITLE_RE.finditer(ST._fold(text)):
+        out.update(t for t in re.split(_JOIN, m.group("a") or m.group("b") or m.group("n")) if t)
+    return sorted(out)
+
+
 def tag_of(text) -> Optional[str]:
-    """The block tag a title text names (``A BLOK`` -> ``A``, ``BLOCK B2`` -> ``B2``), else None (pure)."""
-    m = TITLE_RE.search(ST._fold(text))
-    return (m.group("a") or m.group("b") or m.group("n")) if m else None
+    """The block tag a title text names (``A BLOK`` -> ``A``, ``BLOCK B2`` -> ``B2``; a title that names several blocks ->
+    ``A+B``, a shared plan's), else None (pure)."""
+    tags = tags_of(text)
+    return SHARED_SEP.join(tags) if tags else None
+
+
+def split_tag(tag: Optional[str]) -> list:
+    """``A+B`` -> ``[A, B]``; ``A`` -> ``[A]``; None -> ``[]`` (pure)."""
+    return [t for t in str(tag).split(SHARED_SEP) if t] if tag else []
 
 
 def is_other_block(r) -> bool:
@@ -122,7 +143,8 @@ def plan_title(r, ttl: list, p: dict) -> tuple:
     mpu = getattr(r, "metres_per_unit", None)
     if not mpu:
         return None, "none", 0.0, []
-    near = sorted(((point_box_distance(t.point, r.box) * mpu, tag, t) for tag, t, f in ttl if f == r.file))
+    near = sorted(((point_box_distance(t.point, r.box) * mpu, tag, t) for tag, t, f in ttl if f == r.file),
+                  key=lambda x: (x[0], x[1]))
     near = [x for x in near if x[0] <= p["title_reach_m"]]
     if near and len({x[1] for x in near}) == 1:
         d, tag, t = near[0]
@@ -234,6 +256,15 @@ def _pick(shares: dict, match: float, margin_min: float, what: str, value, unit:
 
 
 # --------------------------------------------------------------------------------------------------------- the choice
+def owns(row: dict, tag: str) -> bool:
+    """Whether a plan row belongs to block ``tag``: the block its title names, or one of the blocks a shared plan's title names (pure)."""
+    return row.get("block") == tag or tag in (row.get("shared") or [])
+
+
+def is_shared(row: dict) -> bool:
+    return bool(row.get("shared"))
+
+
 def _has_ground(rows: list) -> bool:
     return any((r["level_order"] == 0) or r.get("role") == "ground" for r in rows)
 
@@ -250,7 +281,7 @@ def choose(blocks: list, rows: list, values: dict, answers: dict) -> dict:
             return {"tag": hit, "by": source, "margin": 1.0,
                     "reason": f"the {'brief (blocks: build)' if source == 'brief' else 'answer to ' + OPEN_POINT_KEY} names block {hit}"}
     counts = {b["tag"]: len(b["plans"]) for b in blocks}
-    ground = {b["tag"]: _has_ground([r for r in rows if r["block"] == b["tag"]]) for b in blocks}
+    ground = {b["tag"]: _has_ground([r for r in rows if owns(r, b["tag"])]) for b in blocks}
     order = sorted(tags, key=lambda t: (-counts[t], not ground[t], t))
     top = order[0]
     second = order[1]
@@ -266,14 +297,6 @@ def choose(blocks: list, rows: list, values: dict, answers: dict) -> dict:
         reason = f"blocks {top} and {second} have {counts[top]} plans each and the same ground plans: the first by its tag"
         margin = 0.0
     return {"tag": top, "by": "code", "margin": margin, "reason": reason}
-
-
-def _copies(a, b, p: dict) -> Optional[dict]:
-    rec = ST.stacks(a, b)
-    if rec is None:
-        return None
-    ok = rec["rms_m"] <= p["copy_rms_m"] and rec["inside"] >= p["copy_inside"]
-    return dict(rec, copy=ok)
 
 
 def room_texts(r) -> list:
@@ -292,50 +315,136 @@ def room_texts(r) -> list:
     return [t for t in texts if t.id in keep]
 
 
-def carry_labels(rep, others: list, p: dict) -> list:
-    """``[{id, text, box, height, rotation_deg, from_region, from_entity, into_region, method, label, reason, evidence}]``
-    (in place: ``rep.carried_texts``): the room labels of the copies ``others`` that the representative plan ``rep`` lacks,
-    carried into ``rep``'s own drawing frame (the outline fit of the copy on ``rep``, ``register.fit_ring``) so the reading
-    names the rooms of every storey the typical floor stands for. A label is carried only where it lands inside ``rep``'s
-    outline and ``rep`` labels no room within ``carry_near_m`` of it (``rep``'s own label wins). ``inferred``, method
-    ``copy_plan``, with the source plan (pure otherwise)."""
-    from shapely.geometry import Point
+def label_name(t) -> str:
+    """The name a room label carries (its words of two or more letters, no area or size): ``SALON 30.0M2`` -> ``SALON`` (pure)."""
+    return " ".join(re.findall(r"[A-Z]{2,}", ST._fold(t.text)))
+
+
+def _transforms(moving, reference, p: dict) -> list:
+    """Every way ``moving``'s outline fits ``reference``'s within ``copy_rms_m``: the four rotations, each also mirrored
+    (``register.fit_ring`` takes one rotation at a time, so a symmetric outline gives several): ``[{rotation_deg, mirrored,
+    shift, rms_m}]``, ``p_ref = R(rotation) M p + shift`` with ``M`` the mirror about the y axis when ``mirrored`` (pure)."""
+    from shapely import affinity
     from wenart.sheets import register as RG
 
+    out = []
+    for mirrored in (False, True):
+        poly = affinity.scale(moving, -1.0, 1.0, origin=(0.0, 0.0)) if mirrored else moving
+        for theta in (0.0, 90.0, 180.0, 270.0):
+            fit = RG.fit_ring(poly, reference, rotations=(theta,))
+            if fit["rms_m"] <= p["copy_rms_m"]:
+                out.append({"rotation_deg": theta, "mirrored": mirrored, "shift": fit["shift"], "rms_m": fit["rms_m"]})
+    return out
+
+
+def _apply(tr: dict, x: float, y: float) -> tuple:
+    from wenart.sheets import register as RG
+
+    if tr["mirrored"]:
+        x = -x
+    px, py = RG._rot(tr["rotation_deg"]) @ [x, y]
+    return float(px) + tr["shift"][0], float(py) + tr["shift"][1]
+
+
+def label_fit(rep, cp, p: dict) -> tuple:
+    """``(transform | None, agreeing, why)``: the turn or mirror of ``cp`` on ``rep`` that puts the room labels both plans
+    share (same name) onto each other (within ``carry_near_m``); the most agreeing, then the lowest outline RMS, then no
+    mirror, then no turn. ``agreeing``: ``[(name, copy text id)]`` of that transform. A plan with no labelled room (or
+    outlines that do not fit) gives ``(None, [], why)`` (pure)."""
+    ro, co = ST._outline_m(rep), ST._outline_m(cp)
+    mpu_r, mpu_c = getattr(rep, "metres_per_unit", None), getattr(cp, "metres_per_unit", None)
+    if ro is None or co is None or not mpu_r or not mpu_c:
+        return None, [], "an outline is missing"
+    cands = _transforms(co, ro, p)
+    if not cands:
+        return None, [], f"the outlines do not fit within {p['copy_rms_m']} m (turned, mirrored or not)"
+    rl, cl = room_texts(rep), room_texts(cp)
+    if not rl or not cl:
+        return None, [], "a plan has no labelled room"
+    best = None
+    for tr in cands:
+        agree = []
+        for t in cl:
+            x, y = _apply(tr, t.point[0] * mpu_c, t.point[1] * mpu_c)
+            if any(label_name(u) == label_name(t) and math.hypot(x - u.point[0] * mpu_r, y - u.point[1] * mpu_r) <= p["carry_near_m"]
+                   for u in rl):
+                agree.append((label_name(t), t.id))
+        key = (len(agree), -tr["rms_m"], not tr["mirrored"], tr["rotation_deg"] == 0.0)
+        if best is None or key > best[0]:
+            best = (key, tr, agree)
+    _key, tr, agree = best
+    if not agree:
+        return None, [], "no room label the plans share lies at the same place under any turn or mirror of the outline"
+    return tr, agree, f"{len(agree)} shared room label(s) agree (rotation {tr['rotation_deg']:.0f}, mirrored {tr['mirrored']})"
+
+
+def _copies(a, b, p: dict) -> Optional[dict]:
+    rec = ST.stacks(a, b)
+    if rec is None:
+        return None
+    ok = rec["rms_m"] <= p["copy_rms_m"] and rec["inside"] >= p["copy_inside"]
+    rec = dict(rec)
+    if ok and room_texts(a) and room_texts(b):
+        # two plans with labelled rooms are copies only when their labels say so too: a different layout inside the same
+        # outline is another floor
+        tr, agree, why = label_fit(a, b, p)
+        if tr is None:
+            ok = False
+            rec["labels"] = f"not copies: {why}"
+        else:
+            rec["labels"] = why
+    return dict(rec, copy=ok)
+
+
+def carry_labels(rep, others: list, p: dict) -> tuple:
+    """``(carried, notes)`` (in place: ``rep.carried_texts``): the room labels of the copies ``others`` that the representative
+    plan ``rep`` lacks, carried into ``rep``'s own drawing frame so the reading names the rooms of every storey the typical
+    floor stands for. The copy is put on ``rep`` by the turn or mirror of its outline that matches the room labels both plans
+    share (``label_fit``); with no shared label that agrees nothing is carried and ``notes`` says why. A label is carried
+    only where it lands inside ``rep``'s outline (+0.1 m) and ``rep`` labels no room within ``carry_near_m`` of it (``rep``'s
+    own label wins). ``inferred``, method ``copy_plan``, with the source plan."""
+    from shapely.geometry import Point
+
     out: list = []
+    notes: list = []
     mpu_r = getattr(rep, "metres_per_unit", None)
     ro = ST._outline_m(rep)
     if not mpu_r or ro is None:
-        return out
+        return out, notes
     have = [(t.point[0] * mpu_r, t.point[1] * mpu_r) for t in room_texts(rep)]
     inside = ro.buffer(0.1)
     for m in others:
-        mpu_m, mo = getattr(m, "metres_per_unit", None), ST._outline_m(m)
+        mpu_m = getattr(m, "metres_per_unit", None)
         texts = room_texts(m)
-        if not texts or not mpu_m or mo is None:
+        if not texts or not mpu_m:
             continue
-        fit = RG.fit_ring(mo, ro)
-        rot, (dx, dy) = RG._rot(fit["rotation_deg"]), fit["shift"]
+        tr, agree, why = label_fit(rep, m, p)
+        if tr is None:
+            notes.append(f"{m.id}: no label carried into {rep.id}: {why}")
+            continue
         k = mpu_m / mpu_r
         for t in texts:
-            x, y = rot @ [t.point[0] * mpu_m, t.point[1] * mpu_m]
-            x, y = float(x) + dx, float(y) + dy
+            x, y = _apply(tr, t.point[0] * mpu_m, t.point[1] * mpu_m)
             if not inside.contains(Point(x, y)) or any(math.hypot(x - hx, y - hy) <= p["carry_near_m"] for hx, hy in have):
                 continue
             ux, uy = x / mpu_r, y / mpu_r
             hw, hh = (t.box[2] - t.box[0]) * k / 2.0, (t.box[3] - t.box[1]) * k / 2.0
-            if fit["rotation_deg"] % 180.0 == 90.0:
+            if tr["rotation_deg"] % 180.0 == 90.0:
                 hw, hh = hh, hw
             have.append((x, y))
             out.append({"id": f"copy_plan:{m.id}:{t.id}", "text": t.text, "box": [round(v, 3) for v in (ux - hw, uy - hh, ux + hw, uy + hh)],
-                        "height": round(float(t.height) * k, 4), "rotation_deg": round((t.rotation_deg + fit["rotation_deg"]) % 360.0, 2),
+                        "height": round(float(t.height) * k, 4),
+                        "rotation_deg": round((t.rotation_deg + (0.0 if tr["mirrored"] else tr["rotation_deg"])) % 360.0, 2),
                         "from_region": m.id, "from_entity": t.id, "into_region": rep.id, "method": "copy_plan", "label": "inferred",
-                        "reason": (f"{rep.id} labels no room here and its copy {m.id} (outline RMS {fit['rms_m']} m) labels "
+                        "transform": {"rotation_deg": tr["rotation_deg"], "mirrored": tr["mirrored"], "rms_m": tr["rms_m"],
+                                      "shared_labels": [a for a, _ in agree]},
+                        "reason": (f"{rep.id} labels no room here and its copy {m.id} (outline RMS {tr['rms_m']} m, rotation "
+                                   f"{tr['rotation_deg']:.0f}, mirrored {tr['mirrored']}, {len(agree)} shared label(s) agree) labels "
                                    f"'{t.text}': the label is carried into the typical floor"),
                         "evidence": {"file": getattr(m, "file", None), "entity": t.id, "method": "inferred", "rule": "copy_plan",
                                      "confidence": 0.6, "text": t.text, "source_plan": m.id}})
     rep.carried_texts = out
-    return out
+    return out, notes
 
 
 def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = frozenset()) -> tuple:
@@ -368,9 +477,20 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
             continue
         # the representative copy is the one with the most labelled rooms (ties: the highest); the labels of the others are
         # carried into it where it lacks them
-        rep = max(g, key=lambda m: (len(room_texts(m)), m.level["order"]))
+        counts = {m.id: len(room_texts(m)) for m in g}
+        rep = max(g, key=lambda m: (counts[m.id], m.level["order"]))
         others = [m for m in g if m is not rep]
-        carried = carry_labels(rep, others, p) if others else []
+        carried, carry_notes = carry_labels(rep, others, p) if others else ([], [])
+        top = [m for m in g if counts[m.id] == counts[rep.id]]
+        label_sets = {m.id: sorted({label_name(t) for t in room_texts(m)}) for m in top}
+        tie = len(top) > 1 and len({tuple(v) for v in label_sets.values()}) > 1
+        representative = {"region": rep.id, "labelled_rooms": counts, "tie": tie,
+                          "reason": (f"{rep.id} labels the most rooms ({counts[rep.id]}; " + ", ".join(f"{k} {v}" for k, v in counts.items()
+                                                                                                      if k != rep.id) + ")"
+                                     if len(top) == 1 else f"{len(top)} plans label {counts[rep.id]} rooms: the highest ({rep.id}) is the "
+                                     f"representative"),
+                          **({"tie_texts": {m.id: [n for n in label_sets[m.id] if any(n not in label_sets[o.id] for o in top if o is not m)]
+                                            for m in top}} if tie else {})}
         if prev_top is not None and lo > prev_top + 1:
             lo = prev_top + 1                                   # the storeys no plan draws: the plan above stands for them
         elif prev_top is None and lo > 1:
@@ -388,6 +508,7 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
                                       "block": {"rule": RULE, "was": was, "merged": [m.id for m in others]}})
             runs.append({"region": rep.id, "orders": run, "level_ids": [B.level_id(o) for o in run], "inferred": infer_ids,
                          "merged": [m.id for m in others],
+                         "representative": representative, "carry_notes": carry_notes,
                          "carried_labels": [{"text": c["text"], "from_region": c["from_region"], "into_region": c["into_region"],
                                              "method": c["method"]} for c in carried],
                          "reason": (f"{rep.id} stands for {', '.join(B.level_id(o) for o in run)}: "
@@ -412,7 +533,7 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     p = params()
     texts = ST.evidence_texts(regions, docs)
     ttl = titles(texts)
-    if len({tag for tag, _t, _f in ttl}) < 2:
+    if len({t for tag, _t, _f in ttl for t in split_tag(tag)}) < 2:
         return None
     read = [r for r in plans if r.use == "read" and r.level]
     if len(read) < 2:
@@ -420,17 +541,32 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     rows, tagged = [], {}
     for r in read:
         tag, method, margin, ev = plan_title(r, ttl, p)
+        names = split_tag(tag)
         fact = facts(r)
-        rows.append({"region": r.id, "level_id": r.level["id"], "level_order": r.level["order"], "block": tag,
-                     "decided_by": "title" if tag else "undecided", "method": method, "margin": margin,
-                     "evidence": ev, "reason": None, **fact, "role": None, "_r": r})
-        if tag:
-            tagged.setdefault(tag, []).append(r)
+        rows.append({"region": r.id, "level_id": r.level["id"], "level_order": r.level["order"],
+                     "block": names[0] if len(names) == 1 else None,
+                     "decided_by": "title" if names else "undecided", "method": method, "margin": margin,
+                     "evidence": ev, "reason": None, **fact, "role": None, "_r": r,
+                     **({"shared": names} if len(names) > 1 else {})})
+        if len(names) == 1:
+            tagged.setdefault(names[0], []).append(r)
     items = ST.area_items(texts)
-    tabs = tables(tagged, ttl, items, regions, p)
+    tabs = tables(tagged, [x for x in ttl if SHARED_SEP not in x[0]], items, regions, p)
     sizes = {tag: [(x["long_m"], x["short_m"]) for x in rows if x["block"] == tag and x["long_m"]] for tag in tagged}
     by_region = {d["region"]: d for d in decisions or [] if isinstance(d, dict) and d.get("region")}
     for row in rows:
+        if is_shared(row):
+            # a plan shared by several blocks (a title naming two or more): it belongs to each, and its area is the sum of theirs
+            have = [tabs.get(t) for t in row["shared"]]
+            if row["gross_m2"] and all(have):
+                summed = {k: (sum(h[k] for h in have) if all(h.get(k) for h in have) else None) for k in ("ground", "typical")}
+                row["role"] = _role(row["gross_m2"], summed, p)
+                if row["role"] is None:
+                    row["table_mismatch"] = (f"its gross area {row['gross_m2']:.0f} m2 is none of the summed tables of blocks "
+                                             f"{', '.join(row['shared'])} ({summed.get('ground')} / {summed.get('typical')} m2)")
+            row["reason"] = (f"its title names blocks {', '.join(row['shared'])}: a plan shared by them, it belongs to each and "
+                             f"stays with whichever is built")
+            continue
         tab = tabs.get(row["block"]) if row["block"] else None
         if row["block"] and tab and row["gross_m2"]:
             row["role"] = _role(row["gross_m2"], tab, p)
@@ -467,18 +603,20 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     block_tags = sorted({row["block"] for row in rows if row["block"]})
     if len(block_tags) < 2:
         return None
-    blocks = [{"tag": tag, "plans": [x["region"] for x in rows if x["block"] == tag],
+    blocks = [{"tag": tag, "plans": [x["region"] for x in rows if owns(x, tag)],
                "table": ({k: tabs[tag][k] for k in ("ground", "typical")} if tag in tabs else None),
                "table_evidence": (tabs[tag]["evidence"] if tag in tabs else []),
-               "ground_plan": _has_ground([x for x in rows if x["block"] == tag])} for tag in block_tags]
+               "ground_plan": _has_ground([x for x in rows if owns(x, tag)])} for tag in block_tags]
     choice = choose(blocks, rows, values, ST._project_answers(project_dir))
     built = choice["tag"]
-    levels_all = [x["level_order"] for x in rows]
+    # the storeys the plans' levels give: the built block's own plans (the shared ones too) and the plans no block claims; the plans of
+    # the other blocks never set the storey count of the block that is built
+    levels_all = [x["level_order"] for x in rows if owns(x, built) or (x["block"] is None and not is_shared(x))]
     levels_count = max(levels_all) + 1 if levels_all and max(levels_all) >= 0 else None
     ids_before = {x["region"]: x["level_id"] for x in rows}
     built_sizes = [(x["long_m"], x["short_m"]) for x in rows if x["block"] == built and x["long_m"]]
     for row in rows:
-        if row["block"] is None:       # a plan no evidence placed stays in the built block's stack: does its outline fit?
+        if row["block"] is None and not is_shared(row):       # a plan no evidence placed stays in the built block's stack: does its outline fit?
             row["fits_built"], row["fit_reason"] = _fits(row, built, built_sizes, p)
     # a plan no block claims and that does not fit the built block is not stacked into it (the user can force it with the brief's
     # ``blocks: build`` or the answer to N1b: then it stays)
@@ -486,8 +624,10 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     not_built, left_out = [], []
     for row in rows:
         r = row.pop("_r")
-        row["built"] = row["block"] in (built, None)
-        if drop and row["block"] is None and row.get("fits_built") is False:
+        row["built"] = owns(row, built) or (row["block"] is None and not is_shared(row))
+        if not drop and row["built"] and row.get("fits_built") is False:
+            row["kept_by"], row["truth_role"] = choice["by"], "brief_input"          # the user's choice keeps it; its level is a brief input
+        if drop and row["block"] is None and not is_shared(row) and row.get("fits_built") is False:
             row["built"] = False
             r.use = "ignored"
             r.ignored_reason = (f"{OTHER_BLOCK}: fits no block, it does not fit the built block {built} ({row['fit_reason']}); "
@@ -496,17 +636,18 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                              "reason": r.ignored_reason})
             warnings.append(f"{r.file} {r.id}: fits no block and does not fit the built block {built} ({row['fit_reason']}): "
                             f"left out, not stacked ({ids_before[r.id]} by the brief); the typical floor is repeated for it")
-        if row["block"] not in (built, None):
+        if not row["built"] and r.use == "read":
+            label = SHARED_SEP.join(row["shared"]) if is_shared(row) else row["block"]
             r.use = "ignored"
-            r.ignored_reason = f"{OTHER_BLOCK} (block {row['block']}; block {built} is built: {choice['reason']})"
-            not_built.append({"region": r.id, "level_id": row["level_id"], "block": row["block"],
+            r.ignored_reason = f"{OTHER_BLOCK} (block {label}; block {built} is built: {choice['reason']})"
+            not_built.append({"region": r.id, "level_id": row["level_id"], "block": label,
                               "reason": r.ignored_reason})
-            warnings.append(f"{r.file} {r.id}: the plan of block {row['block']} ({ids_before[r.id]} by the brief) is another "
+            warnings.append(f"{r.file} {r.id}: the plan of block {label} ({ids_before[r.id]} by the brief) is another "
                             f"block, not built; block {built} is built ({choice['reason']})")
         row["_plan"] = r
     plans[:] = [r for r in plans if r.use == "read"]
-    kept = [row["_plan"] for row in rows if row["built"] and row["_plan"].use == "read" and row["block"] == built]
-    undecided = [row["region"] for row in rows if row["block"] is None]
+    kept = [row["_plan"] for row in rows if row["built"] and row["_plan"].use == "read" and owns(row, built)]
+    undecided = [row["region"] for row in rows if row["block"] is None and not is_shared(row)]
     names: dict = {}
     ground_ids = frozenset(row["region"] for row in rows if row["level_order"] == 0 or row.get("role") == "ground")
     runs, merged = typical_runs(kept, p, names, ground_ids)
@@ -521,14 +662,20 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
         warnings.append(f"block {built}: plan {m['region']} ({m['level_id']}) repeats {m['into']}: one typical floor")
     for run in runs:
         warnings.append(f"block {built}: {run['reason']} (inferred)")
+        rp = run.get("representative") or {}
+        if rp.get("tie"):
+            warnings.append(f"block {built}: the copies of one typical floor label as many rooms but not the same ones "
+                            f"({'; '.join(f'{k}: {v}' for k, v in (rp.get('tie_texts') or {}).items())}): {rp['reason']}")
+        for note in run.get("carry_notes") or []:
+            warnings.append(f"block {built}: {note}")
     for row in rows:
         row.pop("_plan", None)
         row["evidence"] = row["evidence"][:2]
     moved = [{"region": x["region"], "was": ids_before[x["region"]], "now": next((q.level["id"] for q in plans if q.id == x["region"]), None)}
-             for x in rows if x["built"] and x["block"] == built]
+             for x in rows if x["built"] and owns(x, built)]
     moved = [m for m in moved if m["now"] and m["now"] != m["was"]]
     options = list(block_tags)
-    misfit = [x["region"] for x in rows if x["block"] is None and x.get("fits_built") is False]
+    misfit = [x["region"] for x in rows if x["block"] is None and not is_shared(x) and x.get("fits_built") is False]
     if not undecided:
         stacked = ""
     elif left_out:
@@ -573,7 +720,8 @@ def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:
              f"Block **{rec['built']}** is built by {rec['built_by']} (margin {rec['built_margin']}): {rec['built_reason']}.", "",
              "| plan | level by the brief | block | decided by | margin | gross m2 | role | why |", "|---|---|---|---|---|---|---|---|"]
     for x in rec["plans"]:
-        lines.append(f"| {x['region']}{'' if x.get('built') else ' (not built)'} | {x['level_id']} | {cell(x['block'])} | "
+        lines.append(f"| {x['region']}{'' if x.get('built') else ' (not built)'} | {x['level_id']} | "
+                     f"{cell(x['block'] or (SHARED_SEP.join(x['shared']) if x.get('shared') else None))} | "
                      f"{x['decided_by']} | {x['margin']} | {cell(x.get('gross_m2'))} | {cell(x.get('role'))} | {cell(x.get('reason'))} |")
     for n in rec["not_built"]:
         lines.append(f"\n- {n['region']} ({n['level_id']} by the brief): **another block, not built** (block {n['block']}).")

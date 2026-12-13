@@ -442,8 +442,8 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
     default; ``agent`` (9 Dec 2026, round R1): the storeys the reasoning reader read in a section that no plan draws
     (``ingest.agent_reading.storey_decisions``, measured by ``reading_agent.verify``), a rung after every drawn document and
     before the type default: the title, the area table, the zoning and the section's own texts outrank it;
-    ``levels_count`` (13 Dec 2026, round S1): the storeys the plans' levels (the brief's ``plan_levels``) gave before the plans of
-    the blocks that are not built were left out (``blocks.resolve``), the ``plan_levels`` rung after the user's and the architect's."""
+    ``levels_count`` (13 Dec 2026, round S1): the storeys the built block's own plans' levels (the brief's ``plan_levels``) give
+    (``blocks.resolve``), the ``plan_levels`` rung after the drawn rungs (section, title, area table, zoning) and before the type default."""
     rungs = []
     drawn_all = drawn_count if drawn_all is None else drawn_all
     user = values.get("storeys")
@@ -456,10 +456,6 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
                   "confidence": CONFIDENCE["architect"], "evidence": [],
                   "note": (f"the answer to {OPEN_POINT_KEY} ({ans.get('by', 'user')}): {ans.get('reason') or ''}"
                            if n else f"no answer to {OPEN_POINT_KEY}")})
-    if levels_count:
-        rungs.append({"rung": "plan_levels", "count": int(levels_count), "confidence": CONFIDENCE["plan_levels"], "evidence": [],
-                      "note": f"the plans' levels (a brief input) stood for {int(levels_count)} storeys before the plans of the "
-                              f"blocks that are not built were left out"})
     above = sorted(o for o in (section_storeys or {}) if o >= 0)
     if above:
         rungs.append({"rung": "section", "count": max(above) + 1, "confidence": CONFIDENCE["section"],
@@ -522,6 +518,10 @@ def ladder(values: dict, section_storeys: dict, sections: list, texts: list, gro
             zcount, zconf, zev = k, CONFIDENCE["zoning_far"], zon["far"][0]["evidence"] + areas["parcel"]["evidence"]
             znote = (f"emsal {far:.2f} x parcel {areas['parcel']['value']:.0f} m2 / floor {base:.0f} m2")
     rungs.append({"rung": "zoning", "count": zcount, "confidence": zconf, "evidence": zev, "note": znote})
+    if levels_count:
+        rungs.append({"rung": "plan_levels", "count": int(levels_count), "confidence": CONFIDENCE["plan_levels"], "evidence": [],
+                      "note": f"the plans' levels (a brief input) of the built block stand for {int(levels_count)} storeys (the plans of "
+                              f"the blocks that are not built do not count)"})
     if dwg is not None:
         rungs.append({"rung": "dwg_blocks", "count": int(dwg["count"]) if 1 <= int(dwg["count"]) <= COUNT_MAX else None,
                       "basements": int(dwg.get("basements") or 0), "pitch_m": dwg.get("pitch_m"),

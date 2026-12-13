@@ -60,6 +60,12 @@ BLOCK_TITLE_WORDS = ("BLOK", "BLOCK", "BLOC", "BLOCCO", "BAU", "BUILDING", "BINA
                      "TOWER", "KULE", "TURM")
 
 
+# 13 Dec 2026 (structure round S1, review pass 2): the words that join the tags of a title that names several blocks
+# (``A VE B BLOK``); upper case on ``fold_ascii`` text. The punctuation joins (``-``, ``+``, ``/``, ``&``, ``,``) are in
+# ``wenart.sheets.blocks``.
+TAG_CONJUNCTION_WORDS = ("VE", "AND", "UND", "ET")
+
+
 def english_keyword_re(keyword: str) -> "re.Pattern":
     """Whole-word pattern for an English keyword on ``fold_ascii`` text (see ``wenart.building._ENGLISH_ROOM_KEYWORDS``)."""
     words = [re.escape(w) for w in keyword.split()]
