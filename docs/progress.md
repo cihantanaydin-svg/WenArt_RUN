@@ -13795,3 +13795,21 @@ Without a sun the set is chosen as before (only the lens changes). `ExteriorMode
 Not done: more distinct sunlit views (a view square on to each lit facade) to bring the sets back to 6-7; the drawn elevation of real13 stays at the sun's 45 deg edge.
 
 Lesson (text for lessons add, the coordinator numbers it): An exterior view set is chosen with the sun, not before it: no view looks within 45 degrees of the sun's azimuth, every view shows a facade that is mostly lit (at least half of its building rays face the sun and meet nothing on the way to it), at most one shaded view and only where it shows a facade no lit view shows, and an eye-level 3/4 view takes a 35 mm lens; a slot with no lit view is dropped with its reason, never filled with a dark one.
+
+## Looks round L2, part 2: the sun and the exterior cameras read one main facade (13 Dec 2026)
+
+**Cause** (diagnosis real19 item 4; the coordinator's reading that `sun_from_main_facade` does not run was checked: it does run). On real19 (no north arrow, no entrance door) `build.prepare` decided the main facade from the outside
+openings with the level outlines (`-y`, `prep["main_facade"]`), and the sun was turned 45 deg off it (azimuth 225, `scene_manifest.assumed`). `exterior.plan_exterior` then decided it a second time, without the outlines, and got `+y`: its frontal
+view (ext_6, 45 deg off the sun, 0 % lit) looked at the facade the sun leaves in shade, and the corner views were framed on the other pair of facades (`cameras[].main_facade` is `+y` in the pod's manifest, `whole_building.main_facade` is `-y`).
+
+**Rule.** One decision: `build.main_facade_of(prep)` returns `prep["main_facade"]` (what `prepare` stored); a prep without it gets `site.main_facade(..., outlines)` called once, stored in the prep and returned. `sun_from_main_facade` (no north arrow)
+and `plan_exterior(main=...)` both read it, in `build.main`; `plan_exterior` keeps its own `site.main_facade` call only for a caller that gives no `main` (the unit tests). With a drawn north arrow the sun stays and the views follow it (part 1).
+The angle is the named `exterior.SUN_TO_MAIN_FACADE_DEG` (`exterior_sun.sun_to_main_facade_deg`, 45), not a constant of build.py. The sun's change is logged as before (`assumed`, object `sun`, with the reason).
+
+**Places that read the main facade after this round.** `site.main_facade` is called in `site.py` (`site_plan` out["main"], line ~3201, and ~4469, the street side), `build.prepare` (`out["main_facade"]`), `build.main_facade_of` (fallback, once),
+`exterior.plan_exterior` (only without `main=`). The record `prep["main_facade"]` is read by `build.main_facade_of` (the sun call, the exterior call), `whole_info["main_facade"]` (the manifest) and `exterior_checks` (X6, the frontal view; lines ~597, ~835).
+
+**Files.** `wenart/blender/build.py` (`main_facade_of`, two calls, `sun_from_main_facade` reads `E.SUN_TO_MAIN_FACADE_DEG`), `wenart/blender/exterior.py` (the constant), `wenart/defaults.yaml`, `tests/test_looksL2b_main_facade_20261213.py` (new, 7: 6 pure, 1 on the pod building).
+**Measured** (real19, pod building): before, `site.main_facade` without outlines `+y` and the build's `-y`; frontal view ext_6 at 45 deg, 0 % lit; after, both `-y`, ext_6 135 deg, 88 % lit (part 1 and 2 together: the set of part 1 above).
+
+Lesson (text for lessons add, the coordinator numbers it): The main facade is decided once per build (`prep["main_facade"]`) and the sun's aim and the exterior cameras both read that record; a second `site.main_facade` call with other inputs made real19's sun light one facade while every camera looked at the opposite one.

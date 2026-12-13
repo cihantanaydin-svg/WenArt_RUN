@@ -159,7 +159,8 @@ CLIP_END = 3000.0                                       # beyond the flat ground
 BUILTIN = {
     "min_offset_deg": 45.0, "sunlit_min_share": 0.5, "shaded_views_max": 1, "view_apart_deg": 30.0,
     "corner_lens_mm": 35.0, "corner_lens_range_mm": [32.0, 40.0], "corner_angles_deg": [30.0, 15.0],
-    "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05
+    "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05,
+    "sun_to_main_facade_deg": 45.0,
 }
 SUN_MIN_OFFSET_DEG = BUILTIN["min_offset_deg"]            # no view looks within this of the sun's azimuth
 SUNLIT_MIN_SHARE = BUILTIN["sunlit_min_share"]            # a sunlit view: at least this share of its building rays lit
@@ -169,6 +170,7 @@ CORNER_LENS_MM = BUILTIN["corner_lens_mm"]                # the eye-level 3/4 vi
 CORNER_LENS_RANGE_MM = tuple(BUILTIN["corner_lens_range_mm"])
 CORNER_ANGLES_DEG = tuple(BUILTIN["corner_angles_deg"])    # the angles off a facade a corner view tries: the first is the default
 SHADOW_SKIP = tuple(BUILTIN["shadow_skip"])               # labels that cast no shadow
+SUN_TO_MAIN_FACADE_DEG = BUILTIN["sun_to_main_facade_deg"]   # no north arrow: the sun this far off the main facade's normal
 NORMAL_EPS_M = BUILTIN["normal_eps_m"]                    # a shadow ray starts this far off the face
 EYE_LENS_MM = 26.0                                      # 24-28 mm (frontal, elevation, entrance views and the 3/4 fallback)
 EYE_LENS_RANGE_MM = (24.0, 28.0)                        # fix round after P6a: E14's range (outside a long, low one); looks round L2: or CORNER_LENS_RANGE_MM
