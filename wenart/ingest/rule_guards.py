@@ -124,7 +124,7 @@ RULES = {
     "angled_door_hits": (("R35",), "an angled frame's free end cast along its line meets walls of other directions "
                                    "too, for a door with a drawn swing only (with angled_door_gaps)"),
     # 13 Dec 2026 (round S2, review pass 2: the ring of real17's attic)
-    "open_ring": (("R35",), "an unnamed band round the top storey's rooms (no disc of 1.5 m fits, nothing typed in it, no drawn "
+    "open_ring": (("S2-RING",), "an unnamed band round the top storey's rooms (no disc of 1.5 m fits, nothing typed in it, no drawn "
                             "window or door in its outer edge) is the storey's terrace, no indoor room"),
     "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "

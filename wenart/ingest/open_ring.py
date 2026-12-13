@@ -98,7 +98,7 @@ def apply(b: dict, warn=None) -> list:
         if not is_band(p, others):
             continue
         drawn = _drawn_on_outer_edge(b, lid, p, others)
-        if drawn or RG.blocked(RULE, b, {"level_id": lid, "room": r["id"]}):
+        if drawn or RG.blocked("open_ring", b, {"level_id": lid, "room": r["id"]}):
             continue
         m = measures(p, others)
         why = (f"{r['id']} ({m['area_m2']} m2) is a band round {m['wraps']} room(s) of the top storey {lid} (no disc "

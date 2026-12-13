@@ -73,6 +73,8 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT.parent / "blender" / "complete" / "landings.py").read_text(encoding="utf-8")
     # 9 Dec 2026 (round R1, phase 2): the reasoning reader's accepted decisions ask their key where the pipeline reads the file
     src += (ROOT / "agent_reading.py").read_text(encoding="utf-8")
+    # 13 Dec 2026 (round S2, review pass 2): the top storey's terrace band asks its key in its own module
+    src += (ROOT / "open_ring.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
@@ -80,7 +82,7 @@ def test_every_rule_key_is_asked_by_its_rule():
     # (the audit of 26 Nov 2026 numbers its rules apart: 'A-R08', 'A-R09', 'A-R16'; round G3's rules carry their
     # round's ids: 'G3-W7', 'G3-TIE' ...; round G4's 'G4-DRAFT' ...; robustness round R1's 'R1-OUTLINE' ...; round A's
     # 'RA-SR', 'RA-WIN' ...; round A2's 'RA2-BLOCK' ...; round B2's 'RB2-CHECK'; round B3's 'RB3-PASSAGE', 'RB3-FACADE-T' ...; round C1's 'RC1-CUTLINE'; round C2b's 'RC2B-WINDOW'; round B1's 'R27-CONV'; round F1's 'F1-SLAB')
-    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+|F1-[A-Z]+", i) for i in ids) and what
+    assert all(ids and all(re.fullmatch(r"(?:A-)?R\d\d(?:-CONV)?|G[34]-[A-Z0-9]+|R1-[A-Z]+|RA2?-[A-Z]+|RB[23]?-[A-Z]+(?:-[A-Z]+)?|RC[12]B?-[A-Z]+|W1-[A-Z]+|F1-[A-Z]+|S2-[A-Z]+", i) for i in ids) and what
                for ids, what in RULES.values())
 
 
