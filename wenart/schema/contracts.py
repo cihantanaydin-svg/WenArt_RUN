@@ -1071,6 +1071,8 @@ def check_blocks(rec, where: str = "blocks") -> list:
         if x.get("outside_built_m2") is not None and not (_num(x["outside_built_m2"]) and x["outside_built_m2"] >= 0
                                                           and _num(x.get("outside_built_share")) and _text(x.get("outside_built_reason"))):
             out.append(f"{w}: the part of a shared plan outside the built block needs its area, share and reason")
+        if x.get("outside_built_unowned_m2") is not None and not (_num(x["outside_built_unowned_m2"]) and x["outside_built_unowned_m2"] > 0):
+            out.append(f"{w}: the part of a shared plan that belongs to no block is a positive area")
         if x.get("kept_by") is not None and not (x.get("kept_by") in ("brief", "architect") and x.get("truth_role") == "brief_input"):
             out.append(f"{w}: a plan kept by the user's choice names who kept it (brief or architect) and is a brief input")
     for i, n in enumerate(rec.get("not_built") or []):

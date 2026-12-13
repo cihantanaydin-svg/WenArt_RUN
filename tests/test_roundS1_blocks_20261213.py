@@ -369,7 +369,7 @@ def test_the_storey_question_says_the_count_comes_from_a_plan_level_mapping_that
     a = ASTO.review(b)["answers"][0]
     for text in (a["found"], a["ask"]):
         assert "brief's plan-level mapping" in text and "plans of several blocks (A, B)" in text and "no drawn rung" in text, text
-    assert "r3 is left out (6.9 % off B, 24 % off A: fits no block)" in a["ask"] and "r2 is left out (another block)" in a["ask"]
+    assert "r3 is left out (6.9 % off B, 24 % off A: fits no block)" in a["ask"] and "r2 is block B (another block)" in a["ask"]
     st["rule"] = "section"                                                              # a drawn rung: no such sentence
     assert "plan-level" not in ASTO.review(b)["answers"][0]["ask"]
     st["rule"], st["blocks"] = "plan_levels", None                                      # one block: none either
@@ -633,6 +633,46 @@ def test_a_plan_shared_by_two_blocks_belongs_to_each_and_stays_with_the_one_buil
         assert len(found) == 1 and found[0]["check"] == "RC6" and found[0]["severity"] == "minor" and row["outside_built_reason"] in found[0]["message"]
         assert "r1 is shared by blocks A, B" in rec["open_point"]["question"] or not rec["undecided"] and "outline" in rec["open_point"]["question"]
     assert BK.is_shared(row)
+
+
+def test_the_outside_reason_says_what_is_the_other_blocks_and_what_belongs_to_no_block(tmp_path):
+    big = dict(w=3000.0, d=1000.0, ground=300, typical=300)                 # 30 x 10 m = 300 m2, larger than A (80) + B (112) together
+    rows = [("BODRUM KAT PLANI", "A-B", big, (500, 4400), True, False), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)),
+            ("1. KAT PLANI", "A", A, (2500, 800)), ("2. KAT PLANI", "B", B, (500, 800))]
+    rec = read(tmp_path, rows, name="shbig")["blocks"]
+    row = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert row["outside_built_unowned_m2"] > 50.0 and "belong to no block" in row["outside_built_reason"], row
+    assert "larger than the blocks it names" in row["outside_built_reason"] and "the part that is" not in row["outside_built_reason"]
+    assert "belong to no block" in rec["open_point"]["question"] and CT.check_blocks(rec) == []
+    fitting = read(tmp_path, [("BODRUM KAT PLANI", "A-B", dict(w=1800.0, d=800.0, ground=150, typical=150), (500, 4400), True, False)]
+                   + rows[1:], name="shfit2")["blocks"]
+    row2 = next(x for x in fitting["plans"] if x["region"] == "r1")
+    assert "unowned" not in str(row2.keys()) and "other block" not in row2["outside_built_reason"].replace("the other block(s)", "")
+    assert "the part that is block(s) B's" in row2["outside_built_reason"]
+
+
+def test_outside_built_at_zero_and_when_nothing_can_be_measured(plain_rooms):
+    p = BK.params()
+    a = _flat("a", [], outline=(10.0, 8.0))
+    same = _flat("same", [], outline=(10.0, 8.0))
+    out = BK.outside_built(same, [a], p, ("B", 112.0))
+    assert out["outside_m2"] == 0.0 and out["unowned_m2"] is None
+    assert "nothing of it stands outside" in out["reason"] and "other block" not in out["reason"] and "block(s)" not in out["reason"]
+    assert "not known" in BK.outside_built(_flat("w", [], outline=(18.0, 8.0)), [a], p, None)["reason"]
+    none = _flat("n", [])
+    none._outline_metres = None
+    assert BK.outside_built(none, [a], p) is None and BK.outside_built(same, [none], p) is None
+
+
+def test_nothing_measured_is_recorded_and_noted(tmp_path, monkeypatch):
+    real = BK.outline_of
+    monkeypatch.setattr(BK, "outline_of", lambda r, p=None: None if r.id != "r1" else real(r, p))   # every plan but the shared one: the built block's own plans have no outline
+    rows = [("BODRUM KAT PLANI", "A-B", A, (500, 4400), True, False), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)),
+            ("1. KAT PLANI", "A", A, (2500, 800)), ("2. KAT PLANI", "B", B, (500, 800))]
+    doc = read(tmp_path, rows, name="shnone")
+    row = next(x for x in doc["blocks"]["plans"] if x["region"] == "r1")
+    assert "outside_built_m2" not in row and "nothing could be measured" in row["outside_built_reason"]
+    assert CT.check_blocks(doc["blocks"]) == []
 
 
 def test_a_shared_plan_that_fits_the_built_block_records_no_outside_part_and_raises_no_finding(tmp_path):

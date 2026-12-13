@@ -13832,6 +13832,13 @@ PLANI` as block A and `1 BLOK A-B TIPI` as a shared A+B plan. Now a number (or r
 (`textfold.STOREY_TITLE_WORDS`, `blocks.STOREY_NUMBER_RE`: `KAT 1-2 BLOK A` is block A); `N. BLOK X ...` is block N. `BLOK 1/100` is still no
 tag (a scale); `BLOK 10/12` reads no tag now (a number followed by `/` and two digits).
 
+Review pass 4, wording (13 Dec 2026). The N1 sentence added in pass 3 starts with a capital after ". " and says "r5 is block B (block title on the plan)"
+for a plan that is another block (a plan no block claims stays "left out (why)"). The `outside_built` reason says what the outside part is: at 0 %
+"its outline lies within ...: nothing of it stands outside" (no other-block wording); where it is larger than the other blocks it is shared with
+by more than `size_match` it says the plan is larger than the blocks it names and `outside_built_unowned_m2` belongs to no block (named in the RC6
+minor and in N1b); where the other blocks' area is not known it says so; when the built block's plans (or the plan) have no outline the row's
+`outside_built_reason` says nothing could be measured and a warning notes it.
+
 Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
 much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
 the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;

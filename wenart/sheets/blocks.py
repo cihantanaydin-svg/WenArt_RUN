@@ -689,10 +689,19 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     own_plans = [x["_r"] for x in rows if x["block"] == built]
     for row in rows:
         if is_shared(row) and built in row["shared"]:
-            out = outside_built(row["_r"], own_plans, p)
+            rest = [t for t in row["shared"] if t != built]
+            areas = [max([x["gross_m2"] for x in rows if x["block"] == t and x["gross_m2"]]
+                         or [v for v in (tabs.get(t) or {}).values() if isinstance(v, (int, float)) and v] or [0.0]) for t in rest]
+            out = outside_built(row["_r"], own_plans, p, (", ".join(rest), sum(areas)) if all(areas) else None)
             if out is not None:
                 row["outside_built_m2"], row["outside_built_share"], row["outside_built_reason"] = (
                     out["outside_m2"], out["share"], out["reason"])
+                if out["unowned_m2"] is not None:
+                    row["outside_built_unowned_m2"] = out["unowned_m2"]
+            else:
+                row["outside_built_reason"] = (f"nothing could be measured: the outline of this plan or of the built block's own plans is "
+                                               f"missing, so the part outside block {built} is not known")
+                warnings.append(f"block {built}: shared plan {row['region']}: {row['outside_built_reason']}")
     for row in rows:
         if row["block"] is None and not is_shared(row):       # a plan no evidence placed stays in the built block's stack: does its outline fit?
             row["fits_built"], row["fit_reason"] = _fits(row, built, built_sizes, p)
@@ -767,8 +776,10 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                       if misfit else "") + ".")
     if annex:
         stacked += (" " + "; ".join(f"{x['region']} is shared by blocks {', '.join(x['shared'])} and {x['outside_built_m2']} m2 "
-                                    f"({x['outside_built_share'] * 100:.0f} %) of it stands outside block {built}'s outline (built whole, "
-                                    f"drawn content)" for x in annex) + ".")
+                                    f"({x['outside_built_share'] * 100:.0f} %) of it stands outside block {built}'s outline"
+                                    + (f" and {x['outside_built_unowned_m2']} m2 of it belong to no block (it is larger than the blocks it names)"
+                                       if x.get("outside_built_unowned_m2") is not None else "")
+                                    + " (built whole, drawn content)" for x in annex) + ".")
     open_point = {"key": OPEN_POINT_KEY, "default": built, "options": options, "severity": "major",
                   "question": (f"The drawing holds {len(block_tags)} blocks ({', '.join(block_tags)}); their plans cannot be "
                                f"stacked into one house. Block {built} is built ({choice['reason']}).{stacked} Which block should be built? "
@@ -840,11 +851,12 @@ def _fits(row: dict, built: str, sizes: list, p: dict) -> tuple:
                    f"{built} (more than {p['size_match'] * 100:.0f} %): it does not fit the stack")
 
 
-def outside_built(plan, built_plans: list, p: dict) -> Optional[dict]:
-    """``{outside_m2, share, against, reason}``: how much of a shared plan's outline stands outside the outline of the built
-    block's plan it fits best (``register.fit_ring``, the nearest of the built block's own plans), None where an outline is
-    missing. Nothing moves: the shared plan is drawn content and is built whole; this is the record of the part that is the other
-    block's (pure)."""
+def outside_built(plan, built_plans: list, p: dict, others: Optional[tuple] = None) -> Optional[dict]:
+    """``{outside_m2, share, against, reason, unowned_m2}``: how much of a shared plan's outline stands outside the outline of the
+    built block's plan it fits best (``register.fit_ring``, the nearest of the built block's own plans), None where an outline is
+    missing. ``others``: ``(names, m2)`` of the other blocks the plan is shared with and their area (None: not known). Nothing
+    moves: the shared plan is drawn content and is built whole; this is the record of the part outside, and of how much of it
+    belongs to no block where it is larger than the other blocks (pure)."""
     from shapely import affinity
     from wenart.sheets import register as RG
 
@@ -865,9 +877,20 @@ def outside_built(plan, built_plans: list, p: dict) -> Optional[dict]:
         return None
     area, against, whole = best
     share = area / whole if whole else 0.0
-    return {"outside_m2": round(area, 1), "share": round(share, 3), "against": against,
-            "reason": (f"{area:.1f} m2 ({share * 100:.0f} %) of its outline stands outside the outline of {against}, the built "
-                       f"block's plan it fits best: the part that is the other block's is built too (drawn content, kept)")}
+    area = round(area, 1)
+    head = f"{area:.1f} m2 ({share * 100:.0f} %) of its outline stands outside the outline of {against}, the built block's plan it fits best"
+    unowned = None
+    if area <= 0.0:
+        reason = f"its outline lies within the outline of {against}, the built block's plan it fits best: nothing of it stands outside"
+    elif not others or not others[1]:
+        reason = f"{head}; the area of the other block(s) it is shared with is not known (built whole, drawn content, kept)"
+    elif area > others[1] * (1.0 + p["size_match"]):
+        unowned = round(area - others[1], 1)
+        reason = (f"{head}, but the other block(s) {others[0]} have only {others[1]:.0f} m2: the plan is larger than the blocks it names, "
+                  f"{unowned:.1f} m2 of it belong to no block (built whole, drawn content, kept)")
+    else:
+        reason = f"{head}: the part that is block(s) {others[0]}'s (about {others[1]:.0f} m2) is built too (drawn content, kept)"
+    return {"outside_m2": area, "share": round(share, 3), "against": against, "reason": reason, "unowned_m2": unowned}
 
 
 def _role(gross: float, tab: dict, p: dict) -> Optional[str]:
