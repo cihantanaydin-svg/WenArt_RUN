@@ -13867,8 +13867,9 @@ its readers `architect_rules` D5, `reading_check/score.py` and `furniture/room_d
 `blender/door_states.py`, `blender/opening_models.py`, `blender/exterior.py`, `blender/architect.py` (`entrance_rooms`, E1),
 `levels/checks.py` (L7), `ingest/core_rules.py` (the main choice) and `blender/site.py:entrances()`. `entrances()` keeps a below-ground
 entrance with a drawn way down and marks it `way_down_unbuilt: true`: `main_facade` sees it (the paths do not: a door onto a space has no path of its own and the landing under the ground gets no space path,
-so on real11 nothing reaches the main door yet); the steps, thresholds, rails, the canopy (`facade.py`), the paths and the inferred
-forecourt skip it (nothing of its way down is built), each with a warning, and the exterior checks X3/X4 report it as a minor finding
+so on real11 nothing reaches the main door yet); the steps, thresholds, rails, the paths and the inferred
+forecourt skip it (nothing of its way down is built), with one warning ("no steps, path or forecourt at d ..."); the canopy
+(`facade.py`) skips it without a line of its own; the exterior checks X3/X4 report it as a minor finding
 "its drawn ramp is not built (S5)". Also: `report/m10.py` writes "below
 the ground, reached by a drawn ramp (not built)" (the landing row of a door onto a space too); `reached_by: ramp` is set for every
 below-ground door in `ramp_doors`, with or without a space in front (with the "drawn ramp not built" finding); the signed rise is

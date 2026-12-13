@@ -510,3 +510,34 @@ def test_a_ramp_override_is_allowed_for_the_door_whose_drawn_ramp_is_not_built()
     assert got == ["d_m1_front"]
     with pytest.raises(Exception):
         edits._set_entrance(b, {"door_id": "d_m1_front", "solution": "steps", "reason": "x"}, meta)
+
+
+def test_the_agents_ramp_on_a_door_with_a_drawn_unbuilt_ramp_is_recorded_and_builds_nothing():
+    from wenart.blender import site as SS
+    from wenart.levels import edits
+    b = _no_space_ramp_door()
+    edits._set_entrance(b, {"door_id": "d_m1_front", "solution": "ramp", "reason": "the drawn RAMPA answers it"},
+                        {"model": "t", "round": 1})
+    b = M.infer_levels(b)                                  # the override is applied by the next levels run
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e["solution"] == "ramp" and e["ramp"]["ratio"] == "1:14" and e["ramp"]["length"] == pytest.approx(7.0, abs=0.1)
+    assert e["adjusted_by_ai"]["reason"] == "the drawn RAMPA answers it" and e["below_ground"] and e["reached_by"] == "ramp"
+    assert any("d_m1_front" in w and "agent's ramp" in w and "not done yet" in w for w in b["level_inference"]["warnings"])
+    levels, tm, outline, outlines = _levels_tm(b)
+    ent = next(x for x in SS.entrances(b, levels, tm, outline, outlines) if x["opening_id"] == "d_m1_front")
+    assert ent["way_down_unbuilt"] is True                 # the entrance still has no built way down
+    inf = BB.prepare_once(b)["site"].get("inferred") or {}
+    assert not any(s.get("opening_id") == "d_m1_front" for s in inf.get("steps") or [])      # nothing is built for it
+
+
+def test_x3_and_x4_report_an_entrance_whose_drawn_ramp_is_not_built_as_minor_findings():
+    from wenart.blender import exterior_checks as XC
+    b = _no_space_ramp_door()
+    prep = BB.prepare_once(b)
+    out3, out4 = [], []
+    XC._x3(b, prep, out3)
+    XC._x4(b, prep, None, out4)
+    x3 = [v for v in out3 if "d_m1_front" in str(v) and "drawn ramp is not built (S5)" in str(v)]
+    x4 = [v for v in out4 if "d_m1_front" in str(v) and "drawn ramp is not built (S5)" in str(v)]
+    assert len(x3) == 1 and len(x4) == 1
+    assert all("minor" in str(v) for v in x3 + x4)
