@@ -246,6 +246,8 @@
         "ceiling_height_source": {"enum": ["section", "elevation_drawing", "assumed_default"]},
         "label_source": {"enum": ["title", "assumed", "section_order"], "description": "assumed = no level title on the only plan page: L0 Ground floor (docs/milestone7.md §2.1); evidence = the room labels. section_order (Milestone 10) = an untitled plan placed in the one free level slot (listed as assumed)"},
         "kind": {"enum": ["basement", "floor", "attic"], "description": "Milestone 10: attic = the top level under a pitched roof (sloped ceilings from the roof)"},
+        "drawn_kind": {"type": ["string", "null"], "description": "Merge round M2 (13 Dec 2026): the kind the reading gave before the levels model relabelled it (a titled basement at or above the street storey is no basement: kind floor, this keeps basement); the label stays as drawn"},
+        "adjusted_by_ai": {"type": ["object", "null"], "description": "Merge round M2: the relabel above (by code), with its reason and the changed field's old value"},
         "variant_group": {"type": ["string", "null"], "description": "Milestone 10: vg_<base level id> when the level has alternative plans"},
         "variant": {"type": ["string", "null"], "description": "Milestone 10: base, or the alternative's name as titled (Açık mutfak); alternative levels get the id <base id>b, <base id>c ..."},
         "variant_slug": {"type": ["string", "null"], "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "ASCII slug of variant, hyphens (wenart.building.variant_slug: acik-mutfak); base levels: base"},

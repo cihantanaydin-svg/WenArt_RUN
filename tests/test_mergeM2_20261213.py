@@ -142,3 +142,80 @@ def _record(frame):
             "not_built": [], "typical": [], "merged": [{"region": "r1", "into": "r2", "level_id": "L1", "frame": frame}],
             "levels_moved": [], "undecided": [], "blocks": [{"tag": "B", "plans": ["r1", "r2"]}, {"tag": "A", "plans": []}],
             "open_point": {"key": BK.OPEN_POINT_KEY, "default": "B", "options": ["A", "B"], "question": "which?"}}
+
+
+# ---------------------------------------------------------------------------------------------------------------- (2)
+from wenart.blender import exposed_roof as XR                      # noqa: E402
+from wenart.levels import model as LM                              # noqa: E402
+from wenart.levels import rules as LR                              # noqa: E402
+
+STREET_L1 = {"street_storey": {"id": "L-1", "title_id": "L0", "changed": True}}      # round S5: the titled basement is the street
+
+
+def _stack(levels, li=None, upper=(2.0, 0.0, 18.0, 10.0)):
+    rect = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    low, high = levels[0]["id"], levels[1]["id"]
+    building = {"levels": levels, "rooms": [{"id": "r0", "level_id": low, "room_type": "living", "polygon": rect(0, 0, 20, 10)},
+                                            {"id": "r1", "level_id": high, "room_type": "bedroom", "polygon": rect(*upper)}],
+                "walls": [], **({"level_inference": li} if li else {})}
+    slabs = {"slabs": [{"id": f"sl_{high}", "above_level_id": high, "below_level_id": low, "z_top": levels[1]["elevation"],
+                        "thickness": 0.2, "outline": rect(0, 0, 20, 10), "voids": []}]}
+    return building, levels, slabs, {low: rect(0, 0, 20, 10), high: rect(*upper)}
+
+
+def _levels(low_kind="basement", low_elev=-3.0, high_elev=0.0):
+    return [{"id": "L-1", "label": "Bodrum Kat", "order": -1, "elevation": low_elev, "kind": low_kind},
+            {"id": "L0", "label": "Zemin Kat", "order": 0, "elevation": high_elev, "kind": "floor"}]
+
+
+def test_a_storey_at_or_above_the_street_storey_is_no_basement_whatever_its_title_says():
+    levels = _levels(low_elev=0.0, high_elev=3.0)                    # S5: L-1 (titled basement) is the street storey, L0 over it
+    assert LR.at_or_above_street(levels[0], levels, STREET_L1) and LR.at_or_above_street(levels[1], levels, STREET_L1)
+    assert not LR.is_basement(levels[0], levels, STREET_L1)
+    assert LR.is_basement(levels[0], levels, None) is True            # the title's ground (order 0) is the street when nothing says otherwise
+    deeper = [{"id": "L-2", "order": -2, "elevation": -3.0, "kind": "basement"}] + levels
+    assert LR.is_basement(deeper[0], deeper, STREET_L1)                # a storey below the street storey stays a basement
+    assert not LR.is_basement(deeper[1], deeper, STREET_L1) and not LR.is_basement({"id": "x", "kind": "floor"}, deeper, STREET_L1)
+
+
+def test_the_relabel_keeps_the_drawn_kind_and_the_title_and_says_why_and_is_idempotent():
+    levels = _levels(low_elev=0.0, high_elev=3.0)
+    deeper = [{"id": "L-2", "order": -2, "elevation": -3.0, "kind": "basement", "label": "Bodrum 2"}] + levels
+    got = LR.relabel_street_basements(deeper, STREET_L1)
+    assert [x["level_id"] for x in got] == ["L-1"] and got[0]["drawn_kind"] == "basement" and "street storey L-1" in got[0]["reason"]
+    low = deeper[1]
+    assert low["kind"] == "floor" and low["drawn_kind"] == "basement" and low["label"] == "Bodrum Kat"
+    assert low["adjusted_by_ai"]["by"] == "code" and low["adjusted_by_ai"]["changed"] == {"kind": "basement"} and low["adjusted_by_ai"]["reason"]
+    assert deeper[0]["kind"] == "basement" and "drawn_kind" not in deeper[0]      # the one below the street is untouched
+    assert LR.relabel_street_basements(deeper, STREET_L1) == []                    # again: nothing changes
+    assert LR.is_basement(deeper[0], deeper, STREET_L1)
+
+
+def test_a_basement_titled_street_storey_gets_its_exposed_roof_finish_and_parapet_a_real_basement_does_not():
+    levels = _levels(low_elev=0.0, high_elev=3.0)
+    building, lv, slabs, outlines = _stack(levels, STREET_L1)
+    got = XR.plan(building, lv, slabs, outlines)
+    assert len(got["pieces"]) == 2 and got["left"] == [] and all(p["parapet_m"] > 10.0 for p in got["pieces"])
+    # the same drawing with the basement BELOW the street storey: no roof finish, with the reason
+    levels = _levels(low_elev=-3.0, high_elev=0.0)
+    building, lv, slabs, outlines = _stack(levels, {"street_storey": {"id": "L0", "title_id": "L0", "changed": False}})
+    got = XR.plan(building, lv, slabs, outlines)
+    assert got["pieces"] == [] and "basement" in got["left"][0]["reason"]
+
+
+def test_basements_lists_only_storeys_below_the_street_storey(monkeypatch):
+    from wenart.blender import site as S
+    monkeypatch.setattr(S, "light_wells", lambda *a, **k: ([], []))
+    monkeypatch.setattr(S, "ground_z", lambda tm, x, y: 0.0)
+    outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)]
+
+    def run(levels, li, gl):
+        b = {"site": {"ground": {}}, "level_inference": li, "levels": levels}
+        return LM._basements(b, {}, gl, levels, outline, {}, {}, None)
+    levels = _levels(low_elev=0.0, high_elev=3.0)
+    assert run(levels, STREET_L1, levels[0]) == []                    # L-1 is the street storey: none below it
+    deeper = [{"id": "L-2", "order": -2, "label": "Bodrum 2", "elevation": -3.0, "kind": "basement"}] + levels
+    assert [x["level_id"] for x in run(deeper, STREET_L1, levels[0])] == ["L-2"]
+    titled = [dict(levels[0], elevation=0.0), dict(levels[1])]
+    assert run(titled, STREET_L1, titled[0]) == []                    # also by the title word BODRUM
+    assert [x["level_id"] for x in run(_levels(), {"street_storey": {"id": "L0", "changed": False}}, _levels()[1])] == ["L-1"]

@@ -26,6 +26,7 @@ from typing import Optional
 
 from wenart.blender import finish_rules as FR
 from wenart.blender import geom2d
+from wenart.levels.rules import is_basement          # the one rule (merge round M2); pure, in the build's import closure
 
 FILE = "wenart.blender.exposed_roof"
 KIND = "exposed_roof"            # the kind of its objects (common.KINDS): the top-downs show it, the roof checks leave it alone
@@ -161,6 +162,10 @@ def plan(building: dict, levels, slab_plan: Optional[dict], outlines: Optional[d
 
     P = params or FR.params()
     kinds = {lv["id"]: str(lv.get("kind") or "floor") for lv in levels or []}
+    # merge round M2 (finding 3): a basement is a titled basement BELOW the street storey (``levels.rules.is_basement``, the one
+    # rule ``levels.model._basements`` takes too); round S5 makes real13's titled basement L-1 the street storey
+    li = (building or {}).get("level_inference")
+    basement = {lv["id"] for lv in levels or [] if isinstance(lv, dict) and lv.get("id") and is_basement(lv, levels, li)}
     outlines = outlines or {}
     spaces = _spaces(building, platforms)
     tol = float(P["exposed_wall_tol_m"])
@@ -169,7 +174,7 @@ def plan(building: dict, levels, slab_plan: Optional[dict], outlines: Optional[d
         above, below = rec.get("above_level_id"), rec.get("below_level_id")
         if not below or len(rec.get("outline") or []) < 3:
             continue
-        if kinds.get(below) in ("basement",) or kinds.get(above) in ("roof", "site", "terrain"):
+        if below in basement or kinds.get(above) in ("roof", "site", "terrain"):
             left.append({"slab": rec["id"], "reason": f"storey {below} is a basement (or {above} no storey): no roof finish"})
             continue
         slab = _poly(geom2d.offset_polygon(rec["outline"], SLAB_EDGE_INSET))
