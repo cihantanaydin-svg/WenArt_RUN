@@ -2537,7 +2537,22 @@ def v_completion(cx: Ctx, rec: dict):
         checks.append(chk("walls_on_the_level", n > 0, n))
         if n == 0:
             return REJECTED, f"{lid} has no wall to close a hull from", checks, effect, True
-        return INFERRED, f"{lid}: {n} walls; the hull is closed along the drawn lines", checks, effect, True
+        # round S6 (cause 1): the measure is the apply's own function on a copy of the reading (the lists it writes), so the same reading gives the same
+        # verdict in the next round: what it would close, which labels get a closed face, what stays open and why
+        from wenart.ingest import agent_hull as AH
+
+        b = src.building
+        b2 = dict(b, walls=copy.deepcopy(b.get("walls") or []), rooms=list(b.get("rooms") or []), completions=copy.deepcopy(b.get("completions") or []))
+        dec = {"id": rec["id"], "kind": "completion", "label": INFERRED, "reason": rec.get("reason"), "model": None, "round": cx.round,
+               "confidence": rec.get("confidence"), "effect": effect}
+        out = AH.apply_hull(b2, dec, p, {lid: src.decisions(lid)})
+        ch = out.get("changed") or {}
+        effect["hull"] = {"outcome": out["outcome"], "walls": ch.get("walls") or [], "rooms": ch.get("rooms") or [], "left_open": ch.get("left_open") or [],
+                          "labels_left": ch.get("labels_left") or []}
+        checks.append(chk("hull_gap_or_label_face", out["outcome"] == "applied", {"walls": len(effect["hull"]["walls"]), "rooms": len(effect["hull"]["rooms"])}))
+        if out["outcome"] == "applied":
+            return INFERRED, f"{lid}: {n} walls; {out['message']}", checks, effect, True
+        return INFERRED, f"{lid}: {n} walls; {out['message']}: the hull stands as the reading has it (nothing to apply)", checks, effect, False
     if kind == "door_landing":
         ok = t.kind == "opening" and t.data.get("type") == "door"
         checks.append(chk("a_door", ok, t.kind))
@@ -3365,7 +3380,7 @@ def recorded_only(effect: dict) -> bool:
     decides) and an opening turned to ``closed``."""
     if effect.get("op") == "completion":
         kind = effect.get("completion")
-        if kind in ("slab", "slab_piece"):
+        if kind in ("slab", "slab_piece", "hull_wall"):         # round S6 (cause 1): a hull_wall at a level is applied (``agent_hull``), no longer only recorded
             return False
         return not (kind == "none" and ({"slab", "slab_piece"} | set(STAIR_VETO_KINDS)) & set(effect.get("veto_kinds") or []))
     return effect.get("op") == "opening_type" and effect.get("type") == "closed"
@@ -3508,8 +3523,8 @@ def _drawn_line_ref(cx: "Ctx", ref: str) -> bool:
 
 
 DRY_KINDS = ("room_add", "opening_add", "line_role", "opening_type", "completion", "finding_verdict")    # kinds whose verdict can rest on a wall of the file
-DRY_OPS = ("line_role", "room_add", "opening_add")        # the accepted decisions that change what the next measurement sees (the structural ones)
-DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls")     # what ``AB.set_line_role``, ``add_room`` and ``add_opening`` write
+DRY_OPS = ("line_role", "room_add", "opening_add", "completion")        # the accepted decisions that change what the next measurement sees (the structural ones; of the completions only a hull_wall)
+DRY_LISTS = ("walls", "openings", "rooms", "agent_removed_walls", "completions")     # what ``AB.set_line_role``, ``add_room``, ``add_opening`` and ``agent_hull.apply_hull`` write
 
 
 def _dry_sync(cx: Ctx) -> None:
@@ -3544,6 +3559,8 @@ def dry_apply(cx: Ctx, v: dict) -> list:
     e = v.get("effect") or {}
     if v["verdict"] == REJECTED or e.get("op") not in DRY_OPS or not v.get("changes_draft") or not e.get("level"):
         return []
+    if e["op"] == "completion" and e.get("completion") != "hull_wall":
+        return []
     b = cx.src.building
     if cx.dry_snap is None:
         cx.dry_snap = copy.deepcopy(_dry_state(cx))
@@ -3556,6 +3573,10 @@ def dry_apply(cx: Ctx, v: dict) -> list:
         out = AB.set_line_role(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
     elif e["op"] == "room_add":
         out = AB.add_room(b, dec, cx.p, {lid: cx.src.decisions(lid)}, None)
+    elif e["op"] == "completion":
+        from wenart.ingest import agent_hull as AH
+
+        out = AH.apply_hull(b, dec, cx.p, {lid: cx.src.decisions(lid)})
     else:
         out = AB.add_opening(b, dec, cx.p)
     if out.get("outcome") != "applied":

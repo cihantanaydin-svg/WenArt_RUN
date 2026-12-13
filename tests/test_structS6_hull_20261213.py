@@ -166,3 +166,132 @@ def test_s6_cause2_a_drawn_symbol_that_cuts_the_network_does_not_keep_the_built_
     b2, extra2 = _room(0.0)
     info2: dict = {}
     assert AB.room_face(b2, "L0", (3.0, 2.0), 6.0, 60.0, p, extra_lines=extra2, info=info2)[0] is not None and "built_walls_only" not in info2
+
+
+# ------------------------------------------------------------------------------------------------------ cause 1: an accepted hull completion is applied
+def _hull_building(pier=False, two_names=False):
+    """An 8 x 5 m storey: three outer walls the build knows (exterior) and a west wall a decision made, which stops 0.6 m short of the south wall's
+    end 1.0 m short of the corner: an open corner. The label of the room that lies in the corner room has no closed face."""
+    def w(i, a, b, ext=True, made=None, t=0.2):
+        d = {"id": i, "level_id": "L0", "start": list(a), "end": list(b), "thickness": t, "exterior": ext, "height": 2.7}
+        if made:
+            d["made_by"] = made
+        return d
+
+    walls = [w("n", (0, 5), (8, 5)), w("e", (8, 5), (8, 0)), w("s", (8, 0), (1.0, 0)),
+             w("wmade", (0, 0.6), (0, 5), ext=False, made="i4_p9")]
+    if pier:                                       # a 0.2 m pier a decision laid on the end of the west wall, along it
+        walls.append(w("pier", (0, 0.6), (0, 0.8), ext=False, made="i4_p9", t=0.45))
+    places = [{"kind": "unplaced_label", "text": "ALPHA", "at": [2.0, 2.0]}]
+    if two_names:
+        places.append({"kind": "unplaced_label", "text": "BRAVO", "at": [3.0, 2.5]})
+    return {"levels": [{"id": "L0", "reading_places": places}], "walls": walls, "rooms": [], "openings": [], "symbols": [], "furniture": []}
+
+
+def _hull_dec(i="i4_p41"):
+    return {"id": i, "kind": "completion", "label": "inferred", "reason": "close the open corner", "model": "m", "round": 4, "confidence": 0.5,
+            "effect": {"op": "completion", "target": "L0", "level": "L0", "completion": "hull_wall"}}
+
+
+def test_s6_cause1_the_hull_a_decision_asks_to_close_is_closed_and_the_label_gets_its_room():
+    import copy
+
+    from wenart.blender.complete import hulls as HU
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+    from wenart.ingest import agent_reading as AR
+
+    b = _hull_building()
+    p = AB._p()
+    assert HU.gaps(b, None, None, ["L0"]) == [], "the build's own hull rule sees no outer wall in the west: it closed nothing before"
+    assert AB.room_face(b, "L0", (2.0, 2.0), 4.0, 400.0, p)[0] is None, "no closed face holds the label"
+    out = AR.apply_building(b, {"decisions": [_hull_dec()], "model": "m", "round": 4})[0]
+    assert out["outcome"] == "applied" and out["op"] == "completion", out
+    walls = [x for x in b["walls"] if x["id"].startswith("w_L0_f1_")]
+    assert len(walls) == 2 and all(x["made_by"] == "i4_p41" and x["inferred"] and x["exterior"] for x in walls)
+    assert all(x["evidence"][-1]["rule"] == "reading_agent_hull" and x["evidence"][-1]["model"] == "m" and x["adjusted_by_ai"]["decision"] == "i4_p41" for x in walls)
+    rec = [c for c in b["completions"] if c["kind"] == "hull_wall"]
+    assert len(rec) == 1 and rec[0]["by"] == "reading_agent" and rec[0]["decision"] == "i4_p41" and rec[0]["round"] == 4 and rec[0]["label"] == "inferred"
+    rooms = [r for r in b["rooms"] if r["level_id"] == "L0"]
+    assert len(rooms) == 1 and rooms[0]["label_raw"] == "ALPHA" and 30.0 < rooms[0]["area_computed"] < 40.0 and rooms[0]["made_by"] == "i4_p41"
+    assert out["changed"]["walls"] == [x["id"] for x in walls] and out["changed"]["rooms"] == [rooms[0]["id"]]
+    from wenart.schema import contracts as K
+
+    assert K.check_completions(b) == [], K.check_completions(b)
+    assert K.check_agent_hulls(b) == []
+    bad = copy.deepcopy(b)
+    bad["completions"][-1].pop("decision")
+    assert K.check_agent_hulls(bad), "a hull the reader made names its decision"
+
+
+def test_s6_cause1_the_round_trip_the_next_packet_measures_the_same_verdict():
+    """verify measures, apply applies, the next packet's reading holds the result, verify measures again: nothing is left to close, the same decision
+    is confirmed (the same function on both sides: CLAUDE.md UL823)."""
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    b = _hull_building()
+    p = AB._p()
+    first = AH.measure(b, "L0", p)
+    assert len(first["gaps"]) == 1 and first["gaps"][0]["kind"] == "corner"
+    out1 = AH.apply_hull(b, _hull_dec(), p)
+    assert out1["outcome"] == "applied"
+    again = AH.measure(b, "L0", p)
+    assert again["gaps"] == [], "the hull is closed: the next measure finds nothing"
+    out2 = AH.apply_hull(b, _hull_dec(), p)
+    assert out2["outcome"] == "confirmed" and not out2.get("changed", {}).get("walls"), out2
+    assert len([x for x in b["walls"] if "_f1_" in x["id"]]) == 2 and len(b["rooms"]) == 1, "idempotent: nothing is built twice"
+
+
+def test_s6_cause1_a_pier_a_decision_laid_on_a_wall_end_is_no_column_and_no_recess():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    b = _hull_building(pier=True)
+    p = AB._p()
+    m = AH.measure(b, "L0", p)
+    assert len(m["gaps"]) == 1, (m["gaps"], m["rejected"])
+    from wenart.blender.complete import hulls as HU
+
+    assert HU.gaps(b, None, None, ["L0"]) == [], "the build's own rule (no made_ok) still reads none of those walls as the building's edge"
+
+
+def test_s6_cause1_a_face_that_holds_two_names_is_left_to_a_room_add():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+
+    b = _hull_building(two_names=True)
+    out = AH.apply_hull(b, _hull_dec(), AB._p())
+    assert out["outcome"] == "applied" and not b["rooms"] and len(b["walls"]) == 6, "the walls close; no room is guessed between two names"
+    assert any("other names" in x["why"] for x in out["changed"]["labels_left"]), out["changed"]["labels_left"]
+
+
+def test_s6_cause1_no_closure_without_a_room_or_label_behind_it_and_a_hull_completion_is_no_longer_only_recorded():
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import agent_hull as AH
+    from wenart.reading_agent import order as OD
+    from wenart.reading_agent import verify as VF
+
+    b = _hull_building()
+    b["levels"][0]["reading_places"] = []
+    m = AH.measure(b, "L0", AB._p())
+    assert m["gaps"] == [] and any("no room lies behind" in r["reason"] for r in m["rejected"]), m
+    eff = {"op": "completion", "completion": "hull_wall", "level": "L0", "target": "L0"}
+    assert VF.recorded_only(eff) is False
+    assert VF.recorded_only({"op": "completion", "completion": "roof_flat"}) is True, "the other completions are still the planner's"
+    assert OD.tier_of_effect(eff) == OD.HULL_TIER and 1 < OD.HULL_TIER < 2, "after every wall, before a room or an opening"
+    assert OD.tier_of_rec({"kind": "completion", "points_at": ["L0"], "answer": {"completion": "hull_wall"}}, lambda ref: False) == OD.HULL_TIER
+
+
+def test_s6_thresholds_are_named_in_the_yaml_and_the_builtin():
+    from pathlib import Path
+
+    import yaml
+
+    from wenart.blender import complete as C
+    from wenart.reading_agent import BUILTIN
+
+    data = yaml.safe_load((Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    for k in ("tag_span_slack_m", "room_face_gap_m"):
+        assert data["reading_agent"][k] == BUILTIN[k], k
+    assert data["complete"]["hull_label_m"] == C.BUILTIN["hull_label_m"]

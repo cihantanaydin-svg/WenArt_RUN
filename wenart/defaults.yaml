@@ -239,6 +239,7 @@ complete:
   hull_back_m: 0.30                # ... a parallel wall within this of the new line (over half of it) already backs the facade
   hull_room_m: 0.60                # ... a longer closure needs a room (not open-air) within this of it: a wall closes something
   hull_recess_m: 0.30              # ... another wall ending this close to the line, inside its span, makes it a recess mouth: kept open
+  hull_label_m: 4.0                # round S6: with the reader's applied hull completion, a room label that lies in no closed face counts as the room behind a closure when it lies this close to its line (the caller then measures that the face closes)
   landing_depth_m: 1.20            # f1_door_landing: the landing outside a door that steps onto nothing is this deep ...
   landing_side_m: 0.30             # ... the door's width plus this on each side wide ...
   landing_min_m2: 0.60             # ... and is not built when the free ground outside holds less than this

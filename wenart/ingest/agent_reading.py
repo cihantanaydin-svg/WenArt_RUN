@@ -1065,6 +1065,12 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(retype_opening(building, dec, p))
             elif op == "stair_route":
                 outs.append(turn_stair(building, dec, p, warn))
+            elif op == "completion" and (dec.get("effect") or {}).get("completion") == "hull_wall":
+                # round S6 (cause 1): the reader's hull completion is APPLIED (it was recorded only): ``agent_hull``
+                from wenart.ingest import agent_hull as AH
+                from wenart.ingest import agent_build as AB
+
+                outs.append(AH.apply_hull(building, dec, AB._p(), decisions))
             elif op == "completion":
                 comp.append(dec)
             elif op == "line_role":
