@@ -45,7 +45,10 @@ B = dict(w=1400.0, d=800.0, ground=90, typical=104)      # block B: a 14 x 8 m p
 
 
 # ------------------------------------------------------------------------------------------------ a generated drawing
-def _plan(msp, origin, title, block, dims, tag=True, table=True):
+LABELS = (('SALON', 0.25, 0.5), ('ODA', 0.75, 0.5))      # the room labels of a generated plan: name, share of its width, of its depth
+
+
+def _plan(msp, origin, title, block, dims, tag=True, table=True, labels=LABELS):
     ox, oy = origin
     w, d, o = dims["w"], dims["d"], 20.0
     _rect(msp, ox, oy, ox + w, oy + o, "DUVAR", hatch=True)
@@ -53,9 +56,8 @@ def _plan(msp, origin, title, block, dims, tag=True, table=True):
     _rect(msp, ox, oy + o, ox + o, oy + d - o, "DUVAR", hatch=True)
     _rect(msp, ox + w - o, oy + o, ox + w, oy + d - o, "DUVAR", hatch=True)
     _rect(msp, ox + w / 2 - 5, oy + o, ox + w / 2 + 5, oy + d - o, "DUVAR", hatch=True)
-    for i, name in enumerate(("SALON", "ODA")):
-        msp.add_mtext(f"{name}\\P30.0M2", dxfattribs={"insert": (ox + w * (0.25 + 0.5 * i), oy + d / 2), "char_height": 15,
-                                                      "layer": "0"})
+    for name, fx, fy in labels:
+        msp.add_mtext(f"{name}\\P30.0M2", dxfattribs={"insert": (ox + w * fx, oy + d * fy), "char_height": 15, "layer": "0"})
     msp.add_blockref("KAPI", (ox + 200, oy + d - o - 100), dxfattribs={"layer": "KAPI"})
     msp.add_blockref("MERDIVEN", (ox + w - 180, oy + 100), dxfattribs={"layer": "MERDIVEN"})
     if title:
@@ -494,3 +496,65 @@ def test_the_contract_checks_the_merged_the_moved_the_undecided_and_the_agents_m
     problems = "\n".join(CT.check_blocks(bad))
     for key in ("model and the round", "merged/0", "levels_moved/0", "undecided", "blocks/0"):
         assert key in problems, (key, problems)
+
+
+# ------------------------------------------------------------------------------- the representative copy and its labels
+def copies_project(tmp_path, lower, upper, name="c"):
+    """One block of two copies of one typical floor, the 1st storey with the room labels ``lower``, the 3rd with ``upper``."""
+    return project(tmp_path, [("ZEMİN KAT PLANI", "A", A, (500, 2500), True, True), ("1. KAT PLANI", "A", A, (2500, 2500), True, True, lower),
+                              ("2. KAT PLANI", "B", B, (500, 800)), ("3. KAT PLANI", "A", A, (2500, 800), True, True, upper)], None, name)
+
+
+def test_the_representative_copy_is_the_one_with_the_most_labelled_rooms(tmp_path):
+    from wenart.ingest import pipeline as P
+
+    d = copies_project(tmp_path, LABELS, ())              # the lower copy is labelled, the higher one is not
+    doc = SH.run(d, tmp_path / "out_c", no_ai=True).doc
+    rec = doc["blocks"]
+    assert rec["built"] == "A" and rec["typical"][0]["region"] == "r2" and rec["typical"][0]["merged"] == ["r4"]   # not the highest
+    assert use_of(doc)["r4"][0] == "ignored" and use_of(doc)["r2"][0] == "read"
+    out = tmp_path / "pipe_c"
+    out.mkdir()
+    P.run_project(d, out, no_ai=True)
+    b = json.loads((out / "building.json").read_text(encoding="utf-8"))
+    named = {lv: sorted({r["label"] for r in b["rooms"] if r["level_id"] == lv and r.get("label")}) for lv in ("L1", "L2", "L3")}
+    assert all(any("alon" in x or "ALON" in x for x in names) for names in named.values()), named   # the labels reach every storey
+    assert CT.check_building(b) == [] and CT.check_blocks(b["level_inference"]["storeys"]["blocks"]) == []
+
+
+def test_the_labels_of_a_copy_are_carried_into_the_representative_where_it_lacks_them(tmp_path):
+    from wenart.ingest import pipeline as P
+
+    lower = (("SALON", 0.25, 0.5), ("MUTFAK", 0.75, 0.5))                 # the lower copy names the right-hand room, the higher one does not
+    upper = (("SALON", 0.25, 0.5), ("BANYO", 0.25, 0.85))                 # a tie in labels: the highest copy is the representative
+    d = copies_project(tmp_path, lower, upper, "c2")
+    doc = SH.run(d, tmp_path / "out_c2", no_ai=True).doc
+    region = next(r for r in doc["regions"] if r["id"] == "r4")
+    carried = region["carried_texts"]
+    assert [c["text"].split()[0] for c in carried] == ["MUTFAK"]     # only what the representative lacks (its SALON is its own)
+    c = carried[0]
+    assert c["from_region"] == "r2" and c["into_region"] == "r4" and c["method"] == "copy_plan" and c["label"] == "inferred"
+    assert c["evidence"]["source_plan"] == "r2" and c["evidence"]["method"] == "inferred"
+    assert CT.check_carried_texts(carried) == []
+    box = region["box"]
+    assert box[0] <= c["box"][0] and c["box"][2] <= box[2] and box[1] <= c["box"][1] and c["box"][3] <= box[3]   # in its own frame
+    assert doc["blocks"]["typical"][0]["carried_labels"][0]["from_region"] == "r2"
+    assert "carried" in doc["blocks"]["typical"][0]["reason"] and CT.check_blocks(doc["blocks"]) == []
+    out = tmp_path / "pipe_c2"
+    out.mkdir()
+    P.run_project(d, out, no_ai=True)
+    b = json.loads((out / "building.json").read_text(encoding="utf-8"))
+    assert any("carried from r2" in w for w in b.get("warnings") or [])
+    for lv in ("L1", "L2", "L3"):                                          # the carried name reaches every storey of the typical floor
+        assert any("utfak" in (r.get("label") or "").lower() for r in b["rooms"] if r["level_id"] == lv), \
+            (lv, [r.get("label") for r in b["rooms"] if r["level_id"] == lv])
+
+
+def test_a_carried_label_record_the_contract_refuses_is_named():
+    good = {"id": "copy_plan:r1:T1", "text": "MUTFAK", "box": [0.0, 0.0, 1.0, 0.2], "height": 0.15, "rotation_deg": 0.0,
+            "from_region": "r1", "from_entity": "T1", "into_region": "r3", "method": "copy_plan", "label": "inferred",
+            "evidence": {"method": "inferred", "source_plan": "r1"}}
+    assert CT.check_carried_texts([good]) == []
+    bad = dict(good, method="vector", evidence={"method": "vector"}, box=[0.0, 1.0])
+    problems = "\n".join(CT.check_carried_texts([bad]))
+    assert "box" in problems and "copy_plan" in problems and "source plan" in problems

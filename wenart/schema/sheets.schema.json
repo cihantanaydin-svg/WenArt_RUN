@@ -171,6 +171,7 @@
         }},
         "use": {"enum": ["read", "heights", "exterior", "ignored"], "description": "read = a plan region the pipeline reads as a page record; heights = a section (or elevation) for the heights; exterior = elevation / roof plan / site plan evidence; ignored = title block, legend, detail, 3D view, other"},
         "ignored_reason": {"type": ["string", "null"]},
+        "carried_texts": {"type": "array", "items": {"type": "object"}},
         "conflicts": {"type": "array", "items": {"type": "string"}, "description": "Conflict ids that name this region"},
         "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
       }

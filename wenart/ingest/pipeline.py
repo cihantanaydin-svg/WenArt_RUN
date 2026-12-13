@@ -2356,6 +2356,18 @@ def _extract_generic(record: PageRecord, out_dir: Path, answers, no_ai: bool,
             page = dxf_generic.read_page(record.source_path, record.file, region_box=record.region_box,
                                          units_to_m_override=record.units_override)
     record.generic_page = None                   # the page model is large; the extraction keeps what is needed
+    if getattr(record, "carried_texts", None):
+        # 13 Dec 2026 (structure round S1): the room labels of the copies a typical floor plan stands for, where the plan
+        # itself has none (``sheets.blocks.carry_labels``): inferred, method copy_plan, with the source plan
+        from wenart.ingest.generic.model import TextRun
+
+        for c in record.carried_texts:
+            page.texts.append(TextRun(id=c["id"], text=c["text"], box=tuple(c["box"]), height=float(c["height"]),
+                                      rotation_deg=float(c.get("rotation_deg") or 0.0), source="vector",
+                                      evidence=[dict(c.get("evidence") or {}, file=record.file)]))
+        if build is not None:
+            build.warn(f"{record.file} {record.region_id}: {len(record.carried_texts)} room label(s) carried from "
+                       f"{', '.join(sorted({c['from_region'] for c in record.carried_texts}))} (copy_plan, inferred)")
     # Round A (4 Dec 2026): the strokes on layers that say nothing ("0", none, pen numbers) get a role from their
     # geometry in a pseudo-layer '<layer>§<role>' the layer-role rules read (``stroke_roles``; named layers untouched;
     # a page mostly on named layers is returned as it is)

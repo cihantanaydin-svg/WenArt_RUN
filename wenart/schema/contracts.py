@@ -988,6 +988,31 @@ def check_anchor_effect(e: dict, where: str) -> list:
 BLOCK_DECIDED_BY = ("title", "code", "agent", "undecided")
 
 
+def check_carried_texts(texts, where: str = "carried_texts") -> list:
+    """The room labels a typical floor plan region carries from its copies (``sheets.json`` ``regions[].carried_texts``, written by
+    ``sheets.blocks.carry_labels``, read by ``ingest.pipeline._extract_generic``): each has a text, a box in the region's own
+    units, a height, the plan and the entity it comes from, method ``copy_plan``, label ``inferred`` and an evidence with the
+    source plan (S1, 13 Dec 2026)."""
+    out = []
+    for i, c in enumerate(texts or []):
+        w = f"{where}/{i}"
+        if not isinstance(c, dict):
+            out.append(f"{w}: not a record")
+            continue
+        box = c.get("box")
+        if not (_text(c.get("id")) and _text(c.get("text")) and isinstance(box, list) and len(box) == 4
+                and all(_num(v) for v in box) and _num(c.get("height")) and c.get("height") > 0):
+            out.append(f"{w}: needs an id, a text, a box of four numbers and a height")
+        if not (_text(c.get("from_region")) and _text(c.get("from_entity")) and _text(c.get("into_region"))):
+            out.append(f"{w}: needs the plan and the entity it comes from and the plan it goes into")
+        if c.get("method") != "copy_plan" or c.get("label") != "inferred":
+            out.append(f"{w}: method copy_plan and label inferred are required")
+        ev = c.get("evidence")
+        if not (isinstance(ev, dict) and ev.get("method") == "inferred" and ev.get("source_plan") == c.get("from_region")):
+            out.append(f"{w}: the evidence is an inferred record naming the source plan")
+    return out
+
+
 def check_blocks(rec, where: str = "blocks") -> list:
     """The record of ``wenart.sheets.blocks.resolve`` (round S1, 13 Dec 2026; ``sheets.json`` ``blocks``, ``building.json``
     ``level_inference.storeys.blocks``; None = the drawing names no two blocks). Consumers: the storeys stage (``levels_count``),
@@ -1060,6 +1085,12 @@ def check_blocks(rec, where: str = "blocks") -> list:
         if not (isinstance(b, dict) and b.get("tag") in tags and isinstance(b.get("plans"), list)
                 and all(r in regions for r in b["plans"])):
             out.append(f"{where}/blocks/{i}: needs a tag and plans that are among the plans")
+    for i, t in enumerate(rec.get("typical") or []):
+        for j, c in enumerate(t.get("carried_labels") or [] if isinstance(t, dict) else []):
+            if not (isinstance(c, dict) and _text(c.get("text")) and c.get("method") == "copy_plan"
+                    and c.get("into_region") == t.get("region") and c.get("from_region") in (t.get("merged") or [])):
+                out.append(f"{where}/typical/{i}/carried_labels/{j}: needs a text, method copy_plan, the plan it goes into and "
+                           f"a merged copy it comes from")
     for i, t in enumerate(rec.get("typical") or []):
         if not (isinstance(t, dict) and _text(t.get("region")) and isinstance(t.get("orders"), list) and t["orders"]
                 and _text(t.get("reason"))):

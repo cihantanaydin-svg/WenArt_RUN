@@ -13782,21 +13782,31 @@ before (no record). The open point `N1b:block` (major) is the architect's questi
 `build_block`, key in `architect_answers.json`); the brief's `plan_levels` stays a brief input and is asked again where it contradicts
 the block evidence (conflict `other`, warning, the question's text).
 
+Representative copy (13 Dec 2026, from the S4 review): of the copies of one typical floor the representative is the plan with the most labelled
+rooms (`blocks.room_texts`: the reading's own room-name test; ties: the highest), not always the highest, so the labels are not lost when the
+labelled copy is a lower one (an ignored plan never reaches the rooms). The room labels of the other copies that the representative lacks are
+carried into it (`blocks.carry_labels`: the outline fit of the copy on the representative, a label lands inside its outline and is carried only
+where the representative labels no room within `carry_near_m` = 1.5 m): `regions[].carried_texts` of `sheets.json` (text, box in the region's
+units, `from_region`, `from_entity`, `method: copy_plan`, `label: inferred`, evidence with `source_plan`), read by `pipeline._extract_generic`
+as extra texts of the page (a warning names the source plan); the run's record lists `carried_labels` and its reason. Contracts:
+`check_carried_texts`, `check_blocks` (`typical[].carried_labels`). real19: r6 and r4 carry the same labels, nothing is carried, 22 rooms on L1-L3
+as before.
+
 **Files.** `wenart/sheets/blocks.py` (new; the title words are `textfold.BLOCK_TITLE_WORDS`, the typical floor's name is `storeys.typical_name`, one `OTHER_BLOCK` constant), `wenart/sheets/storeys.py` (`evidence_texts` leaves the texts of a plan of another block out, the
 `plan_levels` rung, `infer(..., blocks=)`), `wenart/sheets/__init__.py` (the call, `sheets.json` `blocks`, `multi_region`),
 `wenart/sheets/report.py`, `wenart/reading_check/__init__.py` (`block_findings`, the blocks section of `inferred_lines`),
-`wenart/ingest/completion.py` (`summary` carries the record; the storeys record is kept whenever a block record exists), `wenart/textfold.py`, `wenart/schema/contracts.py` (`check_blocks`, in `check_building`),
+`wenart/ingest/completion.py` (`summary` carries the record; the storeys record is kept whenever a block record exists), `wenart/textfold.py`, `wenart/sheets/model.py` (`Region.carried_texts`), `wenart/ingest/classify.py` and `pipeline.py` (the carried texts reach the page), `sheets.schema.json` (`carried_texts`), `wenart/schema/contracts.py` (`check_blocks`, in `check_building`),
 `wenart/schema/sheets.schema.json`, `wenart/blender/architect_storeys.py`, `architect_actions.py`, `architect.py` (N1b),
 `wenart/brief.py` and `wenart/defaults.yaml` (`brief.blocks.build`, the thresholds `block_reading:`, pinned equal to
 `blocks.BUILTIN` by a test), `tests/test_brief.py` (the assumed keys list gets `blocks.build`).
 
-**Tests.** `tests/test_roundS1_blocks_20261213.py`, 51 (37 + 12 of review pass 1 + 2 of pass 2: a plan that fits no block is left out and its storey repeated, the brief keeps it, the building's L0 has no overhang; the ground plan against the other block's typical area, the real19-shaped undecided ground plan, RC6 major and the question, `BINA H=12.50` / `BINA : 4 KATLI` / `BLOK 20 CM` are no titles, the shared word table, the contract's merged / moved / undecided / agent checks): generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
+**Tests.** `tests/test_roundS1_blocks_20261213.py`, 54 (37 + 12 of review pass 1 + 2 of pass 2 + 3 of the representative copy: the labelled lower copy represents the run and its labels reach L1-L3, a label the representative lacks is carried with its source plan and reaches every storey, the carried-label contract; a plan that fits no block is left out and its storey repeated, the brief keeps it, the building's L0 has no overhang; the ground plan against the other block's typical area, the real19-shaped undecided ground plan, RC6 major and the question, `BINA H=12.50` / `BINA : 4 KATLI` / `BLOK 20 CM` are no titles, the shared word table, the contract's merged / moved / undecided / agent checks): generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
 no project word): the block titles in 6 languages and what is no title; the plans of two blocks not stacked; the missing storey repeats the
 typical floor and the count stays 4; the brief's and the architect's choice; the copies merge, the ground plan never; a plan with no title
 takes its block by area, an odd plan stays undecided and kept; one block or none reads as before; the pipeline's building (every upper
 storey the same outline, the record keeps `check_building`), the self-check lines and the report; the contract refuses a record that hides a
 decision; N1b asked and answered; the thresholds equal `defaults.yaml`. Fail on `54d4743e`: the generated drawing there builds L0 14.0 m wide, L1 10.0, L2 14.0,
-L3 10.0 (the jagged stack) and has no record. Pass here: 51. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
+L3 10.0 (the jagged stack) and has no record. Pass here: 54. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
 `test_sheets_stage|pipeline|classify`, `test_roundS1_storey_twice`, `test_architect`, `test_reading_check_20261102|wiring_20261105`, `test_m10_contracts`.
 
 **Measured on real19 (the sheets stage + ingest, the outlines of walls + rooms, `outl.py`).**

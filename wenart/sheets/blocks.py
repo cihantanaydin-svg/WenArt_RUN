@@ -39,6 +39,7 @@ words of the languages the pipeline reads (the way ``storeys.AREA_WORDS`` lists 
 from __future__ import annotations
 
 import copy
+import math
 import re
 from typing import Callable, Optional
 
@@ -60,6 +61,7 @@ BUILTIN = {
     "size_match": 0.10,           # a plan's outline sides within this share of a titled plan of the block are that block's
     "copy_rms_m": 0.15,           # two plans of one block whose outlines fit within this RMS ...
     "copy_inside": 0.95,          # ... with this share of one over the other are copies of one typical floor
+    "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
 _LETTER_TAG = r"[A-Z]\d{0,2}"
@@ -274,6 +276,68 @@ def _copies(a, b, p: dict) -> Optional[dict]:
     return dict(rec, copy=ok)
 
 
+def room_texts(r) -> list:
+    """The room-name texts (``Txt``) of a plan: its labelled rooms (``generic.labels.room_name_runs``, the reading's own test)
+    (pure; a plan without texts has none)."""
+    texts = getattr(r, "texts", None)
+    if not texts:
+        return []
+    try:
+        from wenart.ingest.generic import labels as GL
+        from wenart.sheets import classify as CL
+
+        keep = {t.id for t in GL.room_name_runs(CL.text_runs(r))}
+    except (AttributeError, ImportError):
+        return []
+    return [t for t in texts if t.id in keep]
+
+
+def carry_labels(rep, others: list, p: dict) -> list:
+    """``[{id, text, box, height, rotation_deg, from_region, from_entity, into_region, method, label, reason, evidence}]``
+    (in place: ``rep.carried_texts``): the room labels of the copies ``others`` that the representative plan ``rep`` lacks,
+    carried into ``rep``'s own drawing frame (the outline fit of the copy on ``rep``, ``register.fit_ring``) so the reading
+    names the rooms of every storey the typical floor stands for. A label is carried only where it lands inside ``rep``'s
+    outline and ``rep`` labels no room within ``carry_near_m`` of it (``rep``'s own label wins). ``inferred``, method
+    ``copy_plan``, with the source plan (pure otherwise)."""
+    from shapely.geometry import Point
+    from wenart.sheets import register as RG
+
+    out: list = []
+    mpu_r = getattr(rep, "metres_per_unit", None)
+    ro = ST._outline_m(rep)
+    if not mpu_r or ro is None:
+        return out
+    have = [(t.point[0] * mpu_r, t.point[1] * mpu_r) for t in room_texts(rep)]
+    inside = ro.buffer(0.1)
+    for m in others:
+        mpu_m, mo = getattr(m, "metres_per_unit", None), ST._outline_m(m)
+        texts = room_texts(m)
+        if not texts or not mpu_m or mo is None:
+            continue
+        fit = RG.fit_ring(mo, ro)
+        rot, (dx, dy) = RG._rot(fit["rotation_deg"]), fit["shift"]
+        k = mpu_m / mpu_r
+        for t in texts:
+            x, y = rot @ [t.point[0] * mpu_m, t.point[1] * mpu_m]
+            x, y = float(x) + dx, float(y) + dy
+            if not inside.contains(Point(x, y)) or any(math.hypot(x - hx, y - hy) <= p["carry_near_m"] for hx, hy in have):
+                continue
+            ux, uy = x / mpu_r, y / mpu_r
+            hw, hh = (t.box[2] - t.box[0]) * k / 2.0, (t.box[3] - t.box[1]) * k / 2.0
+            if fit["rotation_deg"] % 180.0 == 90.0:
+                hw, hh = hh, hw
+            have.append((x, y))
+            out.append({"id": f"copy_plan:{m.id}:{t.id}", "text": t.text, "box": [round(v, 3) for v in (ux - hw, uy - hh, ux + hw, uy + hh)],
+                        "height": round(float(t.height) * k, 4), "rotation_deg": round((t.rotation_deg + fit["rotation_deg"]) % 360.0, 2),
+                        "from_region": m.id, "from_entity": t.id, "into_region": rep.id, "method": "copy_plan", "label": "inferred",
+                        "reason": (f"{rep.id} labels no room here and its copy {m.id} (outline RMS {fit['rms_m']} m) labels "
+                                   f"'{t.text}': the label is carried into the typical floor"),
+                        "evidence": {"file": getattr(m, "file", None), "entity": t.id, "method": "inferred", "rule": "copy_plan",
+                                     "confidence": 0.6, "text": t.text, "source_plan": m.id}})
+    rep.carried_texts = out
+    return out
+
+
 def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = frozenset()) -> tuple:
     """``(runs, merged)`` (in place on the plans' levels): the kept plans of the built block grouped into typical floors. Plans
     whose outlines are copies of each other are one typical floor: the highest stands for the run of storeys they were drawn
@@ -297,12 +361,16 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
     merged, runs = [], []
     prev_top = None
     for g in groups:
-        rep = g[-1]
         lo = g[0].level["order"]
-        hi = rep.level["order"]
+        hi = max(m.level["order"] for m in g)
         if any(m.level.get("typical") for m in g):
             prev_top = max(prev_top or 0, hi)
             continue
+        # the representative copy is the one with the most labelled rooms (ties: the highest); the labels of the others are
+        # carried into it where it lacks them
+        rep = max(g, key=lambda m: (len(room_texts(m)), m.level["order"]))
+        others = [m for m in g if m is not rep]
+        carried = carry_labels(rep, others, p) if others else []
         if prev_top is not None and lo > prev_top + 1:
             lo = prev_top + 1                                   # the storeys no plan draws: the plan above stands for them
         elif prev_top is None and lo > 1:
@@ -317,15 +385,19 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
             rep.level.update(order=run[0], id=B.level_id(run[0]), label=labels[0],
                              typical={"label": typ_label, "orders": run, "ids": [B.level_id(o) for o in run],
                                       "labels": labels, "inferred": infer_ids, "how": "block",
-                                      "block": {"rule": RULE, "was": was, "merged": [m.id for m in g[:-1]]}})
+                                      "block": {"rule": RULE, "was": was, "merged": [m.id for m in others]}})
             runs.append({"region": rep.id, "orders": run, "level_ids": [B.level_id(o) for o in run], "inferred": infer_ids,
-                         "merged": [m.id for m in g[:-1]],
+                         "merged": [m.id for m in others],
+                         "carried_labels": [{"text": c["text"], "from_region": c["from_region"], "into_region": c["into_region"],
+                                             "method": c["method"]} for c in carried],
                          "reason": (f"{rep.id} stands for {', '.join(B.level_id(o) for o in run)}: "
-                                    + (f"{', '.join(m.id for m in g[:-1])} repeat{'s' if len(g) == 2 else ''} it (outlines fit "
+                                    + (f"{', '.join(m.id for m in others)} repeat{'s' if len(g) == 2 else ''} it (outlines fit "
                                        f"within {p['copy_rms_m']} m, {p['copy_inside'] * 100:.0f} % inside); " if len(g) > 1 else "")
                                     + (f"{', '.join(infer_ids)} {'has' if len(infer_ids) == 1 else 'have'} no plan of this block: the typical floor is repeated"
-                                       if infer_ids else "every storey of the run is drawn"))})
-        for m in g[:-1]:
+                                       if infer_ids else "every storey of the run is drawn")
+                                    + (f"; {len(carried)} room label(s) of {', '.join(sorted({c['from_region'] for c in carried}))} "
+                                       f"carried into {rep.id} (copy_plan, inferred)" if carried else ""))})
+        for m in others:
             m.use, m.ignored_reason = "ignored", f"repeats {rep.id}: the same block and a matching outline (one typical floor)"
             merged.append({"region": m.id, "into": rep.id, "level_id": B.level_id(m.level["order"])})
         prev_top = hi

@@ -330,6 +330,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir)
     from wenart.schema import contracts as CT
     CT.enforce(CT.check_blocks(blocks_json), "sheets: the block record")
+    CT.enforce([x for r in regions for x in CT.check_carried_texts(getattr(r, "carried_texts", None), f"{r.id}/carried_texts")],
+               "sheets: the labels a typical floor plan carries")
     # 6 Dec 2026 (round S1, real14: '(+21.50) TERAS KAT PLANI' and '(+24.00) TERAS KAT PLANI' became one level): plans of
     # one label whose level marks are a storey apart are two storeys (wenart/sheets/copies.py)
     from wenart.sheets import copies as CP
@@ -823,6 +825,7 @@ def region_json(r: Region) -> dict:
         "variant_slug": r.variant_slug, "variant_gloss": r.variant_gloss, "ai": r.ai, "metres_per_unit": mpu,
         "transform_to_building": r.transform_to_building, "registration": r.registration, "use": r.use,
         "ignored_reason": r.ignored_reason, "evidence": r.evidence, "conflicts": r.conflicts,
+        **({"carried_texts": r.carried_texts} if getattr(r, "carried_texts", None) else {}),
     }
 
 
