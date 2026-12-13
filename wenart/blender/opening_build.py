@@ -43,12 +43,41 @@ GLASS_WORDS = ("glass", "glas", "glazing", "pane", "vidro", "vitre", "cam_", "ca
                "window_glass")
 METAL_WORDS = ("metal", "chrome", "steel", "inox", "alu", "brass", "handle", "knob", "lock", "hinge")
 HARDWARE_WORDS = ("handle", "knob", "lock", "hinge", "lever", "pull", "bolt", "letter", "hardware", "screw")
+HARDWARE_SHORT = 4                 # a hardware word this short or shorter ("lock", "knob") matches a whole name token only
 HARDWARE_MAX_SHARE = 0.05          # a metal over this share of the model's surface is a frame: it takes the finish
 TWIN_TOL_M = 0.001                 # a face this near a glass face, turned the other way, is that pane's back
 OUTSIDE_SET_M = 0.04
 WALL_GAP_M = 0.02
 STRETCH_TOL = 0.30                 # |log(width scale / height scale)| a library fit may carry (opening_models.ASPECT_TOL
                                    # 0.25 plus a margin: the plan's own fit always passes)
+
+
+def name_tokens(name: str) -> list[str]:
+    """The lower-case word tokens of a material name (split on anything but letters and on camel-case humps: "Door_HandleBase.001"
+    -> door, handle, base; "DOORHANDLE" stays one token) (pure)."""
+    return [x.lower() for x in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])", str(name or ""))]
+
+
+# a short hardware word also makes a compound token: "doorlock", "lockplate", "bolts" (never "block", "clock")
+HARDWARE_PREFIXES = ("door", "window", "sash", "patio", "gate", "pad", "dead", "cabinet", "drawer", "night", "latch")
+HARDWARE_SUFFIXES = ("plate", "base", "rose", "set", "body", "case", "cover", "bar", "rod", "pull", "side", "part")
+
+
+def _short_match(word: str, tok: str) -> bool:
+    if tok in (word, word + "s"):
+        return True
+    if tok.startswith(word) and tok[len(word):].rstrip("s") in HARDWARE_SUFFIXES:
+        return True
+    return tok.endswith(word) and tok[: -len(word)] in HARDWARE_PREFIXES
+
+
+def hardware_named(name: str) -> list[str]:
+    """The ``HARDWARE_WORDS`` a material name carries (pure): a long word (over ``HARDWARE_SHORT`` letters) anywhere in a token
+    ("DoorHandle", "DOORHANDLE"); a short one ("lock", "knob", "pull", "bolt") as a whole token, its plural, or a compound with a
+    door-part word ("doorlock", "lockplate"), so "Block_wall" and "Clock" are no lock."""
+    tokens = name_tokens(name)
+    return [w for w in HARDWARE_WORDS
+            if any((_short_match(w, tok) if len(w) <= HARDWARE_SHORT else w in tok) for tok in tokens)]
 
 
 def _principled(mat):
@@ -75,9 +104,13 @@ def glass_named(name: str) -> bool:
     return re.search(r"pane(?!l)", low) is not None
 
 
-def is_glass(mat) -> bool:
-    """A model material that is glass: by name (``glass_named``), or a principled shader with transmission > 0.5 or
-    alpha < 0.7."""
+def is_glass(mat, frame: bool = False) -> bool:
+    """A model material that is glass: by name (``glass_named``), or a principled shader with transmission over
+    ``finishes.glass_transmission_min`` (0.5) or alpha under ``glass_alpha_max`` (0.7). ``frame`` (a window or a glazed door,
+    looks round L4): a frosted or tinted pane counts too (transmission over ``frame_glass_transmission_min`` or alpha under
+    ``frame_glass_alpha_max``)."""
+    from wenart.blender import finish_rules as FR
+
     if mat is None:
         return False
     if glass_named(mat.name):
@@ -87,7 +120,21 @@ def is_glass(mat) -> bool:
         return False
     trans = _value(node, "Transmission Weight", "Transmission")
     alpha = _value(node, "Alpha")
-    return (trans is not None and trans > 0.5) or (alpha is not None and alpha < 0.7)
+    t_min = FR.value("frame_glass_transmission_min" if frame else "glass_transmission_min")
+    a_max = FR.value("frame_glass_alpha_max" if frame else "glass_alpha_max")
+    return (trans is not None and trans > t_min) or (alpha is not None and alpha < a_max)
+
+
+def frosted(mat) -> Optional[str]:
+    """``"satin"`` when a glass slot found only by the window rule (``is_glass(frame=True)`` but not ``is_glass``) is rough
+    (``frame_glass_satin_roughness_min``), ``"clear"`` when it is smooth, None for a slot that is not frosted glass (pure)."""
+    from wenart.blender import finish_rules as FR
+
+    if mat is None or is_glass(mat) or not is_glass(mat, frame=True):
+        return None
+    node = _principled(mat)
+    rough = _value(node, "Roughness") if node is not None else None
+    return "satin" if rough is not None and rough >= FR.value("frame_glass_satin_roughness_min") else "clear"
 
 
 def has_image(mat) -> bool:
@@ -105,29 +152,67 @@ def is_metal(mat) -> bool:
     return metallic is not None and metallic > 0.5
 
 
-def is_hardware(mat, share: float | None = None) -> bool:
+def is_hardware(mat, share: float | None = None, by_name_only: bool = False) -> bool:
     """A metal the style's finish leaves as it is: named like hardware (``HARDWARE_WORDS``), or a metal covering at
-    most ``HARDWARE_MAX_SHARE`` of the model's surface (``share`` None: every metal, the rule before 26 Oct 2026)."""
+    most ``HARDWARE_MAX_SHARE`` of the model's surface (``share`` None: every metal, the rule before 26 Oct 2026).
+
+    13 Dec 2026 (looks round L4, ``by_name_only``): for the frame of a window or a glazed door a slot is hardware only
+    when it is NAMED so (a handle, a hinge, a lock ...). A small metal slot with another name is a sash or a mullion:
+    HSSD windows carry their sash and mullion as an untextured metal slot of a few percent of the surface, which the
+    share rule kept white while the frame slot was repainted anthracite."""
+    if by_name_only:
+        return bool(hardware_named(getattr(mat, "name", "")))
     if not is_metal(mat):
         return False
-    if any(w in mat.name.lower() for w in HARDWARE_WORDS):
+    if hardware_named(mat.name):
         return True
     return share is None or share <= HARDWARE_MAX_SHARE
 
 
-def material_map(materials, glass, look, shares=None):
+def material_map(materials, glass, look, shares=None, frame_slots: bool = False, satin=None):
     """The model's materials as built: glass -> the scene glass; metal hardware keeps its own; every other material
     -> the style's ``look`` (26 Oct 2026: textured frames and leaves and large metals too, when ``shares``, the
-    ``material_shares`` of the model, are given; without them plain non-metal materials only, as before)."""
+    ``material_shares`` of the model, are given; without them plain non-metal materials only, as before).
+    ``frame_slots`` (13 Dec 2026, looks round L4: a window or a glazed door): hardware is a slot named so only
+    (``is_hardware(by_name_only)``), every other non-glass slot is the frame, the sash or a mullion; a frosted or tinted pane
+    (``is_glass(frame=True)``) is glass, the rough ones the ``satin`` glass when it is given."""
     out = []
     for i, m in enumerate(materials):
         share = None if shares is None else (shares[i] if i < len(shares) else 0.0)
         if is_glass(m):
             out.append(glass)
-        elif look is None or is_hardware(m, share) or (shares is None and has_image(m)):
+        elif frame_slots and is_glass(m, frame=True):
+            out.append(satin if satin is not None and frosted(m) == "satin" else glass)
+        elif look is None or is_hardware(m, share, frame_slots) or (shares is None and has_image(m)):
             out.append(m)
         else:
             out.append(look)
+    return out
+
+
+def slot_report(materials, built, look, shares=None, frame_slots: bool = False) -> list[dict]:
+    """One record per material slot of a library model: what it is and what was built for it (pure; looks round L4,
+    13 Dec 2026: "log the repainted slots per asset"). ``role``: ``glass`` (the scene glass), ``hardware`` (kept: named
+    like a handle, a hinge ...; or a small metal under the old share rule), ``frame`` (repainted in the style's finish) or
+    ``kept`` (no finish: the style names none). ``reason`` says why (``frame_slots``: the window rule, frosted panes are glass)."""
+    out = []
+    for i, (m, b) in enumerate(zip(materials, built)):
+        share = None if shares is None else (shares[i] if i < len(shares) else 0.0)
+        name = str(getattr(m, "name", ""))
+        if is_glass(m):
+            role, why = "glass", "recognised as glass by its name or its transmission/alpha, not by its index"
+        elif frame_slots and is_glass(m, frame=True):
+            role, why = "glass", f"a frosted or tinted pane (window rule: transmission/alpha), {frosted(m)} glass"
+        elif look is not None and b is look:
+            role, why = "frame", "non-glass slot: takes the style's frame finish"
+        elif look is None:
+            role, why = "kept", "the style names no finish"
+        else:
+            role = "hardware"
+            named = hardware_named(name)
+            why = f"named like hardware ({', '.join(named)})" if named else "a small metal slot"
+        out.append({"slot": name, "role": role, "share": None if share is None else round(float(share), 4),
+                    "repainted": bool(look is not None and b is look and m is not look), "reason": why})
     return out
 
 
@@ -528,9 +613,11 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
         warnings.append(f"{opening['id']}: library model {path.name} has no geometry; parametric opening")
         return []
     inside = bool(lib.get("inside"))
-    if (opening.get("type") != "door" or lib.get("category") in ("glazed_door", "terrace_door")
-            or (inside and lib.get("role") == "glazed")) \
-            and not any(is_glass(m) for m in model.get("materials") or []):
+    from wenart.blender import opening_models as OM
+
+    frame_kind = opening.get("type") != "door" or lib.get("category") in OM.GLAZED      # a window or a glazed door
+    if (frame_kind or (inside and lib.get("role") == "glazed")) \
+            and not any(is_glass(m, frame=frame_kind) for m in model.get("materials") or []):
         # 25 Oct 2026: a window whose panes are an opaque picture of glass shuts the daylight out (real04's
         # "Window1 1": the south rooms went +4..+7 EV darker); the parametric window has real glass
         warnings.append(f"{opening['id']}: library model {path.name} has no see-through glass; parametric opening")
@@ -553,7 +640,7 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
     rot = front_rotation_deg(outward)
     kind = "door" if opening["type"] == "door" else "window"
     look = mats.get("leaf") if kind == "door" else mats.get("frame")
-    if lib.get("category") in ("glazed_door", "terrace_door"):
+    if lib.get("category") in OM.GLAZED:
         # 26 Oct 2026: a glazed door is joinery of the facade: the windows' frame finish
         look = mats.get("frame") or _window_finish(opening, ctx) or look
     # 26 Oct 2026: textured frames and large metals take the style's finish too; the opaque back of a pane is glass
@@ -573,7 +660,13 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
                                                                                        "satin_glass"))
     if satin:
         glass = ctx["library"].satin_glass()                 # UL191: narrow lites of an inside door: satin glass
-    materials = material_map(model["materials"], glass, look, shares)
+    # 13 Dec 2026 (looks round L4): a window's and a glazed door's every non-glass slot is the frame finish (sash and
+    # mullions too); a plain door keeps the share rule for its metal slots
+    from wenart.blender import finish_rules as FR
+
+    frame_slots = bool(FR.value("frame_hardware_by_name_only")) and (kind == "window" or lib.get("category") in OM.GLAZED)
+    lib_satin = ctx["library"].satin_glass() if frame_slots and hasattr(ctx.get("library"), "satin_glass") else None
+    materials = material_map(model["materials"], glass, look, shares, frame_slots, lib_satin)
     face_materials = list(model["face_materials"])
     if twins:
         if glass not in materials:
@@ -582,6 +675,11 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
         for k in twins:
             face_materials[k] = g
     repainted = sorted({m.name for m, b in zip(model["materials"], materials) if b is look and m is not look})
+    slots = slot_report(model["materials"], materials, look, shares, frame_slots)
+    if slots:                                   # the record's contract (wenart.schema.contracts.check_library_slots)
+        from wenart.schema import contracts as CT
+
+        CT.enforce(CT.check_library_slots(slots, str(opening.get("id"))), "library window/door slots")
     created = []
     (wx0, wy0), (wx1, wy1) = wall["start"][:2], wall["end"][:2]
     along = (wx1 - wx0, wy1 - wy0)
@@ -620,7 +718,8 @@ def build_library_opening(opening: dict, wall: dict, lib: dict, geo: dict, ctx: 
                                     "attribution": asset.get("attribution"), "category": lib.get("category"),
                                     "panel": i, "panels": panels, "fit": info, "family": lib.get("family"),
                                     "look": lib.get("look"), "finish": None if look is None else look.name,
-                                    "repainted": repainted, "glass_twins": len(twins), "satin_glass": satin,
+                                    "repainted": repainted, "slots": slots, "frame_slots": frame_slots,
+                                    "glass_twins": len(twins), "satin_glass": satin,
                                     # 28 Oct 2026: the role and the audit's fields (Argus: door_variety_problems)
                                     "role": lib.get("role"), "model_role": lib.get("model_role"),
                                     # the model's stated operation: opening_models.model_operation reads it here too

@@ -679,6 +679,9 @@ def one_render_facades(building: Optional[dict], manifest: Optional[dict]) -> li
     top = FA.upper_level(FA.scheme_of({"family": fam.group(1)}), (building or {}).get("levels") or [])
     if top is None or any(a.get("field") == "facade_scheme" and a.get("object") == top["id"] for a in assumed):
         return []
+    # 13 Dec 2026 (looks round L4): a top storey that repeats the plan of one below is no volume of its own: left render
+    if any(a.get("field") == "facade_upper_storey" and a.get("object") == top["id"] for a in assumed):
+        return []
     sch = FA.scheme_of({"family": fam.group(1)})
     return [_f("U26", "major", top["id"], f"every storey of the house is one {look.get('value')}: the top storey "
                f"{top['id']} has no {sch['upper']} ({sch['family']} facade scheme)", "UL100",

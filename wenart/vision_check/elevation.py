@@ -271,7 +271,9 @@ def _facade(elev: dict, vb: dict, sc: dict, tol: dict) -> dict:
 def roof_check(vb: dict, scene: Optional[dict], sheets: Optional[dict], tol_m: float) -> dict:
     """Built eaves and ridge (the roof object of the scene manifest) against the section's values."""
     rec = {"built": None, "drawn": None, "drawn_source": {}, "result": "not_checked", "notes": [], "deltas": {}}
-    roof_obj = next((o for o in (scene or {}).get("objects") or [] if o.get("kind") == "roof"), None)
+    roofs = [o for o in (scene or {}).get("objects") or [] if o.get("kind") == "roof"]
+    # the roof is the object built as "roof" (13 Dec 2026, looks round L4: a dormer or a chimney is kind roof too)
+    roof_obj = next((o for o in roofs if o.get("wenart_id") == "roof"), None) or next(iter(roofs), None)
     planes = (roof_obj or {}).get("planes") or []
     zs = [float(p[2]) for pl in planes for p in pl.get("points") or [] if len(p) >= 3]
     if zs:

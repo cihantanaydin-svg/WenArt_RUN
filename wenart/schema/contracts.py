@@ -1093,3 +1093,87 @@ def check_white_balance_project(rec, where: str = "white_balance_project", requi
     if views is not None and not (isinstance(views, list) and all(_text(v) for v in views)):
         out.append(f"{where}/exterior_daylight_views: is not a list of view names")
     return out
+
+
+# ---------------------------------------------------------------------------------------------------- looks round L4 (13 Dec 2026)
+SLOT_ROLES = ("glass", "frame", "hardware", "kept")
+
+
+def check_library_slots(slots, where: str = "library_model") -> list:
+    """The ``slots`` of a library window or door's ``library_model`` record (``opening_build.slot_report``, written by the build
+    into the scene manifest's objects; read by the review of the run, the coordinator's measurement of which slots a rule changes:
+    no stage reads them): one row per material slot with a
+    non-empty ``slot`` name, a ``role`` of ``SLOT_ROLES``, ``repainted`` a bool and a non-empty ``reason``. A slot repainted is
+    never ``glass`` or ``hardware``."""
+    if not isinstance(slots, list) or not slots:
+        return [f"{where}: slots is not a non-empty list"]
+    out = []
+    for i, s in enumerate(slots):
+        w = f"{where}/slots/{i}"
+        if not isinstance(s, dict):
+            out.append(f"{w}: not a record")
+            continue
+        if not isinstance(s.get("slot"), str):
+            out.append(f"{w}: slot name is not text")
+        if s.get("role") not in SLOT_ROLES:
+            out.append(f"{w}: role {s.get('role')!r} is none of {', '.join(SLOT_ROLES)}")
+        if not isinstance(s.get("repainted"), bool):
+            out.append(f"{w}: repainted is not a bool")
+        elif s["repainted"] and s.get("role") != "frame":
+            out.append(f"{w}: a {s.get('role')} slot is repainted")
+        if not _text(s.get("reason")):
+            out.append(f"{w}: no reason")
+    return out
+
+
+def check_exposed_roof(rec, where: Optional[str] = None) -> list:
+    """One piece of ``exposed_roof.plan`` (read by ``exposed_roof.build``/``parts`` and the scene manifest's
+    ``whole_building.exposed_roofs``): ``id``, ``slab_id``, ``level_id``, ``below_level_id`` text, ``z_top`` and ``area_m2`` > 0
+    numbers, ``parapet_m`` a number >= 0, ``polygon`` a ring of at least three points, ``holes`` a list of rings, ``inferred``
+    True and a ``reason``; ``free_edges`` (the lines the parapet stands on, each of at least two points) and ``subtracted``
+    (the ids of the outdoor spaces taken out) are lists."""
+    w = where or f"exposed_roof {_id(rec)}"
+    if not isinstance(rec, dict):
+        return [f"{w}: not a record"]
+    out = [f"{w}: {k} is not text" for k in ("id", "slab_id", "level_id", "below_level_id") if not _text(rec.get(k))]
+    if not _num(rec.get("z_top")):
+        out.append(f"{w}: z_top is not a number")
+    if not (_num(rec.get("area_m2")) and rec["area_m2"] > 0):
+        out.append(f"{w}: area_m2 is not a positive number")
+    if not (_num(rec.get("parapet_m")) and rec["parapet_m"] >= 0):
+        out.append(f"{w}: parapet_m is not a number >= 0")
+    ring = rec.get("polygon")
+    if not (isinstance(ring, list) and len(ring) >= 3 and all(isinstance(p, (list, tuple)) and len(p) >= 2 for p in ring)):
+        out.append(f"{w}: polygon is not a ring of at least three points")
+    if not isinstance(rec.get("holes"), list):
+        out.append(f"{w}: holes is not a list")
+    edges = rec.get("free_edges")
+    if not (isinstance(edges, list) and all(isinstance(e, list) and len(e) >= 2 for e in edges)):
+        out.append(f"{w}: free_edges is not a list of lines of at least two points")
+    if not (isinstance(rec.get("subtracted"), list) and all(isinstance(x, str) for x in rec["subtracted"])):
+        out.append(f"{w}: subtracted is not a list of ids")
+    if rec.get("inferred") is not True:
+        out.append(f"{w}: inferred is not True (the documents draw no roof of a lower storey)")
+    if not _text(rec.get("reason")):
+        out.append(f"{w}: no reason")
+    return out
+
+
+def check_upper_storey(rec, where: str = "upper_storey") -> list:
+    """The decision of ``facade.upper_storey`` (read by ``facade.scheme_faces``, the build's ``assumed`` and Argus U26): ``level_id``
+    text, ``clad`` a bool, ``reason`` text; ``measured`` is True when the outlines were compared (then ``iou`` and ``setback_m`` are
+    numbers)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = []
+    if not _text(rec.get("level_id")):
+        out.append(f"{where}: level_id is not text")
+    if not isinstance(rec.get("clad"), bool):
+        out.append(f"{where}: clad is not a bool")
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: no reason")
+    if rec.get("measured") is True:
+        for k in ("iou", "setback_m"):
+            if not _num(rec.get(k)):
+                out.append(f"{where}: {k} is not a number although the outlines were measured")
+    return out
