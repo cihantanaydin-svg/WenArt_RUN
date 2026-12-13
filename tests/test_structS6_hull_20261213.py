@@ -214,6 +214,7 @@ def test_s6_cause1_the_hull_a_decision_asks_to_close_is_closed_and_the_label_get
     assert len(rec) == 1 and rec[0]["by"] == "reading_agent" and rec[0]["decision"] == "i4_p41" and rec[0]["round"] == 4 and rec[0]["label"] == "inferred"
     rooms = [r for r in b["rooms"] if r["level_id"] == "L0"]
     assert len(rooms) == 1 and rooms[0]["label_raw"] == "ALPHA" and 30.0 < rooms[0]["area_computed"] < 40.0 and rooms[0]["made_by"] == "i4_p41"
+    assert rooms[0]["has_documented_furniture"] is False and rooms[0]["style_override"] is None, "the report and the schema read both fields of every room"
     assert out["changed"]["walls"] == [x["id"] for x in walls] and out["changed"]["rooms"] == [rooms[0]["id"]]
     from wenart.schema import contracts as K
 

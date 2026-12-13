@@ -1350,6 +1350,8 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
                 "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
         if e["type"] in SCHEMA_ROOM_TYPE:
             room["room_use"] = e["type"]                      # the schema has no such room type: ``room_use`` says what the room is (``room_names``' dressing rooms do the same)
+        room.setdefault("has_documented_furniture", False)   # the schema requires both; a room the reader adds holds no drawn furniture
+        room.setdefault("style_override", None)
         building.setdefault("rooms", []).append(room)
         how = "the open strip of the drawn lines and the facade" if e.get("strip") else "the closed face of the built and drawn walls"
         return AR.outcome(dec, "applied", f"{room['id']}: a {e['type']} ({label!r}, inferred), {area:.1f} m2 on {lid} ({how})", {"room": room["id"]})
@@ -1359,6 +1361,8 @@ def add_room(building: dict, dec: dict, params: dict, decisions=None, shifts=Non
             "polygon": ring, "area_computed": area, "area_label": None, "status": "unverified", "inferred": True, "evidence": [ev],
             **made_fields(dec),
             "adjusted_by_ai": AR.adjusted(dec, "reading_agent_room", {"added": [None, f"r_{lid}_a{n}"]})}
+    room.setdefault("has_documented_furniture", False)
+    room.setdefault("style_override", None)
     building.setdefault("rooms", []).append(room)
     return AR.outcome(dec, "applied", f"{room['id']}: {label!r}, {area:.1f} m2 on {lid} (the closed face round the label)", {"room": room["id"]})
 
