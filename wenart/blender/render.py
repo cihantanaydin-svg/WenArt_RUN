@@ -435,8 +435,8 @@ DEPTH_BACKGROUND = 1e9  # Blender writes a huge value where no surface was hit
 # own daylight (``exterior_daylight_record``), not the interior meter's, and the interior meter skips dark and out-of-range
 # candidates; without the bump a re-run on an unchanged scene would reuse the blue real13 exteriors
 # m13.8 (13 Dec 2026, looks round L1 part 2): the exterior exposure aims the sunlit white wall at EXTERIOR_TARGET, the lawn on a
-# bank counts as ground, and the camera sees a sky ``EXTERIOR_SKY_STOPS_UNDER_WALL`` under the sunlit wall; without the bump a
-# re-run on an unchanged scene would reuse the grey, navy-skied exteriors of pod 9cptbj0ife95m0
+# bank counts as ground (lawn objects only); without the bump a re-run on an unchanged scene would reuse the grey exteriors
+# of pod 9cptbj0ife95m0
 RENDER_CODE_VERSION = "m13.8"
 PASSES = ("combined", "z", "normal", "object_index", "diffuse_color")
 VIEW_TRANSFORM = "AgX"
@@ -580,8 +580,7 @@ LOOKS_BUILTIN = {
     "exterior_wall_albedo": 0.91,            # the off-white render of the facades (materials.render 0.392 x tint 2.5): the white wall of the target
     "exterior_ground_target": 0.9,           # the target the lawn is judged against by the ground cap (EXPOSURE_TARGET)
     "ground_bank_nz_min": 0.5,               # a lawn (by its green albedo) facing up more than sideways is ground: a bank, not only a flat lawn
-    "sky_stops_under_wall": 2.5,             # the camera sees a sky this many stops under the sunlit wall (a clear sky sits 2-3 under it)
-    "sky_gain_range": [0.1, 20.0],           # the camera sky's strength stays within this factor of the world's own
+    "exterior_wall_min_blocks": 20,          # the sunlit wall (the quantile) is judged only on a facade view with at least this many blocks
 }
 WB_MIN_INCIDENT_PER_WM2 = LOOKS_BUILTIN["wb_min_incident_per_wm2"]
 WB_REFERENCE_SUN_WM2 = LOOKS_BUILTIN["wb_reference_sun_wm2"]
@@ -591,16 +590,18 @@ WB_KELVIN_MIRED_TOLERANCE = LOOKS_BUILTIN["wb_kelvin_mired_tolerance"]
 WB_METER_MAX_TRIES = LOOKS_BUILTIN["wb_meter_max_tries"]
 WB_ABOVE_GROUND_Z_M = LOOKS_BUILTIN["wb_above_ground_z_m"]
 WB_EXTERIOR_METER_MAX_CAMERAS = LOOKS_BUILTIN["wb_exterior_meter_max_cameras"]
-# Looks round L1, part 2 (13 Dec 2026): pod 9cptbj0ife95m0 showed a sunlit off-white wall at 168-173 sRGB (grey), the sky a navy slab
-# (4.7 stops under the sunlit wall; a clear sky sits 2-3), and real13 ext_6's sloped lawn washed out (lawn median 0.72, saturation
-# 0.25). Causes: EXPOSURE_TARGET 0.9 is an interior target and the facade median meters a shaded wall; GROUND_NZ_MIN 0.9 skips a
-# lawn bank (no ground to meter, so no ground cap); the camera sky inherits the dim physical band. Rule: an exterior view's
-# facade exposure meters the sunlit wall (``EXTERIOR_WALL_QUANTILE`` of the facade blocks) against ``EXTERIOR_TARGET`` (the
+# Looks round L1, part 2 (13 Dec 2026): pod 9cptbj0ife95m0 showed a sunlit off-white wall at 168-173 sRGB (grey) and real13 ext_6's
+# sloped lawn washed out (lawn median 0.72, saturation 0.25). Causes: EXPOSURE_TARGET 0.9 is an interior target and the facade
+# median meters a shaded wall; GROUND_NZ_MIN 0.9 skips a lawn bank (no ground to meter, so no ground cap). The sky is NOT a cause
+# (review pass 1, measured on the pod's previews: the sky of a view that faces away from the sun is already 2.2-2.4 display
+# stops under its sunlit wall; it only looked navy because the whole view was exposed 1.3-2 stops dark: the sky median was
+# 84-99 of 255 where the wall was 170-185), so there is no sky gain. Rule: an exterior view's
+# facade exposure meters the sunlit wall (``EXTERIOR_WALL_QUANTILE`` of the facade blocks, at least ``EXTERIOR_WALL_MIN_BLOCKS``
+# of them, else the median as before and the record says so) against ``EXTERIOR_TARGET`` (the
 # incident-equivalent of ``EXTERIOR_WALL_DISPLAY_SRGB`` for the off-white wall, measured by rendering one: tests/fixtures/
 # looks_tiny_exterior.py, AgX Punchy: EV -5.0 at a sunlit-wall incident of 239.9 gives luma 229.7), the ground cap judges the lawn against its
-# own target (``EXTERIOR_GROUND_TARGET``) and counts a green lawn on a bank as ground (``GROUND_BANK_NZ_MIN``), and the camera sky
-# is set to ``EXTERIOR_SKY_STOPS_UNDER_WALL`` under the sunlit wall (the camera branch of the world only: the lighting is the
-# same). MEASURED TRADE-OFF (tiny render, AgX Punchy, an off-white wall and a green lawn): a wall at luma 230 needs EV -5.0, where
+# own target (``EXTERIOR_GROUND_TARGET``) and counts a green lawn on a bank as ground (``GROUND_BANK_NZ_MIN``; only on objects
+# without a pass index: the terrain, not a tree crown or a hedge top). MEASURED TRADE-OFF (tiny render, AgX Punchy, an off-white wall and a green lawn): a wall at luma 230 needs EV -5.0, where
 # the lawn saturation is 0.20; at the ground cap (EV -6.3) the wall is 205 and the lawn saturation 0.34; the old p50 target gave
 # 160 and 0.50. The ground cap keeps the lawn, so a sunlit view lands near the cap and says so (``ground_cap``,
 # ``stops_capped``); raising EXTERIOR_GROUND_HEADROOM_STOPS or lowering EXTERIOR_WALL_DISPLAY_SRGB moves that balance.
@@ -610,8 +611,7 @@ EXTERIOR_WALL_QUANTILE = LOOKS_BUILTIN["exterior_wall_quantile"]
 EXTERIOR_WALL_ALBEDO = LOOKS_BUILTIN["exterior_wall_albedo"]
 EXTERIOR_GROUND_TARGET = LOOKS_BUILTIN["exterior_ground_target"]
 GROUND_BANK_NZ_MIN = LOOKS_BUILTIN["ground_bank_nz_min"]
-EXTERIOR_SKY_STOPS_UNDER_WALL = LOOKS_BUILTIN["sky_stops_under_wall"]
-EXTERIOR_SKY_GAIN_RANGE = tuple(LOOKS_BUILTIN["sky_gain_range"])
+EXTERIOR_WALL_MIN_BLOCKS = LOOKS_BUILTIN["exterior_wall_min_blocks"]
 # A window faces the sun when the sun's travel direction and the portal's inward axis (unit vectors) have at least
 # this dot product: about 87 degrees between them, grazing sun excluded.
 SUNLIT_DOT_MIN = 0.05
@@ -1143,7 +1143,11 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
         alb = albedo[..., :3]
         green = (alb[..., 1] >= LAWN_GREEN_RATIO * np.maximum(alb[..., 0], alb[..., 2])) & \
             (luminance(alb) >= LAWN_MIN_ALBEDO)
-        ground = surfaces & ((nz > GROUND_NZ_MIN) | ((nz > GROUND_BANK_NZ_MIN) & green))
+        # (review pass 1: only on objects without a pass index, the terrain; an indexed tree crown or hedge is not a lawn)
+        flat = surfaces & (nz > GROUND_NZ_MIN)
+        bank = surfaces & (nz > GROUND_BANK_NZ_MIN) & green & (idx == 0) & ~flat
+        ground = flat | bank
+        ground_px = (int(flat.sum()), int(bank.sum()))
         shell = (d < DEPTH_BACKGROUND) & np.isin(idx, sorted(int(v) for v in haze_indices or ()))
         if shell.any():
             ground &= d < float(d[shell].min())
@@ -1154,7 +1158,8 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
     stats = {"incident_p50": None, "illuminant": None, "interior_frac": round(float(mask.mean()), 4) if mask.size else 0.0,
              "blocks": 0, "blocks_used": 0, "block_px": b}
     if normal_z is not None:
-        stats.update(metered=metered, ground_p50=None, ground_blocks_used=0, incident_hi=None)
+        stats.update(metered=metered, ground_p50=None, ground_blocks_used=0, incident_hi=None, incident_hi_blocks=0,
+                     ground_basis=None)
 
     def block_median(sel, q: float = 0.5):
         shape = (hh // b, b, ww // b, b)
@@ -1170,8 +1175,12 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
         stats["blocks"], stats["blocks_used"], stats["incident_p50"] = block_median(mask)
         if normal_z is not None:
             # looks round L1: the sunlit wall, the EXTERIOR_WALL_QUANTILE of the same blocks (the median of a view that
-            # sees a sunlit and a shaded wall is the shaded one)
-            stats["incident_hi"] = block_median(mask, EXTERIOR_WALL_QUANTILE)[2]
+            # sees a sunlit and a shaded wall is the shaded one). Review pass 1: only on a facade metering with at least
+            # EXTERIOR_WALL_MIN_BLOCKS blocks: a quantile of a few blocks is a sliver, a fence or a leaf in the sun
+            stats["incident_hi_blocks"] = stats["blocks_used"]
+            if metered == "facade" and stats["blocks_used"] >= EXTERIOR_WALL_MIN_BLOCKS:
+                stats["incident_hi"] = block_median(mask, EXTERIOR_WALL_QUANTILE)[2]
+            stats["ground_basis"] = {"flat_px": ground_px[0], "lawn_bank_px": ground_px[1]}
         if ground is not None:
             _n, stats["ground_blocks_used"], stats["ground_p50"] = block_median(ground)
     if mask.any():
@@ -1260,33 +1269,6 @@ def whitepoint_from(illuminant, residual: float) -> list[float] | None:
     g = ill[1]
     k = 1.0 - float(residual)
     return normalise_whitepoint([(v / g) ** k for v in ill])
-
-
-def camera_sky_strength(sunlit_wall_incident, band_at_unit: float, base_strength: float,
-                        albedo: float = EXTERIOR_WALL_ALBEDO, stops_under: float = EXTERIOR_SKY_STOPS_UNDER_WALL,
-                        gain_range=EXTERIOR_SKY_GAIN_RANGE) -> dict | None:
-    """The Strength of the exterior world's camera sky (pure; looks round L1): the camera sees a sky whose mean radiance in the
-    2-30 degree band is ``stops_under`` stops under the sunlit wall's, ``albedo x sunlit_wall_incident`` (the incident light of
-    ``meter_stats`` ``incident_hi`` times the off-white render). ``band_at_unit`` is the physical sky's band mean at
-    Strength 1 (``materials.sky_band_luminance``); the cloud layer is scaled to the same band, so its mean follows the
-    Strength too. ``{"strength", "gain" (over ``base_strength``), "band_target", "band_now", "clamped"}``; the gain is
-    held in ``gain_range``. None without a sunlit wall to refer to. Why: the sky band was 4.7 stops under the sunlit facade
-    (a navy slab; a clear sky sits 2-3 under a sunlit white wall). Only the camera's rays see this Strength: the lighting
-    keeps its own sky."""
-    try:
-        wall, band, base = float(sunlit_wall_incident), float(band_at_unit), float(base_strength)
-    except (TypeError, ValueError):
-        return None
-    if not all(math.isfinite(v) and v > 0.0 for v in (wall, band, base)):
-        return None
-    target = float(albedo) * wall * 2.0 ** (-float(stops_under))
-    strength = target / band
-    lo, hi = float(gain_range[0]) * base, float(gain_range[1]) * base
-    clamped = strength < lo or strength > hi
-    strength = min(hi, max(lo, strength))
-    return {"strength": round(strength, 6), "gain": round(strength / base, 6), "band_target": round(target, 6),
-            "band_now": round(band * base, 6), "clamped": bool(clamped), "stops_under_wall": float(stops_under),
-            "wall_albedo": float(albedo), "sunlit_wall_incident": round(wall, 6)}
 
 
 def exterior_daylight_record(illuminants, residual: float, sun_lamp_rgb=None, sun_lamp_kelvin=None,
@@ -1644,7 +1626,7 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
                  wb_mode: str, wb_fixed, hidden, plugged, look_from_values: dict | None = None,
                  alt_look: str | None = None, max_bounces: int | None = None, ev_offset: float = 0.0,
                  preview_quality: int | None = None, limits=None, project_whitepoint=None,
-                 clamp_indirect: float | None = None, daylight_whitepoint=None, camera_sky=None) -> dict:
+                 clamp_indirect: float | None = None, daylight_whitepoint=None) -> dict:
     """What the render key covers (docs/milestone5.md §2.5, docs/milestone6.md
     §5 rows 10-11, docs/milestone7.md §6.1). With ``look_from_values``
     (``{"ev", "whitepoint"}`` of the source entry) the exposure and white
@@ -1656,8 +1638,7 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
     (``project_whitepoint`` for mode ``project``; the kelvin value for mode ``kelvin``) are part of the key. Fix round
     after P6a (22 Oct 2026): an indirect clamp other than ``CLAMP_INDIRECT`` is part of the key (``clamp_indirect``);
     the default is not, so the keys of the renders before it do not change. Looks round L1 (13 Dec 2026): a view that
-    takes the scene's own daylight white point (``daylight_whitepoint``) has it in the key, and so has the camera sky
-    strength (``camera_sky``) of a view under the exterior sky."""
+    takes the scene's own daylight white point (``daylight_whitepoint``) has it in the key."""
     if look_from_values is not None:
         exposure = {"mode": "from", "ev": look_from_values.get("ev"), "whitepoint": look_from_values.get("whitepoint")}
         wb = "from"
@@ -1690,8 +1671,6 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
         # The applied limits (review L1): a --max-bounces render of the old rule (max_bounces only, black
         # panes) gets another key. Absent for a normal render, so its key is unchanged.
         settings["bounces"] = bounce_settings(max_bounces)
-    if camera_sky is not None:
-        settings["camera_sky"] = round(float(camera_sky), 6)
     clamp = clamp_record(clamp_indirect)["indirect"]
     if clamp != CLAMP_INDIRECT:
         # fix round after P6a: a clamp A/B render gets another key; absent at the default, so the key is unchanged
@@ -1768,7 +1747,12 @@ def lawn_mask(albedo, normal, depth, index=None, haze_indices=()):
     hit = d < DEPTH_BACKGROUND
     green = (alb[..., 1] >= LAWN_GREEN_RATIO * np.maximum(alb[..., 0], alb[..., 2])) & \
         (luminance(alb) >= LAWN_MIN_ALBEDO)
-    out = hit & green & (n[..., 2] > GROUND_BANK_NZ_MIN)        # looks round L1: a lawn bank counts (by material)
+    # looks round L1: a lawn bank counts (by material), on the terrain only (no pass index: not a tree crown or a hedge top)
+    up = n[..., 2] > GROUND_NZ_MIN
+    if index is not None:
+        idx0 = np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64) == 0
+        up = up | ((n[..., 2] > GROUND_BANK_NZ_MIN) & idx0)
+    out = hit & green & up
     if index is not None and haze_indices:
         idx = np.rint(np.nan_to_num(np.asarray(index, dtype=np.float64))).astype(np.int64)
         shell = hit & np.isin(idx, sorted(int(v) for v in haze_indices))
@@ -2808,49 +2792,6 @@ def sun_lamp_colour(scene) -> tuple[list[float], float | None] | None:
     return None
 
 
-def apply_camera_sky(scene, sunlit_wall_incident) -> dict:
-    """Set the camera sky of the exterior world to ``EXTERIOR_SKY_STOPS_UNDER_WALL`` under the sunlit wall (bpy; looks round L1,
-    ``camera_sky_strength``): the Strength of the camera Background (``wenart_sky_camera``), which only camera rays see
-    (``wenart_sun_disc_mix`` or the cloud layer's ``wenart_clouds_camera_mix`` is the Light Path 'Is Camera Ray' mix),
-    so the lighting does not change. The world's own Strength is kept as ``wenart_camera_sky_base_strength`` on the
-    world the first time, so a second call sets it again from the same base. Returns the record (``applied`` False with
-    the ``reason`` when the scene has no such world, no camera-only branch or no sunlit wall); never raises."""
-    import bpy
-
-    out = {"applied": False, "reason": None}
-    name = scene.get("wenart_world_exterior")
-    world = bpy.data.worlds.get(name) if name else None
-    if world is None or world.node_tree is None:
-        out["reason"] = "no exterior world"
-        return out
-    nodes = world.node_tree.nodes
-    bg = nodes.get("wenart_sky_camera")
-    sky = nodes.get("wenart_sky_camera_texture")
-    mix = nodes.get("wenart_sun_disc_mix") or nodes.get("wenart_clouds_camera_mix")
-    if bg is None or sky is None:
-        out["reason"] = "the exterior world has no camera sky node"
-        return out
-    if mix is None:
-        out["reason"] = "one Background for every ray: a gain would change the lighting"
-        return out
-    if "wenart_camera_sky_base_strength" not in world:
-        world["wenart_camera_sky_base_strength"] = float(bg.inputs["Strength"].default_value)
-    base = float(world["wenart_camera_sky_base_strength"])
-    from wenart.blender.materials import sky_band_luminance
-
-    elevation = math.degrees(float(sky.sun_elevation)) if hasattr(sky, "sun_elevation") else 35.0
-    plan = camera_sky_strength(sunlit_wall_incident, sky_band_luminance(max(1.0, elevation)), base)
-    if plan is None:
-        bg.inputs["Strength"].default_value = base
-        out["reason"] = "no sunlit wall to refer to: the world's own sky"
-        return out
-    bg.inputs["Strength"].default_value = plan["strength"]
-    out.update(plan, applied=True, reason=(f"the camera sky's band is {plan['stops_under_wall']:g} stops under the sunlit "
-                                           f"wall (x{plan['gain']:.3g} of the world's {base:.4g}); the lighting is the "
-                                           f"same"), base_strength=base, sun_elevation_deg=round(elevation, 3))
-    return out
-
-
 def camera_forward(cam) -> tuple | None:
     """The camera's view direction (its local -Z in the world, xyz; fix round after P4a), None for an object without a
     world matrix (the CPU tests' stand-ins)."""
@@ -3338,15 +3279,6 @@ class Look:
         return bool(cam.get("wenart_camera_kind") == "exterior" or under_exterior_sky(
             {k: self.scene.get(k) for k in WORLD_PROPS}, cam.get("wenart_camera_kind"), self.room_type(cam)))
 
-    def camera_sky_for(self, cam_name: str):
-        """The camera sky Strength a view under the exterior sky is rendered with (``apply_camera_sky``), None when none was
-        set (an interior view, or no sunlit wall to refer to)."""
-        sky = (self.project or {}).get("exterior_sky")
-        if not isinstance(sky, dict) or not sky.get("applied"):
-            return None
-        cam = self.scene.objects.get(cam_name)
-        return float(sky["strength"]) if cam is not None and self.takes_daylight(cam) else None
-
     def daylight_whitepoint_for(self, cam_name: str):
         """The white point the camera ``cam_name`` takes from the scene's own daylight (``exterior_daylight_record``), None
         when it does not (an interior view, mode ``kelvin``, no daylight record)."""
@@ -3368,8 +3300,7 @@ class Look:
                             max_bounces=max_bounces, ev_offset=self.ev_offset, preview_quality=preview_quality,
                             limits=self.view_limits(),
                             project_whitepoint=(self.project or {}).get("whitepoint") if self.wb_mode == "project" else None,
-                            clamp_indirect=clamp_indirect, daylight_whitepoint=self.daylight_whitepoint_for(cam_name),
-                            camera_sky=self.camera_sky_for(cam_name))
+                            clamp_indirect=clamp_indirect, daylight_whitepoint=self.daylight_whitepoint_for(cam_name))
 
     def decide(self, cam, out_dir: Path, res: tuple[int, int]) -> dict:
         """The exposure record of a camera before its final render
@@ -3427,14 +3358,19 @@ class Look:
                 hi = meter.get("incident_hi")
                 scale = self.target / EXPOSURE_TARGET
                 wall_target = EXTERIOR_TARGET * scale
+                rec["ground_basis"] = meter.get("ground_basis")
                 if hi is None or hi <= 0:
                     ev, raw, at_limit, ground = exterior_exposure(meter["incident_p50"], meter["ground_p50"],
                                                                   self.target, limits)
+                    why = ("the frame is not a facade view" if meter.get("metered") != "facade" else
+                           f"{meter.get('incident_hi_blocks', 0)} facade blocks, under the {EXTERIOR_WALL_MIN_BLOCKS} the sunlit wall "
+                           f"needs")
+                    rec.update(facade_basis=f"median of the {meter.get('metered', 'surface')} blocks, the interior target ({why})")
                 else:
                     ev, raw, at_limit, ground = exterior_exposure(hi, meter["ground_p50"], wall_target, limits,
                                                                   ground_target=EXTERIOR_GROUND_TARGET * scale)
                     rec.update(target=wall_target, facade_basis=f"sunlit wall (p{EXTERIOR_WALL_QUANTILE * 100:g} of the "
-                                                                 f"facade blocks)",
+                                                                 f"{meter.get('incident_hi_blocks')} facade blocks)",
                                incident_hi=round(float(hi), 6), wall_display_srgb=EXTERIOR_WALL_DISPLAY_SRGB,
                                wall_albedo=EXTERIOR_WALL_ALBEDO)
                 rec.update(ev=ev, ev_raw=raw, at_limit=at_limit, **ground)
@@ -3640,7 +3576,7 @@ class Look:
                                   f"{'metered on ' + str(previous.get('metered_on')) if previous.get('metered_on') else 'the scene' + chr(39) + 's own daylight'}"
                                   f") passes today's rule (light, {window[0]:.0f}-{window[1]:.0f} K): reused")
             day = record.get("exterior_daylight")
-            if not isinstance(day, dict) or not day.get("whitepoint") or "sunlit_wall_incident" not in day:
+            if not isinstance(day, dict) or not day.get("whitepoint"):
                 record["exterior_daylight"] = self.exterior_daylight(cameras, out_dir, res, residual)
         else:
             if previous and previous.get("whitepoint"):
@@ -3721,10 +3657,6 @@ class Look:
                       "kelvin_range": list(window), "kelvin_centre": centre}
             if wp is not None:
                 record["kelvin"], record["tint"] = whitepoint_kelvin(self.scene, wp)
-        # looks round L1: the camera sky under the sunlit wall (every scene with an exterior world, any white balance mode)
-        wall = (record.get("exterior_daylight") or {}).get("sunlit_wall_incident")
-        record["exterior_sky"] = apply_camera_sky(self.scene, wall) if self.wb_mode == "project" else \
-            {"applied": False, "reason": "white balance mode is not project: the world's own sky"}
         from wenart.schema.contracts import check_white_balance_project, enforce
         enforce(check_white_balance_project(record), "white_balance_project")
         self.project = record
@@ -3737,7 +3669,7 @@ class Look:
         Blender's reading as ``kelvin`` and ``tint``."""
         ext = sorted((o for o in cameras if o.get("wenart_camera_kind") == "exterior"), key=lambda o: o.name)
         ext = ext[:WB_EXTERIOR_METER_MAX_CAMERAS]
-        illuminants, names, walls = [], [], []
+        illuminants, names = [], []
         hidden = hide_objects(rig_objects(self.scene))
         try:
             for cam in ext:
@@ -3746,8 +3678,6 @@ class Look:
                 if meter.get("illuminant"):
                     illuminants.append(meter["illuminant"])
                     names.append(cam.name)
-                if meter.get("incident_hi"):
-                    walls.append(float(meter["incident_hi"]))
         finally:
             unhide_objects(hidden)
         lamp = sun_lamp_colour(self.scene)
@@ -3755,8 +3685,6 @@ class Look:
                                        None if lamp is None else lamp[1], names)
         if rec is not None:
             rec["kelvin"], rec["tint"] = whitepoint_kelvin(self.scene, rec["whitepoint"])
-            # looks round L1: the sunlit wall the camera sky is set under (the brightest exterior view's)
-            rec["sunlit_wall_incident"] = round(max(walls), 6) if walls else None
         return rec
 
 

@@ -75,7 +75,7 @@ cam_data = bpy.data.cameras.new("ext_1")
 cam_data.lens = 26.0
 cam = bpy.data.objects.new("ext_1", cam_data)
 scene.collection.objects.link(cam)
-cam.location = (-17.0, -17.0, 1.6)
+cam.location = (-14.0, -14.0, 1.6)
 cam.rotation_euler = (Vector((0, 0, 2.0)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam["wenart_camera_kind"] = "exterior"
 scene.camera = cam
@@ -97,12 +97,6 @@ dark.location = (58.5, -2.5, -8.0)
 dark.rotation_euler = (Vector((61.0, 2.0, -8.5)) - dark.location).to_track_quat("-Z", "Y").to_euler()
 dark["wenart_camera_kind"] = "interior"
 dark["wenart_room"] = "r_L-3_otopark"
-
-# the pod's world had its camera sky band 4.7 stops under the sunlit wall (a navy slab): dim this one to the same distance
-# (the physical sky of this tiny scene without clouds is only 1.9 under), so the rule is measured where it has work to do
-POD_SKY_DIM = 1.0 / 6.5
-_bg = bpy.data.worlds[scene["wenart_world_exterior"]].node_tree.nodes["wenart_sky_camera"]
-_bg.inputs["Strength"].default_value = _bg.inputs["Strength"].default_value * POD_SKY_DIM
 
 device = R.configure_device(scene, "cpu")
 R.configure_render(scene, 24, RES, device, False)
@@ -182,34 +176,9 @@ def measure(img):
             "lawn_srgb": [round(float(v), 1) for v in lawn], "lawn_saturation": round(sat(lawn), 3)}
 
 
-def linear_ratio(tag):
-    """The camera sky against the sunlit wall in scene-linear light (view transform Raw at EV -8, no white balance): stops
-    between the wall and the sky band of the image's upper left (above the horizon, left of the box), and the wall's own value."""
-    vs = scene.view_settings
-    saved = (vs.view_transform, vs.look, vs.exposure, vs.use_white_balance)
-    vs.view_transform, vs.look, vs.exposure, vs.use_white_balance = "Raw", "None", -8.0, False
-    R.select_world(scene, cam)
-    scene.camera = cam
-    R.set_output(scene, "PNG")
-    scene.render.filepath = str(WORK / f"{tag}_raw.png")
-    bpy.ops.render.render(write_still=True)
-    px = read(WORK / f"{tag}_raw.png") / 255.0
-    vs.view_transform, vs.look, vs.exposure, vs.use_white_balance = saved
-    wall = luma(region(px, 0.40, 0.56, 0.36, 0.64))
-    sky = luma(region(px, 0.10, 0.40, 0.02, 0.12))
-    lawn = luma(region(px, 0.9, 0.98, 0.1, 0.9))
-    return {"wall_linear": round(wall, 5), "sky_linear": round(sky, 5), "lawn_linear": round(lawn, 5),
-            "stops_sky_under_wall": round(math.log2(wall / sky), 3) if sky > 0 else None}
-
-
 result = {"candidates": record.get("candidates"), "tried": record.get("tried"), "daylight_rooms": record.get("daylight_rooms"),
           "record_source": record["source"], "decision": record.get("decision"), "project_kelvin": record.get("kelvin"),
-          "exterior_daylight": record.get("exterior_daylight"), "exterior_sky": record.get("exterior_sky"), "views": {}}
-
-world = bpy.data.worlds[scene["wenart_world_exterior"]]
-bg = world.node_tree.nodes["wenart_sky_camera"]
-sky_strength = float(bg.inputs["Strength"].default_value)
-base_strength = float(world["wenart_camera_sky_base_strength"])
+          "exterior_daylight": record.get("exterior_daylight"), "views": {}}
 
 # the exposure as the pod's code before this round decided it: the facade median against the interior target, the ground
 # (flat only) cap; one metering of the scene gives its inputs
@@ -217,20 +186,16 @@ R.select_world(scene, cam)
 m = R.meter_camera(scene, cam, WORK, RES, set(), set())
 old_ev = R.exterior_exposure(m["incident_p50"], m["ground_p50"], R.EXPOSURE_TARGET, look.view_limits())[0]
 
-cases = (("before", previous["whitepoint"], old_ev, base_strength),       # the stored white point, the old exposure, the world's own sky
-         ("after", None, None, sky_strength),                             # the scene's own daylight, the new exposure and sky
-         ("facade_ev", None, "ev_facade", sky_strength))                  # the same, at the EV the sunlit wall alone asks for
-for tag, wp, ev, strength in cases:
-    bg.inputs["Strength"].default_value = strength
+cases = (("before", previous["whitepoint"], old_ev),       # the stored white point and the old exposure (the facade median, target 0.9)
+         ("after", None, None),                            # the scene's own daylight and the new exposure
+         ("facade_ev", None, "ev_facade"))                 # the same, at the EV the sunlit wall alone asks for
+for tag, wp, ev in cases:
     if ev == "ev_facade":
         ev = result["views"]["after"]["exposure"]["ev_facade"]
     rec, img = render(tag, wp, ev)
     keep = ("ev", "ev_facade", "ev_ground", "ground_cap", "ground_rule", "target", "facade_basis", "incident_hi", "incident_p50",
-            "ground_p50", "wall_display_srgb", "stops_capped")
+            "ground_p50", "wall_display_srgb", "stops_capped", "ground_basis")
     result["views"][tag] = dict(measure(img), ev=rec["ev"], wb_view_rule=rec.get("wb_view_rule"), kelvin=rec["wb_temperature"],
-                                daylight_view=look.daylight_whitepoint_for("ext_1"), camera_sky_strength=strength,
+                                daylight_view=look.daylight_whitepoint_for("ext_1"),
                                 exposure={k: rec.get(k) for k in keep})
-for tag, strength in (("lin_base", base_strength), ("lin_after", sky_strength)):
-    bg.inputs["Strength"].default_value = strength
-    result["views"][tag] = linear_ratio(tag)
 Path(out_json).write_text(json.dumps(result, indent=1, default=str))
