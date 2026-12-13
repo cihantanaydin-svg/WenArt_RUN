@@ -161,3 +161,38 @@ def test_the_outer_line_thresholds_are_one_value_in_the_defaults_the_builtin_and
     for k in ("outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off"):
         assert OD.SPACE[k] == builtin[k], k
     assert tuple(OD.SPACE["outer_line_unstated_m2"]) == tuple(builtin["outer_line_unstated_m2"])
+
+
+# ------------------------------------------------------------------------------ a balcony on a room wall gets a door from that room
+def _living_with_notch_balcony(width):
+    from test_sense_rules_20261112 import building, flat, rect
+
+    return building(flat(), site={"outdoor_spaces": [{"id": "os_1", "kind": "balcony", "level_id": "L0",
+                                                      "polygon": rect(9.9 - width, 6.1, 9.9, 7.4)}]})
+
+
+def _inferred_doors(b):
+    ids = B.IdCounter()
+    return [o for o in CP.infer_level(b, "L0", {}, dict(CP.DEFAULT_SIZES), "defaults", ids.next, None) if o["type"] == "door"]
+
+
+def test_a_notch_balcony_with_a_short_face_gets_a_balcony_door_from_its_room(monkeypatch):
+    width = 1.3                                                           # a face of 1.3 m: 0.7 m free with a window's 0.30 m ends
+    monkeypatch.setattr(CP, "BALCONY_EDGE_M", CP.EDGE_M)                   # the old rule: no 0.90 m door fits
+    assert _inferred_doors(_living_with_notch_balcony(width)) == []
+    monkeypatch.undo()
+    doors = _inferred_doors(_living_with_notch_balcony(width))
+    assert len(doors) == 1 and doors[0]["inference"]["room_id"] == "r_L0_living" and doors[0]["width"] == pytest.approx(0.9)
+    assert doors[0]["inferred"] is True and "balcony door" in json.dumps(doors[0])
+    # the door keeps the named distance from the corner at both ends and is inside the face
+    t = doors[0]["center"][0]
+    assert 9.9 - width + CP.BALCONY_EDGE_M + 0.45 - 1e-6 <= t <= 9.9 - CP.BALCONY_EDGE_M - 0.45 + 1e-6
+    # a face too short for a 0.90 m door between the named ends: still none
+    assert _inferred_doors(_living_with_notch_balcony(1.0)) == []
+
+
+def test_the_balcony_door_edge_is_one_value_in_the_defaults_the_builtin_and_the_module():
+    yaml_levels, builtin, reading_keys = _levels_block()
+    k = "balcony_door_edge_m"
+    assert yaml_levels[k] == builtin[k] and k in reading_keys
+    assert CP.BALCONY_EDGE_M == builtin[k] < CP.EDGE_M

@@ -34,14 +34,16 @@ BUILTIN_PARAMS = {
     "railing_height_m": 1.00, "railing_facade_min_m": 1.0, "partner_gap_m": [0.05, 0.60], "partner_overlap_m": 0.3,   # round R5 (cause 5): ``levels.outdoor.SPACE`` reads them from here
     # round S3 (13 Dec 2026): an open-air region closed by the drawn outer line of the slab (``levels.outdoor.close_region``, pass ``outer_line``)
     "outer_line_gap_m": 0.5, "outer_line_area_tol": 0.15, "outer_line_area_max_off": 0.35, "outer_line_unstated_m2": [1.5, 12.0],
+    "balcony_door_edge_m": 0.10,   # round S3: an inferred balcony door keeps this far from the corner its face ends in (``ingest.completion``)
 }
 
 
 # The ``levels:`` keys the drawing's outdoor-space reading (``levels.outdoor.SPACE``, ``reading_check``) takes from here at import: a brief
 # cannot reach them (the reading runs before the brief is applied), so ``level_params`` warns when a brief sets one to another value.
-# Round S3 (13 Dec 2026) added the ``outer_line_*`` keys of the outer-line pass.
+# Round S3 (13 Dec 2026) added the ``outer_line_*`` keys of the outer-line pass and ``balcony_door_edge_m`` of the inferred balcony door.
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m",
-                     "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off", "outer_line_unstated_m2")
+                     "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off", "outer_line_unstated_m2",
+                     "balcony_door_edge_m")
 
 
 def _default_params() -> dict:
