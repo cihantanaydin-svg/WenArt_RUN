@@ -254,3 +254,47 @@ def test_the_slab_box_tolerance_is_one_value_in_the_defaults_the_builtin_and_the
     yaml_levels, builtin, reading_keys = _levels_block()
     k = "slab_box_tol_m"
     assert yaml_levels[k] == builtin[k] and k in reading_keys and OD.SPACE[k] == builtin[k]
+
+
+# ------------------------------------------------------------------------------ review pass 1, finding 2: a `differs` area is a conflict
+def _level_model_with_outline(stated, drawn):
+    """A box building with one balcony label whose outline the reading closed by an outer line of ``drawn`` m2 against ``stated`` m2."""
+    from wenart.levels import model as M
+    from test_outdoor_spaces_20261026 import _area, _box_building
+
+    b = _box_building()
+    poly = [[3.0, -0.1 - drawn / 2.0], [5.0, -0.1 - drawn / 2.0], [5.0, -0.1], [3.0, -0.1]]       # 2 m along the south face
+    off = abs(drawn - stated) / stated
+    check = "confirmed" if off <= OD.SPACE["outer_line_area_tol"] else "differs"
+    rec = {"polygon": poly, "area_m2": drawn, "stated_m2": stated, "off": round(off, 4), "layers": ["WALL"], "entities": ["LINE:e"],
+           "bridges": [], "pass": "outer_line", "method": "strokes", "reason": "closed by the drawn outer line (test)", "inferred": True,
+           "outer_line": {"edge_ids": ["LINE:e"], "from_wall_strokes": ["LINE:e"], "facade_m": 2.0, "area_check": check, "stated_m2": stated,
+                          "area_m2": drawn, "off": round(off, 4), "gap_m": 0.0, "crop_box_m": [2.0, -3.0, 6.0, 1.0], "inferred": True,
+                          "reason": "closed by the drawn outer line (test)"}}
+    area = dict(_area("BALKON", (4.0, -0.8), texts=(f"{stated:.2f} m²".replace(".", ","),)), outline_inferred=rec, stated_area_m2=stated,
+                area_text=f"{stated:.2f} m2")
+    b["site"]["areas"] = [area]
+    return M.infer_levels(b)
+
+
+def test_a_region_that_differs_from_the_written_area_is_a_conflict_with_its_resolution():
+    n = _level_model_with_outline(stated=4.27, drawn=3.20)
+    spaces = n["site"]["outdoor_spaces"]
+    assert len(spaces) == 1 and spaces[0]["outline"]["outer_line"]["area_check"] == "differs"
+    got = [c for c in n["level_inference"]["conflicts"] if c["kind"] == "area_label_vs_computed"]
+    assert len(got) == 1 and got[0]["element_ids"] == [spaces[0]["id"]]
+    text = got[0]["description"]
+    assert "4.27 m²" in text and "3.20 m²" in text and "25 % off" in text and "crop box" in text
+    assert got[0]["resolution"] == "kept the drawn outline (geometry > text)"
+    # a region within the tolerance, or one with no written area, is no conflict
+    ok = _level_model_with_outline(stated=3.30, drawn=3.20)["level_inference"]["conflicts"]
+    assert not [c for c in ok if c["kind"] == "area_label_vs_computed"]
+    rec = OD.read_outline(label(), [], facade_with_notch(), outer_lines())
+    assert rec["outer_line"]["area_check"] == "no_written_area" and OD.outer_line_conflicts([{"id": "os_x", "outline": rec}]) == []
+
+
+def test_the_conflict_kind_is_one_the_schema_knows_and_the_record_carries_the_drawn_area():
+    assert '"area_label_vs_computed"' in (ROOT / "wenart" / "schema" / "building.schema.json").read_text(encoding="utf-8")
+    good = OD.read_outline(label("BALKON 4 m2"), [], facade_with_notch(), outer_lines())["outer_line"]
+    assert good["area_m2"] == pytest.approx(4.0, abs=0.05) and not CT.check_outer_line(good, "t")
+    assert CT.check_outer_line(dict(good, area_m2=0), "t") and not CT.check_outer_line({k: v for k, v in good.items() if k != "area_m2"}, "t")

@@ -496,7 +496,7 @@ def _close_outer(anchor, strokes, outer: Sequence[dict], facade, stated: Optiona
            "layers": layers, "entities": ids, "bridges": bridges, "pass": "outer_line", "method": "strokes",
            "reason": reason,
            "outer_line": {"edge_ids": ids, "from_wall_strokes": sorted(i for i in ids if i in outer_ids)[:40],
-                          "facade_m": round(float(along), 3), "area_check": check, "stated_m2": stated,
+                          "facade_m": round(float(along), 3), "area_check": check, "stated_m2": stated, "area_m2": area,
                           "off": None if off is None else round(off, 4),
                           "gap_m": round(max(bridges), 3) if bridges else 0.0,
                           "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],
@@ -1202,8 +1202,9 @@ def _columns(building: dict) -> list[dict]:
 
 
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
-                   doors: Sequence[dict], gz, inferred: list, warnings: list) -> list[dict]:
-    """``site.outdoor_spaces`` (pure apart from ``inferred`` / ``warnings``; module docstring). ``levels``: the base
+                   doors: Sequence[dict], gz, inferred: list, warnings: list,
+                   conflicts: Optional[list] = None) -> list[dict]:
+    """``site.outdoor_spaces`` (pure apart from ``inferred`` / ``warnings`` / ``conflicts``; module docstring). ``levels``: the base
     levels; ``outlines``: each level's wall outline; ``marks``: the level marks; ``doors``: the outside doors
     (``{"id", "level_id", "face", "outward", "threshold", "width"}``); ``gz(x, y)``: the ground."""
     from shapely.geometry import Point
@@ -1417,6 +1418,30 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 + " (inferred)")
         s["reason"] = what
         inferred.append({"item": f"outdoor space {s['id']}", "value": s["polygon"], "reason": what})
+    if conflicts is not None:
+        conflicts.extend(outer_line_conflicts(out))
+    return out
+
+
+def outer_line_conflicts(spaces: Sequence[dict]) -> list[dict]:
+    """Round S3 review (13 Dec 2026, finding 2; CLAUDE.md: every conflict is listed in the report): the spaces whose drawn outer line
+    closes a region that ``differs`` from the area the plan writes (more than ``outer_line_area_tol``, within ``outer_line_area_max_off``)
+    each give one ``area_label_vs_computed`` conflict: the space's id, the drawn and the written area, the plan crop box, and the
+    resolution (the drawn outline is kept: geometry beats the text). Pure; the ids are the final ones of ``outdoor_spaces``."""
+    out = []
+    for sp in spaces:
+        ol = (sp.get("outline") or {}).get("outer_line")
+        if not isinstance(ol, dict) or ol.get("area_check") != "differs" or not ol.get("stated_m2"):
+            continue
+        drawn = float(ol.get("area_m2") or sp.get("area_m2") or 0.0)
+        stated = float(ol["stated_m2"])
+        box = ol.get("crop_box_m")
+        out.append({"kind": "area_label_vs_computed", "element_ids": [sp["id"]],
+                    "description": (f"{sp.get('kind')} '{sp.get('label')}' on {sp.get('level_id')}: the plan writes {stated:.2f} m², the drawn outer "
+                                    f"line closes {drawn:.2f} m² ({abs(drawn - stated) / stated * 100:.0f} % off; more than "
+                                    f"{SPACE['outer_line_area_tol'] * 100:.0f} %)"
+                                    + (f"; plan crop box {[round(float(v), 2) for v in box]} (page metres)" if box else "")),
+                    "resolution": "kept the drawn outline (geometry > text)"})
     return out
 
 

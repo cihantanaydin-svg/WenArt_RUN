@@ -2411,7 +2411,7 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
 
     site["outdoor_spaces"] = RB.run_stage(
         "outdoor_spaces", lambda: OD.outdoor_spaces(b, levels, outlines, marks, doors,
-                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings),
+                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings, conflicts),
         record, warnings, default=[], restore=_restore)
     OD.mark_decor_used(b, site["outdoor_spaces"])
     inferred += OD.decor_summary(b)

@@ -576,7 +576,8 @@ def check_outer_line(rec, where: str) -> list:
     that close it, at least one), ``facade_m`` (how far its ring runs along the facade, above 0), ``area_check`` (``confirmed`` within the
     tolerance of the written area, ``differs`` beyond it but within the wide one, ``no_written_area``), ``gap_m`` (the widest bridged gap,
     0 or more), ``crop_box_m`` (the plan crop that shows it: ``[x0, y0, x1, y1]``, page metres, x1 > x0 and y1 > y0), ``inferred`` true
-    and a ``reason`` text; ``stated_m2`` and ``off`` are numbers when ``area_check`` is not ``no_written_area``."""
+    and a ``reason`` text; ``stated_m2`` and ``off`` are numbers when ``area_check`` is not ``no_written_area``; ``area_m2`` (the drawn
+    area, above 0) when present (a ``differs`` region's conflict reads it)."""
     if not isinstance(rec, dict):
         return [f"{where}: is not a record"]
     out = []
@@ -594,6 +595,8 @@ def check_outer_line(rec, where: str) -> list:
     gap = rec.get("gap_m")
     if not (_num(gap) and gap >= 0):
         out.append(f"{where}: gap_m is {gap!r}, not a length of 0 or more")
+    if "area_m2" in rec and not (_num(rec["area_m2"]) and rec["area_m2"] > 0):     # written from the review fix on; a stored older record has none
+        out.append(f"{where}: area_m2 is {rec['area_m2']!r}, not the drawn area above 0")
     box = rec.get("crop_box_m")
     if not (isinstance(box, (list, tuple)) and len(box) == 4 and all(_num(v) for v in box) and box[2] > box[0] and box[3] > box[1]):
         out.append(f"{where}: crop_box_m is {box!r}, not [x0, y0, x1, y1] with x1 > x0 and y1 > y0")
