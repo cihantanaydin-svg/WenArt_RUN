@@ -541,7 +541,7 @@ def stand_terrain(terrain: dict, platforms: Sequence[dict] = ()) -> dict:
     highest first, so ``ground_z`` gives a tree, a shrub or a hedge on a terrace the terrace's level. ``terrain``
     itself when no platform has a flat slab. The ground mesh, the walls and the platforms keep using ``terrain``."""
     stand = sorted(((geom2d.ccw([(float(p[0]), float(p[1])) for p in pf["polygon"]]), float(pf["z"]))
-                    for pf in platforms or () if not pf.get("sloped") and len(pf.get("polygon") or []) >= 3),
+                    for pf in ground_platforms(platforms) if not pf.get("sloped") and len(pf.get("polygon") or []) >= 3),
                    key=lambda r: -r[1])
     return dict(terrain, stand=stand) if stand else terrain
 
@@ -928,7 +928,7 @@ def facade_aprons(building: dict, levels: Sequence[dict], outline: Sequence[Sequ
     glaz = _glazing(building, levels, outline, outlines)
     by_id = {g["id"]: g for g in glaz}
     depth, side = DEFAULTS["light_well_depth"], DEFAULTS["light_well_side"]
-    pfs = [pf for pf in platforms_ if len(pf.get("polygon") or []) >= 3 and not pf.get("elevated")]
+    pfs = [pf for pf in ground_platforms(platforms_) if len(pf.get("polygon") or []) >= 3 and not pf.get("elevated")]
     aprons, runs = [], []
     done = set()
     for w in wells:
@@ -1133,7 +1133,7 @@ def wells_on_platforms(wells: Sequence[dict], pfs: Sequence[dict]) -> tuple[list
     26 Nov 2026 (audit rule R25, real17: the L1 balcony os_L1_balkon_1, 3.30 m up, raised the well of the shop window
     under it to a 3.5 m concrete box): only a platform on the ground counts (the window's level's or the garden's),
     never an ``elevated`` one (an upper floor's balcony or terrace slab)."""
-    flat = [pf for pf in pfs if not pf.get("sloped") and isinstance(pf.get("z"), (int, float))
+    flat = [pf for pf in ground_platforms(pfs) if not pf.get("sloped") and isinstance(pf.get("z"), (int, float))
             and len(pf.get("polygon") or []) >= 3 and not pf.get("elevated")]
     kept, dropped = [], []
     for w in wells:
@@ -1398,6 +1398,12 @@ def outer_openings(building: dict, levels: Sequence[dict], outline: Sequence[Seq
 LANDING_FLOOR_TOL_M = 0.25      # 26 Nov 2026 (R10): an outdoor space or platform this close to a door's floor lands it
 
 
+def ground_platforms(pfs: Sequence[dict]) -> list[dict]:
+    """The platforms that are a surface (pure; round S7, 13 Dec 2026): never a ``roof_only`` one (a canopy, the roof surface of
+    a space labelled as not walkable), which has no floor to land on, arrive at, stand plants on or stand a hedge on."""
+    return [pf for pf in pfs or () if isinstance(pf, dict) and not pf.get("roof_only")]
+
+
 def landing_at(building: dict, level_id, probe, floor_z: float, platforms: Optional[Sequence[dict]] = None,
                tol: float = LANDING_FLOOR_TOL_M) -> Optional[dict]:
     """What an opening of ``level_id`` whose floor is ``floor_z`` steps onto at ``probe`` (pure; 26 Nov 2026, audit
@@ -1427,16 +1433,16 @@ def landing_at(building: dict, level_id, probe, floor_z: float, platforms: Optio
                     "z": round(z, 3) if z is not None else None}
     site = building.get("site") if isinstance(building.get("site"), dict) else {}
     for s in site.get("outdoor_spaces") or []:
-        if not isinstance(s, dict) or len(s.get("polygon") or []) < 3:
-            continue
+        if not isinstance(s, dict) or len(s.get("polygon") or []) < 3 or s.get("roof_only"):
+            continue                                       # round S7: a roof only (a canopy, a roof surface) is no landing
         z = s.get("z")
         ok = abs(float(z) - float(floor_z)) <= tol + 1e-9 if isinstance(z, (int, float)) \
             else s.get("level_id") == level_id
         if ok and G.point_in_polygon((px, py), s["polygon"]):
             return {"kind": str(s.get("kind") or "outdoor space"), "id": s.get("id"),
                     "z": float(z) if isinstance(z, (int, float)) else None}
-    for p in (platforms if platforms is not None else site.get("platforms")) or []:
-        if not isinstance(p, dict) or len(p.get("polygon") or []) < 3 or not isinstance(p.get("z"), (int, float)):
+    for p in ground_platforms(platforms if platforms is not None else site.get("platforms")):
+        if len(p.get("polygon") or []) < 3 or not isinstance(p.get("z"), (int, float)):
             continue
         if abs(float(p["z"]) - float(floor_z)) <= tol + 1e-9 and G.point_in_polygon((px, py), p["polygon"]):
             return {"kind": str(p.get("kind") or "platform"), "id": p.get("id"), "z": float(p["z"])}
@@ -3505,7 +3511,7 @@ def _hedge_keeps(samples: list, hw: float, platforms_: Sequence[dict], keep_out:
     that crosses a polygon is left alone for it (drawn across on purpose); a sloped platform (draped on the terrain,
     no wall) and the stepped bands of the platform a hedge stands on (they share its edge) set nothing."""
     core = [p for p, _v, c in samples if c]
-    flat = [pf for pf in platforms_ or () if not pf.get("sloped") and len(pf.get("polygon") or []) >= 3]
+    flat = [pf for pf in ground_platforms(platforms_) if not pf.get("sloped") and len(pf.get("polygon") or []) >= 3]
     polys = [(pf, geom2d.ccw(pf["polygon"])) for pf in flat]
     on = {str(pf.get("id")) for pf, poly in polys if core and all(G.point_in_polygon(p, poly) for p in core)}
     related = {str(pf.get("parent")) for pf, _poly in polys if str(pf.get("id")) in on and pf.get("parent")}
@@ -5180,7 +5186,7 @@ def over_lower_space(pf: dict, pfs: Sequence[dict], step: float = 0.25) -> bool:
     poly = geom2d.ccw(pf.get("polygon") or [])
     if len(poly) < 3:
         return False
-    lows = [geom2d.ccw(q["polygon"]) for q in pfs if q is not pf and q.get("source") == "outdoor_space"
+    lows = [geom2d.ccw(q["polygon"]) for q in ground_platforms(pfs) if q is not pf and q.get("source") == "outdoor_space"
             and len(q.get("polygon") or []) >= 3 and float(q.get("z") or 0.0) < float(pf.get("z") or 0.0) - 1.0]
     if not lows:
         return False
@@ -7487,7 +7493,7 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         # 30 Oct 2026 (lesson UL129): the other buildings and the surfaces a path may arrive at
         stops = [{"kind": "building", "id": f"building copy {k + 1}", "polygon": h} for k, h in enumerate(copy_holes)]
         stops += [{"kind": "surface", "id": pf["id"], "polygon": pf["polygon"], "road": pf.get("kind") in ROAD_KINDS}
-                  for pf in pfs if not pf.get("elevated") and len(pf.get("polygon") or []) >= 3]
+                  for pf in ground_platforms(pfs) if not pf.get("elevated") and len(pf.get("polygon") or []) >= 3]
         inferred = inferred_site(building, levels, terrain, outline, outlines, plot, plot_src, options, drawn_trees,
                                  spaces=[pf for pf in pfs if pf.get("space")], stops=stops)
         if inferred.get("pads"):
