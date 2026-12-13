@@ -436,6 +436,39 @@ def label_fit(rep, cp, p: dict) -> tuple:
     return tr, agree, f"{len(agree)} shared room label(s) agree (rotation {tr['rotation_deg']:.0f}, mirrored {tr['mirrored']})", tied
 
 
+def copy_frame(rep, cp, p: dict) -> dict:
+    """Where the ignored copy ``cp`` stands on its representative ``rep`` (pure; round M2, 13 Dec 2026): ``{"into", "rotation_deg",
+    "mirrored", "shift", "rms_m", "mpu", "into_mpu", "by": "labels" | "outline"}`` (``p_rep_m = R(rotation) M p_copy_m + shift``, the
+    maths of ``carry_labels``), or ``{"into", "reason"}`` where the fit is missing or ambiguous (the shared room labels agree as well
+    under another turn or mirror; an outline with several fits and no label to choose between them). A copy still carries texts
+    beside its drawing (a site note such as a street name); this frame brings them into the plan that is read, so the site-note rule
+    of the completion counts them as carriers of the same block (``to_plan``)."""
+    mpu_r, mpu_c = getattr(rep, "metres_per_unit", None), getattr(cp, "metres_per_unit", None)
+    tr, _agree, why, tied = label_fit(rep, cp, p)
+    by = "labels"
+    if tr is None and why.startswith("a plan has no labelled room"):
+        cands = rep.__dict__.get("_transform_cache", {}).get(cp.id) or []
+        if len(cands) == 1:                              # an outline with one fit needs no label to say how it lies
+            tr, by = cands[0], "outline"
+        elif cands:
+            why = f"{len(cands)} turns or mirrors of the outline fit and no room label tells them apart"
+    if tr is None:
+        return {"into": rep.id, "reason": why}
+    if tied is not None:
+        return {"into": rep.id, "reason": f"the shared labels agree as well under {_name_of(tr)} as under {_name_of(tied)}: ambiguous"}
+    return {"into": rep.id, "rotation_deg": tr["rotation_deg"], "mirrored": tr["mirrored"], "shift": [round(v, 4) for v in tr["shift"]],
+            "rms_m": tr["rms_m"], "mpu": mpu_c, "into_mpu": mpu_r, "by": by}
+
+
+def to_plan(frame: dict, point) -> Optional[list]:
+    """A point of the copy's drawing (its sheet units) in the representative's sheet units through ``copy_frame``'s record (pure);
+    None where the record has no fit."""
+    if not frame or frame.get("rotation_deg") is None or not frame.get("mpu") or not frame.get("into_mpu"):
+        return None
+    x, y = _apply(frame, float(point[0]) * frame["mpu"], float(point[1]) * frame["mpu"])
+    return [x / frame["into_mpu"], y / frame["into_mpu"]]
+
+
 def _name_of(tr: dict) -> str:
     return f"rotation {tr['rotation_deg']:.0f}{', mirrored' if tr['mirrored'] else ''}"
 
@@ -589,7 +622,8 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
                                        f"carried into {rep.id} (copy_plan, inferred)" if carried else ""))})
         for m in others:
             m.use, m.ignored_reason = "ignored", f"repeats {rep.id}: the same block and a matching outline (one typical floor)"
-            merged.append({"region": m.id, "into": rep.id, "level_id": B.level_id(m.level["order"])})
+            merged.append({"region": m.id, "into": rep.id, "level_id": B.level_id(m.level["order"]),
+                           "frame": copy_frame(rep, m, p)})
         prev_top = hi
     return runs, merged
 

@@ -948,7 +948,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                                                                               "why": ev["text"]}):
                     party_by_level.setdefault(lid, {}).setdefault(w["id"], ev)
     # the streets the drawing names (review pass 2 of L3, S3): the site builds a street along each
-    streets = _street_records(b, side_by_level, region_by_level)
+    streets = _street_records(b, side_by_level, region_by_level, _copy_carriers(sheets, region_by_level))
     if streets:
         from wenart.schema import contracts as K
 
@@ -1954,12 +1954,45 @@ def window_decision(building: dict, level: dict, read: int, drawing: Optional[di
     return True, "the plan draws no window" + (" (windows only on its exposed facades, R24)" if under else "")
 
 
-def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
+def _copy_carriers(sheets: Optional[dict], region_by_level: dict) -> list:
+    """The street texts beside the ignored copies of the built block's plans, in the building frame (pure; round M2, 13 Dec 2026,
+    finding 2 of the combined review): ``[{"text", "point", "at", "region", "scale", "place"}]``. Round S1 reads one typical floor
+    and leaves its repeats out (``sheets.blocks`` ``merged``: ``use: ignored``), but a repeat still carries the site texts drawn
+    beside it, so the repeated-site-note rule (``_site_notes``) counts them as carriers: a copy's text goes through the copy's
+    ``frame`` (its fit on the plan that is read) and that plan's ``transform_to_building``. Never another block's plan: only the
+    ``merged`` rows of the built block are copies; a copy whose fit is missing or ambiguous (``frame`` has a reason) carries
+    nothing."""
+    from wenart.sheets import blocks as BK
+
+    regions = ((sheets or {}).get("completion") or {}).get("regions") or {}
+    rep_region = {(reg or {}).get("id"): reg for reg in region_by_level.values() if reg}
+    out = []
+    for m in ((sheets or {}).get("blocks") or {}).get("merged") or []:
+        frame, rep = m.get("frame") or {}, rep_region.get(m.get("into"))
+        t = (rep or {}).get("transform_to_building")
+        if not (rep and t and len(t) == 6) or frame.get("rotation_deg") is None:
+            continue
+        scale = math.hypot(t[0], t[3])
+        for sp in (regions.get(m.get("region")) or {}).get("side_texts") or []:
+            if sp.get("kind") != "street" or not sp.get("point"):
+                continue
+            plan = BK.to_plan(frame, sp["point"])
+            if plan is None:
+                continue
+            at = [t[0] * plan[0] + t[1] * plan[1] + t[2], t[3] * plan[0] + t[4] * plan[1] + t[5]]
+            out.append({"text": sp.get("text"), "point": sp["point"], "at": at, "region": m["region"], "scale": scale,
+                        "place": sp.get("place")})
+    return out
+
+
+def _site_notes(b: dict, side_by_level: dict, region_by_level: dict, copies: Optional[list] = None) -> dict:
     """``{id(side text): {"regions", "spread_m", "sheet_spread_m"}}`` for the street texts that the reader's count rule calls
     sheet text (``place: sheet_text``) but that are a site annotation repeated beside each plan (coordinator's decision of 13 Dec
     2026, after review pass 3 of L3): the same text in ``SHEET_TEXT_REGIONS`` regions or more, at the same place in the BUILDING
     frame (each region's own transform: ``at``) and not at one place in the sheet frame (``classify.site_note_verdict``), outside
-    the plan's outline and within ``SITE_NOTE["reach_m"]`` of it. A text with a house number is ``address``, never here."""
+    the plan's outline and within ``SITE_NOTE["reach_m"]`` of it. A text with a house number is ``address``, never here.
+    ``copies`` (``_copy_carriers``): the same texts beside the built block's ignored copies; they count as plan regions of the
+    same block in the same frame but only carry the note, a street record is made from the plans that are read."""
     from wenart.sheets import classify as CL
 
     groups: dict = {}
@@ -1971,6 +2004,11 @@ def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
             if sp.get("kind") == "street" and sp.get("place") == "sheet_text" and sp.get("at") and sp.get("point"):
                 groups.setdefault(_fold(str(sp.get("text") or "")), []).append(
                     (lid, sp, {"region": reg.get("id") or lid, "point": sp["point"], "at": sp["at"], "scale": scale}))
+    for c in copies or []:
+        if c.get("place") == "sheet_text":
+            key = _fold(str(c.get("text") or ""))
+            if key in groups:                      # a text no plan that is read carries makes no street here
+                groups[key].append((None, c, {k: c[k] for k in ("region", "point", "at", "scale")}))
     out = {}
     for rows in groups.values():
         verdict = CL.site_note_verdict([r for _l, _s, r in rows])
@@ -1978,6 +2016,8 @@ def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
             continue
         note = {"regions": verdict["regions"], "spread_m": verdict["spread_m"], "sheet_spread_m": verdict["sheet_spread_m"]}
         for lid, sp, _r in rows:
+            if lid is None:
+                continue
             outline = Level(b, lid).outline
             if outline is not None and not outline.is_empty and \
                     not outline.contains(Point(sp["at"])) and outline.distance(Point(sp["at"])) <= CL.SITE_NOTE["reach_m"]:
@@ -1985,13 +2025,13 @@ def _site_notes(b: dict, side_by_level: dict, region_by_level: dict) -> dict:
     return out
 
 
-def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list:
+def _street_records(b: dict, side_by_level: dict, region_by_level: dict, copies: Optional[list] = None) -> list:
     """``site.streets`` (review pass 2 of L3, S3; pure but for the record): the streets the drawing names, from the side
     texts of kind street of every plan (``sheets.storeys.side_texts``: the language-neutral street pattern), each on the
     side of the building it lies on (``facades.street_sides``) with its evidence. One record per side and name."""
     from wenart.ingest import facades as FC
 
-    notes = _site_notes(b, side_by_level, region_by_level)
+    notes = _site_notes(b, side_by_level, region_by_level, copies)
     found = []
     for lid, side in side_by_level.items():           # each text lies beside its own plan: its side of that plan's outline
         outline = Level(b, lid).outline
