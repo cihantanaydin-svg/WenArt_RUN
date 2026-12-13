@@ -1071,6 +1071,7 @@ def check_storey_labels(building) -> list:
         if rows is not None and not (isinstance(rows, list) and all(isinstance(x, dict) and _text(x.get("room")) and _text(x.get("level_id"))
                                                                     and isinstance(x.get("dissent"), list) and x["dissent"] for x in rows)):
             out.append("level_inference.storey_labels.split: is not a list of rows with a room, a level_id and the dissent")
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- outdoor spaces
@@ -1464,6 +1465,7 @@ def check_upper_storey(rec, where: str = "upper_storey") -> list:
         for k in ("iou", "setback_m"):
             if not _num(rec.get(k)):
                 out.append(f"{where}: {k} is not a number although the outlines were measured")
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- exterior sun (looks round L2)
