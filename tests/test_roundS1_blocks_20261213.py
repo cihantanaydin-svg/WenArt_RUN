@@ -543,8 +543,8 @@ def test_the_representative_copy_is_the_one_with_the_most_labelled_rooms(tmp_pat
 def test_the_labels_of_a_copy_are_carried_into_the_representative_where_it_lacks_them(tmp_path):
     from wenart.ingest import pipeline as P
 
-    lower = (("SALON", 0.25, 0.35), ("MUTFAK", 0.75, 0.5))                 # the lower copy names the right-hand room, the higher one does not
-    upper = (("SALON", 0.25, 0.35), ("BANYO", 0.25, 0.85))                 # a tie in labels: the highest copy is the representative
+    lower = (("SALON", 0.25, 0.5), ("MUTFAK", 0.75, 0.5))                 # the lower copy names the right-hand room, the higher one does not
+    upper = (("SALON", 0.25, 0.5), ("BANYO", 0.25, 0.85))                 # a tie in labels: the highest copy is the representative
     d = copies_project(tmp_path, lower, upper, "c2")
     doc = SH.run(d, tmp_path / "out_c2", no_ai=True).doc
     region = next(r for r in doc["regions"] if r["id"] == "r4")
@@ -680,8 +680,8 @@ def plain_rooms(monkeypatch):
 
 
 def test_a_copy_drawn_turned_puts_its_labels_on_the_rooms_they_name(plain_rooms):
-    rep = _flat("rep", [("SALON", (2.5, 3.0))])
-    cp = _flat("cp", [("SALON", (7.5, 5.0)), ("YATAK ODASI", (2.5, 6.0))])        # the same floor turned 180 degrees
+    rep = _flat("rep", [("SALON", (2.5, 4.0))])
+    cp = _flat("cp", [("SALON", (7.5, 4.0)), ("YATAK ODASI", (2.5, 4.0))])        # the same floor turned 180 degrees (labels on the axis)
     out, notes = BK.carry_labels(rep, [cp], BK.params())
     assert [c["text"] for c in out] == ["YATAK ODASI"] and notes == []             # no second SALON in the bedroom
     assert out[0]["transform"]["rotation_deg"] == 180.0 and out[0]["transform"]["shared_labels"] == ["SALON"]
@@ -695,8 +695,36 @@ def test_one_shared_label_on_the_outlines_symmetry_axis_carries_nothing_and_name
     assert tr is not None and tied is not None and len(agree) == 1                      # two transforms fit the one shared label equally
     out, notes = BK.carry_labels(rep, [cp], BK.params())
     assert out == [] and len(notes) == 1
-    assert "ambiguous" in notes[0] and "rotation 0" in notes[0] and "rotation 180" in notes[0], notes
+    assert "ambiguous" in notes[0] and "rotation 0" in notes[0] and "rotation 180" in notes[0] and "MUTFAK" in notes[0], notes
     assert "no label carried" in notes[0] or "nothing" in notes[0]
+
+
+def test_a_copy_pasted_rectangle_with_a_shared_label_near_its_axis_is_not_a_tie(plain_rooms):
+    # the true fit has residual 0; the mirror lands the shared label 1.0 m away (inside carry_near_m, so it agrees too) but is no tie
+    rep = _flat("rep", [("SALON", (2.5, 3.5))])
+    cp = _flat("cp", [("SALON", (2.5, 3.5)), ("BANYO", (7.5, 6.5))])
+    tr, agree, _why, tied = BK.label_fit(rep, cp, BK.params())
+    assert tr["rotation_deg"] == 0.0 and tr["mirrored"] is False and tied is None and len(agree) == 1
+    out, notes = BK.carry_labels(rep, [cp], BK.params())
+    assert [c["text"] for c in out] == ["BANYO"] and notes == []
+    two = _flat("rep2", [("SALON", (2.5, 3.6)), ("MUTFAK", (7.5, 4.4))])           # two shared labels 0.4 m off the axis
+    cp2 = _flat("cp2", [("SALON", (2.5, 3.6)), ("MUTFAK", (7.5, 4.4)), ("BANYO", (2.5, 6.5))])
+    assert BK.label_fit(two, cp2, BK.params())[3] is None
+    assert [c["text"] for c in BK.carry_labels(two, [cp2], BK.params())[0]] == ["BANYO"]
+
+
+def test_two_fits_that_land_every_other_label_alike_are_no_tie(plain_rooms):
+    rep = _flat("rep", [("SALON", (2.5, 4.0))])
+    cp = _flat("cp", [("SALON", (2.5, 4.0)), ("YATAK ODASI", (7.5, 4.0))])          # mirrored about the axis or not: YATAK lands at (7.5, 4)
+    assert BK.label_fit(rep, cp, BK.params())[3] is None
+    assert [c["text"] for c in BK.carry_labels(rep, [cp], BK.params())[0]] == ["YATAK ODASI"]
+
+
+def test_the_label_residual_is_in_the_sort_key_before_the_outline_rms(plain_rooms):
+    rep = _flat("rep", [("SALON", (2.5, 3.5))])
+    cp = _flat("cp", [("SALON", (2.5, 3.5))])
+    tr = BK.label_fit(rep, cp, BK.params())[0]
+    assert tr["rotation_deg"] == 0.0 and tr["mirrored"] is False                      # residual 0 beats the mirror's 1.0 m
 
 
 def test_the_label_fit_of_a_pair_is_computed_once(plain_rooms, monkeypatch):
@@ -857,7 +885,7 @@ def test_a_plan_drawn_with_too_many_entities_is_measured_by_its_geometry_box(mon
 
 def test_the_bound_is_a_named_threshold_of_defaults_and_builtin():
     data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["block_reading"]
-    assert data["outline_ents_max"] == BK.BUILTIN["outline_ents_max"]
+    assert data["outline_ents_max"] == BK.BUILTIN["outline_ents_max"] and data["tie_residual_m"] == BK.BUILTIN["tie_residual_m"]
 
 
 def test_the_gross_area_and_the_outline_share_one_measurement(monkeypatch):

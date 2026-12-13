@@ -13821,6 +13821,12 @@ union's margins), `gross_area` and `_outline_m` share one measurement (`_outline
 `blocks.outline_of` / `facts` measure a plan drawn with more than `block_reading.outline_ents_max` (200000) entities by its geometry box
 (`outline_from: geometry_box` and `ents` on the row, a warning, inferred). Tests: call counts of `_ends_on`, early exit, the bound.
 
+Review pass 4, the tie rule (13 Dec 2026). Pass 3's tie compared only the number of agreeing labels and dropped every carried label of an ordinary
+copy (the same landing under both fits; a copy-pasted rectangle whose shared label lies 0.5 m off the mid-line). A second fit is now a tie only when
+it agrees as many labels, its summed label residual is within `tie_residual_m` (0.25 m) of the best fit's, AND it puts a label the best fit does not
+match more than `carry_near_m` elsewhere (the note names those labels); the label residual is in the sort key before the outline RMS. The two
+tests of pass 3 are back on their on-axis geometry; new tests for the copy-pasted rectangle and for fits that land every other label alike.
+
 Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
 much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
 the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;

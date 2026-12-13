@@ -62,6 +62,7 @@ BUILTIN = {
     "copy_rms_m": 0.15,           # two plans of one block whose outlines fit within this RMS ...
     "copy_inside": 0.95,          # ... with this share of one over the other are copies of one typical floor
     "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
+    "tie_residual_m": 0.25,       # a second label fit is a tie only when its summed label residual is within this of the best fit's (and moves a label more than carry_near_m)
     "outline_ents_max": 200000,   # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
@@ -400,18 +401,37 @@ def label_fit(rep, cp, p: dict) -> tuple:
         return None, [], "a plan has no labelled room", None
     scored = []
     for tr in cands:
-        agree = []
+        agree, resid = [], 0.0
         for t in cl:
             x, y = _apply(tr, t.point[0] * mpu_c, t.point[1] * mpu_c)
-            if any(label_name(u) == label_name(t) and math.hypot(x - u.point[0] * mpu_r, y - u.point[1] * mpu_r) <= p["carry_near_m"]
-                   for u in rl):
+            near = [math.hypot(x - u.point[0] * mpu_r, y - u.point[1] * mpu_r) for u in rl if label_name(u) == label_name(t)]
+            if near and min(near) <= p["carry_near_m"]:
                 agree.append((label_name(t), t.id))
-        scored.append(((len(agree), -tr["rms_m"], not tr["mirrored"], tr["rotation_deg"] == 0.0), tr, agree))
+                resid += min(near)
+        scored.append(((len(agree), -round(resid, 6), -tr["rms_m"], not tr["mirrored"], tr["rotation_deg"] == 0.0), tr, agree, resid))
     scored.sort(key=lambda x: x[0], reverse=True)
-    _key, tr, agree = scored[0]
+    _key, tr, agree, resid = scored[0]
     if not agree:
         return None, [], "no room label the plans share lies at the same place under any turn or mirror of the outline", None
-    tied = next((x[1] for x in scored[1:] if len(x[2]) == len(agree)), None)
+    # a tie: another transform agrees as many labels with a label residual within ``tie_residual_m`` of the best fit's AND puts a
+    # label the best fit does not match more than ``carry_near_m`` elsewhere (a copy-pasted plan whose shared label lies near the
+    # outline's axis has a clearly better fit; two fits that land every other label alike do not differ)
+    agreed = {i for _, i in agree}
+    tied = None
+    for _k, tr2, agree2, resid2 in scored[1:]:
+        if len(agree2) != len(agree) or abs(resid2 - resid) > p["tie_residual_m"]:
+            continue
+        moved = []
+        for t in cl:
+            if t.id in agreed:
+                continue
+            x1, y1 = _apply(tr, t.point[0] * mpu_c, t.point[1] * mpu_c)
+            x2, y2 = _apply(tr2, t.point[0] * mpu_c, t.point[1] * mpu_c)
+            if math.hypot(x1 - x2, y1 - y2) > p["carry_near_m"]:
+                moved.append(t.text)
+        if moved:
+            tied = dict(tr2, moves=moved)
+            break
     return tr, agree, f"{len(agree)} shared room label(s) agree (rotation {tr['rotation_deg']:.0f}, mirrored {tr['mirrored']})", tied
 
 
@@ -489,7 +509,7 @@ def carry_labels(rep, others: list, p: dict) -> tuple:
             # the shared labels fit two turns or mirrors equally (one label on the outline's axis of symmetry): where the other
             # labels belong is a guess, so nothing is carried from this copy
             notes.append(f"{m.id}: no label carried into {rep.id}: the shared labels agree as well under {_name_of(tr)} as under "
-                         f"{_name_of(tied)} ({len(out) - n_out} label(s) would land in different rooms): ambiguous")
+                         f"{_name_of(tied)} ({', '.join(tied['moves'])} would land in different rooms): ambiguous")
             del out[n_out:], have[n_have:]
     rep.carried_texts = out
     return out, notes
