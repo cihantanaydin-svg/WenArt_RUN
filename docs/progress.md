@@ -13748,3 +13748,48 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Structure round S4: a room label is copied from the same room on another storey of the block (13 Dec 2026)
+
+**Cause (real19 diagnosis #6).** L1's east flat has no texts: 7 rooms were "unknown" and empty (4 on L0). Four of the L1 rooms equal
+labelled rooms of L3 within 0.03 m (salon 21.75 / 21.78 m2, kitchen 10.69, hall 7.14, shower 1.89). `twins.mirror_labels` copies a name
+inside one storey only (about the storey's mirror axis); nothing copied a name between storeys.
+
+**Rule (reading, general).** `wenart/ingest/storey_labels.py` `storey_twin_labels`, run in `pipeline._building_m10` right after
+`mirror_labels`: a blank room (no `label_raw`, no `label_inferred`) takes the label, type and subtype of the room that carries a text on
+another storey of its block and has (1) the same footprint in the same place of the building frame (intersection over union >= 0.97
+and Hausdorff <= 0.05 m), (2) the same labelled neighbours (at least 75 % of the blank room's labelled neighbours within 0.30 m find a
+neighbour of the same label at the twin; a room with none passes on its footprint), on a storey that is "of the same block": another
+elevation (a variant of one storey is none) that shares at least 3 rooms of equal footprint, at least 40 % of the smaller storey's
+rooms, with the blank room's storey (storeys that draw other buildings share none). Every storey with a twin votes; the label with more
+than half of the votes wins (nearest twin is the source); no majority: nothing is named and the room is a `needs_review` row
+`storey_label_disagree` with the votes. The named room is `inferred: true` with `label_inferred = {method: storey_twin, of, of_level,
+iou, hausdorff_m, neighbours, votes, reason}` (`label_raw` stays empty; a named room is never a source: no chain of inferences). Every
+room that stays blank and unknown is a warning `unnamed room: ...` and a row of `level_inference.storey_labels.unnamed`, so the
+report lists it; `named` and `disagree` rows are there too. Thresholds: `defaults.yaml` `storey_labels:` and `storey_labels.BUILTIN`
+(a test pins the two). Contract: `contracts.check_storey_labels` (in `check_building`): the `storey_twin` record's source, numbers,
+votes, `inferred`, no `label_raw`, and the rows of `level_inference.storey_labels`.
+
+**Files.** `wenart/ingest/storey_labels.py` (new), `wenart/ingest/pipeline.py`, `wenart/schema/contracts.py`, `wenart/defaults.yaml`,
+`tests/test_roundS4_storey_labels_20261213.py` (13 tests on generated plans: naming, mirror rule alone names nothing, other footprint,
+a storey of another building, one equal room is no block, neighbours must agree, majority and tie, a variant is no storey, existing
+labels untouched, no chain, contract, thresholds, pipeline order).
+
+**Measured (real19).** On the stored reading, as at `_building_m10` (role names removed): unknown rooms per level L0 4, L1 7 ->
+L0 4, L1 3; named: salon, kitchen, hall (Antre), shower (Duş) from L3. On a fresh read (`reading_check regress --projects real19`):
+L1 'Salon', 'Mutfak', 'Antre', 'Duş' by `storey_twin` (Hausdorff 0.011-0.018 m, 1 storey voted); 7 rooms listed unnamed (L0: 4 of 8.6, 12.8,
+62.4 and 5.3 m2: L0 matches no other storey; L1: 3 of 7.6, 3.6 and 13.0 m2: L1 lacks partition walls). Over all 36 stored readings the
+rule names rooms in real14 only (3 rooms: the rooms of L1 and L2 named 'E.yat.od.' after L5's, a lift of L4 named 'Asansör' after L3's), and no tie.
+
+**Side effects measured on a fresh read of real19 (base 54d4743e against this commit).** `regress --projects real19` prints the same
+differences from its (stale) baseline at both, except L1 windows 7 -> 9: the named salon and kitchen now get the two inferred windows of
+their outer walls (`inferred_window`). Self-check (`reading_check check --sheets`): 0 critical, 2 major at both; advisory minors 45 -> 49
+(the four named rooms are now judged: "has no door, opening or open side read" for Salon, Mutfak, Antre, Duş, a missing-door finding of
+the plan that was invisible while they were "unknown", and a kitchen-window regulation minor), regulations minor 2 -> 3. `replay run
+--projects real13,real19`: both ok (22 ok, 2 warning, 0 failed). `regress` on real14 (the one other stored reading the rule names) did
+not finish in the 40 min budget on the shared, overloaded machine at either commit: not measured.
+
+**Lesson (text for lessons add, the coordinator numbers it):** A room no text names takes the name of the same room (same footprint
+within 5 cm and 0.97 overlap, same place in the building frame, same labelled neighbours) on another storey of its block, marked
+inferred with the source storey and room; a majority of the storeys decides, no majority is a finding, and what stays unnamed is
+listed in the report. Names are copied across storeys as well as across a storey's mirror halves.

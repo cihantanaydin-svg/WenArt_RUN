@@ -197,6 +197,17 @@ levels:
 preflight:
   left_out: [real08]               # reads over 30 min on a CPU
 
+# Round S4 (13 Dec 2026, real19: a room no text names takes the name of the same room on another storey of its block,
+# wenart/ingest/storey_labels.py; a copy is BUILTIN there, tests/test_roundS4_storey_labels_20261213.py pins the two).
+storey_labels:
+  iou_min: 0.97                    # the twin's footprint overlaps the blank room's by this much (intersection over union) ...
+  hausdorff_max_m: 0.05            # ... and no point of one outline is farther than this from the other's (the same place in the frame)
+  block_rooms_min: 3               # two storeys are of one block when they share this many rooms of equal footprint ...
+  block_share_min: 0.4             # ... and at least this share of the smaller storey's rooms
+  neighbour_reach_m: 0.30          # a room within this of another is its neighbour (the width of a wall)
+  neighbour_share_min: 0.75        # this share of the blank room's labelled neighbours has a neighbour of the same label at the twin
+  level_gap_m: 0.5                 # two storeys closer than this in elevation are no two storeys (a variant of one storey)
+
 # Round F1 (8 Dec 2026, phase 1 of docs/roadmap_structure.md: complete, don't refuse): the thresholds of the completions
 # of wenart/blender/complete (a copy is BUILTIN in wenart/blender/complete/__init__.py: Blender's Python has no PyYAML;
 # tests/test_roundF1_complete_20261208.py pins the two). Every completion is built and labelled `inferred`; the rules
