@@ -13838,12 +13838,20 @@ ground (the existing L3 finding). The TIN surface reason counts marks and pins a
 stands under the ground: real11's main entrance d_L-1_019 (threshold -3.00, ground mark lm_025 -2.50) now reads `below_ground: true`,
 `rise -0.50`, and its drawn RAMPA (`site.drawn_ramps`), which no solution builds, is a finding (conflict kind `other`, rule S5, and
 a warning) naming the door, the ramp text, the threshold, the space and the ground in front. Not done, the next round: building the
-drawn ramp from the pavement mark to the threshold (a ramp polygon from the drawn text, its slope from the 0.50 m drop), and the
-choice of the main entrance among doors that are not below the ground (the completion keeps the main it decided; the stored real11
-main stays d_L-1_019). (P2-3) `vision_check.plan_crop.exterior_level` takes the ground floor from the one rule, so with no order-0
-level it takes the lowest level at or above -0.5 m (before: the lowest level of the camera's variant). Tests: 5 new in
+drawn ramp from the pavement mark to the threshold (a ramp polygon from the drawn text, its slope from the 0.50 m drop).
+Main entrance among below-ground doors (coordinator decision of 13 Dec 2026): a below-ground door stays eligible as main when the
+drawing gives it a way down, a drawn ramp (RAMPA text or ramp geometry at the door) or a drawn flight of its landing; the record then
+carries `reached_by: ramp|flight`, `drawn: true`, and the "drawn ramp not built" finding says the way is not built yet. A below-ground
+door with no drawn way down is excluded from the main choice and gets a finding ("door below the ground, no way down drawn (S5)");
+real11 keeps d_L-1_019 as main by its drawn RAMPA. The consumers read it so: `blender/facade.py` (main entrance door),
+`blender/door_states.py` (main entrance id), `blender/opening_models.py` (entrance door category), `blender/exterior.py` (entrance
+views) and `blender/architect.py` (rooms inside the entrance, the E1 "door into the air" question) skip a below-ground entrance only
+without `reached_by`; `blender/site.py:record_entrances` (steps, rails, path, canopy at the door) and `levels/edits.py` (an agent
+cannot set steps on it) still skip it, as nothing of the way down is built, and `levels/checks.py` L1 skips doors onto a space, as
+before; the report table (`report/m10.py`) still prints "below the ground (L3)". (P2-3) `vision_check.plan_crop.exterior_level` takes the ground floor from the one rule, so with no order-0
+level it takes the lowest level at or above -0.5 m (before: the lowest level of the camera's variant). Tests: 7 new in
 `tests/test_roundS5_street_storey_20261213.py` (the one-mark wrong case, the free-side pin, the surface label, the below-ground landing,
-the drawn-ramp finding); the first three and the last two fail on c4791101. Measured: real13 unchanged by pass 2 (ground L-1, terrain
+the drawn-ramp finding, a below-ground door with a drawn ramp stays main, one without is excluded with the finding); they fail on c4791101. Measured: real13 unchanged by pass 2 (ground L-1, terrain
 -3.00 at its three doors, plinth -3.00, L0 spaces elevated); real11 changes in d_L-1_019 only (`rise` 0.0 -> -0.5, `below_ground`
 false -> true, the ramp finding); `infer_levels` over the stored readings: see the review report.
 

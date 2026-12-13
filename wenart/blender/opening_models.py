@@ -1127,7 +1127,7 @@ def categorise(building: dict, outer: Sequence[dict]) -> dict[str, str]:
     was the main entrance record, was matched against single front doors, none fitted, and the parametric builder
     made one flat leaf as wide as the opening; D5 makes it a glazed sliding door)."""
     entrances = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-                 and not r.get("into_air") and not r.get("below_ground")]
+                 and not r.get("into_air") and not (r.get("below_ground") and not r.get("reached_by"))]   # S5
     main = next((r.get("door_id") for r in entrances if r.get("main")), None)
     if main is None and entrances:
         main = entrances[0].get("door_id")

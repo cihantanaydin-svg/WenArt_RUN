@@ -354,3 +354,28 @@ def test_a_drawn_ramp_that_no_solution_builds_is_a_finding_with_the_door_the_thr
     assert len(f) == 1 and f[0]["element_ids"][0] == "d_m1_front"
     assert "RAMPA" in f[0]["description"] and "threshold -3.00 m" in f[0]["description"] and "ground mark" in f[0]["description"]
     assert any("drawn ramp RAMPA" in w and "not built" in w for w in b["level_inference"]["warnings"])
+
+
+def test_a_below_ground_main_entrance_with_a_drawn_ramp_stays_main_and_says_how_it_is_reached():
+    b = _ramp_door_on_a_porch_under_the_ground()
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e["below_ground"] is True and e["reached_by"] == "ramp" and e["drawn"] is True
+    assert e["main"] is True and "a drawn ramp leads to it" in e["reason"]
+    f = [c for c in b["level_inference"]["conflicts"] if c.get("rule") == "S5" and "drawn ramp not built" in c["description"]]
+    assert len(f) == 1 and "main entrance" in f[0]["resolution"]
+    # the consumers keep it as the main entrance
+    from wenart.blender import door_states, opening_models
+    assert door_states.main_entrance(b) == "d_m1_front"
+
+
+def test_a_below_ground_door_with_no_drawn_way_down_is_no_main_entrance_and_gets_a_finding():
+    area = {"id": "sa_L-1_giris", "level_id": "L-1", "label": "GIRIS SACAK", "label_raw": "GIRIS SACAK", "polygon": None,
+            "anchor": [5.0, -1.2], "kind": "porch"}
+    pav = F.mark("lm_p1", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
+    b = M.infer_levels(with_marks(pav, areas=[area]))              # one drawn mark holds the side: no pin lowers it
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e.get("onto") and e["below_ground"] is True and not e.get("reached_by") and e["main"] is False
+    f = [c for c in b["level_inference"]["conflicts"] if c.get("rule") == "S5" and "no way down drawn" in c["description"]]
+    assert len(f) == 1 and f[0]["element_ids"][0] == "d_m1_front" and "excluded from the main entrance" in f[0]["description"]
+    from wenart.blender import door_states
+    assert door_states.main_entrance(b) != "d_m1_front"

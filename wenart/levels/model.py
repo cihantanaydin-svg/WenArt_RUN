@@ -2322,6 +2322,8 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
             if under:
                 how = (f"{gz - float(space['z']):.2f} m below the ground in front, {gsrc}: the ground there must be "
                        f"lowered, or a drawn ramp or steps lead up to it (L3)")
+            way = "ramp" if o["id"] in ramp_doors else (
+                "flight" if under and (space.get("steps") or {}).get("source") == "drawn" else None)
             if o["id"] in ramp_doors:
                 ramp_row = next((r for r in (b.get("site") or {}).get("drawn_ramps") or []
                                  if isinstance(r, dict) and r.get("door_id") == o["id"]), {})
@@ -2331,14 +2333,25 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
                 warnings.append(f"levels: S5 {msg}")
                 conflicts.append({"kind": "other", "element_ids": [o["id"], space["id"]], "rule": "S5",
                                   "description": f"drawn ramp not built (S5): {msg}",
-                                  "resolution": "listed: the door keeps its landing; the ramp from the pavement mark to "
-                                                "the threshold is not built yet"})
+                                  "resolution": "listed: the door keeps its landing" + (
+                                      " and stays eligible as the main entrance (a drawn way down)" if under else "") +
+                                  "; the ramp from the pavement mark to the threshold is not built yet"})
+            elif under and way is None:
+                msg = (f"{o['id']}: below the ground ({threshold:+.2f} m against {gz:+.2f} m, {gsrc}) with no drawn way down "
+                       f"(no ramp, no flight): it is excluded from the main entrance")
+                warnings.append(f"levels: S5 {msg}")
+                conflicts.append({"kind": "other", "element_ids": [o["id"], space["id"]], "rule": "S5",
+                                  "description": f"door below the ground, no way down drawn (S5): {msg}",
+                                  "resolution": "listed: excluded from the main entrance until a way down is drawn"})
             rec.update(solution="none", steps=None, ramp=None, landing=None, into_air=False, below_ground=under,
                        upper_floor=upper, onto=space["id"],
                        **({"rise": _r(rise)} if under else {}),
                        reason=f"opens onto the {space['kind']} {space['id']} ('{space.get('label')}') at "
                               f"{float(space['z']):+.2f} m: the {space['kind']} is its landing ({how}); no steps of "
                               f"its own (inferred)")
+            if under and way:
+                rec.update(reached_by=way, drawn=True)
+                rec["reason"] += f"; a drawn {way} leads to it (not built)"
         agent = overrides.get(o["id"])
         if isinstance(agent, dict) and not rec["into_air"] and not rec["below_ground"] and space is None \
                 and rec["solution"] != "drive":
@@ -2352,7 +2365,10 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
         rec["evidence"].append(_evidence(file, "entrance", rec["reason"]))
         out.append(rec)
     # The main entrance (26 Oct 2026, main_entrance): the door a visitor uses, not the widest garden door.
-    usable = [e for e in out if not e["into_air"] and not e["below_ground"] and not e.get("upper_floor")]
+    # 13 Dec 2026 (round S5, review 2): a door under the ground is a main entrance only when the drawing gives it a way
+    # down (``reached_by``: a drawn ramp or a drawn flight); without one it is excluded (its finding is written above)
+    usable = [e for e in out if not e["into_air"] and not (e["below_ground"] and not e.get("reached_by"))
+              and not e.get("upper_floor")]
     if usable:
         main, why = main_entrance(b, usable, marks)
         main["main"] = True

@@ -1229,7 +1229,7 @@ def entrance_rooms(building: dict, sides: Sequence[dict]) -> list[str]:
     """The rooms just inside the entrance doors (``site.entrances``), else inside any outside door."""
     by_id = {s["opening"]["id"]: s for s in sides}
     ids = [e.get("door_id") for e in (building.get("site") or {}).get("entrances") or []
-           if isinstance(e, dict) and not e.get("into_air") and not e.get("below_ground")
+           if isinstance(e, dict) and not e.get("into_air") and not (e.get("below_ground") and not e.get("reached_by"))
            and not (e.get("upper_floor") and e.get("onto"))]           # 26 Oct 2026: a door onto an upper balcony
     out = [r for i in ids if i in by_id for r in (by_id[i]["a"], by_id[i]["b"]) if r]
     if not out:
@@ -1585,7 +1585,7 @@ def review_outside_door_landings(building: dict, prep: Optional[dict] = None) ->
     e1, o2 = _q("E1"), _q("O2")
     if prep is None or prep.get("site") is None:
         for e in (building.get("site") or {}).get("entrances") or []:
-            if isinstance(e, dict) and (e.get("into_air") or e.get("below_ground")):
+            if isinstance(e, dict) and (e.get("into_air") or (e.get("below_ground") and not e.get("reached_by"))):
                 e1["answers"].append({"element": e.get("door_id"), "found": f"door {e.get('door_id')} opens into "
                                       f"the air", "change": None, "open": True,
                                       "ask": f"Is the level of {e.get('door_id')} or of the ground outside it wrong?",

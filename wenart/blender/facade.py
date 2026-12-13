@@ -141,7 +141,8 @@ def main_entrance(building: dict, levels: Sequence[dict]) -> Optional[dict]:
     on the lowest level that has one), as its opening dict, or None."""
     ids = {lv["id"] for lv in levels}
     recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and r.get("level_id") in ids and not r.get("into_air") and not r.get("below_ground")]
+            and r.get("level_id") in ids and not r.get("into_air")
+            and not (r.get("below_ground") and not r.get("reached_by"))]     # S5: a drawn way down keeps it
     if not recs:
         return None
     order = {lv["id"]: float(lv["elevation"]) for lv in levels}

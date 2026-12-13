@@ -215,7 +215,7 @@ def main_entrance(building: dict) -> Optional[str]:
     """The id of the main entrance door: ``site.entrances`` (its ``main`` record, else the first), else a door the
     architect made the entrance (``door_type`` / ``door_decision.kind`` ``entrance``)."""
     recs = [r for r in ((building.get("site") or {}).get("entrances") or []) if isinstance(r, dict)
-            and not r.get("into_air") and not r.get("below_ground")]
+            and not r.get("into_air") and not (r.get("below_ground") and not r.get("reached_by"))]   # S5
     main = next((r.get("door_id") for r in recs if r.get("main")), None)
     if main is None and recs:
         main = recs[0].get("door_id")
