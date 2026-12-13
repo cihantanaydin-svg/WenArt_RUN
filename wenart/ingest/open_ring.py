@@ -1,0 +1,118 @@
+"""A band round the top storey's rooms that no text names is its terrace (13 Dec 2026, structure round S2, review pass 2).
+
+Why: round S2 builds a wall on its drawn angle, so the stepped pieces of a wall that left a 2 cm gap at a corner now
+meet: an outer band the drawing draws round the rooms of the top storey (between their walls and a drawn outer line,
+a parapet or a railing) was open to the outside in the old reading and is closed now, a 40 m2 room 'Alan' the reading
+took for indoor space. Its walls to the bedroom beside it turned interior, the bedroom's window moved to the band's
+outer wall, and two checks (daylight, window on the wrong elevation) fired. The band is no room: nothing names it,
+nothing stands in it, no window or door of the drawing is in its outer wall, and nothing lies above it.
+
+Rule (every project; ``apply`` on the building, before the completion rules): a room of the top storey (the level with
+the highest ``order``)
+
+- no text names (``room_names.unnamed``) and no type (``edge_guards.UNTYPED``), with no typed piece of furniture in it
+  (the small untyped symbols a terrace holds, planters and lamps, are no furniture),
+- that is a band: no point of it farther than ``HALF_WIDTH_MAX_M`` from its edge (a disc of that radius does not fit),
+  filling at most ``FILL_MAX`` of its convex hull, with at least ``WRAPS_MIN`` other room of the storey inside that
+  hull (it runs round rooms, it is no room beside them),
+- whose outer edge holds no window and no door of the drawing (a facade with drawn openings is indoor space; the
+  openings between the band and a room do not count: they are the room's own),
+
+is an open-air room: ``room_type: terrace``, ``type_inferred`` (method ``open_ring``, the measures and the reason) and
+an ``inferred`` evidence item. Everything that reads a room's type then treats it as outdoor space: the completion's
+window rule sees a terrace beside the bedroom (``completion.OPEN_AIR``), the edge guards its open edge, the checks no
+indoor floor. Every record is in ``level_inference.open_ring``; the switch is the rule ``open_ring``
+(``rule_guards``); a level that is not the top, or a band with a drawn window in its facade, is left as read.
+
+How: pure on the building JSON, shapely only; no AI.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+from shapely.geometry import Point, Polygon
+
+HALF_WIDTH_MAX_M = 1.5          # a band: no disc of this radius fits in it
+FILL_MAX = 0.5                  # a band fills at most this share of its convex hull ...
+WRAPS_MIN = 1                   # ... and runs round at least this many other rooms of the storey
+OPENING_NEAR_M = 0.35           # an opening this near an edge is on it (a wall's half thickness and the reading's slack)
+WRAP_SHARE = 0.5                # a room is inside the hull when this share of it is
+RULE = "open_ring"
+TERRACE = "terrace"
+
+
+def _poly(room: dict) -> Optional[Polygon]:
+    from wenart.ingest import completion as CP
+    return CP._poly(room.get("polygon"))
+
+
+def _top_level(b: dict) -> Optional[str]:
+    """The storey nothing lies above: the highest ``order`` among the levels that hold rooms."""
+    with_rooms = {r.get("level_id") for r in b.get("rooms") or []}
+    levels = [lv for lv in b.get("levels") or [] if lv.get("id") in with_rooms and lv.get("order") is not None]
+    return max(levels, key=lambda lv: lv["order"])["id"] if levels else None
+
+
+def measures(p: Polygon, others: list) -> dict:
+    """What makes a band of ``p`` (the shape tests of the module docstring), with the numbers."""
+    hull = p.convex_hull
+    wrapped = [q for q in others if q.area > 0 and q.intersection(hull).area >= WRAP_SHARE * q.area]
+    return {"disc_fits": not p.buffer(-HALF_WIDTH_MAX_M).is_empty,
+            "fill": round(p.area / hull.area, 3) if hull.area > 0 else 1.0, "wraps": len(wrapped),
+            "area_m2": round(p.area, 2), "half_width_max_m": HALF_WIDTH_MAX_M}
+
+
+def is_band(p: Polygon, others: list) -> bool:
+    m = measures(p, others)
+    return not m["disc_fits"] and m["fill"] <= FILL_MAX and m["wraps"] >= WRAPS_MIN
+
+
+def _drawn_on_outer_edge(b: dict, lid: str, p: Polygon, others: list) -> list:
+    """The drawn windows and doors on the band's edge that no other room of the storey shares (its outer edge)."""
+    out = []
+    for o in b.get("openings") or []:
+        if o.get("level_id") != lid or o.get("inferred") or not o.get("center"):
+            continue
+        c = Point(o["center"][:2])
+        if p.boundary.distance(c) <= OPENING_NEAR_M and all(q.boundary.distance(c) > OPENING_NEAR_M for q in others):
+            out.append(o.get("id"))
+    return out
+
+
+def apply(b: dict, warn=None) -> list:
+    """Type the top storey's bands (module docstring), in place; one record per room, also in ``level_inference``."""
+    from wenart.ingest import completion as CP, edge_guards as EG, room_names as RN, rule_guards as RG
+
+    lid = _top_level(b)
+    if lid is None:
+        return []
+    rooms = [r for r in b.get("rooms") or [] if r.get("level_id") == lid and _poly(r) is not None]
+    typed = {f.get("room_id") for f in b.get("furniture") or []
+             if f.get("level_id") == lid and str(f.get("type") or "") not in EG.UNTYPED}
+    out = []
+    for r in rooms:
+        if not RN.unnamed(r) or str(r.get("room_type") or "") not in EG.UNTYPED or r["id"] in typed:
+            continue
+        p = _poly(r)
+        others = [_poly(x) for x in rooms if x is not r and str(x.get("room_type") or "") not in CP.OPEN_AIR]
+        if not is_band(p, others):
+            continue
+        drawn = _drawn_on_outer_edge(b, lid, p, others)
+        if drawn or RG.blocked(RULE, b, {"level_id": lid, "room": r["id"]}):
+            continue
+        m = measures(p, others)
+        why = (f"{r['id']} ({m['area_m2']} m2) is a band round {m['wraps']} room(s) of the top storey {lid} (no disc "
+               f"of {HALF_WIDTH_MAX_M} m fits, it fills {m['fill']:.2f} of its hull), no text names it, nothing typed "
+               f"stands in it, no window or door of the drawing is in its outer edge: the storey's terrace, no indoor "
+               f"room (inferred)")
+        r["room_type_drawn"] = r.get("room_type")
+        r["room_type"] = TERRACE
+        r["type_inferred"] = {"method": "open_ring", "reason": why, **m}
+        r.setdefault("evidence", []).append({"file": (r.get("evidence") or [{}])[0].get("file"), "method": "inferred",
+                                             "confidence": 0.6, "rule": RULE, "text": why})
+        out.append({"room": r["id"], "level_id": lid, "reason": why, **m})
+        if warn is not None:
+            warn("open ring: " + why)
+    if out:
+        b.setdefault("level_inference", {}).setdefault(RULE, []).extend(out)
+    return out

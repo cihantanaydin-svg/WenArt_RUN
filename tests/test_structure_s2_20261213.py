@@ -429,3 +429,91 @@ def test_a_wide_gap_with_a_drawn_door_set_back_in_it_is_no_bridge():
     assert O.door_behind_span(p0, p1, 0.2, [((1.0, 1.0), 0.9)]) is not None             # behind on the other side too
     for door in (((0.0, 1.0), 0.9), ((-1.0, 3.0), 0.9), ((-3.0, 1.0), 0.9), ((-1.0, 1.0), 2.0)):
         assert O.door_behind_span(p0, p1, 0.2, [door]) is None                          # on the line, outside, far, as wide
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 2: the ring
+def _ring_building(top_order=1, ring_label="Oda", furniture=(), openings=(), ring_pts=None):
+    """Two storeys; the top one holds a bedroom and an L-shaped band round its north and east sides (a terrace the drawing
+    closes with a parapet line), both read as 'Oda'."""
+    bed = [(4, 4), (8, 4), (8, 12), (4, 12)]
+    band = ring_pts or [(2, 2), (10, 2), (10, 14), (8.8, 14), (8.8, 4), (2, 4)]
+
+    def room(i, lid, pts, typ="unknown", label="Oda"):
+        return {"id": i, "level_id": lid, "label": label, "label_raw": None if label == "Oda" else label, "room_type": typ,
+                "polygon": [list(p) for p in pts], "evidence": [{"file": "x.dwg", "method": "derived", "confidence": 1.0}]}
+    rooms = [room("r_L1_bed", "L1", bed, "bedroom"), room("r_L1_band", "L1", band, "unknown", ring_label),
+             room("r_L0_a", "L0", band), room("r_L0_b", "L0", bed, "bedroom")]
+    return {"levels": [{"id": "L0", "order": 0}, {"id": "L1", "order": top_order}], "rooms": rooms, "walls": [],
+            "openings": list(openings), "furniture": list(furniture), "level_inference": {}}
+
+
+def test_an_unnamed_band_round_the_top_storeys_rooms_is_its_terrace():
+    from wenart.ingest import open_ring as OR
+    b = _ring_building()
+    out = OR.apply(b)
+    band = next(r for r in b["rooms"] if r["id"] == "r_L1_band")
+    assert [o["room"] for o in out] == ["r_L1_band"] and band["room_type"] == "terrace"
+    assert band["type_inferred"]["method"] == "open_ring" and band["room_type_drawn"] == "unknown"
+    assert band["evidence"][-1]["method"] == "inferred" and b["level_inference"]["open_ring"] == out
+    # the same shape on a storey with another storey above it is a floor of the house: left as read
+    lower = next(r for r in b["rooms"] if r["id"] == "r_L0_a")
+    assert lower["room_type"] == "unknown"
+
+
+def test_the_terrace_keeps_the_bedrooms_wall_an_outside_wall_for_its_window():
+    """A bedroom beside the band looks onto a terrace (a window there is on its own wall); read as an indoor room the
+    band made the wall interior (the completion put the window on the band's outer wall)."""
+    from wenart.ingest import completion as CP, open_ring as OR
+    b = _ring_building()
+    b["walls"] = [{"id": "w1", "level_id": "L1", "start": [4, 4], "end": [8, 4], "thickness": 0.2}]
+    probe, own = (6, 3.0), "r_L1_bed"
+    assert CP.Level(b, "L1").kind_at(probe, own) == "room"
+    OR.apply(b)
+    assert CP.Level(b, "L1").kind_at(probe, own) == "balcony"
+
+
+@pytest.mark.parametrize("what", ["named", "typed", "furniture", "window", "wide", "lower"])
+def test_a_band_is_left_alone_when_the_drawing_says_it_is_indoor(what):
+    from wenart.ingest import open_ring as OR
+    kw = {}
+    if what == "named":
+        kw["ring_label"] = "Koridor"
+    if what == "typed":
+        pass
+    if what == "furniture":
+        kw["furniture"] = [{"id": "f1", "level_id": "L1", "room_id": "r_L1_band", "type": "sofa"}]
+    if what == "window":
+        kw["openings"] = [{"id": "o1", "level_id": "L1", "type": "window", "center": [6.0, 2.0]}]    # in its outer edge
+    if what == "wide":
+        kw["ring_pts"] = [(0, 0), (11, 0), (11, 15), (7.0, 15), (7.0, 4), (0, 4)]                # a disc of 1.5 m fits
+    if what == "lower":
+        kw["top_order"] = -1                                                                        # L0 is the top storey
+    b = _ring_building(**kw)
+    if what == "typed":
+        next(r for r in b["rooms"] if r["id"] == "r_L1_band")["room_type"] = "corridor"
+    OR.apply(b)
+    band = next(r for r in b["rooms"] if r["id"] == "r_L1_band")
+    assert band["room_type"] in ("unknown", "corridor") and "type_inferred" not in band
+
+
+def test_a_drawn_window_between_the_band_and_a_room_does_not_make_it_indoor():
+    """The window of the bedroom onto the band is the bedroom's own; only a window in the band's outer edge is its facade."""
+    from wenart.ingest import open_ring as OR
+    b = _ring_building(openings=[{"id": "o1", "level_id": "L1", "type": "window", "center": [6.0, 4.0]}])
+    assert [o["room"] for o in OR.apply(b)] == ["r_L1_band"]
+
+
+def test_the_open_ring_rule_has_a_switch(monkeypatch):
+    from wenart.ingest import open_ring as OR
+    monkeypatch.setenv("WENART_RULES_OFF", "open_ring")
+    b = _ring_building()
+    assert OR.apply(b) == [] and b["level_inference"]["guarded"][0]["rule"] == "open_ring"
+
+
+def test_the_open_ring_thresholds_match_defaults_yaml():
+    import yaml
+    from wenart.brief import DEFAULTS_PATH
+    from wenart.ingest import open_ring as OR
+    block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["open_ring"]
+    assert block == {"half_width_max_m": OR.HALF_WIDTH_MAX_M, "fill_max": OR.FILL_MAX, "wraps_min": OR.WRAPS_MIN,
+                     "opening_near_m": OR.OPENING_NEAR_M, "wrap_share": OR.WRAP_SHARE}

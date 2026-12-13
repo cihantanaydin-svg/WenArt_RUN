@@ -32,11 +32,11 @@ from shapely.geometry import Point
 
 ROLE_NAMES = {
     "tr": {"hall": "Hol", "corridor": "Koridor", "porch": "Giriş", "stair": "Merdiven", "storage": "Depo",
-           "shaft": "Şaft", "wc": "WC", "bathroom": "Banyo", "kitchen": "Mutfak", "balcony": "Balkon",
+           "shaft": "Şaft", "wc": "WC", "bathroom": "Banyo", "kitchen": "Mutfak", "balcony": "Balkon", "terrace": "Teras",
            "garage": "Garaj", "technical": "Teknik Hacim", "living": "Oturma Odası", "bedroom": "Yatak Odası",
            "dining": "Yemek Alanı", "prayer": "Mescit", "shop": "Dükkan", "other": "Alan", "unknown": "Alan"},
     "en": {"hall": "Hall", "corridor": "Corridor", "porch": "Porch", "stair": "Stair", "storage": "Storage",
-           "shaft": "Shaft", "wc": "WC", "bathroom": "Bathroom", "kitchen": "Kitchen", "balcony": "Balcony",
+           "shaft": "Shaft", "wc": "WC", "bathroom": "Bathroom", "kitchen": "Kitchen", "balcony": "Balcony", "terrace": "Terrace",
            "garage": "Garage", "technical": "Technical room", "living": "Living room", "bedroom": "Bedroom",
            "dining": "Dining area", "prayer": "Prayer room", "shop": "Shop", "other": "Space", "unknown": "Space"},
 }

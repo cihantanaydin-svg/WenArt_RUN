@@ -485,3 +485,12 @@ angled_walls:
   recess_door_setback_m: 0.10  # a bare gap of a near-axis wall with a drawn door set back behind it by more than this ...
   recess_door_slack_m: 0.30    # ... and the gap wider than that door by this much is the mouth of a recess: the wall is cut there
   join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner
+
+# Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
+# (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).
+open_ring:
+  half_width_max_m: 1.5        # a band: no disc of this radius fits in it
+  fill_max: 0.5                # a band fills at most this share of its convex hull
+  wraps_min: 1                 # ... and runs round at least this many other rooms of the storey
+  opening_near_m: 0.35         # a drawn opening this near the band's edge is on it
+  wrap_share: 0.5              # a room is inside the hull when this share of it is
