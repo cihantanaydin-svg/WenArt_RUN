@@ -13810,24 +13810,37 @@ when the site plan's extra buildings are the blocks not built).
 
 Lesson (text for lessons add, copy plans; the coordinator numbers it): Of the copies of one typical floor the representative is the plan with the
 most labelled rooms, and the labels of the other copies are carried into it only through the turn or mirror of its outline that puts the room
-labels both plans share onto each other (at least one must agree), as `inferred` text of source `inferred` (never drawn text) with the source
+labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source
 plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.
+
+Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
+much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
+the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;
+`check_blocks` checks the numbers. (2) One shared label on the outline's symmetry axis fits the plain and the turned copy equally: `label_fit`
+returns the tie as a fourth value, `carry_labels` carries nothing from that copy and `carry_notes` names both transforms ("ambiguous"). (3) The
+transform fit is cached per pair on the representative (it was computed once in `_copies` and again in `carry_labels`; 22 s per pair on an 80 x 50 m
+outline); a test counts the calls. (4) The N1 storey question (`architect_storeys.review`) says, where the count is the `plan_levels` rung and
+the drawing holds several blocks, that the count comes from the brief's plan-level mapping that put plans of several blocks into one stack, that no
+drawn rung confirms it, and which plans are left out and why (real19: 4 storeys, r5 of B as L2, r3 left out 6.9 % off B, 24 % off A). (5) The Argus
+ledger counts a carried label (`method: inferred`) apart (`text:carried_label`, never a must-use text, so no critical "label no room uses").
+(6) `KAT 1-2 BLOK A` names block A (a number range before the word that a letter tag follows is a storey range), `BLOK 1/100` names none (a
+scale: a number followed by `/` and two digits is no tag); `2-3 BLOK`, `BLOK 2/3`, `1. BLOK` read as before.
 
 **Files.** `wenart/sheets/blocks.py` (new; the title words are `textfold.BLOCK_TITLE_WORDS`, the typical floor's name is `storeys.typical_name`, one `OTHER_BLOCK` constant), `wenart/sheets/storeys.py` (`evidence_texts` leaves the texts of a plan of another block out, the
 `plan_levels` rung, `infer(..., blocks=)`), `wenart/sheets/__init__.py` (the call, `sheets.json` `blocks`, `multi_region`),
 `wenart/sheets/report.py`, `wenart/reading_check/__init__.py` (`block_findings`, the blocks section of `inferred_lines`),
 `wenart/ingest/completion.py` (`summary` carries the record; the storeys record is kept whenever a block record exists), `wenart/textfold.py`, `wenart/sheets/model.py` (`Region.carried_texts`), `wenart/ingest/classify.py` and `pipeline.py` (the carried texts reach the page), `sheets.schema.json` (`carried_texts`), `wenart/schema/contracts.py` (`check_blocks`, in `check_building`),
-`wenart/schema/sheets.schema.json`, `wenart/blender/architect_storeys.py`, `architect_actions.py`, `architect.py` (N1b),
+`wenart/schema/sheets.schema.json`, `wenart/blender/architect_storeys.py` (N1 text, N1b), `architect_actions.py`, `architect.py` (N1b), `wenart/audit/ledger.py` (carried labels),
 `wenart/brief.py` and `wenart/defaults.yaml` (`brief.blocks.build`, the thresholds `block_reading:`, pinned equal to
 `blocks.BUILTIN` by a test), `tests/test_brief.py` (the assumed keys list gets `blocks.build`).
 
-**Tests.** `tests/test_roundS1_blocks_20261213.py`, 80 (26 of review pass 2 and the representative copy; 37 + 12 of review pass 1 + 2 of pass 2 + 3 of the representative copy: the labelled lower copy represents the run and its labels reach L1-L3, a label the representative lacks is carried with its source plan and reaches every storey, the carried-label contract; a plan that fits no block is left out and its storey repeated, the brief keeps it, the building's L0 has no overhang; the ground plan against the other block's typical area, the real19-shaped undecided ground plan, RC6 major and the question, `BINA H=12.50` / `BINA : 4 KATLI` / `BLOK 20 CM` are no titles, the shared word table, the contract's merged / moved / undecided / agent checks): generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
+**Tests.** `tests/test_roundS1_blocks_20261213.py`, 93 (13 of review pass 3: shared outside part, the axis tie, the fit cached, the N1 text, the tag grammar; 26 of review pass 2 and the representative copy; 37 + 12 of review pass 1 + 2 of pass 2 + 3 of the representative copy: the labelled lower copy represents the run and its labels reach L1-L3, a label the representative lacks is carried with its source plan and reaches every storey, the carried-label contract; a plan that fits no block is left out and its storey repeated, the brief keeps it, the building's L0 has no overhang; the ground plan against the other block's typical area, the real19-shaped undecided ground plan, RC6 major and the question, `BINA H=12.50` / `BINA : 4 KATLI` / `BLOK 20 CM` are no titles, the shared word table, the contract's merged / moved / undecided / agent checks): generated two-block drawings (ground B, 1st A, 2nd B, 3rd A, titled `n. KAT PLANI`,
 no project word): the block titles in 6 languages and what is no title; the plans of two blocks not stacked; the missing storey repeats the
 typical floor and the count stays 4; the brief's and the architect's choice; the copies merge, the ground plan never; a plan with no title
 takes its block by area, an odd plan stays undecided and kept; one block or none reads as before; the pipeline's building (every upper
 storey the same outline, the record keeps `check_building`), the self-check lines and the report; the contract refuses a record that hides a
 decision; N1b asked and answered; the thresholds equal `defaults.yaml`. Fail on `54d4743e`: the generated drawing there builds L0 14.0 m wide, L1 10.0, L2 14.0,
-L3 10.0 (the jagged stack) and has no record. Pass here: 80. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
+L3 10.0 (the jagged stack) and has no record. Pass here: 93. Also run (all pass): `test_brief`, `test_agent_brief`, `test_completion_20261106`,
 `test_sheets_stage|pipeline|classify`, `test_roundS1_storey_twice`, `test_architect`, `test_reading_check_20261102|wiring_20261105`, `test_m10_contracts`.
 
 **Measured on real19 (the sheets stage + ingest, the outlines of walls + rooms, `outl.py`).**

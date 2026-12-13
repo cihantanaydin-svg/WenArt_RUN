@@ -359,6 +359,23 @@ def test_the_contract_refuses_a_record_that_hides_what_it_decided():
     assert any("not_built/0" in p for p in problems) and any("open_point" in p for p in problems)
 
 
+def test_the_storey_question_says_the_count_comes_from_a_plan_level_mapping_that_mixed_blocks():
+    rec = {"tags": ["A", "B"], "built": "A", "plans": [
+        {"region": "r1", "block": "A", "built": True}, {"region": "r2", "block": "B", "built": False, "reason": "another block"},
+        {"region": "r3", "block": None, "built": False, "fit_reason": "6.9 % off B, 24 % off A: fits no block"}]}
+    st = {"count": 4, "rule": "plan_levels", "confidence": 0.75, "inferred": [{"level_id": "L2", "built": True}], "blocks": rec,
+          "open_point": {"key": "N1:storeys", "default": 4, "options": [3, 4], "severity": "minor", "question": "How many storeys"}}
+    b = {"levels": [], "rooms": [], "walls": [], "openings": [], "level_inference": {"storeys": st}}
+    a = ASTO.review(b)["answers"][0]
+    for text in (a["found"], a["ask"]):
+        assert "brief's plan-level mapping" in text and "plans of several blocks (A, B)" in text and "no drawn rung" in text, text
+    assert "r3 is left out (6.9 % off B, 24 % off A: fits no block)" in a["ask"] and "r2 is left out (another block)" in a["ask"]
+    st["rule"] = "section"                                                              # a drawn rung: no such sentence
+    assert "plan-level" not in ASTO.review(b)["answers"][0]["ask"]
+    st["rule"], st["blocks"] = "plan_levels", None                                      # one block: none either
+    assert "plan-level" not in ASTO.review(b)["answers"][0]["ask"]
+
+
 def test_the_architect_asks_which_block_and_records_the_answer():
     rec = {"tags": ["A", "B"], "built": "B", "built_by": "code", "built_reason": "most plans",
            "blocks": [{"tag": "A", "plans": ["r2"]}, {"tag": "B", "plans": ["r1", "r3"]}], "not_built": [{"region": "r2"}],
@@ -526,8 +543,8 @@ def test_the_representative_copy_is_the_one_with_the_most_labelled_rooms(tmp_pat
 def test_the_labels_of_a_copy_are_carried_into_the_representative_where_it_lacks_them(tmp_path):
     from wenart.ingest import pipeline as P
 
-    lower = (("SALON", 0.25, 0.5), ("MUTFAK", 0.75, 0.5))                 # the lower copy names the right-hand room, the higher one does not
-    upper = (("SALON", 0.25, 0.5), ("BANYO", 0.25, 0.85))                 # a tie in labels: the highest copy is the representative
+    lower = (("SALON", 0.25, 0.35), ("MUTFAK", 0.75, 0.5))                 # the lower copy names the right-hand room, the higher one does not
+    upper = (("SALON", 0.25, 0.35), ("BANYO", 0.25, 0.85))                 # a tie in labels: the highest copy is the representative
     d = copies_project(tmp_path, lower, upper, "c2")
     doc = SH.run(d, tmp_path / "out_c2", no_ai=True).doc
     region = next(r for r in doc["regions"] if r["id"] == "r4")
@@ -585,6 +602,13 @@ def test_a_hyphen_before_the_block_word_is_no_second_tag(text, tag):
     assert BK.tag_of(text) == tag
 
 
+@pytest.mark.parametrize("text,tags", [("KAT 1-2 BLOK A", ["A"]), ("1-2 KAT BLOK B", ["B"]), ("BLOK 1/100", []), ("BLOK 1/50", []),
+                                       ("SCALE 1/100 BLOK B", ["B"]), ("BLOK 2/3", ["2", "3"]), ("2-3 BLOK", ["2", "3"]),
+                                       ("BLOK 2", ["2"]), ("1. BLOK", ["1"])])
+def test_a_storey_range_and_a_drawing_scale_are_no_block_tags(text, tags):
+    assert BK.tags_of(text) == tags
+
+
 def test_a_plan_shared_by_two_blocks_belongs_to_each_and_stays_with_the_one_built(tmp_path):
     shared = dict(w=1800.0, d=800.0, ground=150, typical=150)               # 18 x 8 m = 144 m2: the sum of A's 60 and B's 90 ground areas
     rows = [("BODRUM KAT PLANI", "A-B", shared, (500, 4400), True, False), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)),
@@ -599,7 +623,23 @@ def test_a_plan_shared_by_two_blocks_belongs_to_each_and_stays_with_the_one_buil
         assert all("r1" in b["plans"] for b in rec["blocks"])
         assert row["role"] == "ground", row                                  # its area is compared with the sum of the blocks' areas
         assert CT.check_blocks(rec) == []
+        # S1 of pass 3: the shared plan is built whole; the part outside the built block's outline is recorded, not cut
+        lo, hi = {"A": (0.4, 0.6), "B": (0.1, 0.3)}[built]                     # 18 x 8 m against 10 x 8 m (A) or 14 x 8 m (B)
+        assert lo <= row["outside_built_share"] <= hi and row["outside_built_m2"] > 20.0, row
+        assert "stands outside" in row["outside_built_reason"] and row["built"] is True
+        found = [f for f in block_findings({"level_inference": {"storeys": {"blocks": rec}}}) if "shared by blocks A, B" in f["message"]]
+        assert len(found) == 1 and found[0]["check"] == "RC6" and found[0]["severity"] == "minor" and row["outside_built_reason"] in found[0]["message"]
+        assert "r1 is shared by blocks A, B" in rec["open_point"]["question"] or not rec["undecided"] and "outline" in rec["open_point"]["question"]
     assert BK.is_shared(row)
+
+
+def test_a_shared_plan_that_fits_the_built_block_records_no_outside_part_and_raises_no_finding(tmp_path):
+    rows = [("BODRUM KAT PLANI", "A-B", A, (500, 4400), True, False), ("ZEMİN KAT PLANI", "A", A, (2500, 2500)),
+            ("1. KAT PLANI", "A", A, (2500, 800)), ("2. KAT PLANI", "B", B, (500, 800))]
+    rec = read(tmp_path, rows, name="shfit")["blocks"]
+    row = next(x for x in rec["plans"] if x["region"] == "r1")
+    assert row["outside_built_share"] <= rec["params"]["size_match"] and CT.check_blocks(rec) == []
+    assert not [f for f in block_findings({"level_inference": {"storeys": {"blocks": rec}}}) if "shared by blocks" in f["message"]]
 
 
 def test_a_shared_plan_alone_does_not_make_two_blocks(tmp_path):
@@ -640,12 +680,34 @@ def plain_rooms(monkeypatch):
 
 
 def test_a_copy_drawn_turned_puts_its_labels_on_the_rooms_they_name(plain_rooms):
-    rep = _flat("rep", [("SALON", (2.5, 4.0))])
-    cp = _flat("cp", [("SALON", (7.5, 4.0)), ("YATAK ODASI", (2.5, 4.0))])        # the same floor turned 180 degrees
+    rep = _flat("rep", [("SALON", (2.5, 3.0))])
+    cp = _flat("cp", [("SALON", (7.5, 5.0)), ("YATAK ODASI", (2.5, 6.0))])        # the same floor turned 180 degrees
     out, notes = BK.carry_labels(rep, [cp], BK.params())
     assert [c["text"] for c in out] == ["YATAK ODASI"] and notes == []             # no second SALON in the bedroom
     assert out[0]["transform"]["rotation_deg"] == 180.0 and out[0]["transform"]["shared_labels"] == ["SALON"]
     assert 7.0 <= (out[0]["box"][0] + out[0]["box"][2]) / 2 <= 8.0                  # the east room
+
+
+def test_one_shared_label_on_the_outlines_symmetry_axis_carries_nothing_and_names_both_fits(plain_rooms):
+    rep = _flat("rep", [("HOL", (5.0, 4.0))])                                      # the hall in the middle, the side rooms unlabelled
+    cp = _flat("cp", [("HOL", (5.0, 4.0)), ("MUTFAK", (2.0, 4.0))])                # kitchen west, or east if the copy is drawn turned
+    tr, agree, why, tied = BK.label_fit(rep, cp, BK.params())
+    assert tr is not None and tied is not None and len(agree) == 1                      # two transforms fit the one shared label equally
+    out, notes = BK.carry_labels(rep, [cp], BK.params())
+    assert out == [] and len(notes) == 1
+    assert "ambiguous" in notes[0] and "rotation 0" in notes[0] and "rotation 180" in notes[0], notes
+    assert "no label carried" in notes[0] or "nothing" in notes[0]
+
+
+def test_the_label_fit_of_a_pair_is_computed_once(plain_rooms, monkeypatch):
+    rep = _flat("rep", [("SALON", (2.5, 3.0)), ("HOL", (5.0, 6.0))])
+    cp = _flat("cp", [("SALON", (2.5, 3.0)), ("HOL", (5.0, 6.0)), ("MUTFAK", (7.5, 3.0))])
+    calls = []
+    real = BK._transforms
+    monkeypatch.setattr(BK, "_transforms", lambda a, b, p: (calls.append(1), real(a, b, p))[1])
+    assert BK._copies(rep, cp, BK.params())["copy"] is True
+    BK.carry_labels(rep, [cp], BK.params())
+    assert len(calls) == 1, calls                                                 # the same pair is fitted once, not once per use
 
 
 def test_a_mirrored_copy_puts_its_labels_on_the_rooms_they_name(plain_rooms):

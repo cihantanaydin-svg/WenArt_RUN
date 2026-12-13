@@ -118,6 +118,12 @@ def block_findings(building: dict) -> list:
         out.append(_finding("RC6", "major", None, f"plan {n.get('region')} ({n.get('level_id')} by the brief) is another block "
                             f"(block {n.get('block')}), not built: block {rec.get('built')} is built ({rec.get('built_reason')}); open "
                             f"point {(rec.get('open_point') or {}).get('key')}", region=n.get("region")))
+    size_match = float((rec.get("params") or {}).get("size_match") or 0.10)
+    for x in rec.get("plans") or []:
+        if isinstance(x, dict) and (x.get("outside_built_share") or 0.0) > size_match:
+            out.append(_finding("RC6", "minor", None, f"plan {x.get('region')} is shared by blocks {', '.join(x.get('shared') or [])}: "
+                                f"{x.get('outside_built_reason')}; open point {(rec.get('open_point') or {}).get('key')}",
+                                region=x.get("region")))
     rows = {x.get("region"): x for x in rec.get("plans") or [] if isinstance(x, dict)}
     for r in rec.get("undecided") or []:
         fit = rows.get(r, {})

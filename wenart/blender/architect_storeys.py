@@ -55,6 +55,9 @@ def review(building: dict) -> Optional[dict]:
     found = (f"{count} storeys from {str(st.get('rule')).replace('_', ' ')} (confidence {st.get('confidence')})"
              + (f", a guess: {st.get('guess_note')}" if st.get("guess") else "")
              + f"; inferred: {', '.join(built) or 'none'}")
+    mixed = _plan_levels_of_blocks(st)
+    if mixed:
+        found += f"; {mixed}"
     if st.get("guess"):
         miss = missing_evidence(st)
         found += (f"; read with low confidence. The documents miss: {'; '.join(miss) or 'no count anywhere'}"
@@ -68,11 +71,32 @@ def review(building: dict) -> Optional[dict]:
     opts += [AA.option("storey_count", f"{n} storeys", count=n) for n in op.get("options") or [] if n != count]
     q["answers"].append({"element": "storeys", "found": found, "change": None, "open": True, "where": None,
                          "options": opts, "default": "keep",
-                         "ask": f"{op.get('question')}. Give the real number in the brief (storeys: N) or answer "
+                         "ask": f"{op.get('question')}{('. ' + mixed) if mixed else ''}. Give the real number in the brief (storeys: N) or answer "
                                 f"{op.get('key')}."})
     _ground_answers(q, st)
     q["status"] = "open"
     return q
+
+
+def _plan_levels_of_blocks(st: dict) -> str:
+    """13 Dec 2026 (structure round S1, review pass 3): where the storey count is the brief's plan-level mapping (rung
+    ``plan_levels``) and the drawing holds the plans of several blocks, the question says so: the count comes from a mapping that
+    put plans of several blocks into one stack, no drawn rung (section, title, area table, zoning) confirms it, and which plans
+    are built, which are another block and which fit no block (with the reason of each) (pure; "" otherwise)."""
+    rec = st.get("blocks")
+    if not isinstance(rec, dict) or st.get("rule") != "plan_levels":
+        return ""
+    parts = []
+    for x in rec.get("plans") or []:
+        if not isinstance(x, dict):
+            continue
+        if x.get("built") is False:
+            parts.append(f"{x.get('region')} is left out ({x.get('fit_reason') or x.get('reason') or 'another block'})")
+        elif x.get("block") not in (None, rec.get("built")) and not x.get("shared"):
+            parts.append(f"{x.get('region')} is block {x.get('block')}")
+    return (f"the count of {st.get('count')} comes from the brief's plan-level mapping, which put plans of several blocks "
+            f"({', '.join(rec.get('tags') or [])}) into one stack; no drawn rung (section, title, area table, zoning) confirms it"
+            + (f"; block {rec.get('built')} is built, " + "; ".join(parts) if parts else f"; block {rec.get('built')} is built"))
 
 
 def _ground_answers(q: dict, st: dict) -> None:
