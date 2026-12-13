@@ -164,6 +164,12 @@ BUILTIN = {
     "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05,
     "sun_to_main_facade_deg": 45.0,
 }
+# Merge round M2 (13 Dec 2026, finding 8 of the combined review): three sun angles serve three purposes. ``sun_to_main_facade_deg`` (45)
+# AIMS the sun at the main facade where no north arrow is drawn. ``min_offset_deg`` (45) REFUSES a view of the choice that looks
+# within it of the sun's azimuth (the sky of such a view stays white at any exposure), except the fixed views (entrance, drawn
+# elevation), which are exempt and kept. ``render.SKY_INTO_SUN_DEG`` (30) only RECORDS, for the report, that a rendered view looks into
+# the sun (``sky_pull.into_sun``): it refuses nothing, so an exempt view 30 to 45 degrees off the sun is ``into_sun`` in this module's
+# log but not in the render's record. They are not one threshold; a shared helper would hide that.
 SUN_MIN_OFFSET_DEG = BUILTIN["min_offset_deg"]            # no view looks within this of the sun's azimuth
 SUNLIT_MIN_SHARE = BUILTIN["sunlit_min_share"]            # a sunlit view: at least this share of its building rays lit
 SHADED_VIEWS_MAX = BUILTIN["shaded_views_max"]            # shaded corner views allowed in a set (0: none; the fixed views are exempt)

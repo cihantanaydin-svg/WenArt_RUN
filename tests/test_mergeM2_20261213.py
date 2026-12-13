@@ -219,3 +219,37 @@ def test_basements_lists_only_storeys_below_the_street_storey(monkeypatch):
     titled = [dict(levels[0], elevation=0.0), dict(levels[1])]
     assert run(titled, STREET_L1, titled[0]) == []                    # also by the title word BODRUM
     assert [x["level_id"] for x in run(_levels(), {"street_storey": {"id": "L0", "changed": False}}, _levels()[1])] == ["L-1"]
+
+
+# ---------------------------------------------------------------------------------------------------------------- (3)
+from pathlib import Path                                                   # noqa: E402
+
+import yaml                                                                 # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_the_site_note_thresholds_are_pinned_between_defaults_yaml_and_the_module():
+    from wenart.sheets import classify as CL
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["site_note"] == CL.SITE_NOTE
+    assert set(CL.SITE_NOTE) == {"min_regions", "spread_m", "sheet_same_m", "reach_m"}
+
+
+@pytest.mark.parametrize("way", ["ramp", "flight"])
+def test_the_warning_of_an_unbuilt_way_down_names_the_way_the_entrance_record_says(monkeypatch, way):
+    from wenart.blender import overrides as O
+    from wenart.blender import site as S
+    ent = {"opening_id": "d1", "level_id": "L0", "centre": (5.0, 0.0), "outward": (0.0, -1.0), "axis": "-y", "width": 1.0,
+           "bottom": -1.0, "ground_z": 0.0, "rise": 0.0, "half_t": 0.1, "way_down_unbuilt": True,
+           "record": {"door_id": "d1", "reached_by": way, "below_ground": True}}
+    monkeypatch.setattr(S, "entrances", lambda *a, **k: [dict(ent)])
+    monkeypatch.setattr(S, "main_facade", lambda *a, **k: {"axis": "-y", "opening_ids": ["d1"]})
+    outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)]
+    b = {"levels": [{"id": "L0", "elevation": 0.0}], "walls": [], "openings": [], "rooms": [], "site": {}}
+    out = S.inferred_site(b, b["levels"], {"kind": "flat", "z": {"+x": 0.0, "-x": 0.0, "+y": 0.0, "-y": 0.0}}, outline, {"L0": outline}, [], "inferred",
+                          O.site_options(b, "auto"), True)
+    msgs = [w for w in out["warnings"] if "no steps, path or forecourt at d1" in w]
+    assert len(msgs) == 1 and f"({way})" in msgs[0], out["warnings"]
+    assert out["steps"] == [] and out["paths"] == []                      # nothing is built for it (it is no built entrance)
+    assert out["main"]["opening_ids"] == ["d1"]                           # the main facade sees it

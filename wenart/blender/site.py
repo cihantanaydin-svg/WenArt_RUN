@@ -1526,8 +1526,9 @@ def record_entrances(building: dict, levels: Sequence[dict]) -> Optional[list[di
     """The entrances of ``site.entrances`` (Milestone 12) in the format of ``entrances``, or None when the building
     has none written (the M10/M11 rule applies then). Doors into the air and below the ground are left out, except
     a below-ground door the drawing gives a way down (``reached_by``, ``levels.rules.entrance_eligible``): it stays with
-    ``way_down_unbuilt: true``, so the main facade and the paths see it and the steps, rails and canopy skip it (13 Dec
-    2026, round S5, review 3: the way down is not built yet)."""
+    ``way_down_unbuilt: true``, so the main facade sees it and the steps, paths, forecourt, rails and canopy skip it (13 Dec
+    2026, round S5, review 3: the way down is not built yet; merge round M2: the paths never saw it, they come from the built
+    entrances)."""
     from wenart.levels.rules import entrance_eligible
     site = building.get("site") if isinstance(building.get("site"), dict) else {}
     recs = site.get("entrances")
@@ -3312,11 +3313,14 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
     out["main"] = main or main_facade(building, levels, terrain, outline, outlines)
     ents = entrances(building, levels, terrain, outline, outlines)
     # 13 Dec 2026 (S5, review 3): a below-ground main entrance with a drawn way down (way_down_unbuilt) is seen by the main
-    # facade and the paths; its steps, threshold and rails wait for the way down
+    # facade (``ents``: the main-facade decision above, the ground conflicts and the street's reachability finding below); the
+    # steps, paths, forecourt and rails come from ``built``, which leaves it out until the way down is built (merge round M2:
+    # this comment said the paths saw it)
     built = [e for e in ents if not e.get("way_down_unbuilt")]
     for e in ents:
         if e.get("way_down_unbuilt"):
-            out["warnings"].append(f"no steps, path or forecourt at {e['opening_id']}: its drawn way down (ramp) is not built "
+            way = (e.get("record") or {}).get("reached_by") or "way down"      # the entrance record's own word: a ramp or a flight
+            out["warnings"].append(f"no steps, path or forecourt at {e['opening_id']}: its drawn way down ({way}) is not built "
                                    f"(S5)")
     # 13 Dec 2026 (review pass 2 of L3, S1): a door whose level (the reading's entrance mark) lies far from the terrain at its
     # face is a reading conflict: a finding naming both, and no path, forecourt or street goes to it

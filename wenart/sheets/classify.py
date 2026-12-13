@@ -216,6 +216,7 @@ def street_text_place(region: Region, text, plan_features: bool = True) -> str:
 # off on each floor); ``sheet_same_m``: how far apart the sheet points may lie to count as one place; ``reach_m``: how far from
 # the building's outline such a text may lie to be a street beside the plot (the caller measures it); ``min_regions``: how many
 # PLAN regions must show it (the count rule has met ``SHEET_TEXT_REGIONS`` carriers of any kind, a section or an elevation too).
+# ``SITE_NOTE`` is BUILTIN: the ``site_note:`` block of wenart/defaults.yaml is its copy (merge round M2, a test pins the two).
 SITE_NOTE = {"min_regions": 2, "spread_m": 2.0, "sheet_same_m": 0.5, "reach_m": 15.0}
 
 
