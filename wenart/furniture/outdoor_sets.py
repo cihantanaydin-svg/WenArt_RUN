@@ -287,6 +287,7 @@ def furnish(building: dict, recipes: Optional[dict] = None) -> tuple[dict, list[
         if kind not in SPACE_KINDS or space.get("id") in done or not space.get("level_id"):
             continue
         if space.get("roof_only") or space.get("roof_surface"):
+            notes.append(f"{space.get('id')}: no outdoor set: a roof nobody walks")
             continue                       # round S7: a roof nobody walks (a canopy, a roof surface) is furnished with nothing
         key = RF.space_of(None, outdoor=kind) or "terrace"
         recipe = (recipes or {}).get(key)

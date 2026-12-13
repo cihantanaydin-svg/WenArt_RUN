@@ -384,8 +384,9 @@ def test_a_roof_surface_gets_no_outdoor_set_and_a_walked_terrace_still_does():
     from wenart.furniture import outdoor_sets as OS
     roof = M.infer_levels(_l_building_nonwalk_p2())
     assert roof["site"]["outdoor_spaces"][0]["roof_only"] and roof["site"]["outdoor_spaces"][0]["area_m2"] >= OS.MIN_AREA_M2
-    out, _notes = OS.furnish(roof)
+    out, notes = OS.furnish(roof)
     assert not [f for f in out["furniture"] if f.get("outdoor_space")]
+    assert f"{roof['site']['outdoor_spaces'][0]['id']}: no outdoor set: a roof nobody walks" in notes
     walk = M.infer_levels(_l_building_nonwalk_p2(label="TERAS"))
     out, _notes = OS.furnish(walk)
     assert [f for f in out["furniture"] if f.get("outdoor_space")]
