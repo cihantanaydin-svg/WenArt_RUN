@@ -947,7 +947,8 @@ def dedupe_lines(lines: list, tol: float, rank: Optional[list] = None) -> tuple:
     return [i for i in range(n) if i not in owner], [{"kept": r, "dropped": sorted(js)} for r, js in sorted(rows.items())]
 
 
-def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None, jogs: Optional[list] = None) -> list:
+def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, collinear: Optional[float] = None, jogs: Optional[list] = None,
+              gap: float = 0.0, gap_bridges: Optional[list] = None) -> list:
     """The short segments that close the gaps between drawn wall lines the way the builder joins walls (round R4, cause 3): a free end of a
     line (no other line within ``touch``) is carried along its own axis to the first other line within ``reach`` (a wall that stops a few
     cm short of the wall it belongs to); no line is moved or cut, the bridges are returned. ``lines``: ``[(a, b), ...]`` in building metres;
@@ -964,7 +965,12 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, 
     Review pass 1 (finding 9): a ``reach`` that adds half a wall's thickness serves a corner or a T (the ray meets the other wall's FACE); a gap on
     the same axis is measured end to end, so ``collinear`` (``wall_join_m()``, no thickness added) limits it: collinear gaps up to the join
     tolerance close, and a jog (``jog``) may bridge across a door where a wall line crosses it. Both are for room faces only, never the walls.
-    ``jogs`` (a list) receives one ``{"end", "to_line", "length_m"}`` per jog bridge made (review pass 2, P2-1: the jog is recorded)."""
+    ``jogs`` (a list) receives one ``{"end", "to_line", "length_m"}`` per jog bridge made (review pass 2, P2-1: the jog is recorded).
+
+    Round S6 (cause 2): ``gap`` (``room_face_gap_m``): two FREE ends of two different lines (an end no other line touches within ``touch`` and that no bridge
+    above joined: the walls of a hull that stop a few decimetres short of each other, a pier's end and a front's end) that lie within ``gap`` of each
+    other are bridged end to end, each end once, the nearest pairs first. The ends are the drawn ones: no line is moved or cut. It stays below any
+    door's width, so a drawn opening is never closed; ``gap_bridges`` (a list) receives one ``{"from", "to", "length_m"}`` per bridge made."""
     from shapely.geometry import LineString, Point
     from shapely.ops import nearest_points
     from shapely.strtree import STRtree
@@ -1014,6 +1020,37 @@ def snap_gaps(lines: list, reach: float, touch: float = 1e-3, jog: float = 0.0, 
                     tl = geoms[nearest[1]].coords
                     jogs.append({"end": [round(px, 4), round(py, 4)], "to_line": [[round(c, 4) for c in tl[0]], [round(c, 4) for c in tl[-1]]],
                                  "length_m": round(math.hypot(q.x - px, q.y - py), 4)})
+    if gap > touch:
+        out += _gap_between_free_ends(geoms, tree, out, touch, gap, gap_bridges)
+    return out
+
+
+def _gap_between_free_ends(geoms: list, tree, bridges: list, touch: float, gap: float, record: Optional[list]) -> list:
+    """The bridges of ``snap_gaps``' ``gap`` rule (round S6): the nearest pairs of free ends of different lines within ``gap``."""
+    from shapely.geometry import LineString, Point
+
+    bridge_geoms = [LineString([a, b]) for a, b in bridges]
+    free = []
+    for k, g in enumerate(geoms):
+        for q in (g.coords[0], g.coords[-1]):
+            pq = Point(q)
+            if any(int(i) != k and geoms[int(i)].distance(pq) <= touch for i in tree.query(pq.buffer(touch))):
+                continue                                              # another line touches this end: it is joined
+            if any(bg.distance(pq) <= touch for bg in bridge_geoms):
+                continue                                              # a bridge above joined it
+            free.append((k, q))
+    pairs = sorted((math.hypot(a[1][0] - b[1][0], a[1][1] - b[1][1]), i, j) for i, a in enumerate(free) for j, b in enumerate(free)
+                   if i < j and a[0] != b[0] and math.hypot(a[1][0] - b[1][0], a[1][1] - b[1][1]) <= gap)
+    used: set = set()
+    out = []
+    for d, i, j in pairs:
+        if i in used or j in used:
+            continue
+        used.update((i, j))
+        out.append((free[i][1], free[j][1]))
+        if record is not None:
+            record.append({"from": [round(free[i][1][0], 4), round(free[i][1][1], 4)], "to": [round(free[j][1][0], 4), round(free[j][1][1], 4)],
+                           "length_m": round(d, 4)})
     return out
 
 
@@ -1060,7 +1097,7 @@ def open_ends_note(lines: list, bridges: list, point, p: dict, subject: int = No
 
 
 def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, extra_lines=(), mpu: Optional[float] = None, info: Optional[dict] = None,
-              snap_m: Optional[float] = None) -> tuple:
+              snap_m: Optional[float] = None, _walls_only: bool = False) -> tuple:
     """``(polygon ring, area, why)``: the closed face of the level's walls round ``point`` (the wall centre lines, and ``extra_lines``: the
     drawn walls the reading did not build, noded and polygonized, the face cut back by half the walls' thickness), with its area inside
     ``[lo, hi]`` m2; ``(None, None, why)`` otherwise.
@@ -1068,7 +1105,11 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     Round R7 (cause 1): the lines are deduplicated first (``dedupe_lines``: a line drawn twice never counts as the line that joins another's end,
     and the face's evidence records it once), and an end that lies within the snap tolerance (``snap_tol_m``, ``mpu`` the drawing's metres per
     unit) of another line without touching it is bridged. ``snap_m`` overrides the tolerance (apply: the verdict's own). ``info`` (a dict the caller owns) receives ``{"snap_m", "duplicates": [{"line",
-    "duplicates": [line, ...]}], "hair_bridges": n}``: what the closer did to the lines, for the verdict's evidence."""
+    "duplicates": [line, ...]}], "hair_bridges": n}``: what the closer did to the lines, for the verdict's evidence.
+
+    Round S6 (cause 2): two free ends within ``room_face_gap_m`` of each other are bridged (``snap_gaps`` ``gap``: a wall that stops a few decimetres short
+    of the wall it belongs to; each bridge in ``info["gap_bridges"]``, the drawn ends kept), and when the walls with the drawn lines hold no closed face round the point (a
+    drawn symbol's arms, a column's cross, cut the network) the built walls alone are tried (``info["built_walls_only"]``: the drawn lines add nothing that closes it)."""
     from shapely.geometry import LineString, Point
     from shapely.ops import polygonize, unary_union
 
@@ -1083,7 +1124,9 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     all_lines = lines
     lines = [lines[i] for i in keep]
     jog_list: list = []
-    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m(), jogs=jog_list)
+    gap_list: list = []
+    bridges = snap_gaps(lines, wall_join_m() + thick / 2.0, touch=tol, jog=float(p["room_face_jog_m"]), collinear=wall_join_m(), jogs=jog_list,
+                        gap=float(p.get("room_face_gap_m") or 0.0), gap_bridges=gap_list)
     if info is not None:
         info.update(snap_m=round(tol, 4), hair_bridges=sum(1 for a, b in bridges if math.hypot(b[0] - a[0], b[1] - a[1]) <= tol + 1e-9),
                     duplicates=[{"line": [[round(c, 4) for c in all_lines[d["kept"]][0]], [round(c, 4) for c in all_lines[d["kept"]][1]]],
@@ -1092,11 +1135,18 @@ def room_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, ex
     faces = list(polygonize(unary_union([LineString(list(ln)) for ln in lines] + [LineString(list(b)) for b in bridges])))
     pt = Point(point[0], point[1])
     hit = [f for f in faces if f.contains(pt)]
+    if not hit and extra_lines and not _walls_only:
+        again = room_face(building, lid, point, lo, hi, p, (), mpu=mpu, info=info, snap_m=snap_m, _walls_only=True)
+        if again[0] is not None:
+            if info is not None:
+                info["built_walls_only"] = f"the {len(all_lines) - len(walls)} drawn wall line(s) hold no closed face round the label with the walls; the walls alone do"
+            return again
     if not hit:
         return None, None, "no closed face of the walls holds the label" + open_ends_note(lines, bridges, point, p, subject)
     closed = min(hit, key=lambda f: f.area)
     if info is not None:                                  # review pass 2 (P2-1): the jog bridges that close THIS face are recorded
         info["jog_bridges"] = [j for j in jog_list if closed.exterior.distance(Point(*j["end"])) < 1e-3]
+        info["gap_bridges"] = [g for g in gap_list if closed.exterior.distance(Point(*g["from"])) < 1e-3 and closed.exterior.distance(Point(*g["to"])) < 1e-3]
     face = closed.buffer(-thick / 2.0)
     if face.is_empty or face.geom_type != "Polygon":
         return None, None, "the face of the walls round the label is too thin to hold a room"
@@ -1212,7 +1262,20 @@ def face_evidence(info: Optional[dict]) -> str:
     if rows:
         out = "; duplicate drawn lines (within " + f"{(info or {}).get('snap_m', 0):g} m) recorded once: " + "; ".join(
             f"{d['line']} repeated by {len(d['duplicates'])} line(s) {d['duplicates'][:3]}" for d in rows[:4])
-    return out + jog_evidence(info)
+    return out + jog_evidence(info) + gap_evidence(info)
+
+
+def gap_evidence(info: Optional[dict]) -> str:
+    """The evidence text of what round S6 did to close a face: each gap between two free wall ends that was bridged (the drawn ends are kept), and
+    the built-walls-only retry; empty when neither happened."""
+    rows = (info or {}).get("gap_bridges") or []
+    out = ""
+    if rows:
+        out += "; " + f"{len(rows)} gap(s) between two free wall ends bridged in the face only (the drawn ends are kept): " + ", ".join(
+            f"{g['from']} to {g['to']} {g['length_m']:g} m" for g in rows[:4])
+    if (info or {}).get("built_walls_only"):
+        out += "; " + str(info["built_walls_only"])
+    return out
 
 
 def jog_evidence(info: Optional[dict]) -> str:

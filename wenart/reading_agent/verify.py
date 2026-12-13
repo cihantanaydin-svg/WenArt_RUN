@@ -2679,9 +2679,13 @@ def face_note(info: Optional[dict]) -> str:
     dups = sum(len(d.get("duplicates") or []) for d in (info or {}).get("duplicates") or [])
     hair = int((info or {}).get("hair_bridges") or 0)
     jogs = (info or {}).get("jog_bridges") or []
-    if not (dups or hair or jogs):
+    gaps_ = (info or {}).get("gap_bridges") or []
+    only = (info or {}).get("built_walls_only")
+    if not (dups or hair or jogs or gaps_ or only):
         return ""
     return "; " + ", ".join(x for x in (f"{dups} duplicate drawn line(s) recorded once with the line they repeat" if dups else "",
+                                        f"{len(gaps_)} gap(s) of {', '.join(format(g['length_m'], 'g') for g in gaps_[:4])} m between two free wall ends bridged in the face only (the drawn ends are kept)" if gaps_ else "",
+                                        str(only) if only else "",
                                         f"{hair} line end(s) within {(info or {}).get('snap_m', 0):g} m of the next line joined" if hair else "",
                                         f"{len(jogs)} jog bridge(s) of {', '.join(format(j['length_m'], 'g') for j in jogs[:4])} m close the face (a free end joined to the nearest line)" if jogs else "") if x)
 

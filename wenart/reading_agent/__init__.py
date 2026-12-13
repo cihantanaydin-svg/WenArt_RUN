@@ -91,6 +91,7 @@ BUILTIN = {
     "room_face_snap_units": 2.0,
     "room_face_snap_max_m": 0.01,
     "room_face_jog_m": 0.10,
+    "room_face_gap_m": 0.35,
     "room_face_duplicates_max": 8,
     "wall_extend_probe_m": 0.01,
     "wall_extend_min_m": 0.05,

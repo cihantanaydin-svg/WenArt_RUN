@@ -436,6 +436,7 @@ reading_agent:
   room_face_snap_units: 2.0        # ... the drawing's own coordinate resolution, in drawing units (x the page's metres per unit), kept between room_face_snap_m and room_face_snap_max_m
   room_face_snap_max_m: 0.01       # ... and never more than this, whatever the drawing's units
   room_face_jog_m: 0.10             # ... a free end no axis ray joins, within this of another line (a jog in a wall run, two lines drawn a few cm apart), is bridged to it
+  room_face_gap_m: 0.35            # round S6 (cause 2): two FREE wall ends this close or closer (below any door's width) are bridged in the face closer (the drawn ends are kept, each bridge is logged); a wall that stops a few decimetres short of the one it belongs to no longer leaves a room's face open
   room_face_duplicates_max: 8      # ... at most this many duplicate drawn lines are written to a verdict's evidence (one row per kept line)
   wall_extend_probe_m: 0.01         # round R7 (review pass 1): the stretch of a wall extension is probed against other walls and rooms this far inside their edges (a touch is no entry)
   wall_extend_min_m: 0.05          # round R7 (cause 1c): a drawn line that runs on past a built wall it lies on by at least this extends the wall (less is the same end)

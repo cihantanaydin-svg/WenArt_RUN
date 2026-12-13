@@ -115,3 +115,54 @@ def test_s6_cause3_a_wall_answered_on_a_tagged_frame_line_is_measured_as_glazed(
     # a glazed measure that refuses the line leaves the plain wall measure to say why
     monkeypatch.setattr(VF, "v_glazed_wall", lambda cx, rec: (VF.REJECTED, "no", [], {}, True))
     assert VF.frame_glazed(cx, rec, t, line, ["A-WINDOW"]) is None
+
+
+# ------------------------------------------------------------------------------------------------------ cause 2: a gap between two free wall ends is snapped
+def _room(gap, arm=None, dy=0.12):
+    """A 6 x 4 m room whose south wall is two pieces with ``gap`` m between their ends, the second ``dy`` m off the first's axis (so no axis ray and no
+    nearest-line jog joins them: the gap rule alone does); ``arm`` is a drawn line that stops 5 cm short of the first piece's end (a symbol's arm: the end is joined to it by the jog rule, the arm leads nowhere)."""
+    def w(i, a, b):
+        return {"id": f"w{i}", "level_id": "L0", "start": list(a), "end": list(b), "thickness": 0.2}
+
+    x = (6.0 - gap) / 2.0
+    walls = [w(1, (0, 0), (x, 0)), w(2, (x + gap, dy if gap else 0), (6, dy if gap else 0)), w(3, (6, 0), (6, 4)), w(4, (6, 4), (0, 4)), w(5, (0, 4), (0, 0))]
+    extra = [((x, -arm), (x, -0.05))] if arm else []
+    return {"walls": walls}, extra
+
+
+def test_s6_cause2_two_free_wall_ends_a_few_decimetres_apart_close_the_face_and_a_door_width_does_not():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    assert p["room_face_gap_m"] < 0.6, "below any door's width"
+    b, _ = _room(0.30)
+    info: dict = {}
+    ring, area, why = AB.room_face(b, "L0", (3.0, 2.0), 6.0, 60.0, p, info=info)
+    assert ring is not None and 20.0 < area < 24.0, why
+    assert len(info["gap_bridges"]) == 1 and abs(info["gap_bridges"][0]["length_m"] - 0.3231) < 1e-3, info
+    assert b["walls"][0]["end"] == [2.85, 0] and b["walls"][1]["start"] == [3.15, 0.12], "the drawn ends are kept"
+    ring, area, why = AB.room_face(_room(0.9)[0], "L0", (3.0, 2.0), 6.0, 60.0, p)
+    assert ring is None and "no closed face" in why, "a gap as wide as a door stays an opening"
+    off = dict(p, room_face_gap_m=0.0)
+    assert AB.room_face(_room(0.30)[0], "L0", (3.0, 2.0), 6.0, 60.0, off)[0] is None, "before the rule the 0.30 m gap left the face open"
+
+
+def test_s6_cause2_a_drawn_symbol_that_cuts_the_network_does_not_keep_the_built_walls_apart():
+    from wenart.ingest import agent_build as AB
+    from wenart.reading_agent import params
+
+    p = params()
+    b, extra = _room(0.30, arm=0.5)               # a drawn arm hangs 5 cm off one wall end and leads nowhere: the walls' two free ends are no longer paired with each other
+    info: dict = {}
+    ring, area, why = AB.room_face(b, "L0", (3.0, 2.0), 6.0, 60.0, p, extra_lines=extra, info=info)
+    assert ring is not None, why
+    assert "walls alone" in info["built_walls_only"] and len(info["gap_bridges"]) == 1
+    from wenart.reading_agent import verify as VF
+
+    assert "bridged in the face only" in VF.face_note(info) and "walls alone do" in VF.face_note(info)
+    assert "bridged in the face only" in AB.face_evidence(info)
+    # the same lines with a face that closes with them keep their drawn lines (no retry)
+    b2, extra2 = _room(0.0)
+    info2: dict = {}
+    assert AB.room_face(b2, "L0", (3.0, 2.0), 6.0, 60.0, p, extra_lines=extra2, info=info2)[0] is not None and "built_walls_only" not in info2
