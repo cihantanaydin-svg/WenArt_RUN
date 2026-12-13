@@ -13823,6 +13823,13 @@ exposed-roof parapet of L4 must use this one value when the two rounds merge); 0
 carries both reasons). **C2** where two labels reach one door, the winning canopy record carries `canopy.evidence_compared`
 (`decided_by: "code"`, the winner's and the others' evidence tuples: drawn face, closed strokes, level marks, stated area).
 
+Pass 2 measured (stored readings through `infer_levels`, the build plan and M10; the stages after the pass-1 numbers): real13 still 3 -> 1 M10
+findings (the O1 of `os_L4_ortak_teras` is another cause), regions per level L0 4, L1 2, L2 2, L3 2, L4 3 (with a floor 2, 2, 2, 2, 3), refused 7;
+the L0 canopy 2.94 m² (default 2.00 x 1.47 m, top 0.00 from the mark +2.50) and the non-walkable terrace 2.95 m² (roof, 0.30 m parapet) have **no
+ground hole under them** (the pass-1 build cut both); real11's canopy 5.93 m² over its inner corner (3.09 m, inside the 7 m cap), top +0.20;
+the other 18 projects identical; the contract finds 0 problems over the 20 readings; `regress` real13 and real11 ok, real19 REGRESSED
+as at 54d4743e (a stale baseline, `L0 windows 0 -> 9`); replay real13 and real19 22 ok, 2 warning, 0 failed.
+
 Every reader of `site.platforms` after the grep of pass 2 (`grep -rn 'platforms' wenart`), by what it does with a roof only.
 *Use `ground_platforms`:* `landing_at` (both loops), the paths' stops, `stand_terrain`, `facade_aprons`, `wells_on_platforms`,
 `_hedge_keeps`, `over_lower_space`, `ground_holes`, `cut_flights`, the architect's path keep-out (`site_keep_out`), the flight-step
