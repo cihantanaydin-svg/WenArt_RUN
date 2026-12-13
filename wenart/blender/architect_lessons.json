@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-12",
+ "updated": "2026-12-13",
  "lessons": [
   {
    "id": "UL01",
@@ -8387,6 +8387,239 @@
    ],
    "request": "Verify measures a decision against the draft, never against the decision's own work: the packet's reading has the published decisions pinned, so a thing a decision made (a wall, an opening, a room; made_by or made_by_alias) or an extension it recorded on a wall stands in it for that very decision. Every 'it stands there already' check counts only what no decision made; a standing decision whose own work is what stands there holds, with changes_draft true, and keeps its measured effect. Every new decision type that writes a thing gets a round-trip test: verify, apply, the next packet reading, verify, the same verdict.",
    "lesson": "Verify measures a decision against the draft, never against the decision's own work: the packet's reading has the published decisions pinned, so a thing a decision made (a wall, an opening, a room; made_by or made_by_alias) or an extension it recorded on a wall stands in it for that very decision. Every 'it stands there already' check counts only what no decision made; a standing decision whose own work is what stands there holds, with changes_draft true, and keeps its measured effect. Every new decision type that writes a thing gets a round-trip test: verify, apply, the next packet reading, verify, the same verdict.",
+   "question": null
+  },
+  {
+   "id": "UL824",
+   "date": "2026-12-13",
+   "area": "lighting",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looks_L1_20261213.py::test_order_is_by_storey_not_by_name",
+    "test:tests/test_looks_L1_20261213.py::test_candidate_verdict_minimum_light_and_range",
+    "test:tests/test_looks_L1_20261213.py::test_exterior_daylight_record"
+   ],
+   "request": "The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes its cameras by storey (above ground first, never in name order), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior sky takes the daylight white point. A windowless basement room metered first set a deep-blue white point and turned every exterior blue, and sorting the cameras by name hid it (\"-\" sorts before \"0\").",
+   "lesson": "The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes its cameras by storey (above ground first, never in name order), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior sky takes the daylight white point. A windowless basement room metered first set a deep-blue white point and turned every exterior blue, and sorting the cameras by name hid it (\"-\" sorts before \"0\").",
+   "question": null
+  },
+  {
+   "id": "UL825",
+   "date": "2026-12-13",
+   "area": "lighting",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looks_L1b_20261213.py::test_the_sunlit_wall_is_the_high_quantile_of_a_facade_of_enough_blocks",
+    "test:tests/test_looks_L1b_20261213.py::test_exterior_exposure_judges_the_lawn_by_its_own_target",
+    "test:tests/test_looks_L1b_20261213.py::test_ground_is_picked_by_material_not_by_slope"
+   ],
+   "request": "An exterior exposure aims the sunlit wall (a high quantile of a facade of enough blocks, else the labelled median), not the median of the facade, at a named display value measured by rendering a white wall; the lawn is judged against its own target and found by material on the terrain objects (a reserved terrain pass index; \"index 0\" is every tree, hedge and car), not by slope. A wall at its display value and a saturated lawn do not fit one exposure: the cap decides and the record shows it. The white point must also be read back for a stored record: a record that passes today's rule is reused with its decision written, a record outside the mood's own Kelvin window is metered again.",
+   "lesson": "An exterior exposure aims the sunlit wall (a high quantile of a facade of enough blocks, else the labelled median), not the median of the facade, at a named display value measured by rendering a white wall; the lawn is judged against its own target and found by material on the terrain objects (a reserved terrain pass index; \"index 0\" is every tree, hedge and car), not by slope. A wall at its display value and a saturated lawn do not fit one exposure: the cap decides and the record shows it. The white point must also be read back for a stored record: a record that passes today's rule is reused with its decision written, a record outside the mood's own Kelvin window is metered again.",
+   "question": null
+  },
+  {
+   "id": "UL826",
+   "date": "2026-12-13",
+   "area": "views",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL2_sun_views_20261213.py::test_set_chosen_with_the_sun_has_no_view_into_it",
+    "test:tests/test_looksL2_sun_views_20261213.py::test_by_default_no_corner_view_is_shaded_and_the_slot_is_dropped_with_its_reason",
+    "test:tests/test_looksL2_sun_views_20261213.py::test_a_fixed_view_that_is_shaded_is_never_dropped_and_the_excess_is_logged"
+   ],
+   "request": "An exterior view set is chosen with the sun, not before it: no view looks within 45 degrees of the sun's azimuth, and every view shows a facade that is mostly lit (at least half of its building rays face the sun and meet nothing on the way to it); an eye-level 3/4 view takes a 35 mm lens. A view that shows a facade facing away from the sun is a dark render, not a view: a slot with no lit view is dropped with its reason and the set has one view fewer; only views fixed by the drawings (elevations, the entrance) stay shaded, with a note.",
+   "lesson": "An exterior view set is chosen with the sun, not before it: no view looks within 45 degrees of the sun's azimuth, and every view shows a facade that is mostly lit (at least half of its building rays face the sun and meet nothing on the way to it); an eye-level 3/4 view takes a 35 mm lens. A view that shows a facade facing away from the sun is a dark render, not a view: a slot with no lit view is dropped with its reason and the set has one view fewer; only views fixed by the drawings (elevations, the entrance) stay shaded, with a note.",
+   "question": null
+  },
+  {
+   "id": "UL827",
+   "date": "2026-12-13",
+   "area": "views",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL2b_main_facade_20261213.py::test_main_facade_of_is_one_decision",
+    "test:tests/test_looksL2b_main_facade_20261213.py::test_the_views_take_the_main_facade_the_build_gives"
+   ],
+   "request": "The main facade is decided once per build and the sun's aim and the exterior cameras both read that one record; a second call with other inputs made the sun light one facade while every camera looked at the opposite one.",
+   "lesson": "The main facade is decided once per build and the sun's aim and the exterior cameras both read that one record; a second call with other inputs made the sun light one facade while every camera looked at the opposite one.",
+   "question": null
+  },
+  {
+   "id": "UL828",
+   "date": "2026-12-13",
+   "area": "views",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL2_sun_views_20261213.py::test_a_fixed_view_is_one_of_the_views_the_corners_keep_apart_from",
+    "test:tests/test_looksL2_sun_views_20261213.py::test_the_aerial_is_apart_from_the_eye_level_views_or_the_farthest"
+   ],
+   "request": "A \"views apart\" rule holds between every pair of views of the set, the fixed ones (drawn elevations, the entrance view) and the aerial included, not only among the views the search chooses; a rule that cannot be met is logged with its gap, never skipped.",
+   "lesson": "A \"views apart\" rule holds between every pair of views of the set, the fixed ones (drawn elevations, the entrance view) and the aerial included, not only among the views the search chooses; a rule that cannot be met is logged with its gap, never skipped.",
+   "question": null
+  },
+  {
+   "id": "UL829",
+   "date": "2026-12-13",
+   "area": "materials",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL4_finishes_20261213.py::test_every_non_glass_slot_of_a_window_takes_the_frame_finish_the_old_rule_left_two_white",
+    "test:tests/test_looksL4_finishes_20261213.py::test_a_frosted_or_tinted_pane_is_glass_in_a_window_and_never_frame",
+    "test:tests/test_looksL4_finishes_20261213.py::test_a_hardware_word_is_a_name_token_so_block_is_no_lock"
+   ],
+   "request": "A finish rule names what it keeps, not what it paints: a window's hardware is a slot named like hardware (a hardware word is a name token, so \"block\" is no lock), every other non-glass slot is the frame, the sash or a mullion and takes the style's frame finish (a small unnamed metal slot is a sash, not a handle); glass is found by its name or transmission, never by its slot index, and a frosted or tinted pane is glass, never frame; the reveal follows the frame finish. Log the role of every slot per asset.",
+   "lesson": "A finish rule names what it keeps, not what it paints: a window's hardware is a slot named like hardware (a hardware word is a name token, so \"block\" is no lock), every other non-glass slot is the frame, the sash or a mullion and takes the style's frame finish (a small unnamed metal slot is a sash, not a handle); glass is found by its name or transmission, never by its slot index, and a frosted or tinted pane is glass, never frame; the reveal follows the frame finish. Log the role of every slot per asset.",
+   "question": null
+  },
+  {
+   "id": "UL830",
+   "date": "2026-12-13",
+   "area": "facade",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL4_upper_20261213.py::test_a_straight_stack_keeps_one_finish",
+    "test:tests/test_looksL4_upper_20261213.py::test_a_typical_floor_repeated_over_another_plan_is_not_a_penthouse",
+    "test:tests/test_looksL4_upper_20261213.py::test_a_set_back_penthouse_gets_the_upper_finish"
+   ],
+   "request": "A cladding of the top storey says \"this is a separate volume\": give it only to a storey whose outline is set back from, or differs from, every storey below (a named distance and overlap, measured on the level outlines); a straight stack or a typical floor repeated over another plan keeps the finish of the storeys below. Log the decision and its measurement either way.",
+   "lesson": "A cladding of the top storey says \"this is a separate volume\": give it only to a storey whose outline is set back from, or differs from, every storey below (a named distance and overlap, measured on the level outlines); a straight stack or a typical floor repeated over another plan keeps the finish of the storeys below. Log the decision and its measurement either way.",
+   "question": null
+  },
+  {
+   "id": "UL831",
+   "date": "2026-12-13",
+   "area": "roof",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL4_finishes_20261213.py::test_a_roof_over_the_lower_storey_is_not_open_sky",
+    "test:tests/test_looksL4_finishes_20261213.py::test_a_balcony_that_is_a_site_platform_keeps_its_deck_and_gets_no_parapet",
+    "test:tests/test_looksL4_finishes_20261213.py::test_the_exposed_roof_has_a_kind_the_top_downs_show_and_the_roof_checks_leave_alone"
+   ],
+   "request": "A flat slab surface under the open sky (no storey above, no terrace) is a roof and takes the style's flat covering with a parapet on its free edges, but a finish that stays under the open sky must be proved open: take out everything that has its own deck or cover (balconies and terraces held as site platforms as well as rooms, a roof model over the storey, a piece enclosed by the walls above), list what was dropped and why, and give the new objects a kind every consumer (top-down hide set, roof checks, schemas) treats as intended: a new object takes a new kind, never the kind of something a view hides or a check reads. A \"covered by the roof\" test is a plan test, not a height test: a roof outline over a slab covers it at any eaves height, so take out every height threshold that lets a low roof (gambrel, mansard) through.",
+   "lesson": "A flat slab surface under the open sky (no storey above, no terrace) is a roof and takes the style's flat covering with a parapet on its free edges, but a finish that stays under the open sky must be proved open: take out everything that has its own deck or cover (balconies and terraces held as site platforms as well as rooms, a roof model over the storey, a piece enclosed by the walls above), list what was dropped and why, and give the new objects a kind every consumer (top-down hide set, roof checks, schemas) treats as intended: a new object takes a new kind, never the kind of something a view hides or a check reads. A \"covered by the roof\" test is a plan test, not a height test: a roof outline over a slab covers it at any eaves height, so take out every height threshold that lets a low roof (gambrel, mansard) through.",
+   "question": null
+  },
+  {
+   "id": "UL832",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS3_balcony_notch_20261213.py::test_a_notch_closed_only_by_the_walls_outer_line_closes_with_it_and_the_old_call_does_not",
+    "test:tests/test_roundS3_balcony_notch_20261213.py::test_the_drawn_line_beats_the_written_area_up_to_the_wide_tolerance_and_no_further",
+    "test:tests/test_roundS3_balcony_notch_20261213.py::test_a_rectangle_in_an_inner_corner_never_hangs_past_the_slab_and_an_l_corner_stays_whole"
+   ],
+   "request": "A balcony drawn as a notch of the plan is closed by the thin outer line of the slab, even when the wall mask took that line as a wall stroke: pass those strokes to the outline reader. The drawn region beats the written area (kept as \"differs\" up to 35 %, listed as a conflict in the report, the plan crop box kept as evidence); a region with no written area is accepted only as a typical size of its strip kind (balcony, porch), an inferred balcony door keeps 0.10 m (not a window's 0.30 m) from the corner of its short face, and a balcony in an inner corner never hangs past the slab's box. Check every outdoor space of a plan for the method it was built by: \"rectangle in the inner corner\" means the drawn lines did not close it.",
+   "lesson": "A balcony drawn as a notch of the plan is closed by the thin outer line of the slab, even when the wall mask took that line as a wall stroke: pass those strokes to the outline reader. The drawn region beats the written area (kept as \"differs\" up to 35 %, listed as a conflict in the report, the plan crop box kept as evidence); a region with no written area is accepted only as a typical size of its strip kind (balcony, porch), an inferred balcony door keeps 0.10 m (not a window's 0.30 m) from the corner of its short face, and a balcony in an inner corner never hangs past the slab's box. Check every outdoor space of a plan for the method it was built by: \"rectangle in the inner corner\" means the drawn lines did not close it.",
+   "question": null
+  },
+  {
+   "id": "UL833",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS3_balcony_notch_20261213.py::test_a_door_onto_a_balcony_no_other_door_reaches_is_no_way_into_the_room",
+    "test:tests/test_roundS3_balcony_notch_20261213.py::test_a_balcony_door_still_counts_where_the_space_is_not_a_dead_end"
+   ],
+   "request": "A door onto an elevated outdoor space that no other room's door reaches is no way into its room, so a room reached only through it is still cut off; a finding that vanishes after a change must be traced to its cause and never counted as a gain.",
+   "lesson": "A door onto an elevated outdoor space that no other room's door reaches is no way into its room, so a room reached only through it is still cut off; a finding that vanishes after a change must be traced to its cause and never counted as a gain.",
+   "question": null
+  },
+  {
+   "id": "UL834",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS4_storey_labels_20261213.py::test_a_blank_room_takes_the_name_of_the_same_room_on_another_storey",
+    "test:tests/test_roundS4_storey_labels_20261213.py::test_a_typical_floor_repeated_casts_one_vote_not_one_per_level",
+    "test:tests/test_roundS4_storey_labels_20261213.py::test_a_majority_that_is_not_unanimous_names_the_room_and_is_a_split_finding"
+   ],
+   "request": "A room no text names takes the name of the same room (same footprint within 5 cm and 0.97 overlap, same place in the building frame, same labelled neighbours) on another storey of its block, marked inferred with the source storey and room; the vote counts drawings, not levels (a typical floor repeated over many levels is one vote), a strict majority decides and a split vote is a minor finding, no majority names nothing and is a finding, and what stays unnamed is listed in the report. When a whole flat is blank, the footprint alone decides.",
+   "lesson": "A room no text names takes the name of the same room (same footprint within 5 cm and 0.97 overlap, same place in the building frame, same labelled neighbours) on another storey of its block, marked inferred with the source storey and room; the vote counts drawings, not levels (a typical floor repeated over many levels is one vote), a strict majority decides and a split vote is a minor finding, no majority names nothing and is a finding, and what stays unnamed is listed in the report. When a whole flat is blank, the footprint alone decides.",
+   "question": null
+  },
+  {
+   "id": "UL835",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS5_street_storey_20261213.py::test_the_street_storey_is_the_one_whose_door_lies_at_the_pavement_not_the_title",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_mark_that_equals_its_own_plans_floor_is_no_ground_above_the_street_storey",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_street_door_under_the_pavement_is_not_buried_by_the_terrain_of_the_marks"
+   ],
+   "request": "The ground floor is the street storey the plans' marks and doors say, never the storey a title word names: a storey whose outside door lies at the printed zero level is the street; a level mark that equals its own plan's floor, or stands at an outdoor space's label on a plan above the street, is that slab's level, never the ground; a street door is never under the terrain of the marks.",
+   "lesson": "The ground floor is the street storey the plans' marks and doors say, never the storey a title word names: a storey whose outside door lies at the printed zero level is the street; a level mark that equals its own plan's floor, or stands at an outdoor space's label on a plan above the street, is that slab's level, never the ground; a street door is never under the terrain of the marks.",
+   "question": null
+  },
+  {
+   "id": "UL836",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_pin_never_takes_the_side_of_a_drawn_mark_the_mark_keeps_it_and_the_disagreement_is_reported",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_door_on_a_porch_under_the_ground_stays_below_the_ground_with_its_true_rise",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_drawn_ramp_that_no_solution_builds_is_a_finding_with_the_door_the_threshold_and_the_ground"
+   ],
+   "request": "A level inferred from a door (an entrance pin) never overrides a drawn mark and is never written as drawn: a pin takes only a free side, carries method inferred and the door in its note, and a disagreement with a drawn mark is a conflict in the report; a door that lands under the ground in front stays below the ground with its true rise, and a drawn ramp that no solution builds is a finding, never silent.",
+   "lesson": "A level inferred from a door (an entrance pin) never overrides a drawn mark and is never written as drawn: a pin takes only a free side, carries method inferred and the door in its note, and a disagreement with a drawn mark is a conflict in the report; a door that lands under the ground in front stays below the ground with its true rise, and a drawn ramp that no solution builds is a finding, never silent.",
+   "question": null
+  },
+  {
+   "id": "UL837",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_below_ground_main_entrance_with_a_drawn_ramp_is_the_main_entrance_for_every_consumer",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_a_below_ground_door_with_no_drawn_way_down_is_no_main_entrance_and_gets_a_finding",
+    "test:tests/test_roundS5_street_storey_20261213.py::test_every_module_takes_the_ground_floor_from_one_rule"
+   ],
+   "request": "A rule that several modules need is written once in a shared helper and every module takes it; a copy of a filter in another module is the next regression. The main-entrance rule is one helper: a door is eligible as main when it is not into the air and not below the ground, unless the drawing gives it a way down (a drawn ramp or a drawn flight); a below-ground door with no drawn way down is excluded from the main choice and gets a finding, and a way down that is drawn but not built is a finding and builds no steps, path or forecourt against the door.",
+   "lesson": "A rule that several modules need is written once in a shared helper and every module takes it; a copy of a filter in another module is the next regression. The main-entrance rule is one helper: a door is eligible as main when it is not into the air and not below the ground, unless the drawing gives it a way down (a drawn ramp or a drawn flight); a below-ground door with no drawn way down is excluded from the main choice and gets a finding, and a way down that is drawn but not built is a finding and builds no steps, path or forecourt against the door.",
+   "question": null
+  },
+  {
+   "id": "UL838",
+   "date": "2026-12-13",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_round_s7_20261213.py::test_a_canopy_label_is_a_roof_over_its_door_with_no_floor_deck_or_railing",
+    "test:tests/test_structure_round_s7_20261213.py::test_an_interior_door_is_never_the_landing_of_a_space_it_stands_next_to",
+    "test:tests/test_structure_round_s7_20261213.py::test_a_terrace_labelled_as_not_walkable_is_a_roof_surface_with_no_floor_railing_steps_or_door"
+   ],
+   "request": "A label that names a roof over an entrance is a roof over its outer door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the landing of an outdoor region only through an outer wall that faces the region. A terrace the label says nobody can walk on is a roof surface. The word tables carry the languages; no rule holds a word.",
+   "lesson": "A label that names a roof over an entrance is a roof over its outer door, never a floor: it has no deck, railing or steps, no door lands on it, and it never reaches into the building. A door is the landing of an outdoor region only through an outer wall that faces the region. A terrace the label says nobody can walk on is a roof surface. The word tables carry the languages; no rule holds a word.",
+   "question": null
+  },
+  {
+   "id": "UL839",
+   "date": "2026-12-13",
+   "area": "process",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looks_L1b_20261213.py::test_the_sunlit_wall_is_the_high_quantile_of_a_facade_of_enough_blocks",
+    "test:tests/test_looks_L1b_20261213.py::test_exterior_exposure_judges_the_lawn_by_its_own_target"
+   ],
+   "request": "Terrible renders continues you need to fix them (user, 13 Dec 2026)",
+   "lesson": "The renders are the deliverable: when the user says the renders are terrible, measure the real renders first (the exterior views of the latest pod run) before writing a rule for a look, and count findings removed in the images, not edits accepted. A sky rule for the exterior exposure was written from a hand-dimmed tiny scene and had no cause: the real sky was already 1.6 to 2.4 stops under its sunlit wall, the views were dark because they were exposed low, so that rule was removed and the exposure rule that aims the sunlit wall stayed.",
+   "question": null
+  },
+  {
+   "id": "UL840",
+   "date": "2026-12-13",
+   "area": "site",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL3_street_20261213.py::test_no_drive_no_street_drawn_a_street_runs_along_the_main_facade_with_pavement_and_neighbours",
+    "test:tests/test_looksL3_street_20261213.py::test_an_elevation_never_goes_below_the_policys_lens_to_fit"
+   ],
+   "request": "An outdoor site is never a bare lawn to the horizon: where the documents draw no drive and no street, the street is inferred on the plot edge in front of the one main facade (the same main-facade record the sun and the cameras read), with a pavement, kerbs and fenced neighbour plots on the other sides, and a path leads from it to each entrance that reaches the ground; no neighbour house stands in the view corridor in front of the main facade, so the frontal and corner views never look into a neighbour; a drawn elevation's view never takes a lens under the policy's 16 mm floor to fit, it is a finding instead; a site note repeated outside the outline with no house number names the street, and a drawn drive that reaches the plot edge keeps winning over an inferred street.",
+   "lesson": "An outdoor site is never a bare lawn to the horizon: where the documents draw no drive and no street, the street is inferred on the plot edge in front of the one main facade (the same main-facade record the sun and the cameras read), with a pavement, kerbs and fenced neighbour plots on the other sides, and a path leads from it to each entrance that reaches the ground; no neighbour house stands in the view corridor in front of the main facade, so the frontal and corner views never look into a neighbour; a drawn elevation's view never takes a lens under the policy's 16 mm floor to fit, it is a finding instead; a site note repeated outside the outline with no house number names the street, and a drawn drive that reaches the plot edge keeps winning over an inferred street.",
    "question": null
   }
  ]
