@@ -62,6 +62,7 @@ BUILTIN = {
     "copy_rms_m": 0.15,           # two plans of one block whose outlines fit within this RMS ...
     "copy_inside": 0.95,          # ... with this share of one over the other are copies of one typical floor
     "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
+    "outline_ents_max": 200000,   # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
 _LETTER_TAG = r"[A-Z]\d{0,2}(?![A-Z0-9])"
@@ -198,15 +199,42 @@ def tables(plans_by_tag: dict, ttl: list, items: list, regions: list, p: dict) -
     return out
 
 
-def facts(r) -> dict:
-    """``{"gross_m2", "long_m", "short_m"}`` of a plan's outline (None where it has none) (pure)."""
-    poly = ST._outline_m(r)
-    gross = ST.gross_area(r)
+def outline_of(r, p: Optional[dict] = None):
+    """A plan's outline in metres: the stage's own (``storeys._outline_m``, cached), or, for a plan drawn with more than
+    ``outline_ents_max`` entities whose outline the stage has not measured, the polygon of its geometry box (cached as
+    ``_block_outline``; ``outline_source(r)`` says which) (pure)."""
+    if hasattr(r, "_outline_metres"):
+        return r._outline_metres
+    n = len(getattr(r, "ents", None) or [])
+    bound = int((p or BUILTIN)["outline_ents_max"])
+    mpu = getattr(r, "metres_per_unit", None)
+    if n <= bound or not mpu or getattr(r, "geometry_box", None) is None:
+        return ST._outline_m(r)
+    if not hasattr(r, "_block_outline"):
+        from shapely.geometry import box as shp_box
+
+        b = r.geometry_box
+        r._block_outline = shp_box(b[0] * mpu, b[1] * mpu, b[2] * mpu, b[3] * mpu)
+    return r._block_outline
+
+
+def outline_source(r) -> str:
+    """``geometry_box`` where ``outline_of`` fell back to the plan's geometry box, else ``outline`` (pure)."""
+    return "geometry_box" if hasattr(r, "_block_outline") and not hasattr(r, "_outline_metres") else "outline"
+
+
+def facts(r, p: Optional[dict] = None) -> dict:
+    """``{"gross_m2", "long_m", "short_m", "outline_from", "ents"}`` of a plan's outline (None where it has none). A plan drawn with
+    more than ``outline_ents_max`` entities is measured by its geometry box (``outline_from: geometry_box``, logged on the row) (pure)."""
+    poly = outline_of(r, p)
+    src = outline_source(r)
+    gross = ST.gross_area(r) if src == "outline" else (round(poly.area, 1) if poly is not None else None)
+    out = {"outline_from": src, "ents": len(getattr(r, "ents", None) or [])}
     if poly is None:
-        return {"gross_m2": gross, "long_m": None, "short_m": None}
+        return {"gross_m2": gross, "long_m": None, "short_m": None, **out}
     b = poly.bounds
     w, d = b[2] - b[0], b[3] - b[1]
-    return {"gross_m2": gross, "long_m": round(max(w, d), 2), "short_m": round(min(w, d), 2)}
+    return {"gross_m2": gross, "long_m": round(max(w, d), 2), "short_m": round(min(w, d), 2), **out}
 
 
 def _share(a: Optional[float], b: Optional[float]) -> Optional[float]:
@@ -357,7 +385,7 @@ def label_fit(rep, cp, p: dict) -> tuple:
     agrees as many labels (e.g. one shared label on the outline's axis of symmetry): the fit is then ambiguous (None
     otherwise). A plan with no labelled room (or outlines that do not fit) gives ``(None, [], why, None)``. The outline fits
     are cached on ``rep`` per copy (the same pair is asked by the copy test and by the carrying) (pure)."""
-    ro, co = ST._outline_m(rep), ST._outline_m(cp)
+    ro, co = outline_of(rep, p), outline_of(cp, p)
     mpu_r, mpu_c = getattr(rep, "metres_per_unit", None), getattr(cp, "metres_per_unit", None)
     if ro is None or co is None or not mpu_r or not mpu_c:
         return None, [], "an outline is missing", None
@@ -421,7 +449,7 @@ def carry_labels(rep, others: list, p: dict) -> tuple:
     out: list = []
     notes: list = []
     mpu_r = getattr(rep, "metres_per_unit", None)
-    ro = ST._outline_m(rep)
+    ro = outline_of(rep, p)
     if not mpu_r or ro is None:
         return out, notes
     have = [(t.point[0] * mpu_r, t.point[1] * mpu_r) for t in room_texts(rep)]
@@ -562,7 +590,7 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     for r in read:
         tag, method, margin, ev = plan_title(r, ttl, p)
         names = split_tag(tag)
-        fact = facts(r)
+        fact = facts(r, p)
         rows.append({"region": r.id, "level_id": r.level["id"], "level_order": r.level["order"],
                      "block": names[0] if len(names) == 1 else None,
                      "decided_by": "title" if names else "undecided", "method": method, "margin": margin,
@@ -570,6 +598,10 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                      **({"shared": names} if len(names) > 1 else {})})
         if len(names) == 1:
             tagged.setdefault(names[0], []).append(r)
+    for row in rows:
+        if row.get("outline_from") == "geometry_box":
+            warnings.append(f"block reading: plan {row['region']} is drawn with {row['ents']} entities (over {p['outline_ents_max']}): "
+                            f"its size is its geometry box ({row['gross_m2']} m2, {row['long_m']} x {row['short_m']} m), not its outline (inferred)")
     items = ST.area_items(texts)
     tabs = tables(tagged, [x for x in ttl if SHARED_SEP not in x[0]], items, regions, p)
     sizes = {tag: [(x["long_m"], x["short_m"]) for x in rows if x["block"] == tag and x["long_m"]] for tag in tagged}
@@ -797,12 +829,12 @@ def outside_built(plan, built_plans: list, p: dict) -> Optional[dict]:
     from shapely import affinity
     from wenart.sheets import register as RG
 
-    po = ST._outline_m(plan)
+    po = outline_of(plan, p)
     if po is None or po.area <= 0:
         return None
     best = None
     for q in built_plans:
-        qo = ST._outline_m(q)
+        qo = outline_of(q, p)
         if qo is None or qo.area <= 0:
             continue
         fit = RG.fit_ring(po, qo)

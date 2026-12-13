@@ -782,3 +782,91 @@ def test_the_site_plan_check_reads_the_block_record():
     assert [f["severity"] for f in found if f["check"] == "RC10"] == ["minor"] and "another block, not built" in found[0]["message"]
     plain = crossdoc.rc10({"site": {}}, {}, ["A BLOK", "B BLOK"])
     assert [f["severity"] for f in plain if f["check"] == "RC10"] == ["major"]
+
+
+# ---------------------------------------------------------------------------------------------- review pass 4: real08's cost
+def _ent(i, box, closed=False):
+    from types import SimpleNamespace as N
+
+    stroke = N(closed=closed, pts=[(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3]), (box[0], box[1])] if closed
+               else [(box[0], box[1]), (box[2], box[3])])
+    return N(id=f"e{i}", box=box, rect=None, strokes=[stroke], layer="L")
+
+
+def _big_region(n):
+    from types import SimpleNamespace as N
+
+    ents = [_ent(i, (10.0 + i % 50, 10.0 + i // 50, 10.5 + i % 50, 10.5 + i // 50), closed=i % 2 == 0) for i in range(n)]
+    ents.append(_ent("frame", (0.0, 0.0, 100.0, 100.0), closed=True))
+    return N(ents=ents, geometry_box=(0.0, 0.0, 100.0, 100.0))
+
+
+def test_the_enclosing_outline_test_is_not_quadratic_in_the_entities(monkeypatch):
+    from wenart.sheets import register as RG
+
+    calls = []
+    real = RG._ends_on
+    monkeypatch.setattr(RG, "_ends_on", lambda o, b, rel=0.005: (calls.append(1), real(o, b, rel))[1])
+    region = _big_region(400)
+    RG.enclosing_outlines(region, 1.0)
+    assert len(calls) <= 2 * len(region.ents), len(calls)          # the entities that cannot be the outline are not compared with every other
+
+
+def test_the_enclosing_outline_is_still_found():
+    from wenart.sheets import register as RG
+
+    region = _big_region(40)
+    assert RG.enclosing_outlines(region, 1.0, max_margin_m=100.0) == ["eframe"]
+    plain = _big_region(40)
+    plain.ents = plain.ents[:-1]                                    # no frame: nothing encloses the strokes
+    assert RG.enclosing_outlines(plain, 1.0) == []
+
+
+def test_the_frame_test_leaves_at_the_first_stroke_outside(monkeypatch):
+    from wenart.sheets import register as RG
+
+    inner = _ent("in", (20.0, 20.0, 30.0, 30.0), closed=True)
+    inner.rect = (20.0, 20.0, 30.0, 30.0)
+    outside = [_ent(i, (40.0 + i % 50, 40.0, 41.0 + i % 50, 41.0)) for i in range(2000)]
+    outside.insert(0, _ent("far", (400.0, 400.0, 401.0, 401.0)))
+    seen = []
+    real = RG._ends_on
+    monkeypatch.setattr(RG, "_ends_on", lambda o, b, rel=0.005: (seen.append(1), real(o, b, rel))[1])
+    assert RG.encloses_all(inner, [inner] + outside) is False
+    assert len(seen) <= 3, len(seen)                                # stopped at the first stroke outside the frame
+    frame = _ent("fr", (0.0, 0.0, 100.0, 100.0), closed=True)
+    assert RG.encloses_all(frame, [frame] + outside[1:]) is True
+    assert RG.encloses_all(frame, [frame]) is False                 # nothing inside it
+
+
+def test_a_plan_drawn_with_too_many_entities_is_measured_by_its_geometry_box(monkeypatch):
+    big = SimpleNamespace(id="rb", ents=[0] * 11, geometry_box=(0.0, 0.0, 2000.0, 1000.0), metres_per_unit=0.01)
+    p = dict(BK.params(), outline_ents_max=10)
+    monkeypatch.setattr(ST, "_outline_m", lambda r: pytest.fail("the outline of a plan over the bound must not be measured"))
+    monkeypatch.setattr(ST, "gross_area", lambda r: pytest.fail("nor its gross area"))
+    f = BK.facts(big, p)
+    assert f["outline_from"] == "geometry_box" and f["ents"] == 11
+    assert f["gross_m2"] == pytest.approx(200.0) and f["long_m"] == 20.0 and f["short_m"] == 10.0
+    assert BK.outline_of(big, p) is BK.outline_of(big, p)           # cached
+    small = SimpleNamespace(id="rs", ents=[0] * 3, geometry_box=(0, 0, 1, 1), metres_per_unit=1.0)
+    monkeypatch.setattr(ST, "_outline_m", lambda r: shp_box(0, 0, 4, 2))
+    monkeypatch.setattr(ST, "gross_area", lambda r: 8.0)
+    g = BK.facts(small, p)
+    assert g["outline_from"] == "outline" and g["gross_m2"] == 8.0 and g["long_m"] == 4.0
+
+
+def test_the_bound_is_a_named_threshold_of_defaults_and_builtin():
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["block_reading"]
+    assert data["outline_ents_max"] == BK.BUILTIN["outline_ents_max"]
+
+
+def test_the_gross_area_and_the_outline_share_one_measurement(monkeypatch):
+    from wenart.sheets import register as RG
+
+    calls = []
+    monkeypatch.setattr(RG, "outline", lambda r, mpu, skip: (calls.append(1), shp_box(0, 0, 400, 200))[1])
+    monkeypatch.setattr(RG, "cut_line_entities", lambda r: set())
+    monkeypatch.setattr(ST, "frames", lambda r, mpu: set())
+    r = SimpleNamespace(id="r", ents=[1], metres_per_unit=0.01)
+    assert ST.gross_area(r) == 8.0 and ST._outline_m(r).bounds == (0.0, 0.0, 4.0, 2.0)
+    assert len(calls) == 1                                           # the frames test and the outline ran once

@@ -13813,6 +13813,14 @@ most labelled rooms, and the labels of the other copies are carried into it only
 labels both plans share onto each other (at least one must agree, and no other transform may agree as well: a tie carries nothing and says why), as `inferred` text of source `inferred` (never drawn text) with the source
 plan; two labelled plans whose rooms do not agree are not copies; a tie and the choice are logged.
 
+Review pass 4 (13 Dec 2026), the blocker. real08's sheets stage no longer finished: `blocks.facts` took the outline of every plan, and on real08's r1
+(617 679 entities) `register.enclosing_outlines` built the list of all other boxes for every closed entity before testing `b != geom`
+(quadratic: 1000 s and more in one call, the base never takes that outline). Fixed in the rule, not the project: `enclosing_outlines` tests
+`b != geom` first (same result), the frame test of `storeys.frames` leaves at the first stroke outside (`register.encloses_all`, same test as the
+union's margins), `gross_area` and `_outline_m` share one measurement (`_outline_raw`; each ran the frames test and the outline), and
+`blocks.outline_of` / `facts` measure a plan drawn with more than `block_reading.outline_ents_max` (200000) entities by its geometry box
+(`outline_from: geometry_box` and `ents` on the row, a warning, inferred). Tests: call counts of `_ends_on`, early exit, the bound.
+
 Review pass 3 (13 Dec 2026). (1) A shared plan (`A+B`) is built whole and skips the fit test against the built block, so its row now records how
 much of its outline stands outside the built block's own plans (`outside_built_m2`, `outside_built_share`, `outside_built_reason`: `fit_ring` on
 the nearest own plan; no geometry changes this round): above `size_match` it is an RC6 minor naming the plan and the N1b question says so;

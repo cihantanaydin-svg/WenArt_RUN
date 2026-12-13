@@ -314,6 +314,26 @@ def _bare_h_is_stair(t, folded: str, value: Optional[float], notes: list) -> boo
 
 
 # ------------------------------------------------------------------------------------------------- the plan facts
+def _outline_raw(r):
+    """The plan's outline in its own units (``register.outline`` without the frames and the cut line), or None; computed once per
+    plan and shared by ``gross_area`` and ``_outline_m`` (13 Dec 2026, S1 review pass 4: they each ran the frames test and the
+    outline)."""
+    if hasattr(r, "_outline_raw"):
+        return r._outline_raw
+    mpu = getattr(r, "metres_per_unit", None)
+    poly = None
+    if mpu and getattr(r, "ents", None):
+        from wenart.sheets import register as RG
+        try:
+            poly = RG.outline(r, mpu, frames(r, mpu) | RG.cut_line_entities(r))
+        except Exception:  # noqa: BLE001 - a plan without an outline cannot be compared
+            poly = None
+        if poly is not None and poly.is_empty:
+            poly = None
+    r._outline_raw = poly
+    return poly
+
+
 def gross_area(r) -> Optional[float]:
     """The plan's gross area in m2: its outline (``register.outline``, the enclosing roof outlines and the section cut
     line left out) (None without a unit or an outline)."""
@@ -322,13 +342,8 @@ def gross_area(r) -> Optional[float]:
     mpu = getattr(r, "metres_per_unit", None)
     if not mpu or not getattr(r, "ents", None):
         return None
-    if not hasattr(r, "_gross_m2"):
-        from wenart.sheets import register as RG
-        try:
-            poly = RG.outline(r, mpu, frames(r, mpu) | RG.cut_line_entities(r))
-        except Exception:  # noqa: BLE001 - a plan without an outline has no gross area
-            poly = None
-        r._gross_m2 = round(poly.area * mpu * mpu, 1) if poly is not None and not poly.is_empty else None
+    poly = _outline_raw(r)
+    r._gross_m2 = round(poly.area * mpu * mpu, 1) if poly is not None else None
     return r._gross_m2
 
 
@@ -354,9 +369,7 @@ def frames(r, mpu: float) -> set:
             if getattr(e, "rect", None) is None:
                 continue
             b = e.box
-            others = [o.box for o in rest if o is not e and o.box != b and not RG._ends_on(o, b)]
-            ob = box_union(others) if others else None
-            if ob is None or not all(m > 0 for m in (ob[0] - b[0], ob[1] - b[1], b[2] - ob[2], b[3] - ob[3])):
+            if not RG.encloses_all(e, rest):         # the same test as the union's margins, leaving at the first stroke outside
                 continue
             inner_of_frame = any(0 < m <= pair for f in ents if f.id in out
                                  for m in [min(b[0] - f.box[0], b[1] - f.box[1], f.box[2] - b[2], f.box[3] - b[3])])
@@ -866,19 +879,13 @@ def _outline_m(r):
     if hasattr(r, "_outline_metres"):
         return r._outline_metres
     from shapely import affinity
-    from wenart.sheets import register as RG
 
     mpu = getattr(r, "metres_per_unit", None)
-    poly = None
-    if mpu and getattr(r, "ents", None):
-        try:
-            poly = RG.outline(r, mpu, frames(r, mpu) | RG.cut_line_entities(r))
-        except Exception:  # noqa: BLE001 - a plan without an outline cannot be compared
-            poly = None
-        if poly is not None and not poly.is_empty and poly.geom_type == "Polygon":
-            poly = affinity.scale(poly, mpu, mpu, origin=(0.0, 0.0))
-        else:
-            poly = None
+    poly = _outline_raw(r) if mpu and getattr(r, "ents", None) else None
+    if poly is not None and poly.geom_type == "Polygon":
+        poly = affinity.scale(poly, mpu, mpu, origin=(0.0, 0.0))
+    else:
+        poly = None
     r._outline_metres = poly
     return poly
 
