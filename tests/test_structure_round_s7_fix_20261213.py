@@ -194,3 +194,58 @@ def test_a_door_in_a_thick_wall_still_faces_the_space_outside_it():
     assert OC.faces_outdoors(b, door, outside), "both probes fell in the wall: the door was no landing"
     inside = Polygon([(7.0, 1.0), (9.0, 1.0), (9.0, 3.0), (7.0, 3.0)])
     assert not OC.faces_outdoors(b, door, inside)                          # a space on the room's side is not outside it
+
+
+# ------------------------------------------------------------------------------------------------ a roof surface and what is under it
+from wenart.levels import outdoor as OD
+
+
+def _storeys():
+    levels = [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "order": 0},
+              {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7, "order": 1}]
+    outlines = {"L0": _rect(0, 0, 10, 8), "L1": _rect(0, 0, 6, 8)}
+    building = {"rooms": [{"id": "r0", "level_id": "L0", "room_type": "living", "polygon": _rect(0.1, 0.1, 9.9, 7.9)}]}
+    return levels, outlines, building
+
+
+def _surface(x0, x1):
+    return {"id": "os_L1_t", "z": 3.0, "polygon": _rect(x0, 2, x1, 4), "area_m2": 2.0 * (x1 - x0)}
+
+
+def test_a_roof_surface_over_the_storey_below_rests_on_its_slab_and_builds_none_of_its_own():
+    levels, outlines, building = _storeys()
+    sup = OD.roof_surface_support(_surface(6.5, 9.0), building, levels, outlines)
+    assert sup["slab_under"] and sup["owner"] == "exposed_roof" and sup["level_id"] == "L0" and sup["fraction"] == 1.0
+    rec = dict(_surface(6.5, 9.0), roof_only=True)
+    rec["roof"] = OD.roof_surface(rec, "t")
+    rec["roof"]["own_slab"] = False
+    pf = {"roof": rec["roof"], "posts": []}
+    assert S.cover_parts(pf) == []                                  # no coplanar slab of its own
+
+
+def test_a_roof_surface_with_nothing_under_it_gets_a_slab_and_a_parapet_in_the_facade_look():
+    levels, outlines, building = _storeys()
+    sup = OD.roof_surface_support(_surface(11.0, 13.0), building, levels, outlines)
+    assert not sup["slab_under"] and sup["owner"] == "space" and sup["covered_m2"] == 0.0 and "nothing holds it up" in sup["reason"]
+    rec = dict(_surface(11.0, 13.0), roof_only=True)
+    rec["roof"] = OD.roof_surface(rec, "t")
+    rec["roof"].update(own_slab=True, parapet=OD.roof_surface_parapet(rec, outlines["L0"]))
+    para = rec["roof"]["parapet"]
+    assert para["look"] == "facade" and para["height_m"] == pytest.approx(OD.SPACE["roof_surface_parapet_m"]) and len(para["edges"]) == 4
+    parts = {q["part"]: q for q in S.cover_parts({"roof": rec["roof"], "posts": []})}
+    assert set(parts) == {"roof", "parapet"}
+    zs = [v[2] for v in parts["parapet"]["verts"]]
+    assert max(zs) == pytest.approx(3.0 + para["height_m"]) and min(zs) == pytest.approx(3.0)
+
+
+def test_the_levels_stage_marks_a_not_walkable_space_for_the_exposed_roof_and_finds_what_holds_it():
+    n = M.infer_levels(_l_building_nonwalk())
+    t = n["site"]["outdoor_spaces"][0]
+    assert t["roof_surface"] is True and t["roof_support"]["rule"] == "S7-roof-surface"
+    assert t["roof_support"]["slab_under"] is False and t["roof"]["own_slab"] is True and t["roof"]["parapet"]["edges"]
+    assert t["finding"]["rule"] == "S7-roof-surface" and "nothing holds it up" in t["finding"]["reason"]
+
+
+def _l_building_nonwalk():
+    from tests.test_outdoor_spaces_20261026 import _l_building
+    return _l_building(label="NON-WALKABLE TERRACE")

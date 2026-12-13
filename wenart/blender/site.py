@@ -6375,7 +6375,8 @@ def cover_parts(pf: dict) -> list[dict]:
         # 30 Oct 2026 (UL209): the columns that rise through the roof (their top over its underside) cut it
         through = [(c, r) for c, r, q in ((d[0], d[1], q) for d, q in zip(column_discs(pf), _all_posts(pf)))
                    if float(q.get("z1") or 0.0) > roof_z(roof, c) - t + 0.05]
-        if kind in ("light_roof", "glass_roof", "pitched"):     # 28 Oct 2026: a drawn lower roof, sloped
+        # round S7: a roof surface over a floor slab of the storey below builds no slab of its own (the exposed roof does)
+        if kind in ("light_roof", "glass_roof", "pitched") and roof.get("own_slab") is not False:   # 28 Oct 2026: a drawn lower roof, sloped
             tt = COVER["glass_t"] if kind == "glass_roof" else t
             outer, holes = roof_around_columns(poly, through)
             v, f = slab_with_holes(outer, holes, 0.0, -tt)
@@ -6424,6 +6425,24 @@ def cover_parts(pf: dict) -> list[dict]:
     if beams:
         v, f = geom2d.merge(beams)
         out.append({"part": "beams", "verts": v, "faces": f})
+    # round S7: a roof surface with nothing under it has its own slab and a parapet on its free edges (``roof["parapet"]``)
+    para = roof.get("parapet") if roof and isinstance(roof.get("parapet"), dict) else None
+    if para and roof.get("own_slab") is not False:
+        ph, pt = float(para["height_m"]), float(para["thickness_m"])
+        top = float(roof.get("top_z") or 0.0)
+        pieces = []
+        for a0, b0 in para.get("edges") or []:
+            ln = G.distance(a0, b0)
+            if ln < 0.2:
+                continue
+            ux, uy = (b0[0] - a0[0]) / ln, (b0[1] - a0[1]) / ln
+            nx, ny = -uy, ux                                  # inward of a counter-clockwise edge
+            a1 = (a0[0] + nx * pt / 2.0, a0[1] + ny * pt / 2.0)
+            b1 = (b0[0] + nx * pt / 2.0, b0[1] + ny * pt / 2.0)
+            pieces.append(sloped_box(G.segment_midpoint(a1, b1), ln, pt, G.segment_angle_deg(a1, b1), top, top + ph, top + ph))
+        if pieces:
+            v, f = geom2d.merge(pieces)
+            out.append({"part": "parapet", "verts": v, "faces": f})
     posts = []
     for q in pf.get("posts") or []:
         z0, z1 = float(q["z0"]), float(q["z1"])
@@ -8187,6 +8206,10 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
                 built_floors.setdefault(GR.slab_use(pf), slab_look.get("material"))
             mats = {"slab": make_material(slab_look), "wall": stone, "kerb": concrete, "steps": step_mat,
                     "railing": rail_mat, "coping": step_mat}
+            if (pf.get("roof") or {}).get("parapet"):
+                # round S7: a roof surface's parapet is of the facade's look (the house's own wall)
+                mats["parapet"] = make_material(looks.get("facade") or {"material": SITE_FALLBACK_LOOKS["retaining"],
+                                                                         "colour": "grey", "source": "build", "assumed": True})
             # 27 Oct 2026: the underside of a cover and of a raised outdoor floor is a ceiling of wood boards
             soffit = None
             if pf.get("source") == "outdoor_space":
@@ -8196,9 +8219,13 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
                                    terrain)
             if not any(q.get("verts") and q.get("faces") for q in parts):
                 # 30 Nov 2026 (round 5c-A, A4): a planned platform with nothing to build is listed, never dropped
+                owner = (pf.get("roof") or {}).get("own_slab") is False
                 summary["not_built"].append({"id": str(pf["id"]), "kind": "platform", "platform_kind": pf.get("kind"),
-                                             "reason": f"planned platform {pf['id']} not built: no part of it could be "
-                                                       f"made (platform_parts gave no mesh) ({PLATFORM_CHECK_RULE})"})
+                                             "reason": (f"roof surface {pf['id']} not built here: a floor slab of the storey below "
+                                                        f"lies under it, the exposed roof builds its finish and parapet (round S7)"
+                                                        if owner else
+                                                        f"planned platform {pf['id']} not built: no part of it could be "
+                                                        f"made (platform_parts gave no mesh) ({PLATFORM_CHECK_RULE})")})
                 continue
             if any(q["part"] in ("roof", "beams", "posts", "fascia") for q in parts):
                 # 26 Oct 2026: a labelled outdoor space's cover in the house's look: the roof slab as the facade

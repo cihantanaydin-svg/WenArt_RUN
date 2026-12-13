@@ -1384,6 +1384,48 @@ def roof_surface(space: dict, why: str) -> dict:
                       f"no floor, railing or steps (inferred)"}
 
 
+def roof_surface_support(space: dict, building: dict, levels: Sequence[dict], outlines: dict,
+                         params: Optional[dict] = None) -> dict:
+    """What a roof surface stands on (round S7, review pass 1; pure): the storey under it, and how much of its outline lies
+    over that storey's building (its wall outline and rooms). ``{"level_id", "covered_m2", "fraction", "slab_under",
+    "owner", "reason"}``: with ``roof_surface_support_min`` or more of it over the storey below, a floor slab lies under
+    it (the storey's own), its ``owner`` is the exposed roof (it builds the finish and the parapet on that slab) and S7
+    builds no slab of its own (coplanar faces); with less, nothing holds it: S7 builds the slab and a parapet of the
+    facade look on its free edges (``owner`` ``space``) and the caller lists the finding."""
+    k = _k_of(params)
+    z = float(space["z"])
+    below = [lv for lv in levels if float(lv["elevation"]) < z - 0.5]
+    under = max(below, key=lambda lv: float(lv["elevation"]), default=None)
+    poly = _shp(space["polygon"])
+    area = max(poly.area, 1e-9)
+    solid = building_solid(building, [under["id"]], outlines) if under is not None else None
+    covered = poly.intersection(solid).area if solid is not None else 0.0
+    frac = covered / area
+    ok = frac >= k["roof_surface_support_min"]
+    where = (f"{covered:.2f} m² of its {poly.area:.2f} m² lie over the building of {under['id']}" if under is not None
+             else "no storey lies under it")
+    return {"level_id": under["id"] if under is not None else None, "covered_m2": round(covered, 3),
+            "fraction": round(frac, 3), "slab_under": ok, "owner": "exposed_roof" if ok else "space",
+            "reason": (f"{where}: " + ("the floor slab of that storey lies under it, so the exposed roof builds its finish "
+                                       "and parapet and no slab is built here (coplanar faces)" if ok else
+                                       "nothing holds it up, so a slab and a parapet of the facade look are built here"))}
+
+
+def roof_surface_parapet(space: dict, outline: Sequence, params: Optional[dict] = None) -> dict:
+    """The parapet of a roof surface with nothing under it (round S7; pure): the edges of its outline that are not along the
+    building (``canopy_open_edge_m`` from the level's wall outline), ``roof_surface_parapet_m`` high and
+    ``roof_surface_parapet_t_m`` thick, in the facade's look."""
+    from shapely.geometry import Point
+
+    k = _k_of(params)
+    ring = _ccw(space["polygon"])
+    walls = _shp(outline) if len(outline or []) >= 3 else None
+    edges = [[list(p), list(q)] for p, q in zip(ring, ring[1:] + ring[:1])
+             if G.distance(p, q) >= 0.2 and (walls is None or walls.distance(Point(G.segment_midpoint(p, q))) > k["canopy_open_edge_m"])]
+    return {"edges": edges, "height_m": k["roof_surface_parapet_m"], "thickness_m": k["roof_surface_parapet_t_m"],
+            "look": "facade"}
+
+
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
                    doors: Sequence[dict], gz, inferred: list, warnings: list,
                    params: Optional[dict] = None) -> list[dict]:
@@ -1637,8 +1679,16 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         if not walkable:
             # 13 Dec 2026 (round S7, real13's 'GEZİLEMEYEN TERAS'): a space labelled as not walkable is a roof surface: a
             # flat roof slab at its floor line, no floor, railing, steps or landing door
-            rec.update(roof_only=True, walkable=False, elevated=False, steps=None)
+            rec.update(roof_only=True, walkable=False, elevated=False, steps=None, roof_surface=True)
             rec["roof"] = roof_surface(rec, f"its label says nobody walks it ('{sk.get('not_walkable_word')}')")
+            sup = roof_surface_support(rec, building, levels, outlines, params)
+            rec["roof_support"] = dict(sup, rule=OC.ROOF_SURFACE_RULE)
+            rec["roof"]["own_slab"] = not sup["slab_under"]
+            if not sup["slab_under"]:
+                rec["roof"]["parapet"] = roof_surface_parapet(rec, outline, params)
+                rec["finding"] = {"rule": OC.ROOF_SURFACE_RULE,
+                                  "reason": f"roof surface {sid} ({a.get('label')}): {sup['reason']} (S7; a finding to review)"}
+                warnings.append(rec["finding"]["reason"])
             rec["not_walkable"] = {"rule": OC.ROOF_SURFACE_RULE, "word": sk.get("not_walkable_word"),
                                    "reason": f"the label {a.get('label')!r} says the {sk['kind']} is not walkable: a roof "
                                              f"surface, built as a flat roof slab at {z:+.2f} m; no floor, railing, "

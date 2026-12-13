@@ -138,7 +138,7 @@ def test_a_canopy_is_a_cover_only_platform_nothing_else_is_built():
     pf = next(p for p in pfs if p["id"] == _canopy(n)["id"])
     assert pf["roof_only"] and pf["steps_edge"] is None and pf["railing_edges"] == [] and pf["edge"] == "none"
     parts = {q["part"] for q in S.platform_parts(pf, {"points": [], "kind": "flat", "z": 0.0})}
-    assert parts and parts <= {"roof", "beams"}, parts            # no slab, wall, kerb, steps or railing
+    assert parts and parts <= {"roof", "beams", "parapet"}      # a slab and, with nothing under it, a parapet: never a floor, wall, kerb, steps or railing, parts            # no slab, wall, kerb, steps or railing
 
 
 def test_the_visitor_checks_ask_nothing_of_a_roof_with_no_floor():
@@ -167,7 +167,7 @@ def test_a_terrace_labelled_as_not_walkable_is_a_roof_surface_with_no_floor_rail
     assert ent["d_garden"].get("onto") is None and ent["d_side"].get("onto") is None   # it is nobody's landing
     pf = next(p for p in S.platforms(n["site"]) if p["id"] == t["id"])
     assert pf["roof_only"] and pf["steps_edge"] is None and pf["railing_edges"] == []
-    assert {q["part"] for q in S.platform_parts(pf, {"points": [], "kind": "flat", "z": 0.0})} <= {"roof", "beams"}
+    assert {q["part"] for q in S.platform_parts(pf, {"points": [], "kind": "flat", "z": 0.0})} <= {"roof", "beams", "parapet"}
 
 
 def test_the_same_terrace_without_the_word_is_walkable_with_its_doors_and_steps():
