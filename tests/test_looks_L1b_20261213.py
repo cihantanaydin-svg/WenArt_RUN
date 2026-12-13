@@ -157,3 +157,15 @@ def test_tiny_render_sunlit_wall_and_lawn(tmp_path):
     assert v["after"]["wall_luma"] > v["before"]["wall_luma"] + 25.0 and v["after"]["wall_luma"] >= 195.0
     assert v["after"]["lawn_saturation"] >= 0.3
     assert 0.9 <= v["after"]["wall_b_over_r"] <= 1.1 and v["before"]["wall_b_over_r"] > 1.3
+
+
+def test_running_pass_indices_stay_below_the_reserved_terrain_index():
+    """Review pass 3: the build asserts that no running pass index reaches the terrain's (or the haze's) reserved one."""
+    from wenart.blender import site
+
+    assert site.TERRAIN_PASS_INDEX < site.HAZE_PASS_INDEX
+    site.check_running_pass_indices({"win_a": 1, "proxy:b": 20000, "d_c": site.TERRAIN_PASS_INDEX - 1})
+    site.check_running_pass_indices({})
+    for bad in (site.TERRAIN_PASS_INDEX, site.HAZE_PASS_INDEX):
+        with pytest.raises(ValueError, match="win_x"):
+            site.check_running_pass_indices({"win_a": 1, "win_x": bad})

@@ -13845,7 +13845,7 @@ TRADE-OFF for the coordinator: with AgX Punchy a wall at luma 230 and a lawn at 
 than the pod's 170) and the record says so (`ground_cap`, `stops_capped`). Raising `EXTERIOR_GROUND_HEADROOM_STOPS` (now 1.5) or lowering `exterior_wall_display_srgb` moves the balance; the ground height `wb_above_ground_z_m` assumes the ground at z 0.
 
 Lesson (text for lessons add, the coordinator numbers it): An exterior exposure aims the sunlit wall (a high quantile of a facade of enough blocks, else the labelled median), not the median of the facade, at a named display value measured by rendering a white wall; the lawn is
-judged against its own target and found by material on the terrain objects (a reserved terrain pass index; "index 0" is every tree, hedge and car), not by slope. Measure the real renders before writing a rule for a look: the pod's sky was not under its wall (median 0.6 stops over it), so a sky rule written from a hand-dimmed tiny scene had no cause. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
+judged against its own target and found by material on the terrain objects (a reserved terrain pass index; "index 0" is every tree, hedge and car), not by slope. Measure the real renders before writing a rule for a look: the sky was already 1.6-2.4 stops under its sunlit wall; the views were dark because they were exposed low, so a sky rule written from a hand-dimmed tiny scene had no cause. The wall at 230 and a saturated lawn do not fit one AgX exposure: the cap decides and the record shows it.
 
 ### Looks round L1, review pass 1, white point fixes (13 Dec 2026)
 

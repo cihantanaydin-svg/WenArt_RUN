@@ -6453,6 +6453,16 @@ HAZE_PASS_INDEX = 32767
 TERRAIN_PASS_INDEX = 32766
 
 
+def check_running_pass_indices(pass_indices: dict) -> None:
+    """Looks round L1 (review pass 3): the build's running pass indices (1, 2, 3 ... one per window, door, opening, proxy) must stay
+    under ``TERRAIN_PASS_INDEX`` (and so under ``HAZE_PASS_INDEX``): a running index that reached a reserved one would be read as
+    the terrain (a lawn bank) or the haze. Raises ``ValueError`` naming the first offender."""
+    for key, value in pass_indices.items():
+        if int(value) >= TERRAIN_PASS_INDEX:
+            raise ValueError(f"pass index {int(value)} of {key} reaches the reserved terrain index {TERRAIN_PASS_INDEX} "
+                             f"(haze {HAZE_PASS_INDEX}): the build's running indices must stay below it")
+
+
 def haze_box(near: Sequence[Sequence[float]], z_range: tuple[float, float], cfg: Optional[dict] = None
              ) -> tuple[list, list]:
     """A closed hollow box (pure; Milestone 13 T6): the haze volume around the site, an outer box ``reach_m`` beyond

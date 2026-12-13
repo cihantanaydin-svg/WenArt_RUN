@@ -3018,6 +3018,8 @@ def main(argv: list[str]) -> int:
             warnings.append(f"glTF export failed: {exc}")
     lap("glb")
     recolour_parts_of(manifest_objects)          # Milestone 13 (T8 metric 10): recolour.fabric per object
+    from wenart.blender import site as _site_check   # looks round L1 (review pass 3): no running index may reach the reserved terrain one
+    _site_check.check_running_pass_indices(pass_indices)
 
     manifest = {
         "schema_version": "0.1",
