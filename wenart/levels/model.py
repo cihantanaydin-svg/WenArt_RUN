@@ -2409,11 +2409,18 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
         site.update(copy.deepcopy(before))
         del inferred[n_inferred:]
 
-    site["outdoor_spaces"] = RB.run_stage(
-        "outdoor_spaces", lambda: OD.outdoor_spaces(b, levels, outlines, marks, doors,
-                                                    lambda x, y: S.ground_z(tm, x, y), inferred, warnings,
-                                                    params=params),
-        record, warnings, default=[], restore=_restore)
+    def _outdoor_spaces() -> list:
+        spaces = OD.outdoor_spaces(b, levels, outlines, marks, doors, lambda x, y: S.ground_z(tm, x, y), inferred,
+                                   warnings, params=params)
+        # 13 Dec 2026 (round S7): the record the platforms, the visitor checks and the entrance kit read has a contract;
+        # a record that breaks it fails the stage (logged by ``run_stage``, never silent)
+        from wenart.schema import contracts as K
+        problems = K.check_outdoor_spaces(b, spaces)
+        if problems:        # one line: ``run_stage`` logs the first line of the message
+            raise K.ContractError("site.outdoor_spaces: " + "; ".join(problems[:3]))
+        return spaces
+
+    site["outdoor_spaces"] = RB.run_stage("outdoor_spaces", _outdoor_spaces, record, warnings, default=[], restore=_restore)
     OD.mark_decor_used(b, site["outdoor_spaces"])
     inferred += OD.decor_summary(b)
     # 3 Nov 2026 (real10): the outside walls' unreadable gaps: a door onto a drawn balcony or terrace, a window over a

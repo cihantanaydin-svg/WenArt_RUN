@@ -13778,6 +13778,9 @@ facade landing), `wenart/blender/site.py` (`roof_only` platform: roof and edge b
 visitor checks ask nothing of a roof), `wenart/blender/facade.py` (kit canopy not doubled), `wenart/levels/rules.py`,
 `wenart/defaults.yaml`. Records `site.outdoor_spaces[*]` carry `roof_only`, `walkable`, `covers_doors`, `door_level_id`, `canopy`,
 `not_walkable`, `building_cut` with the rule and the reason.
+The record has a contract, `wenart/schema/contracts.py` `check_outdoor_space` / `check_outdoor_spaces` (kind, ring, level, z; the S7 fields typed and
+consistent: a roof only has no landing door, steps or railing, a canopy covers a door, `building_cut` keeps the outline off the rooms); the levels stage
+enforces it (a break fails the stage, logged by `run_stage`) and `check_building` runs it; test `tests/test_structure_round_s7_contract_20261213.py`.
 
 **Tests.** `tests/test_structure_round_s7_20261213.py` (generated plans, no project word; they fail at 54d4743e and pass here).
 
