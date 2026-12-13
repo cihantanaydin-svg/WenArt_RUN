@@ -2480,7 +2480,7 @@ def main(argv: list[str]) -> int:
                                 prep["outlines"])
         if upper is not None and not upper["clad"]:
             assumed.append({"object": upper["level_id"], "field": "facade_upper_storey", "value": "same as below",
-                            "reason": upper["reason"], "kind": "facade_upper_storey", "same_as": upper["same_as"]})
+                            "reason": upper["reason"], "rule": "facade_upper_storey", "same_as": upper["same_as"]})
         mapped, scheme_warnings = facade_faces(dict(building, facade={"faces": scheme}), prep["outlines"])
         warnings.extend(scheme_warnings)
         for wid, faces in mapped.items():
