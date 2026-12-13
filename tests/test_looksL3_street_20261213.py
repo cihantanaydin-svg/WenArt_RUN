@@ -592,6 +592,45 @@ def test_the_reading_writes_the_streets_the_drawing_names_with_their_evidence():
     assert any("side" in p for p in K.check_site_streets([dict(recs[0], side="north")]))
 
 
+def _txt(text, point, i):
+    from types import SimpleNamespace as NS
+    return NS(id=f"T{i}", text=text, point=point, layer="TXT", evidence={"entity": f"E{i}", "layer": "TXT"}, height=0.0,
+              box=None, rotation_deg=0.0)
+
+
+def _region(texts, box=(0.0, 0.0, 100.0, 100.0), gbox=(10.0, 10.0, 90.0, 90.0), shared=None):
+    from types import SimpleNamespace as NS
+    return NS(file="plan.dwg", box=box, geometry_box=gbox, metres_per_unit=0.01, texts=texts,
+              sheet=NS(_text_regions=shared or {}), features={"room_labels": 4, "door_swings": 5, "site_words": False})
+
+
+def test_the_street_text_verdict_is_the_readers_and_the_completion_applies_it():
+    """Review pass 3 of L3, S1: a legend or title-block address inside the region's box is no street; nor is a text that
+    three regions of the sheet carry; ``place`` travels on the side text, ``_street_records`` obeys it."""
+    from wenart.ingest import completion as C
+    from wenart.sheets import classify as CL
+    from wenart.sheets import storeys as ST
+    from wenart.sheets import titles as T
+    inside = _txt("Elm Street", (50.0, 5.0), 1)                  # inside the box, outside the outline: a legend / caption
+    near = _txt("Oak Road", (50.0, 50.0), 2)
+    addr = _txt("Pine Avenue", (50.0, 60.0), 3)
+    shared = {T.fold("Pine Avenue"): CL.SHEET_TEXT_REGIONS}
+    reg = _region([inside, near, addr], shared=shared)
+    assert [CL.street_text_place(reg, t, True) for t in (inside, near, addr)] == ["outside_outline", "keep", "sheet_text"]
+    assert CL.street_text_place(reg, addr, False) == "keep"      # a key drawing: the sheet-text rule is off
+    kept, excluded = CL.street_word_texts(reg, True)
+    assert excluded.get("outside_outline") == ["Elm Street"] and excluded.get("sheet_text") == ["Pine Avenue"]
+    rows = ST.side_texts(reg, [(t, "plan.dwg") for t in (inside, near, addr)])
+    assert {r["text"]: r.get("place") for r in rows if r["kind"] == "street"} == {
+        "Elm Street": "outside_outline", "Oak Road": "keep", "Pine Avenue": "sheet_text"}
+    b = copy.deepcopy(EXAMPLE)
+    lid = b["levels"][0]["id"]
+    side = {lid: [dict(r, at=[5.0, -9.0 - i]) for i, r in enumerate(rows) if r["kind"] == "street"]}
+    recs = C._street_records(b, side, {lid: {"id": "r1", "file": "plan.dwg", "page": 1}})
+    assert [r["name"] for r in recs] == ["Oak Road"]            # the one the reader keeps
+    assert C._street_records(b, {lid: [dict(r, at=[5.0, -9.0]) for r in rows[:1]]}, {lid: {}}) == []
+
+
 def test_the_side_texts_of_a_mirrored_plan_land_where_the_region_maps_them():
     """Review pass 3 of L3, B2: ``point`` is in the sheet's units, the frame of the region record; a mirrored plan has a
     negative scale in the region's ``transform_to_building`` that the extraction's transform does not carry."""

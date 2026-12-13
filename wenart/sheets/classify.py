@@ -193,23 +193,42 @@ def mark_sheet_texts(regions: list[Region]) -> None:
         sheet._text_regions = dict(per[key])
 
 
+def street_text_place(region: Region, text, plan_features: bool = True) -> str:
+    """Where one text stands for the street rule (pure; review pass 3 of L3, S1: the one verdict that the reader and the
+    completion share): ``"outside_outline"`` (outside the drawing's own outline, ``geometry_box``: its frame, a caption
+    beside it, a legend), ``"sheet_text"`` (a text that ``SHEET_TEXT_REGIONS`` regions of the sheet carry, only for a
+    region that shows plan features) or ``"keep"``."""
+    shared = (getattr(region.sheet, "_text_regions", None) or {}) if plan_features else {}
+    b = region.geometry_box
+    px, py = text.point
+    if b is not None and not (b[0] <= px <= b[2] and b[1] <= py <= b[3]):
+        return "outside_outline"
+    if shared.get(T.fold(text.text), 0) >= SHEET_TEXT_REGIONS:
+        return "sheet_text"
+    return "keep"
+
+
+def plan_shown(region: Region) -> bool:
+    """The region shows plan features (two room labels, two door swings, no site words) as its features recorded them."""
+    f = region.features or {}
+    return f.get("room_labels", 0) >= 2 and f.get("door_swings", 0) >= 2 and not f.get("site_words")
+
+
 def street_word_texts(region: Region, plan_features: bool = True) -> tuple[list, dict]:
     """(the texts that count as street words of the region, what was left out): a street word counts when it lies inside
     the drawing's own outline (``geometry_box``: not in its frame, not in a caption outside it) and is no sheet text
     (a text that ``SHEET_TEXT_REGIONS`` regions of the sheet carry). The sheet-text rule applies only to a region that
     shows plan features (``plan_features``: two room labels, two door swings, no site words): a key drawing and two copies of
     a site plan carry one text three times and it stays evidence (7 Dec 2026, review of R26-A). ``excluded`` is ``{}`` or
-    ``{"outside_outline": [texts], "sheet_text": [texts]}``."""
-    shared = (getattr(region.sheet, "_text_regions", None) or {}) if plan_features else {}
-    b = region.geometry_box
+    ``{"outside_outline": [texts], "sheet_text": [texts]}``. The place verdict is ``street_text_place``."""
     keep, outside, sheet_text = [], [], []
     for t in region.texts:
         if not STREET_WORDS.search(T.fold(t.text)):
             continue
-        px, py = t.point
-        if b is not None and not (b[0] <= px <= b[2] and b[1] <= py <= b[3]):
+        place = street_text_place(region, t, plan_features)
+        if place == "outside_outline":
             outside.append(t.text)
-        elif shared.get(T.fold(t.text), 0) >= SHEET_TEXT_REGIONS:
+        elif place == "sheet_text":
             sheet_text.append(t.text)
         else:
             keep.append(t)

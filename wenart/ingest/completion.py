@@ -1959,12 +1959,17 @@ def _street_records(b: dict, side_by_level: dict, region_by_level: dict) -> list
         outline = Level(b, lid).outline
         reg = region_by_level.get(lid) or {}
         box = reg.get("box")
-        # the reader's own rule (``sheets.classify.street_word_texts``): a street word outside the drawing's own box (its
-        # frame, a caption beside it) is no evidence: logged by the reader as ``street_words_excluded``, never a street here
-        inside = (lambda pt: not box or (box[0] <= pt[0] <= box[2] and box[1] <= pt[1] <= box[3]))
+        # the reader's own rule (``sheets.classify.street_text_place``, carried on each text as ``place``): a street word
+        # outside the drawing's own outline (its frame, a caption or a legend beside it) or written on the sheet's regions
+        # alike (an address of the title block) is no evidence: the reader logs it as ``street_words_excluded``, never a
+        # street here. A reading stored before the verdict existed has no ``place``: its region box stands in
+        def counts(sp) -> bool:
+            if sp.get("place") is not None:
+                return sp["place"] == "keep"
+            pt = sp.get("point") or sp["at"]
+            return not box or (box[0] <= pt[0] <= box[2] and box[1] <= pt[1] <= box[3])
         items = [dict(sp, _region=reg) for sp in side or []
-                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip()
-                 and inside(sp.get("point") or sp["at"])]
+                 if sp.get("kind") == "street" and sp.get("at") and str(sp.get("text") or "").strip() and counts(sp)]
         found += FC.street_sides(outline, items)
     out, seen = [], set()
     for axis, it in found:
