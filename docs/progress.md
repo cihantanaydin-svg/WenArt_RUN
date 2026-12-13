@@ -13748,3 +13748,41 @@ no door opens onto, M7 reach, M9); real13 8 -> 13 critical, 166 -> 169 major (th
 L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop front are built). The renders went to the user. Next:
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
+
+## Looks round L1: the white point of the exterior views (13 Dec 2026)
+
+User (13 Dec 2026): "Terrible renders continues you need to fix them". Diagnosis (`looks/diag_looks.md`, pod 9cptbj0ife95m0, real13 and real19): every real13 exterior is blue-cyan
+(brightest 5 % of each view B/R 1.21-1.37; real19 0.96-1.08), grass teal (8,69,61) to (33,100,93). Commit 1 of round L1 (part 1 of 2; part 2 is the exposure and the sky).
+
+Cause. `render.wb_camera_order` took the cameras that meter the project white point in NAME order, and `cam_r_L-3_...` sorts before `cam_r_L0_...` ('-' < '0'); only 3 were
+metered, so the car park under three storeys (incident p50 0.0108, 157 times less light than real19's pick of 1.69) set 2,890.7 K (white point 1.85, 0.82, 0.30). Every exterior
+view took that project white point (`wb_view_rule: under the exterior sky: the project white point`), and `previous_whitepoint_usable` kept the record locked from the 9 Dec pod to the 13 Dec pod.
+
+Rule (general, no project word). (1) The interior meter orders its cameras by storey: interior first, above the ground (camera height >= `wb_above_ground_z_m`) before under it,
+within that the rooms with sun-facing glass, then the other windowed rooms, then the rest, then the storey nearest the ground (`wb_camera_order`). (2) A candidate needs
+`wb_min_incident_per_wm2` (1e-4) x the scene's sun W/m2 of incident light (0.1 under 1000 W/m2; per W/m2 so a 3 W/m2 scene is judged by its own sun) and a Blender reading inside
+`wb_kelvin_range` (4500-6500 K); a rejected candidate stays in `candidates` with `rejected` (its reason); metering goes on past 3 tries until 3 qualify (at most `wb_meter_max_tries` 8)
+(`wb_candidate_verdict`, `pick_wb_candidate`). (3) A stored record outside that rule (Kelvin out of range, or metered on a camera under the minimum) is metered again, not reused
+(`previous_whitepoint_usable`); the user's `kelvin:K` lock is kept. (4) A view under the exterior sky takes the white point of the scene's own daylight, not the interior meter's
+(`exterior_daylight_record`): the light of up to 6 exterior views metered with the rig hidden, summed (the sun and the sky on the facades), with the mood's residual, else the sun lamp's
+colour through Blender's temperature; it is also the project white point when no interior candidate qualifies. (5) Logged: `white_balance_project.decision` (which camera set the
+white point and why, or why none did), `candidates[].rejected`, `exterior_daylight` (white point, Kelvin, source, cameras metered), `exterior_daylight_views` (the views that took it),
+per view `wb_view_rule` and `wb_daylight_whitepoint`; the render key carries the daylight white point of such a view; `RENDER_CODE_VERSION` m13.7.
+
+Files: `wenart/blender/render.py` (`LOOKS_BUILTIN` and the `WB_*` constants, `wb_camera_order`, `wb_min_incident`, `wb_candidate_verdict`, `pick_wb_candidate`, `previous_whitepoint_usable`,
+`exterior_daylight_record`, `sun_lamp_colour`, `Look.lock_project_whitepoint`, `Look.exterior_daylight`, `Look._view_white`, `key_settings`), `wenart/defaults.yaml` (`looks:`, the copy
+is `LOOKS_BUILTIN`; Blender has no PyYAML), `wenart/schema/contracts.py` (`check_white_balance_project`, enforced when the record is written), `wenart/blender/schemas.py`.
+Tests: `tests/test_looks_L1_20261213.py` (9; 7 pure ones fail on 54d4743e, the Blender one needs the new code), the three tests that pinned `m13.6` now `m13.7`.
+`tests/test_m13_light.py`, `test_m13_contracts.py`, `test_m13_p6a/p6b_render.py`, `test_m13_sky_ab.py`, `test_m13_p3_integration.py`: pass. `test_fingerprint_code_covers_the_build_import_closure`,
+four build tests of `test_look_m6.py` and three of `test_blender_look.py` fail at 54d4743e too.
+
+Measured. (a) The order on the stored scene manifests (no window tables): real13's first camera was `cam_r_L-1_hidrolik_asansor_4_kisiliktir_1` by name, now `cam_r_L0_antre_1` (z 1.25 m,
+above ground); real19's is unchanged. real13's stored record (2,890.7 K, car park 0.0108 under a minimum of 0.1) is metered again. (b) One tiny Blender render
+(`tests/fixtures/looks_tiny_exterior.py`: an off-white box on a lawn under the exterior world, 1000 W/m2 5,200 K sun, a dark car park room under the ground, locked with real13's stored
+record; 192 x 108, 24 samples, 9 s): before (the stored white point) the sunlit wall is (73,137,161) B/R 2.19, the lawn (0,99,93) teal, sky red 0; after the scene's own daylight
+(5,947 K) the wall is (119,128,115) B/R 0.97, the lawn (65,89,44) green, the sky (49,86,116); the car park candidate is recorded rejected ("no light on its surfaces").
+Not measured on a pod: real13/real19 renders (no GPU in this round); check on the next pod: brightest-5 % B/R of every real13 exterior 0.95-1.05.
+
+Lesson (text for lessons add, the coordinator numbers it): The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes cameras
+by storey (above ground first), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior
+sky takes the daylight white point. A basement car park at 0.0108 incident set 2,890.7 K and turned every real13 exterior blue; ordering cameras by name hid it ('-' < '0').

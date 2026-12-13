@@ -466,3 +466,16 @@ reading_agent:
   finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
   finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
   loop_title_reach_m: 2.5          # round R8 (cause 2): a loop point beyond the plan reach but within this of the plan lies on the plan's title area: it counts as on the plan (its place is kept, the ring is drawn), the evidence reach test is still waived
+
+# Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"): the white point of the renders (a copy
+# is LOOKS_BUILTIN in wenart/blender/render.py: Blender's Python has no PyYAML; tests/test_looks_L1_20261213.py pins the two).
+# The interior meter that sets the project white point takes its cameras by storey, above the ground first; a candidate
+# needs this much light and a daylight reading inside this range, else the scene's own daylight (the exterior views' light,
+# else the sun lamp's colour) is the white point, and an exterior view always takes that one.
+looks:
+  wb_min_incident_per_wm2: 1.0e-4  # block-median incident light a candidate needs per W/m2 of the scene's sun (0.1 at 1000 W/m2; real13's car park 0.0108, real19's pick 1.69)
+  wb_reference_sun_wm2: 1000.0     # the sun of a scene without a sun lamp
+  wb_kelvin_range: [4500.0, 6500.0]   # Blender's reading of a daylight white point (real13's car park read 2890.7 K, real19's pick 5434.2 K)
+  wb_meter_max_tries: 8            # candidates metered in all, while fewer than WB_METER_MAX_CAMERAS (3) qualify
+  wb_above_ground_z_m: 0.0         # a camera at or above this height (m) is on a storey above the ground
+  wb_exterior_meter_max_cameras: 6 # exterior views metered for the scene's own daylight

@@ -179,6 +179,13 @@ changes to the light and colour of the views. Why: pod P3 (real04) rendered 24 o
 roof terraces under the interior HDRI (a black or dusk sky), the exteriors 3.7 stops apart and every window as a
 blank pale plane. How:
 
+- Looks round L1 (13 Dec 2026; ``RENDER_CODE_VERSION`` ``m13.7``; pod 9cptbj0ife95m0, real13 blue-cyan exteriors): the
+  interior meter takes its cameras by storey (``wb_camera_order``: above the ground, sun-facing glass, the storey nearest
+  the ground), a candidate needs ``WB_MIN_INCIDENT_P50`` of light and a reading inside ``WB_KELVIN_RANGE``
+  (``wb_candidate_verdict``), a stored record that fails this is metered again (``previous_whitepoint_usable``), and a
+  view under the exterior sky takes the white point of the scene's own daylight (``exterior_daylight_record``: the
+  exterior views' light, else the sun lamp's colour; the record ``white_balance_project.exterior_daylight``, the views in
+  ``exterior_daylight_views``, the camera that set the project point and why in ``decision``).
 - White balance per view (``mixed_whitepoint``): the project white point stays the anchor (metered on daylight, the
   rig hidden, as round 3). For every interior view a second metering pass with the rig hidden gives the view's
   daylight; ``rig_share`` = 1 - daylight / all light (luminance of the metered illuminants). The view's white point
@@ -424,7 +431,10 @@ DEPTH_BACKGROUND = 1e9  # Blender writes a huge value where no surface was hit
 # m13.6 (30 Oct 2026; real04 run 20261029-201533-full rendered m13.5): the rig part of an interior view's white point is
 # the rig light as its walls get it (wall_rig_mix: the corridors' orange cast); without the bump a re-run on an unchanged
 # scene would reuse the orange corridors
-RENDER_CODE_VERSION = "m13.6"
+# m13.7 (13 Dec 2026, looks round L1; pod 9cptbj0ife95m0 rendered m13.6): an exterior view takes the white point of the scene's
+# own daylight (``exterior_daylight_record``), not the interior meter's, and the interior meter skips dark and out-of-range
+# candidates; without the bump a re-run on an unchanged scene would reuse the blue real13 exteriors
+RENDER_CODE_VERSION = "m13.7"
 PASSES = ("combined", "z", "normal", "object_index", "diffuse_color")
 VIEW_TRANSFORM = "AgX"
 LOOK = "AgX - Punchy"
@@ -543,6 +553,30 @@ WB_RESIDUAL = {"warm daylight": 0.35, "golden evening": 0.5, "cool daylight": 0.
 # and metered 9,068 K under the 1000 W/m2 sun, which cast its sunlit living room orange; P1's real02 kitchen was
 # sky-lit at 3 W/m2 too, M11 auto WB 7,672 K). A windowless candidate is metered only when no daylight one gave light.
 WB_METER_MAX_CAMERAS = 3
+# Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"; pod 9cptbj0ife95m0, real13): the
+# project white point was metered on cameras ordered by NAME, so a car park three storeys under the ground (incident p50
+# 0.0108, 157x under real19's pick) set 2,890.7 K and every real13 exterior came out blue-cyan (brightest whites B/R
+# 1.21-1.37; real19's 5,434 K gave 0.96-1.08). Rule: the interior meter orders its cameras by storey (above ground
+# first, then the sun-facing glass, then the storey nearest the ground), a candidate needs ``wb_min_incident_p50`` of
+# light and a daylight reading inside ``wb_kelvin_range``, a stored record outside that range or metered on a dark
+# camera is measured again (``previous_whitepoint_usable``), and an exterior view does not use the interior meter at
+# all: it takes the white point of the scene's own daylight (``exterior_daylight_record``). The values are
+# ``wenart/defaults.yaml`` ``looks:`` (Blender's Python has no PyYAML; tests/test_looks_L1_20261213.py pins the copy).
+LOOKS_BUILTIN = {
+    "wb_min_incident_per_wm2": 1.0e-4,       # a candidate needs this much incident p50 per W/m2 of the scene's sun (0.1 at 1000)
+    "wb_reference_sun_wm2": 1000.0,          # ... and the sun of a scene without a sun lamp counts as this
+    "wb_kelvin_range": [4500.0, 6500.0],     # Blender's reading of a daylight white point: a candidate outside is rejected
+    "wb_meter_max_tries": 8,                 # candidates metered in all, while fewer than WB_METER_MAX_CAMERAS qualify
+    "wb_above_ground_z_m": 0.0,              # a camera whose eye is at or above this height is on a storey above the ground
+    "wb_exterior_meter_max_cameras": 6,      # exterior views metered for the scene's own daylight
+}
+WB_MIN_INCIDENT_PER_WM2 = LOOKS_BUILTIN["wb_min_incident_per_wm2"]
+WB_REFERENCE_SUN_WM2 = LOOKS_BUILTIN["wb_reference_sun_wm2"]
+WB_MIN_INCIDENT_P50 = WB_MIN_INCIDENT_PER_WM2 * WB_REFERENCE_SUN_WM2     # the minimum under the reference sun (0.1)
+WB_KELVIN_RANGE = tuple(LOOKS_BUILTIN["wb_kelvin_range"])
+WB_METER_MAX_TRIES = LOOKS_BUILTIN["wb_meter_max_tries"]
+WB_ABOVE_GROUND_Z_M = LOOKS_BUILTIN["wb_above_ground_z_m"]
+WB_EXTERIOR_METER_MAX_CAMERAS = LOOKS_BUILTIN["wb_exterior_meter_max_cameras"]
 # A window faces the sun when the sun's travel direction and the portal's inward axis (unit vectors) have at least
 # this dot product: about 87 degrees between them, grazing sun excluded.
 SUNLIT_DOT_MIN = 0.05
@@ -819,30 +853,42 @@ def lighting_dark_entry(camera: str, room_id, ev_raw: float | None, ev: float, l
     return entry
 
 
-def wb_camera_order(cameras: list, daylight_rooms=None, sunlit_rooms=None) -> list[str]:
-    """The cameras to meter the project whitepoint on, in order (pure; round 3): entries ``(name, kind)`` or
-    ``(name, kind, room_id)``. Interior cameras whose room has a window facing the sun (``sunlit_rooms``) first,
-    then those of the other rooms with a window (``daylight_rooms``), name order within each (the white point is
-    metered on daylight, the sun first), then the other interior cameras, then the exterior ones."""
-    rows = sorted(((str(r[0]), r[1], r[2] if len(r) > 2 else None) for r in cameras), key=lambda r: r[0])
+def wb_camera_order(cameras: list, daylight_rooms=None, sunlit_rooms=None,
+                    above_ground_z: float = WB_ABOVE_GROUND_Z_M) -> list[str]:
+    """The cameras to meter the project whitepoint on, in order (pure; round 3, looks round L1): entries ``(name,
+    kind)``, ``(name, kind, room_id)`` or ``(name, kind, room_id, z)`` with ``z`` the camera's height in the scene (m).
+    Interior cameras first, those on a storey above the ground (``z >= above_ground_z``; a camera without a height
+    counts as above) before those under it; within each, the cameras of rooms with a window facing the sun
+    (``sunlit_rooms``), then those of the other rooms with a window (``daylight_rooms``), then the rest; within that
+    the storey nearest the ground first (the lowest storey above it, the highest under it), then name order. The
+    exterior cameras come last. Why the storey: the order was by name and ``cam_r_L-3_...`` (a car park under three
+    storeys) sorted before ``cam_r_L0_...`` ('-' < '0'), so a basement set real13's white point."""
+    rows = sorted(((str(r[0]), r[1], r[2] if len(r) > 2 else None, r[3] if len(r) > 3 else None) for r in cameras),
+                  key=lambda r: r[0])
     daylight = {str(r) for r in (daylight_rooms or ())}
     sunlit = {str(r) for r in (sunlit_rooms or ())} & daylight if daylight_rooms is not None else \
         {str(r) for r in (sunlit_rooms or ())}
 
-    def rank(kind, room) -> int:
+    def rank(kind, room, z) -> tuple:
         if kind == "exterior":
-            return 3
+            return (1, 0, 3, 0.0)
         room = None if room is None else str(room)
-        return 0 if room in sunlit else 1 if room in daylight else 2
+        light = 0 if room in sunlit else 1 if room in daylight else 2
+        if z is None:
+            return (0, 0, light, 0.0)
+        z = float(z)
+        under = z < float(above_ground_z)
+        return (0, 1 if under else 0, light, -z if under else z)
 
-    return [n for _, n in sorted(((rank(k, room), n) for n, k, room in rows), key=lambda r: r[0])]
+    return [n for _, n in sorted(((rank(k, room, z), n) for n, k, room, z in rows), key=lambda r: (r[0], r[1]))]
 
 
-def project_wb_camera(cameras: list, daylight_rooms=None, sunlit_rooms=None) -> str | None:
+def project_wb_camera(cameras: list, daylight_rooms=None, sunlit_rooms=None,
+                      above_ground_z: float = WB_ABOVE_GROUND_Z_M) -> str | None:
     """The first camera to meter the project whitepoint on (pure; Milestone 13): the first of ``wb_camera_order``
     (a camera of a sunlit room, else of a room with a window, else the first interior camera, else the first
     camera), None for none."""
-    order = wb_camera_order(cameras, daylight_rooms, sunlit_rooms)
+    order = wb_camera_order(cameras, daylight_rooms, sunlit_rooms, above_ground_z)
     return order[0] if order else None
 
 
@@ -869,12 +915,47 @@ def sunlit_rooms_from(portals: list, sun_travel, min_dot: float = SUNLIT_DOT_MIN
     return out
 
 
-def pick_wb_candidate(rows: list) -> dict | None:
-    """The metered candidate that sets the project white point (pure; round-3 review): ``rows`` = ``[{"camera",
-    "daylight", "incident_p50", "whitepoint", ...}]``. Among the rows with a whitepoint, a daylight row wins over any
-    other; among those the most incident light (a sunlit room over a sky-lit one: the sun sets the white), name
-    order on a tie. None when no row has a whitepoint."""
-    usable = [r for r in rows if r.get("whitepoint")]
+def wb_min_incident(sun_wm2=None, per_wm2: float = WB_MIN_INCIDENT_PER_WM2,
+                    reference_wm2: float = WB_REFERENCE_SUN_WM2) -> float:
+    """The incident p50 a candidate needs to set the project white point (pure; looks round L1): ``per_wm2`` of the
+    scene's sun lamp (``sun_wm2``, the reference sun when the scene has none). Why per W/m2: the metered light scales with
+    the sun (real19's pick 1.69 and real13's car park 0.0108 at 1000 W/m2; an older scene under 3 W/m2 meters 330 times
+    less in every room), so one absolute number would reject every room of a dim scene."""
+    try:
+        sun = float(sun_wm2)
+    except (TypeError, ValueError):
+        sun = float("nan")
+    if not math.isfinite(sun) or sun <= 0.0:
+        sun = float(reference_wm2)
+    return float(per_wm2) * sun
+
+
+def wb_candidate_verdict(row: dict, min_incident: float = WB_MIN_INCIDENT_P50,
+                         kelvin_range=WB_KELVIN_RANGE) -> str | None:
+    """Why a metered candidate may not set the project white point (pure; looks round L1), None when it may: it has no
+    white point (no light on its surfaces); its block-median incident light is under ``min_incident`` (a room with next
+    to no light, real13's car park at 0.0108, reads a colour that is noise and bounce); or Blender's reading of its
+    white point (``row["kelvin"]``, None = not read) is outside ``kelvin_range`` (a daylight white point is 4500-6500 K;
+    the car park read 2,890.7 K and turned every exterior blue)."""
+    if not row.get("whitepoint"):
+        return "no light on its surfaces"
+    incident = row.get("incident_p50")
+    if incident is None or float(incident) < float(min_incident):
+        return (f"incident p50 {float(incident):.4g} is under the minimum {float(min_incident):g}"
+                if incident is not None else "no incident light measured")
+    kelvin = row.get("kelvin")
+    if kelvin is not None and kelvin_range and not float(kelvin_range[0]) <= float(kelvin) <= float(kelvin_range[1]):
+        return f"{float(kelvin):.0f} K is outside the daylight range {float(kelvin_range[0]):.0f}-{float(kelvin_range[1]):.0f} K"
+    return None
+
+
+def pick_wb_candidate(rows: list, min_incident: float = WB_MIN_INCIDENT_P50, kelvin_range=WB_KELVIN_RANGE) -> dict | None:
+    """The metered candidate that sets the project white point (pure; round-3 review, looks round L1): ``rows`` =
+    ``[{"camera", "daylight", "incident_p50", "whitepoint", "kelvin", ...}]``. Candidates ``wb_candidate_verdict``
+    refuses (too dark, outside the daylight range, no white point) are left out. Among the others a daylight row wins
+    over any other; among those the most incident light (a sunlit room over a sky-lit one: the sun sets the white),
+    name order on a tie. None when no row is left: the caller then takes the scene's own daylight."""
+    usable = [r for r in rows if wb_candidate_verdict(r, min_incident, kelvin_range) is None]
     if not usable:
         return None
     return sorted(usable, key=lambda r: (not r.get("daylight"), -float(r.get("incident_p50") or 0.0),
@@ -1108,6 +1189,38 @@ def whitepoint_from(illuminant, residual: float) -> list[float] | None:
     g = ill[1]
     k = 1.0 - float(residual)
     return normalise_whitepoint([(v / g) ** k for v in ill])
+
+
+def exterior_daylight_record(illuminants, residual: float, sun_lamp_rgb=None, sun_lamp_kelvin=None,
+                             metered_on=()) -> dict | None:
+    """The white point of the scene's own daylight, the one an exterior view takes (pure; looks round L1, 13 Dec 2026):
+    ``whitepoint_from`` of the light the exterior views meter (``illuminants``: the ``illuminant`` of each exterior
+    view's metering pass, summed: the sun and the sky on the facades as the camera sees them, the sunlit facades
+    carrying most of it) with the mood's ``residual``, else of the sun lamp's own colour (``sun_lamp_rgb``, its
+    temperature ``sun_lamp_kelvin``) when no exterior view gave light, else None. Why: the interior meter reads the
+    light of one room (a car park read 2,890.7 K and turned every real13 exterior blue); the sky and the sun of the
+    scene are what an exterior view is lit by. The record keeps ``source``, ``metered_on``, the lamp's colour and
+    temperature for diagnosis; ``kelvin`` and ``tint`` are added by the caller (Blender's reading)."""
+    total = [0.0, 0.0, 0.0]
+    used = 0
+    for ill in illuminants or ():
+        if ill is not None and len(ill) == 3 and all(math.isfinite(float(v)) and float(v) >= 0.0 for v in ill):
+            total = [a + float(b) for a, b in zip(total, ill)]
+            used += 1
+    wp = whitepoint_from(total, residual) if used else None
+    if wp is not None:
+        source = (f"the light of {used} exterior view(s) (the sun and the sky on the facades), residual {float(residual):g}")
+    elif sun_lamp_rgb is not None:
+        wp = whitepoint_from(sun_lamp_rgb, residual)
+        source = (f"the sun lamp's colour ({float(sun_lamp_kelvin):.0f} K), residual {float(residual):g}: no exterior "
+                  f"view gave light to meter" if sun_lamp_kelvin is not None else
+                  f"the sun lamp's colour, residual {float(residual):g}: no exterior view gave light to meter")
+    if wp is None:
+        return None
+    return {"whitepoint": wp, "residual": float(residual), "source": source,
+            "metered_on": [str(n) for n in metered_on] if used else [],
+            "sun_lamp_kelvin": None if sun_lamp_kelvin is None else float(sun_lamp_kelvin),
+            "sun_lamp_whitepoint": None if sun_lamp_rgb is None else whitepoint_from(sun_lamp_rgb, residual)}
 
 
 def rig_share(all_illuminant, day_illuminant) -> float | None:
@@ -1433,7 +1546,7 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
                  wb_mode: str, wb_fixed, hidden, plugged, look_from_values: dict | None = None,
                  alt_look: str | None = None, max_bounces: int | None = None, ev_offset: float = 0.0,
                  preview_quality: int | None = None, limits=None, project_whitepoint=None,
-                 clamp_indirect: float | None = None) -> dict:
+                 clamp_indirect: float | None = None, daylight_whitepoint=None) -> dict:
     """What the render key covers (docs/milestone5.md §2.5, docs/milestone6.md
     §5 rows 10-11, docs/milestone7.md §6.1). With ``look_from_values``
     (``{"ev", "whitepoint"}`` of the source entry) the exposure and white
@@ -1444,7 +1557,8 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
     Milestone 13: ``limits`` (the EV limits of the run, ``EXPOSURE_LIMITS`` when None) and the project whitepoint
     (``project_whitepoint`` for mode ``project``; the kelvin value for mode ``kelvin``) are part of the key. Fix round
     after P6a (22 Oct 2026): an indirect clamp other than ``CLAMP_INDIRECT`` is part of the key (``clamp_indirect``);
-    the default is not, so the keys of the renders before it do not change."""
+    the default is not, so the keys of the renders before it do not change. Looks round L1 (13 Dec 2026): a view that
+    takes the scene's own daylight white point (``daylight_whitepoint``) has it in the key."""
     if look_from_values is not None:
         exposure = {"mode": "from", "ev": look_from_values.get("ev"), "whitepoint": look_from_values.get("whitepoint")}
         wb = "from"
@@ -1462,6 +1576,9 @@ def key_settings(samples: int, resolution, denoiser, exposure_mode: str, exposur
             wb = f"kelvin:{float(wb_fixed[0]):g}"
         elif wb_mode == "project":
             wb = "project:" + (",".join(f"{float(v):.6f}" for v in project_whitepoint) if project_whitepoint else "none")
+            if daylight_whitepoint:
+                # looks round L1: a view under the exterior sky is balanced on the scene's own daylight
+                wb += "|daylight:" + ",".join(f"{float(v):.6f}" for v in daylight_whitepoint)
         else:
             wb = wb_mode
     settings = {"samples": int(samples), "resolution": [int(v) for v in resolution], "denoiser": denoiser,
@@ -2576,6 +2693,20 @@ def sun_travel(scene) -> tuple | None:
     return None
 
 
+def sun_lamp_colour(scene) -> tuple[list[float], float | None] | None:
+    """``(rgb, kelvin)`` of the scene's sun lamp (``wenart_id`` ``sun``, ``lighting.build_lighting``): the colour of its
+    blackbody temperature through Blender's own white balance (``kelvin_whitepoint``; ``kelvin`` None for a lamp with a
+    plain colour), None without a sun lamp of strength > 0 (looks round L1: the fallback of ``exterior_daylight_record``)."""
+    for ob in scene.objects:
+        if ob.type == "LIGHT" and ob.data.type == "SUN" and ob.get("wenart_id") == "sun" \
+                and float(ob.data.energy) > 0.0:
+            if getattr(ob.data, "use_temperature", False):
+                kelvin = float(ob.data.temperature)
+                return kelvin_whitepoint(scene, kelvin), kelvin
+            return [max(float(c), 1e-6) for c in ob.data.color], None
+    return None
+
+
 def camera_forward(cam) -> tuple | None:
     """The camera's view direction (its local -Z in the world, xyz; fix round after P4a), None for an object without a
     world matrix (the CPU tests' stand-ins)."""
@@ -2655,13 +2786,26 @@ def rig_temperature(scene, room_id=None) -> float | None:
     return room_rig_kelvin(rig_lights(scene), room_id)[0]
 
 
-def previous_whitepoint_usable(previous: dict | None) -> bool:
-    """Whether a previous manifest's ``white_balance_project`` record is kept for this render (pure; round 3): it
-    needs a whitepoint and must have been metered on daylight (``daylight_only``) or set from ``kelvin:<K>``; a
-    record metered with the rig lit (the P1 runs) is metered again."""
+def previous_whitepoint_usable(previous: dict | None, min_incident: float = WB_MIN_INCIDENT_P50,
+                               kelvin_range=WB_KELVIN_RANGE) -> bool:
+    """Whether a previous manifest's ``white_balance_project`` record is kept for this render (pure; round 3, looks round
+    L1): it needs a whitepoint and must have been metered on daylight (``daylight_only``) or set from ``kelvin:<K>`` (the
+    user's own lock is kept whatever its value). A record metered with the rig lit (the P1 runs) is metered again, and so
+    is a metered one that would not pass today's rule: its Kelvin (when recorded) outside ``kelvin_range``, or the
+    incident light of the camera it was metered on (read from its ``candidates``, when listed) under ``min_incident``
+    (real13's 2,890.7 K from a car park stayed locked from the 9 Dec pod to the 13 Dec one)."""
     if not previous or not isinstance(previous.get("whitepoint"), list) or len(previous["whitepoint"]) != 3:
         return False
-    return bool(previous.get("daylight_only")) or str(previous.get("source") or "").startswith("kelvin:")
+    if str(previous.get("source") or "").startswith("kelvin:"):
+        return True
+    if not previous.get("daylight_only"):
+        return False
+    row = {"whitepoint": previous["whitepoint"], "kelvin": previous.get("kelvin")}
+    for c in previous.get("candidates") or ():
+        if isinstance(c, dict) and c.get("camera") == previous.get("metered_on") and c.get("incident_p50") is not None:
+            row["incident_p50"] = c["incident_p50"]
+    row.setdefault("incident_p50", float("inf"))          # not listed: nothing to judge by
+    return wb_candidate_verdict(row, min_incident, kelvin_range) is None
 
 
 def configure_device(scene, requested: str = "auto") -> str:
@@ -3026,10 +3170,27 @@ class Look:
         # fix round after P4b: the haze's reserved pass index (main sets it, reserve_haze_index), so the metering of
         # an exterior view finds its ground in front of the haze shell (meter_stats ground_p50)
         self.haze: set[int] = set()
+        # looks round L1: the views that took the scene's own daylight white point (recorded in the project record)
+        self.daylight_views: list[str] = []
 
     def room_type(self, cam) -> str | None:
         """The room type of ``cam`` (``camera_room_type``: its property, else the scene manifest's)."""
         return camera_room_type(cam.get("wenart_room_type"), cam.get("wenart_room"), self.room_types)
+
+    def takes_daylight(self, cam) -> bool:
+        """Whether a view is balanced on the scene's own daylight (looks round L1): it renders under the exterior sky
+        (an exterior camera, or a camera of an open-air room), not under a room's light."""
+        return bool(cam.get("wenart_camera_kind") == "exterior" or under_exterior_sky(
+            {k: self.scene.get(k) for k in WORLD_PROPS}, cam.get("wenart_camera_kind"), self.room_type(cam)))
+
+    def daylight_whitepoint_for(self, cam_name: str):
+        """The white point the camera ``cam_name`` takes from the scene's own daylight (``exterior_daylight_record``), None
+        when it does not (an interior view, mode ``kelvin``, no daylight record)."""
+        day = (self.project or {}).get("exterior_daylight")
+        if self.wb_mode != "project" or not isinstance(day, dict) or not day.get("whitepoint"):
+            return None
+        cam = self.scene.objects.get(cam_name)
+        return list(day["whitepoint"]) if cam is not None and self.takes_daylight(cam) else None
 
     def view_limits(self) -> tuple[float, float]:
         """The limits a view is metered against: the run's limits, the floor moved for the sun (``view_limits``)."""
@@ -3043,7 +3204,7 @@ class Look:
                             max_bounces=max_bounces, ev_offset=self.ev_offset, preview_quality=preview_quality,
                             limits=self.view_limits(),
                             project_whitepoint=(self.project or {}).get("whitepoint") if self.wb_mode == "project" else None,
-                            clamp_indirect=clamp_indirect)
+                            clamp_indirect=clamp_indirect, daylight_whitepoint=self.daylight_whitepoint_for(cam_name))
 
     def decide(self, cam, out_dir: Path, res: tuple[int, int]) -> dict:
         """The exposure record of a camera before its final render
@@ -3146,9 +3307,17 @@ class Look:
         measured on the walls; None without a wall metering); no white point reads it."""
         anchor = [float(v) for v in rec["whitepoint"]]
         rec.update(wb_project_whitepoint=anchor, wb_rig_share=None, wb_rig_kelvin=None, wb_rig_whitepoint=None)
-        if under_exterior_sky({k: self.scene.get(k) for k in WORLD_PROPS}, cam.get("wenart_camera_kind"),
-                              self.room_type(cam)) or cam.get("wenart_camera_kind") == "exterior":
-            rec["wb_view_rule"] = "under the exterior sky (daylight): the project white point"
+        if self.takes_daylight(cam):
+            # looks round L1: the white point of the scene's own daylight, never the interior meter's (real13's
+            # car park read 2,890.7 K and every exterior came out blue); the project one when no daylight record
+            day = (self.project or {}).get("exterior_daylight")
+            if isinstance(day, dict) and day.get("whitepoint"):
+                rec["whitepoint"] = [float(v) for v in day["whitepoint"]]
+                rec["wb_daylight_whitepoint"] = rec["whitepoint"]
+                rec["wb_view_rule"] = f"under the exterior sky: the white point of the scene's own daylight ({day.get('source')})"
+                self.daylight_views.append(cam.name)
+            else:
+                rec["wb_view_rule"] = "under the exterior sky (daylight): the project white point (no daylight record)"
             return
         # fix round after P5: every interior view records its daylight tint (none without a metered daylight)
         rec.update(wb_day_green=None, wb_view_tint_gain=1.0)
@@ -3258,9 +3427,19 @@ class Look:
         when no daylight candidate gave light) and ``pick_wb_candidate`` keeps the daylight candidate with the most
         incident light, so the sun and not a sky-lit window sets the white. The record carries ``kelvin`` /
         ``tint`` (Blender's reading of the whitepoint), ``metered_on``, ``daylight_only``, ``tried``,
-        ``candidates`` (camera, room, daylight, sunlit, incident, kelvin) and ``rig_objects_hidden``. Returns the
-        record (also kept in ``self.project``)."""
+        ``candidates`` (camera, room, daylight, sunlit, incident, kelvin) and ``rig_objects_hidden``.
+
+        Looks round L1 (13 Dec 2026): (1) the cameras are taken storey by storey, above the ground first
+        (``wb_camera_order``), and metering goes on past ``WB_METER_MAX_CAMERAS`` tries until that many candidates
+        qualify (at most ``WB_METER_MAX_TRIES``); a candidate with less than ``WB_MIN_INCIDENT_P50`` of light or a
+        reading outside ``WB_KELVIN_RANGE`` is rejected with the reason (``candidates[].rejected``), and a stored
+        record that would be rejected is metered again. (2) The scene's own daylight is recorded as
+        ``exterior_daylight`` (``exterior_daylight_record``: the exterior views' light, else the sun lamp's colour);
+        the views under the exterior sky take it (``_view_white``), and so does the project white point when no
+        interior candidate qualifies (``decision`` says which camera set it and why). Returns the record (also kept
+        in ``self.project``)."""
         record: dict
+        residual, _note = wb_residual(self.mood)
         if self.wb_mode == "kelvin":
             vs = self.scene.view_settings
             saved = (vs.use_white_balance, tuple(vs.white_balance_whitepoint))
@@ -3269,59 +3448,129 @@ class Look:
             wp = normalise_whitepoint([float(v) for v in vs.white_balance_whitepoint])
             vs.use_white_balance, vs.white_balance_whitepoint = saved
             record = {"whitepoint": wp, "from_camera": None, "source": f"kelvin:{float(self.wb_fixed[0]):g}",
-                      "residual": None, "kelvin": float(self.wb_fixed[0]), "metered_on": None, "daylight_only": False}
-        elif previous_whitepoint_usable(previous):
+                      "residual": None, "kelvin": float(self.wb_fixed[0]), "metered_on": None, "daylight_only": False,
+                      "decision": "the user's own colour temperature: every view, exterior ones too"}
+        elif previous_whitepoint_usable(previous, wb_min_incident(self.sun_wm2)):
             record = dict(previous, source=f"previous manifest ({previous.get('source')})")
+            if not isinstance(record.get("exterior_daylight"), dict) or not record["exterior_daylight"].get("whitepoint"):
+                record["exterior_daylight"] = self.exterior_daylight(cameras, out_dir, res, residual)
         else:
+            if previous and previous.get("whitepoint"):
+                why_again = (f"the stored white point ({previous.get('kelvin')} K, metered on "
+                             f"{previous.get('metered_on')}) failed today's rule, metered again")
+            else:
+                why_again = None
+            min_incident = wb_min_incident(self.sun_wm2)
             daylight = daylight_rooms(self.scene)
             sunlit = sunlit_rooms(self.scene)
-            order = wb_camera_order([(o.name, o.get("wenart_camera_kind"), o.get("wenart_room")) for o in cameras],
-                                    daylight, sunlit)
-            by_name = {o.name: o for o in cameras}
-            residual, _note = wb_residual(self.mood)
+            interior = [o for o in cameras if o.get("wenart_camera_kind") != "exterior"]
+            order = wb_camera_order([(o.name, o.get("wenart_camera_kind"), o.get("wenart_room"), camera_height(o))
+                                     for o in interior], daylight, sunlit)
+            by_name = {o.name: o for o in interior}
             rows: list[dict] = []
+            exterior_day = self.exterior_daylight(cameras, out_dir, res, residual)
             hidden = hide_objects(rig_objects(self.scene))
             try:
                 for cam_name in order:
                     cam = by_name[cam_name]
                     room = cam.get("wenart_room")
-                    is_day = cam.get("wenart_camera_kind") != "exterior" and room is not None and str(room) in daylight
-                    if len(rows) >= WB_METER_MAX_CAMERAS or (
-                            not is_day and any(r["daylight"] and r["whitepoint"] for r in rows)):
+                    is_day = room is not None and str(room) in daylight
+                    qualified = [r for r in rows if r["rejected"] is None]
+                    if len(rows) >= WB_METER_MAX_TRIES or len(qualified) >= WB_METER_MAX_CAMERAS or (
+                            not is_day and any(r["daylight"] for r in qualified)):
                         break
-                    # the camera's own world (an exterior candidate meters under the exterior sky, as it renders;
-                    # every render selects its world again, so nothing needs restoring). Fix round after P3: no room
-                    # type here, so an open-air room's candidate is metered under the interior world as on P3 (its
-                    # render takes the exterior world): the project white point does not move.
+                    # the camera's own world (every render selects its world again, so nothing needs restoring). Fix round
+                    # after P3: no room type here, so an open-air room's candidate is metered under the interior world as
+                    # on P3 (its render takes the exterior world): the project white point does not move.
                     select_world(self.scene, cam)
                     meter = meter_camera(self.scene, cam, out_dir, res, self.windows, self.haze)
-                    rows.append({"camera": cam_name, "room_id": None if room is None else str(room), "daylight": is_day,
-                                 "sunlit": is_day and str(room) in sunlit, "incident_p50": meter.get("incident_p50"),
-                                 "whitepoint": whitepoint_from(meter["illuminant"], residual) if meter["illuminant"]
-                                 else None})
+                    wp_c = whitepoint_from(meter["illuminant"], residual) if meter["illuminant"] else None
+                    row = {"camera": cam_name, "room_id": None if room is None else str(room), "daylight": is_day,
+                           "sunlit": is_day and str(room) in sunlit, "incident_p50": meter.get("incident_p50"),
+                           "whitepoint": wp_c, "z": camera_height(cam),
+                           "kelvin": whitepoint_kelvin(self.scene, wp_c)[0] if wp_c else None}
+                    row["rejected"] = wb_candidate_verdict(row, min_incident)
+                    rows.append(row)
             finally:
                 unhide_objects(hidden)
-            best = pick_wb_candidate(rows)
-            wp = best["whitepoint"] if best else None
-            name = best["camera"] if best else (rows[-1]["camera"] if rows else None)
+            best = pick_wb_candidate(rows, min_incident)
+            if best is not None:
+                wp = best["whitepoint"]
+                name = best["camera"]
+                decision = (f"{name} (z {best['z'] if best['z'] is None else round(best['z'], 2)} m, "
+                            f"{'sunlit' if best['sunlit'] else 'daylight' if best['daylight'] else 'windowless'}) gave the "
+                            f"most incident light ({float(best['incident_p50']):.4g}) of {len([r for r in rows if r['rejected'] is None])} "
+                            f"qualifying candidate(s) in storey order; {len([r for r in rows if r['rejected']])} rejected")
+            else:
+                wp = (exterior_day or {}).get("whitepoint")
+                name = None
+                reasons = "; ".join(f"{r['camera']}: {r['rejected']}" for r in rows if r["rejected"]) or "no interior camera"
+                decision = ("no interior candidate qualified (" + reasons + "): the white point of the scene's own daylight"
+                            if wp else "no interior candidate qualified and no daylight to meter: no white point")
+            if why_again:
+                decision = why_again + "; " + decision
             candidates = []
             for r in rows:
                 c = {k: r[k] for k in ("camera", "room_id", "daylight", "sunlit")}
                 c["incident_p50"] = None if r["incident_p50"] is None else round(float(r["incident_p50"]), 6)
-                c["kelvin"] = whitepoint_kelvin(self.scene, r["whitepoint"])[0] if r["whitepoint"] else None
+                c["kelvin"] = r["kelvin"]
+                c["z"] = None if r["z"] is None else round(float(r["z"]), 3)
+                c["rejected"] = r["rejected"]
                 candidates.append(c)
-            record = {"whitepoint": wp, "from_camera": name,
-                      "source": (f"metered on {name} (daylight only: {len(hidden)} rig objects hidden; the most "
-                                 f"incident light of {len(rows)} candidates)" if wp else "no light to meter"),
+            if best is not None:
+                source = (f"metered on {name} (daylight only: {len(hidden)} rig objects hidden; the most incident light "
+                          f"of {len(rows)} candidates)")
+            else:
+                source = (f"the scene's own daylight ({(exterior_day or {}).get('source')}); {decision}" if wp
+                          else "no light to meter")
+            record = {"whitepoint": wp, "from_camera": name, "source": source,
                       "residual": residual, "metered_on": name if wp else None, "daylight_only": True,
-                      "tried": [r["camera"] for r in rows], "candidates": candidates,
+                      "tried": [r["camera"] for r in rows], "candidates": candidates, "decision": decision,
                       "rig_objects_hidden": len(hidden), "daylight_rooms": sorted(daylight),
                       "sunlit_rooms": sorted(sunlit), "daylight_camera": bool(best and best["daylight"]),
-                      "sunlit_camera": bool(best and best["sunlit"])}
+                      "sunlit_camera": bool(best and best["sunlit"]), "exterior_daylight": exterior_day,
+                      "min_incident_p50": round(min_incident, 6), "sun_wm2": self.sun_wm2,
+                      "kelvin_range": list(WB_KELVIN_RANGE)}
             if wp is not None:
                 record["kelvin"], record["tint"] = whitepoint_kelvin(self.scene, wp)
+        from wenart.schema.contracts import check_white_balance_project, enforce
+        enforce(check_white_balance_project(record), "white_balance_project")
         self.project = record
         return record
+
+    def exterior_daylight(self, cameras: list, out_dir: Path, res: tuple[int, int], residual: float) -> dict | None:
+        """The scene's own daylight white point (looks round L1, ``exterior_daylight_record``): the light of up to
+        ``WB_EXTERIOR_METER_MAX_CAMERAS`` exterior views metered under their own world with every rig object hidden, else
+        the sun lamp's colour, else None (a scene with neither: its exterior views keep the project white point). Adds
+        Blender's reading as ``kelvin`` and ``tint``."""
+        ext = sorted((o for o in cameras if o.get("wenart_camera_kind") == "exterior"), key=lambda o: o.name)
+        ext = ext[:WB_EXTERIOR_METER_MAX_CAMERAS]
+        illuminants, names = [], []
+        hidden = hide_objects(rig_objects(self.scene))
+        try:
+            for cam in ext:
+                select_world(self.scene, cam)
+                meter = meter_camera(self.scene, cam, out_dir, res, self.windows, self.haze)
+                if meter.get("illuminant"):
+                    illuminants.append(meter["illuminant"])
+                    names.append(cam.name)
+        finally:
+            unhide_objects(hidden)
+        lamp = sun_lamp_colour(self.scene)
+        rec = exterior_daylight_record(illuminants, residual, None if lamp is None else lamp[0],
+                                       None if lamp is None else lamp[1], names)
+        if rec is not None:
+            rec["kelvin"], rec["tint"] = whitepoint_kelvin(self.scene, rec["whitepoint"])
+        return rec
+
+
+def camera_height(cam) -> float | None:
+    """The camera's height in the scene (m; its world position's Z), None for an object without a world matrix (the CPU
+    tests' stand-ins): ``wb_camera_order`` puts the storeys above the ground first."""
+    mw = getattr(cam, "matrix_world", None)
+    if mw is None:
+        return None
+    return float(mw.translation[2])
 
 
 def meter_camera(scene, cam, out_dir: Path, res: tuple[int, int], windows: set[int], haze=(),
@@ -3587,7 +3836,9 @@ class RenderRun:
             "white_balance_mode": "from" if ctx.look.look_from is not None else ctx.look.wb_mode,
             # Milestone 13 (docs/milestone13.md §13.2): the project whitepoint, the light variant of the build and
             # the render, the views whose metered EV passed the cap
-            "white_balance_project": ctx.look.project,
+            # looks round L1: the views that took the scene's own daylight white point are listed with the record
+            "white_balance_project": None if ctx.look.project is None else dict(
+                ctx.look.project, exterior_daylight_views=sorted(set(ctx.look.daylight_views))),
             "light_variant": ctx.light_variant,
             "lighting_dark": [self.entries[name]["exposure"]["lighting_dark"] for name in sorted(self.entries)
                               if (self.entries[name].get("exposure") or {}).get("lighting_dark")],
