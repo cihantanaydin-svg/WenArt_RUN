@@ -3206,6 +3206,10 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
     # 13 Dec 2026 (S5, review 3): a below-ground main entrance with a drawn way down (way_down_unbuilt) is seen by the main
     # facade and the paths; its steps, threshold and rails wait for the way down
     built = [e for e in ents if not e.get("way_down_unbuilt")]
+    for e in ents:
+        if e.get("way_down_unbuilt"):
+            out["warnings"].append(f"no steps, path or forecourt at {e['opening_id']}: its drawn way down (ramp) is not built "
+                                   f"(S5)")
     # 30 Oct 2026 (lesson UL203): a flush entrance gets a step up into the house (or a level threshold), unless the
     # documents give its level
     for e in built:
@@ -3252,7 +3256,7 @@ def inferred_site(building: dict, levels: Sequence[dict], terrain: dict, outline
         # 26 Oct 2026: a door onto a labelled outdoor space (its record's ``onto``) has no path of its own: the
         # space's path starts at the foot of its flight (space_paths)
         onto = {d for pf in spaces for d in (pf.get("space") or {}).get("doors") or []}
-        own = [e for e in ents if e["opening_id"] not in layout["members"] and e["opening_id"] not in onto
+        own = [e for e in built if e["opening_id"] not in layout["members"] and e["opening_id"] not in onto
                and not (e.get("record") or {}).get("onto")]
         extra, extra_steps = space_paths(spaces)
         # 30 Oct 2026 (lesson UL129): a path ends at the surface it arrives at, before a building in its way
@@ -4471,7 +4475,8 @@ def inferred_forecourt(building: dict, levels: Sequence[dict], terrain: dict, ou
     "opening_id", "reason"}`` or None."""
     if len(outline) < 3 or len(plot or []) < 3:
         return None
-    ents = entrances(building, levels, terrain, outline, outlines)
+    # 13 Dec 2026 (S5, review 4): no paving against the face of a door under the ground whose way down is not built
+    ents = [e for e in entrances(building, levels, terrain, outline, outlines) if not e.get("way_down_unbuilt")]
     main = main_facade(building, levels, terrain, outline, outlines)
     pick = [e for e in ents if e["axis"] == main["axis"]] or ents
     if not pick:

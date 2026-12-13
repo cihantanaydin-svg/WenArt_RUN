@@ -409,7 +409,9 @@ def _main_door_of_each_consumer(name, b):
         return score._main_entrance(dict(b))
     if name == "room_details.intercoms":
         from wenart.furniture import room_details as RD
-        return sorted(RD.intercoms(b, lambda *a, **k: "x", None) or {}) or ["(none)"]
+        n = iter(range(100))
+        got = RD.intercoms(b, lambda *a, **k: f"x{next(n)}", None) or {}
+        return "d_m1_front" if any("beside d_m1_front" in t for v in got.values() for t in v) else None
     if name == "site.entrances":
         ents = {e["opening_id"]: e for e in SS.entrances(b, levels, tm, outline, outlines)}
         return "d_m1_front" if ents.get("d_m1_front", {}).get("way_down_unbuilt") is True else None
@@ -417,7 +419,8 @@ def _main_door_of_each_consumer(name, b):
 
 
 @_pytest.mark.parametrize("name", ["rules.main_entrance_of", "architect_actions.main_entrance_id", "door_states.main_entrance",
-                                   "facade.main_entrance", "reading_check.score._main_entrance", "site.entrances"])
+                                   "facade.main_entrance", "reading_check.score._main_entrance", "room_details.intercoms",
+                                   "site.entrances"])
 def test_a_below_ground_main_entrance_with_a_drawn_ramp_is_the_main_entrance_for_every_consumer(name):
     b = _ramp_door_on_a_porch_under_the_ground()
     assert next(e for e in b["site"]["entrances"] if e["door_id"] == "d_m1_front")["main"] is True
@@ -458,3 +461,52 @@ def test_the_report_table_names_the_drawn_way_down_of_a_below_ground_entrance():
     b = _ramp_door_on_a_porch_under_the_ground()
     lines = m10.level_lines(m10.level_summary(b))
     assert any("d_m1_front" in line and "below the ground, reached by a drawn ramp (not built)" in line for line in lines)
+
+
+def _no_space_ramp_door():
+    b = with_marks(*PAVEMENT)
+    b["site"] = {"boundary_walls": [], "areas": [], "decor": [], "openings": [],
+                 "drawn_ramps": [{"door_id": "d_m1_front", "text": "RAMPA", "point": [5.0, -1.5]}]}
+    pav = F.mark("lm_p0", 0.0, kind="ground_finished", point=(8.0, -2.0), level="L-1", raw="+-0.00", z=-2.5)
+    return M.infer_levels(with_marks(pav, b=b))
+
+
+def test_no_forecourt_or_path_is_laid_against_a_below_ground_door_whose_way_down_is_not_built():
+    from wenart.blender import site as SS
+    b = _no_space_ramp_door()
+    e = next(x for x in b["site"]["entrances"] if x["door_id"] == "d_m1_front")
+    assert e["below_ground"] and e["reached_by"] == "ramp" and e.get("onto") is None       # no labelled space in front
+    levels, tm, outline, outlines = _levels_tm(b)
+    # before: a paved forecourt at the ground (-2.50) started at the door face, 0.5 m up its leaf
+    assert SS.inferred_forecourt(b, levels, tm, outline, outlines, SS.inferred_plot(outline)) is None
+    prep = BB.prepare_once(b)
+    inf = prep["site"].get("inferred") or {}
+    assert not any(a.get("id") == "forecourt_inferred" for a in prep["site"].get("areas") or [])
+    assert not any("d_m1_front" in (p.get("opening_ids") or []) for p in inf.get("paths") or [])
+    assert any("d_m1_front" in w and "not built" in w and "S5" in w
+               for w in (inf.get("warnings") or []) + (prep["site"].get("warnings") or []))
+
+
+def test_the_sense_rule_counts_a_door_with_a_drawn_way_down_as_a_way_in():
+    from wenart.reading_check import sense
+    b = _no_space_ramp_door()
+    for o in b["openings"]:
+        if o.get("type") == "door" and o["id"] != "d_m1_front":
+            o["entrance_refused"] = True
+    b["site"]["entrances"] = [e for e in b["site"]["entrances"] if e["door_id"] == "d_m1_front"]
+    d = next(o for o in b["openings"] if o["id"] == "d_m1_front")
+    d["entrance_refused"] = True                        # no outer door of the storeys is left: only the record is a way in
+    assert sense.no_entrance(b) == []
+    for e in b["site"]["entrances"]:
+        e.pop("reached_by")                             # a buried door with no drawn way is no way in
+    assert sense.no_entrance(b)
+
+
+def test_a_ramp_override_is_allowed_for_the_door_whose_drawn_ramp_is_not_built():
+    from wenart.levels import edits
+    b = _no_space_ramp_door()
+    meta = {"model": "t", "round": 1}
+    got = edits._set_entrance(b, {"door_id": "d_m1_front", "solution": "ramp", "reason": "the drawn RAMPA answers it"}, meta)
+    assert got == ["d_m1_front"]
+    with pytest.raises(Exception):
+        edits._set_entrance(b, {"door_id": "d_m1_front", "solution": "steps", "reason": "x"}, meta)

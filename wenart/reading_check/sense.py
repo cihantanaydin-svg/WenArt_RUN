@@ -1783,8 +1783,9 @@ def no_entrance(building: dict) -> list:
         return []
     # (13 Nov 2026, review S1F-POD-P05: real20's salon door onto its ground-level balcony silenced the rule) a record
     # whose door leads onto a balcony or a terrace is no way into the building
+    from wenart.levels.rules import entrance_eligible      # S5, review 4: the one rule; a drawn way down is a way in
     ents = [e for e in (building.get("site") or {}).get("entrances") or []
-            if not e.get("into_air") and not e.get("below_ground") and float(e.get("rise") or 0.0) <= ENTRANCE_LEVEL_M + EPS
+            if entrance_eligible(e) and (e.get("reached_by") or float(e.get("rise") or 0.0) <= ENTRANCE_LEVEL_M + EPS)
             and not _onto_outdoor_space(building, e) and CR._real_door(building, e)]
     if ents:
         return []

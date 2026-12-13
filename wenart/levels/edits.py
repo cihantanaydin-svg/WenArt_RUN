@@ -188,7 +188,10 @@ def _set_entrance(b: dict, a: dict, meta: dict) -> list[str]:
     if e.get("solution") == "drive":
         raise Rejected(f"fixed: {a['door_id']} is a garage door: its entrance is a drive; change the room or the door "
                        f"type if it is no garage door")
-    if e.get("into_air") or e.get("below_ground") or e.get("onto"):
+    # 13 Dec 2026 (S5, review 4): a ramp answers the finding "drawn ramp not built" of a door the drawing gives a ramp
+    ramp_answer = e.get("below_ground") and e.get("reached_by") == "ramp" and a.get("solution") == "ramp" \
+        and not e.get("into_air")
+    if (e.get("into_air") or e.get("below_ground") or e.get("onto")) and not ramp_answer:
         raise Rejected(f"fixed: {a['door_id']} is a door into the air, into the ground or onto an outdoor space: no "
                        f"steps or ramp of its own can be set")
     if e.get("solution") == a["solution"] and not (e.get("adjusted_by_ai") or {}):

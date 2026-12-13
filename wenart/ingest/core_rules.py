@@ -1509,7 +1509,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         best = sorted((e for e in usable if not bad(e)),
                       key=lambda e: (not _leads_to_core(b, e, core_of(e.get("level_id"))),
                                      (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                     float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                     max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         if best:
             best[0]["main"] = True
             best[0]["main_reason"] = (f"the main entrance {refused_main.get('door_id')} was refused: "
@@ -1528,7 +1528,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         best = sorted((e for e in usable if not bad(e)),
                       key=lambda e: (not _leads_to_core(b, e, core_of(e.get("level_id"))),
                                      (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                     float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                     max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         if best:
             best[0]["main"] = True
             best[0]["main_reason"] = (f"the main entrance: {best[0].get('door_id')} into "
@@ -1543,7 +1543,7 @@ def fix_entrances(b: dict, next_id, party_by_level: dict, texts_by_level: Option
         better = sorted((e for e in usable if not bad(e)),
                         key=lambda e: (e.get("room_id") not in core_of(e.get("level_id")),
                                        (rooms.get(e.get("room_id")) or {}).get("room_type") not in ("hall", "stair"),
-                                       float(e.get("rise") or 0.0), str(e.get("door_id"))))
+                                       max(0.0, float(e.get("rise") or 0.0)), str(e.get("door_id"))))
         why = (f"{main.get('door_id')} opens into {r.get('id')} '{r.get('label')}' ({r.get('room_type')}): a main "
                f"entrance never opens into a bedroom, a wet room or a kitchen" +
                (" (nor a flat's room in a building with a common core)" if common is not None else ""))

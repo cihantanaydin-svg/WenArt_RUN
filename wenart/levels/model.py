@@ -2371,6 +2371,13 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
         if isinstance(agent, dict) and not rec["into_air"] and not rec["below_ground"] and space is None \
                 and rec["solution"] != "drive":
             _apply_entrance_override(rec, agent, max(rise, 0.0), top, width, params)
+        elif isinstance(agent, dict) and rec["below_ground"] and rec.get("reached_by") == "ramp" \
+                and agent.get("solution") == "ramp" and not rec["into_air"]:
+            # 13 Dec 2026 (S5, review 4): the agent's ramp answers "drawn ramp not built": a ramp for the drop (down to
+            # the door); the build of it comes with the way-down round (the entrance stays ``way_down_unbuilt``)
+            _apply_entrance_override(rec, agent, max(-rise, 0.0), top, width, params)
+            warnings.append(f"levels: S5 {o['id']}: the agent's ramp for the drop of {-rise:.2f} m is recorded; the build of "
+                            f"the ramp from the ground to the threshold is not done yet")
         elif isinstance(agent, dict):
             # 12 Nov 2026 (round-2 review, BP7: a stored override met a door that cannot take one, e.g. a door that
             # became a garage door's drive after a later edit; nothing changes silently)

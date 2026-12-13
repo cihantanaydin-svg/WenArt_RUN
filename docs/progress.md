@@ -13866,8 +13866,10 @@ them: `blender/architect_actions.main_entrance_id` (real11 returned d_L-1_001, t
 its readers `architect_rules` D5, `reading_check/score.py` and `furniture/room_details.intercoms` follow), `blender/facade.py`,
 `blender/door_states.py`, `blender/opening_models.py`, `blender/exterior.py`, `blender/architect.py` (`entrance_rooms`, E1),
 `levels/checks.py` (L7), `ingest/core_rules.py` (the main choice) and `blender/site.py:entrances()`. `entrances()` keeps a below-ground
-entrance with a drawn way down and marks it `way_down_unbuilt: true`: `main_facade` and the paths see it; the steps, thresholds, rails,
-the canopy (`facade.py`) and the exterior checks X3/X4 skip it (nothing of its way down is built). Also: `report/m10.py` writes "below
+entrance with a drawn way down and marks it `way_down_unbuilt: true`: `main_facade` sees it (the paths do not: a door onto a space has no path of its own and the landing under the ground gets no space path,
+so on real11 nothing reaches the main door yet); the steps, thresholds, rails, the canopy (`facade.py`), the paths and the inferred
+forecourt skip it (nothing of its way down is built), each with a warning, and the exterior checks X3/X4 report it as a minor finding
+"its drawn ramp is not built (S5)". Also: `report/m10.py` writes "below
 the ground, reached by a drawn ramp (not built)" (the landing row of a door onto a space too); `reached_by: ramp` is set for every
 below-ground door in `ramp_doors`, with or without a space in front (with the "drawn ramp not built" finding); the signed rise is
 written in the no-space branch too (one convention). Measured: real11 `main_entrance_id`, `facade.main_entrance`,
@@ -13879,3 +13881,13 @@ with 1-2 ground points, where a street door still stays under a drawn mark and h
 
 Lesson (text for lessons add, the coordinator numbers it): "A rule that several modules need is written once in a shared helper
 (`levels.rules`) and every module takes it; a copy of a filter in another module is the next regression."
+
+**Review pass 4 (13 Dec 2026), applied.** (P4-1) A below-ground door with a drawn ramp and no labelled space in front (the new
+`ramp_doors` branch) got an inferred paved forecourt at the ground level (-2.50) laid against its face, 0.5 m up the leaf; the
+forecourt, the path and the steps now skip every `way_down_unbuilt` entrance and log "no steps, path or forecourt at d: its drawn way
+down (ramp) is not built (S5)" (the foot of the drawn ramp is not read yet: the way-down round). (P4-2) X3 and X4 write a minor finding
+instead of skipping it silently; the text above is corrected. (P4-3) `reading_check/sense.py` `no_entrance` takes `entrance_eligible`
+and counts a `reached_by` door as a way in. (P4-4) `levels/edits.py` allows `solution: ramp` for a `reached_by: ramp` door (the
+record carries a ramp for the drop, the build waits for the way-down round; a warning says so); steps stay refused. (P4-5) the
+fallback sorts of `facade.main_entrance` and `core_rules` use `max(0, rise)`. (P4-6) the `room_details.intercoms` case is in the
+consumer test.

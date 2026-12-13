@@ -146,7 +146,7 @@ def main_entrance(building: dict, levels: Sequence[dict]) -> Optional[dict]:
         return None
     order = {lv["id"]: float(lv["elevation"]) for lv in levels}
     rec = next((r for r in recs if r.get("main")), None) or min(recs, key=lambda r: (order[r["level_id"]],
-                                                                                       float(r.get("rise") or 0.0)))
+                                                                                       max(0.0, float(r.get("rise") or 0.0))))
     return next((o for o in building.get("openings") or [] if o.get("id") == rec.get("door_id")), None)
 
 
