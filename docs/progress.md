@@ -13749,7 +13749,7 @@ L0 to L2, M10 terraces no door opens onto, M9; the piers and the glazed shop fro
 round 7 of the reader from these findings (balcony and terrace doors the plans do not draw, the hung counter over a door) and the
 review page of phase 4.
 
-## Structure round S4: a room label is copied from the same room on another storey of the block (13 Dec 2026)
+## Structure round S4: a room label is copied from the same room on another storey of its stack (13 Dec 2026)
 
 **Cause (real19 diagnosis #6).** L1's east flat has no texts: 7 rooms were "unknown" and empty (4 on L0). Four of the L1 rooms equal
 labelled rooms of L3 within 0.03 m (salon 21.75 / 21.78 m2, kitchen 10.69, hall 7.14, shower 1.89). `twins.mirror_labels` copies a name
@@ -13759,7 +13759,7 @@ inside one storey only (about the storey's mirror axis); nothing copied a name b
 `mirror_labels`: a blank room (no `label_raw`, no `label_inferred`) takes the label, type and subtype of the room that carries a text on
 another storey of its block and has (1) the same footprint in the same place of the building frame (intersection over union >= 0.97
 and Hausdorff <= 0.05 m), (2) the same labelled neighbours (at least 75 % of the blank room's labelled neighbours within 0.30 m find a
-neighbour of the same label at the twin; a room with none passes on its footprint), on a storey that is "of the same block": another
+neighbour of the same label at the twin; a room with none passes on its footprint), on a storey that is "of the same stack" (not the sheets' titled block): another
 elevation (a variant of one storey is none) that shares at least 3 rooms of equal footprint, at least 40 % of the smaller storey's
 rooms, with the blank room's storey (storeys that draw other buildings share none). Every storey with a twin votes; the label with more
 than half of the votes wins (nearest twin is the source); no majority: nothing is named and the room is a `needs_review` row
@@ -13793,3 +13793,22 @@ not finish in the 40 min budget on the shared, overloaded machine at either comm
 within 5 cm and 0.97 overlap, same place in the building frame, same labelled neighbours) on another storey of its block, marked
 inferred with the source storey and room; a majority of the storeys decides, no majority is a finding, and what stays unnamed is
 listed in the report. Names are copied across storeys as well as across a storey's mirror halves.
+
+**Review pass 1 (13 Dec 2026), five changes.** (1) One vote per drawing: levels linked by `typical_of` / `base_level_id`, or twins that
+carry one `region_id`, are one vote (`votes[].copies` lists the others), so a typical floor repeated N times no longer outvotes another
+drawn plan (3:1 became the true 1:1, a finding). (2) A strict majority that is not unanimous still names the room but adds a minor
+`needs_review` row and warning `storey_label_split` naming the dissenting storeys, and `level_inference.storey_labels.split`.
+(3) `reading_check`: `storey_label_findings` (RC6 minor, advisory: disagreements and splits) and a section "Room names from other
+storeys" in `inferred_lines` (named with size and source, split votes, disagreements, rooms that stay unknown with their size), so
+the contract's claim is true. (4) The thresholds are `stack_rooms_min` / `stack_share_min` (a stack is storeys that repeat one
+footprint; "block" is the sheets' titled building), and `storey_twin_labels(..., same_block=None)` takes a predicate `same_block(level_a,
+level_b)` that round S1's merge can wire so the twin storey must also be in the built block. (5) An inferred window's reason says
+when the room's type comes from a twin; the schema description of `label_inferred` names `storey_twin`; the module docstring says that
+when the whole flat is blank the footprint alone decides (IoU >= 0.97, Hausdorff <= 0.05 m: the neighbour check only bites where the
+blank room has labelled neighbours); the rule also renames a blank room an earlier rule typed (real14 `r_L4_depo`, typed storage, becomes
+'Asansör' from its twin; its own evidence text is 'ASANSÖR'). Re-measured with the reviewer's `all_readings.py` over the stored
+readings: real14 3 rooms named, real19 4 rooms named (7 unnamed), no disagreement or split anywhere, so no stored reading changes by
+the review fixes; the probes b (3:1 -> 1:1 finding) and c2 (a split row) behave as asked. Tests: 19 in
+`tests/test_roundS4_storey_labels_20261213.py` (6 new), `test_m10_contracts.py`, `test_reading_check_20261102.py`,
+`test_reading_check_wiring_20261105.py`: 59 pass. Lesson text addition: when a whole flat is blank, the footprint alone decides; votes
+count drawings, not levels, and a non-unanimous vote is a minor finding.

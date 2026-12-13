@@ -3059,13 +3059,19 @@ def _building_m10(build: ProjectBuild, project_dir: Path) -> None:
     notes, rec = SL.storey_twin_labels(b["rooms"], b.get("levels"))
     for line in notes:
         build.warn(f"storey label: {line}")
-    if rec["named"] or rec["disagree"] or rec["unnamed"]:
+    if rec["named"] or rec["disagree"] or rec["split"] or rec["unnamed"]:
         b.setdefault("level_inference", {})["storey_labels"] = rec
+    for item in rec["split"]:                  # a majority names the room, the dissenting drawings are never silent
+        b.setdefault("needs_review", []).append({
+            "id": f"storey_label_split:{item['room']}", "kind": "storey_label_split", "severity": "minor", "crop": None,
+            "room_id": item["room"], "level_id": item["level_id"],
+            "reason": f"named '{item['label']}' by a majority of the drawings of its stack; the others say " + ", ".join(
+                f"{v['level_id']} {v['room_id']} '{v['label']}'" for v in item["dissent"]) + ": a storey may be re-purposed"})
     for item in rec["disagree"]:
         b.setdefault("needs_review", []).append({
             "id": f"storey_label:{item['room']}", "kind": "storey_label_disagree", "crop": None, "room_id": item["room"],
             "level_id": item["level_id"],
-            "reason": "the storeys of its block name this room differently: " + ", ".join(
+            "reason": "the storeys of its stack name this room differently: " + ", ".join(
                 f"{v['level_id']} {v['room_id']} '{v['label']}'" for v in item["votes"]) + "; left unnamed"})
     for item in rec["unnamed"]:
         build.warn(f"unnamed room: {item['level_id']}: {item['room']} ({item['area_m2']:g} m2) has no text and no twin on "

@@ -76,8 +76,8 @@ def test_a_storey_that_draws_another_building_names_nothing():
     assert not notes and not rec["named"] and len(rec["unnamed"]) == 5 and all(r.get("label_inferred") is None for r in rooms)
 
 
-def test_one_equal_room_alone_is_no_block():
-    """A storey that shares fewer than ``block_rooms_min`` footprints is another building, whatever one room says."""
+def test_one_equal_room_alone_is_no_stack():
+    """A storey that shares fewer than ``stack_rooms_min`` footprints is another building, whatever one room says."""
     rooms = storey("L1", named=False, skip=("b", "c", "d", "e")) + storey("L2", skip=("b", "c", "d", "e"))
     assert SL.storey_twin_labels(rooms, LEVELS)[1]["named"] == []
 
@@ -152,3 +152,78 @@ def test_the_thresholds_equal_the_defaults_yaml_block():
 def test_the_pipeline_runs_the_rule_after_the_mirror_labels_and_lists_what_stays_unknown():
     src = (ROOT / "wenart" / "ingest" / "pipeline.py").read_text(encoding="utf-8")
     assert src.index("TW.mirror_labels(") < src.index("SL.storey_twin_labels(") and "storey_label_disagree" in src
+
+
+# ----------------------------------------------------------------------------------------------- review pass 1
+def test_a_typical_floor_repeated_casts_one_vote_not_one_per_level():
+    """L1 drawn 'ALPHA', L2 and L4 copies of L1, L5 another drawing 'STUDY': 1 : 1, not 3 : 1 (a finding, nothing named)."""
+    levels = [{"id": f"L{k}", "elevation": 3.0 * k} for k in range(1, 6)]
+    for lv in levels:
+        if lv["id"] in ("L2", "L4"):
+            lv["typical_of"] = "L1"
+    rooms = storey("L1") + storey("L2") + storey("L3", named=False) + storey("L4") + storey("L5")
+    by_id(rooms, "r_L5_a").update(label_raw="STUDY", label="Study", room_type="office")
+    notes, rec = SL.storey_twin_labels(rooms, levels)
+    assert by_id(rooms, "r_L3_a").get("label_inferred") is None
+    assert [d["room"] for d in rec["disagree"]] == ["r_L3_a"]
+    assert [v["level_id"] for v in rec["disagree"][0]["votes"]] == ["L1", "L5"]
+    assert rec["disagree"][0]["votes"][0]["copies"] == ["L2", "L4"]
+
+
+def test_copies_that_carry_one_region_are_one_vote():
+    rooms = storey("L1") + storey("L2") + storey("L3", named=False) + storey("L4")
+    for r in rooms:
+        if r["level_id"] in ("L1", "L2"):
+            r["evidence"] = [{"file": "plan", "region_id": "r4"}]
+    by_id(rooms, "r_L4_a").update(label_raw="STUDY", label="Study", room_type="office")
+    levels = [{"id": f"L{k}", "elevation": 3.0 * k} for k in range(1, 5)]
+    notes, rec = SL.storey_twin_labels(rooms, levels)
+    assert [d["room"] for d in rec["disagree"]] == ["r_L3_a"] and len(rec["disagree"][0]["votes"]) == 2
+
+
+def test_a_majority_that_is_not_unanimous_names_the_room_and_is_a_split_finding():
+    levels = [{"id": f"L{k}", "elevation": 3.0 * k} for k in range(0, 4)]
+    l0, l1, l2, l3 = storey("L0"), storey("L1"), storey("L2"), storey("L3", named=False)
+    by_id(l2, "r_L2_a").update(label_raw="STUDY", label="Study", room_type="office")
+    rooms = l0 + l1 + l2 + l3
+    notes, rec = SL.storey_twin_labels(rooms, levels)
+    assert by_id(rooms, "r_L3_a")["label"] == "Alpha"
+    assert [x["room"] for x in rec["split"]] == ["r_L3_a"] and [v["level_id"] for v in rec["split"][0]["dissent"]] == ["L2"]
+    assert any("storey_label_split" in n for n in notes)
+    assert K.check_storey_labels({"rooms": rooms, "level_inference": {"storey_labels": rec}}) == []
+    # a unanimous vote is no split
+    rooms = storey("L0") + storey("L1") + storey("L3", named=False)
+    assert SL.storey_twin_labels(rooms, levels)[1]["split"] == []
+
+
+def test_the_same_block_hook_keeps_a_storey_that_is_not_in_the_built_block_from_voting():
+    rooms = storey("L1", named=False) + storey("L2")
+    assert SL.storey_twin_labels(copy.deepcopy(rooms), LEVELS, same_block=lambda a, b: False)[1]["named"] == []
+    assert len(SL.storey_twin_labels(rooms, LEVELS, same_block=lambda a, b: True)[1]["named"]) == 5
+
+
+def test_the_self_check_lists_named_split_disagreeing_and_unnamed_rooms():
+    from wenart import reading_check as RC
+
+    levels = [{"id": f"L{k}", "elevation": 3.0 * k} for k in range(0, 4)]
+    l2 = storey("L2")
+    by_id(l2, "r_L2_a").update(label_raw="STUDY", label="Study", room_type="office")
+    rooms = storey("L0") + storey("L1") + l2 + storey("L3", named=False)
+    _notes, rec = SL.storey_twin_labels(rooms, levels)
+    building = {"level_inference": {"storey_labels": rec}, "rooms": rooms}
+    found = RC.storey_label_findings(building)
+    assert [f["check"] for f in found] == ["RC6"] and "re-purposed" in found[0]["message"] and found[0]["severity"] == "minor"
+    lines = "\n".join(RC.inferred_lines({"storey_labels": {"named": [dict(x, area_m2=1.0) for x in rec["named"]], "split": rec["split"],
+                                                         "disagree": [{"room": "r_x", "level_id": "L9", "votes": [{"level_id": "L1", "label": "A"}]}],
+                                                         "unnamed": [{"room": "r_u", "level_id": "L8", "area_m2": 7.5}]}}))
+    assert "Room names from other storeys" in lines and "split vote" in lines and "the storeys disagree" in lines
+    assert "| L8 | r_u | 7.5 | stays unknown" in lines
+
+
+def test_an_inferred_window_says_the_room_type_comes_from_its_twin():
+    from wenart.ingest import completion as CP
+
+    room = {"id": "r1", "label_inferred": {"method": "storey_twin", "of": "r_L3_a", "of_level": "L3"}}
+    o = CP._new_opening("window", "w1", type("L", (), {"lid": "L1", "at": lambda self, w, t: [0.0, 0.0]})(), "wall", 0.5, 1.2, 1.2,
+                        0.9, "outer wall of a living room", room, {"kind": "outer"}, "plan", None, "defaults")
+    assert "type comes from its twin r_L3_a on L3" in o["inference"]["reason"] and o["evidence"][0]["text"] == o["inference"]["reason"]
