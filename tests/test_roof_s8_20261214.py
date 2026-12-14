@@ -552,7 +552,7 @@ def test_no_end_wall_crosses_the_outward_ray_of_a_drawn_opening_whatever_the_set
                          {"id": "od", "level_id": "L1", "type": "door", "wall_id": "s1", "center": [11.0, 10 - sb], "width": 1.0}]
         m = R.roof_model(roof, b)
         solids = [LineString([(x, y) for x, y, _z in r["path"]]).buffer(r["t"] + 0.01) for r in m["end_walls"]]
-        assert solids and all(r["length"] >= R.VAULT_BUILTIN["vault_end_wall_min_len_m"] for r in m["end_walls"]) or sb < 1.0
+        assert solids or sb < 1.0
         for o in b["openings"]:
             outward = -1.0 if o["center"][1] < 5 else 1.0
             ray = LineString([tuple(o["center"]), (o["center"][0], 5.0 + outward * 6.0)])
@@ -1432,24 +1432,91 @@ def test_the_loaders_legacy_mark_is_no_stored_data_the_corpus_ignores_it():
     assert C.digest(C.normalised(building)) == C.digest(C.normalised(C.read_gz(C.building_path("synthetic-44-frame-walls"))))
 
 
-def test_short_end_pieces_and_a_corner_that_closes_nothing_are_skipped_and_listed():
-    """Pass 3, m2: slivers (0.45 m, 0.84 m) and an L of two pieces 0.8 m short of a drawn wall are artefacts."""
+def _sweep_open_length(m, b, floor=10.8, step=0.5):
+    """The reviewer's sweep as geometry (pass 4): at each x along both ends of a vault that spans x, every ``step`` m in height from the
+    floor to the underside at the end line, is a horizontal ray from outside closed by an end wall piece or by a drawn wall of the
+    storey along the end (within the overhang and its thickness, high enough)? Returns ``{end: open length}``; a station on the edge of
+    an open area (a cut-out) is not counted."""
+    from shapely.geometry import LineString, Point, Polygon
+    from wenart.blender import roof as R
+
+    poly = Polygon(m["outline"])
+    x0, y0, x1, y1 = poly.bounds
+    ov = float(m["overhang"])
+    cuts = [Polygon(c["polygon"]) for c in m.get("cutouts") or []]
+    solids = [(LineString([(x, y) for x, y, _z in r["path"]]).buffer(r["t"] / 2.0 + 0.35), r) for r in m["end_walls"]]   # (the pieces start one sample step 0.25 m past a wall end)
+    out = {}
+    for end, ye, inward in (("south", y0, 1.0), ("north", y1, -1.0)):
+        yl = ye + inward * ov
+        open_x = 0.0
+        x = x0 + 0.25
+        while x < x1:
+            if any(c.exterior.distance(Point(x, ye)) < 0.06 for c in cuts) or not R.covers(m, x, yl):
+                x += step
+                continue
+            top = R.underside_z(m, x, yl)
+            if top - floor <= R.VAULT_BUILTIN["vault_end_wall_min_h_m"]:
+                x += step                                                 # the curve's springing: no end wall there (a rule)
+                continue
+            z = floor + 0.25
+            station_open = False
+            while z < top - 0.05:
+                closed = any(sd.contains(Point(x, yl)) and z <= max(p[2] for p in r["path"]) + 0.05 for sd, r in solids)
+                if not closed:
+                    for w in b["walls"]:
+                        if w["level_id"] != "L1":
+                            continue
+                        (ax, ay), (bx, by) = w["start"][:2], w["end"][:2]
+                        if abs(ay - by) < 1e-6 and min(ax, bx) - 0.01 <= x <= max(ax, bx) + 0.01 and abs(ay - yl) <= ov + float(w.get("thickness") or 0.2) \
+                                and floor + float(w["height"]) >= z:
+                            closed = True
+                if not closed:
+                    station_open = True
+                z += step
+            open_x += step if station_open else 0.0
+            x += step
+        out[end] = open_x
+    return out
+
+
+def test_every_span_of_a_vaults_ends_is_closed_by_a_drawn_wall_or_an_end_wall_the_ray_sweep_finds_none_open():
+    """Pass 4, B1: the roof storey's walls close only part of each end; an L of end pieces on the open part touches no wall."""
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building(top_walls=False)                                  # L0 is the wide storey; L1 (the roof's) has partial walls
+    b["walls"] += [{"id": "n0", "level_id": "L1", "start": [11, 10], "end": [17, 10], "thickness": 0.25, "height": 2.7, "exterior": True},
+                   {"id": "s0", "level_id": "L1", "start": [0, 0], "end": [6, 0], "thickness": 0.25, "height": 2.7, "exterior": True}]
+    m = R.roof_model(roof, b)
+    assert {r["kind"] for r in m["end_walls"]} >= {"end"}
+    assert _sweep_open_length(m, b) == {"south": 0.0, "north": 0.0}
+    # no piece of the open spans is dropped, whatever its length (a 0.45 m stub and a short L stay)
+    assert all(not s_["reason"].startswith("shorter") for s_ in m["end_walls_skipped"])
+    # the mutant that drops pieces by length or by their ends opens the sweep
+    run = lambda i, a, c: {"id": f"v{i}", "kind": "end", "path": [(a[0], a[1], 12.0), (c[0], c[1], 12.0)], "t": 0.2,
+                           "length": round(((a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2) ** 0.5, 3)}
+    prm = R.vault_params()
+    skipped: list = []
+    stub = [run(1, (6.2, 10.4), (2.3, 10.4)), run(2, (2.6, 10.8), (2.6, 7.4)), run(3, (2.3, 7.1), (1.8, 7.1))]
+    far = [{"id": "f", "start": [0, 5], "end": [9, 5], "thickness": 0.25, "height": 2.7}]
+    assert R._drop_covered_pieces(stub, far, 10.8, 0.32, prm, skipped) == stub and skipped == []
+
+
+def test_an_end_piece_is_dropped_only_when_a_drawn_wall_covers_it_along_its_whole_length_up_to_the_underside():
+    """Pass 4, B1/S2 (mutant 30): a straight chain that closes a span stays; a half-covered piece stays; a covered one goes."""
     from wenart.blender import roof as R
 
     prm = R.vault_params()
-
-    def run(i, a, b, kind="end"):
-        return {"id": f"vault_end_{i}", "kind": kind, "path": [(a[0], a[1], 12.0), (b[0], b[1], 12.0)], "t": 0.2,
-                "length": round(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5, 3)}
-    runs = [run(1, (0, 0), (0.45, 0)), run(2, (2, 0), (6, 0)),                           # a sliver, a straight stretch
-            run(3, (10, 0), (14, 0)), run(4, (14.5, 0.5), (14.5, 4.0)),                    # an L, loose
-            run(5, (20, 0), (24, 0)), run(6, (24.5, 0.5), (24.5, 4.0))]                    # an L whose end meets a drawn wall
-    walls = [{"id": "w", "start": [24.5, 4.2], "end": [24.5, 9.0], "thickness": 0.25}]
+    run = lambda i, a, c, z=12.0: {"id": f"v{i}", "kind": "end", "path": [(a[0], a[1], z), (c[0], c[1], z)], "t": 0.2,
+                                   "length": round(((a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2) ** 0.5, 3)}
+    wall = {"id": "w", "start": [0, 0.1], "end": [4, 0.1], "thickness": 0.25, "height": 2.7}          # top 13.5 over the floor 10.8
+    runs = [run(1, (0.5, -0.3), (3.5, -0.3)),                         # covered along its length by the wall behind it
+            run(2, (3.5, -0.3), (6.5, -0.3)),                         # half beyond the wall's end: stays
+            run(3, (8, -0.3), (11, -0.3)),                            # a straight chain with a gap, no wall: stays
+            run(4, (0.5, -0.3), (3.5, -0.3), z=14.0)]                 # the wall does not reach its top: stays
     skipped: list = []
-    kept = R._drop_loose_pieces(runs, walls, 0.32, prm, skipped)
-    assert [r["id"] for r in kept] == ["vault_end_2", "vault_end_5", "vault_end_6"]
-    assert {x["id"] for x in skipped} == {"vault_end_1", "vault_end_3", "vault_end_4"} and all(x["reason"] for x in skipped)
-    assert prm["vault_end_wall_min_len_m"] == 1.0
+    kept = R._drop_covered_pieces(runs, [wall], 10.8, 0.32, prm, skipped)
+    assert [r["id"] for r in kept] == ["v2", "v3", "v4"] and [x["id"] for x in skipped] == ["v1"]
+    assert prm["vault_end_cover_behind_m"] == 0.6
 
 
 # ---------------------------------------------------------------------------------------------------- pass 3: S2

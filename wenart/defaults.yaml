@@ -287,8 +287,7 @@ roof:
   vault_notch_margin_m: 0.35       # an open area within the overhang and this much of the outline's edge (a wall's thickness) is a notch
   vault_end_wall_min_run_m: 0.30   # an end wall run shorter than this is a sliver and not built
   vault_raise_wall_min_h_m: 1.80   # a drawn wall this high or higher under the roof is raised to its underside (a railing is not)
-  vault_end_wall_min_len_m: 1.0    # pass 3 (m2): an end wall piece shorter than this is an artefact, not built (listed)
-  vault_end_wall_join_m: 0.25      # ... and so is a corner of pieces (an L) none of whose ends comes this near a drawn wall of the storey
+  vault_end_cover_behind_m: 0.6    # pass 4 (B1): an end piece is dropped only when a drawn wall of the storey stands this far behind it, whole length, up to the underside
   vault_end_confidence: 0.5        # the confidence of an end wall's inference
   roof_block_confidence: 0.4       # the confidence of what the unused section and elevation blocks say about the roof
   roof_block_regular_share: 0.5    # a horizontal line at least this share of the longest one's total length is a storey line of a view
