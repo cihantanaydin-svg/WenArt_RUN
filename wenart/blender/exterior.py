@@ -161,7 +161,7 @@ CLIP_END = 3000.0                                       # beyond the flat ground
 BUILTIN = {
     "min_offset_deg": 45.0, "sunlit_min_share": 0.5, "shaded_views_max": 0, "view_apart_deg": 30.0,
     "corner_lens_mm": 35.0, "corner_lens_range_mm": [32.0, 40.0], "corner_angles_deg": [30.0, 15.0],
-    "shadow_skip": ["tree", "plot_wall", "hedge", "ground"], "normal_eps_m": 0.05,
+    "shadow_skip": ["tree", "plot_wall", "neighbour_fence", "hedge", "ground"], "normal_eps_m": 0.05,
     "sun_to_main_facade_deg": 45.0,
 }
 # Merge round M2 (13 Dec 2026, finding 8 of the combined review): three sun angles serve three purposes. ``sun_to_main_facade_deg`` (45)
@@ -210,7 +210,8 @@ KIND = "exterior"
 
 LABELS = {"nothing": 0, "building": 1, "plot_wall": 2, "tree": 3, "ground": 4, "copy": 5,    # copy: 11 Oct 2026
           "hedge": 6,                                                                           # hedge: Milestone 13
-          "neighbour": 7}              # 2 Nov 2026: the neighbouring houses (site.neighbour_houses)
+          "neighbour": 7,              # 2 Nov 2026: the neighbouring houses (site.neighbour_houses)
+          "neighbour_fence": 8}        # 14 Dec 2026 (looks round L6): a neighbour's fence piece or gate (it was a plot_wall)
 
 
 # --------------------------------------------------------------------------
@@ -271,9 +272,7 @@ def build_finish_slugs(style: Optional[dict] = None) -> list[tuple[str, str]]:
     rows += [(slug, f"kit_{kind}") for kind, (slug, _colour, _why) in FA.KIT_LOOKS.items()]
     rows += [(slug, f"build_{name}") for name, (slug, _colour, _why) in BUILD_LOOKS.items()]
     # 2 Nov 2026: the neighbouring houses' plaster, roofs and panes (site.NEIGHBOUR_HOUSES)
-    nh = S.NEIGHBOUR_HOUSES
-    rows += [(nh["facade"], "neighbour_facade")] + [(slug, "neighbour_roof") for slug in nh["roofs"]]
-    rows += [(nh["flat_roof"], "neighbour_flat_roof"), (nh["window"], "neighbour_window")]
+    rows += S.neighbour_house_slugs()      # looks round L6: the cladding, roofs, windows, doors, plinth and trim of every type
     out, seen = [], set()
     for slug, part in rows:
         if slug and slug not in seen:
@@ -716,8 +715,8 @@ def build_model(building: dict, levels: Sequence[dict], roof_model: Optional[dic
         # 2 Nov 2026: the neighbouring houses (site.neighbour_houses) block the view like another building and no
         # camera stands in one (their panes are no obstacle of their own)
         for h in (site_plan.get("neighbour_houses") or {}).get("houses") or []:
-            v, f, slots = S.neighbour_house_parts(h)
-            m.add_mesh(v, [face for face, slot in zip(f, slots) if slot != "window"], "neighbour")
+            v, f, slots = S.neighbour_house_shell(h)           # looks round L6: the plain massing (cheap ray casts)
+            m.add_mesh(v, f, "neighbour")
             m.neighbour_prisms.append(([tuple(p) for p in h["footprint"]], float(h["base_z"]), float(h["top_z"])))
         # 13 Dec 2026 (looks round L3, review pass 2 B1): the neighbours' fenced plots. The fence is an obstacle of its own
         # (a closed wall of the fence's height: the boards' gaps are ignored, as for the hedge) and no eye-level camera stands
@@ -729,7 +728,7 @@ def build_model(building: dict, levels: Sequence[dict], roof_model: Optional[dic
                 wall = {"start": seg["start"], "end": seg["end"], "thickness": S.FENCE["post"],
                         "height": {"value": S.FENCE["height_m"], "method": "assumed"}}
                 v, f, info = S.plot_wall_parts(wall, m.terrain)
-                m.add_mesh(v, f, "plot_wall")
+                m.add_mesh(v, f, "neighbour_fence")
                 m.neighbour_fences.append((tuple(seg["start"]), tuple(seg["end"])))
                 m.walls.append((tuple(seg["start"]), tuple(seg["end"]), S.FENCE["post"] / 2.0, info["z_range"][1]))
         for item in site_plan["trees"]:
@@ -1028,7 +1027,7 @@ def view_check(model: ExteriorModel, position, target, lens: float, shift_y: flo
     a, b = camsearch.ray_grid(RAY_GRID, lens_mm=lens, sensor_mm=SENSOR_MM, resolution=RESOLUTION, shift_y=shift_y)
     dirs = camsearch.camera_directions(position, target, a, b)
     labels, _t, tops = model.cast(position, dirs, want_tops=True)
-    clear, _ = model.cast(position, dirs, skip=("plot_wall", "tree", "copy", "hedge", "neighbour"))
+    clear, _ = model.cast(position, dirs, skip=("plot_wall", "tree", "copy", "hedge", "neighbour_fence", "neighbour"))
     building = labels == LABELS["building"]
     reach = clear == LABELS["building"]
     cam_z = float(position[2])

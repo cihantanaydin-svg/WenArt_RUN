@@ -2212,8 +2212,9 @@ def prepare_once(building_all: dict, variant: str = "base", brief: dict | None =
         out["site_options"] = O.site_options(building_all, out["brief"]["site_options.front_court"]["value"])
         if agent is not None and O.exterior_of(building_all).get("site"):
             out["overrides_applied"]["site"] = {k: v for k, v in out["site_options"]["source"].items() if v == "agent"}
+        # looks round L6: the neighbouring houses take the style family's colours, roofs and windows
         out["site"] = S.site_plan(vb, vb["levels"], out["ground_outline"], mode, outlines=out["outlines"],
-                                  options=out["site_options"])
+                                  options=dict(out["site_options"], style_family=style_family))
         # 28 Oct 2026 (wenart/blender/grading.py): the site's floors by the style family and its walls in the house's
         # base stone (build_site and the model review's M13 read them)
         from wenart.blender import grading as GR

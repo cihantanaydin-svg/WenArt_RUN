@@ -362,7 +362,7 @@ exterior_sun:
   corner_lens_mm: 35.0             # the eye-level 3/4 (corner) views take this lens (the near corner no longer looms); 26 mm only where the step back is blocked
   corner_lens_range_mm: [32.0, 40.0]   # the lens range of an eye-level 3/4 view (an agent's camera may use it too)
   corner_angles_deg: [30.0, 15.0]  # the angles off a facade a corner view tries: the first is the default; a slot with no sunlit view tries the others (nearer square on to the lit facade) before another corner
-  shadow_skip: [tree, plot_wall, hedge, ground]   # model labels that cast no shadow in the sunlit share (foliage is porous, the ground lies under the face)
+  shadow_skip: [tree, plot_wall, neighbour_fence, hedge, ground]   # model labels that cast no shadow in the sunlit share (foliage is porous, the ground lies under the face)
   normal_eps_m: 0.05               # a shadow ray starts this far off the face
   sun_to_main_facade_deg: 45.0     # no north arrow: the sun this far off the main facade's normal (build.sun_from_main_facade), so the facade the views show is lit
 
@@ -385,12 +385,98 @@ inferred_street:
   elevation_lens_min_mm: 16.0      # a drawn elevation's view is never framed with a lens shorter than this (the camera policy's floor): a farther place that fits is taken, else the lens is kept and the view cropped (a finding)
   neighbour_plot_top_m: 3.0        # no eye-level exterior camera stands in a neighbouring plot below this height over its ground
 
-# Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
-# note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
-# different places in the SHEET frame (a copy is BUILTIN as ``SITE_NOTE`` in wenart/sheets/classify.py; tests/test_mergeM2_20261213.py
-# pins the two). ``min_regions``: how many plan regions must show it (the built block's ignored copies count, merge round M2);
-# ``spread_m``: how far apart its building-frame points may lie; ``sheet_same_m``: how far apart its sheet points may lie to count as
-# one place (a stamp); ``reach_m``: how far from the building's outline it may lie to be a street beside the plot.
+# Looks round L6 (14 Dec 2026): the neighbouring houses are built like houses (wenart/blender/site.py; a copy is NEIGHBOUR_HOUSES there:
+# Blender's Python has no PyYAML; tests/test_looksL6_neighbours_20261214.py pins the two). Three typical types; the type follows the
+# storeys and the storeys follow OUR building (a four-storey block: neighbours of 2 to 5); the cladding, colours and roofs follow the
+# climate and the style family; every opening has a reveal, a frame, glass, a sill and a lintel, the door a frame, a canopy and a step.
+neighbour_houses:
+  "on": true
+  front_m: 5.0
+  side_m: 3.0
+  rear_m: 4.0
+  width_share: 0.5
+  depth_share: 0.4
+  shrink: [1.0, 0.85, 0.0]
+  storey_m: 2.9
+  plinth_m: 0.3
+  sink_m: 0.3
+  eave_m: 0.4
+  roof_t_m: 0.2
+  parapet_w_m: 0.25
+  clear_m: 2.0
+  tree_clear_m: 0.5
+  storeys_max: 6
+  storey_stride: 5
+  storey_offset: 2
+  flat_roof: "concrete_exposed"
+  doors: ["wood_oak_natural", "aluminium_anthracite", "wood_oak_smoked"]
+  plinth: "concrete_exposed"
+  chimney: "brick_red"
+  reveal_m: 0.2
+  frame_w_m: 0.06
+  frame_d_m: 0.07
+  mullion_over_m: 1.1
+  sill_proud_m: 0.07
+  sill_t_m: 0.05
+  sill_ears_m: 0.06
+  lintel_h_m: 0.12
+  lintel_ears_m: 0.08
+  lintel_proud_m: 0.025
+  plinth_proud_m: 0.03
+  door_m: [1.0, 2.1]
+  door_set_m: 0.12
+  door_gap_m: 0.3
+  canopy_m: [1.8, 0.9, 0.08]
+  canopy_gap_m: 0.25
+  step_m: [1.6, 0.9]
+  fascia_h_m: 0.18
+  fascia_t_m: 0.03
+  ridge_cap_m: [0.3, 0.1]
+  coping_proud_m: 0.04
+  coping_t_m: 0.05
+  chimney_m: [0.55, 0.55, 0.9]
+  chimney_cap_m: [0.7, 0.06]
+  stair_head_m: [3.0, 3.2, 2.6]
+  gable_t_m: 0.25
+  types:
+    detached: {"label": "detached house", "storeys": [1, 2], "width_m": [8.0, 12.0], "depth_m": [7.0, 10.0], "roofs": ["gable", "gable", "flat"], "pitch_deg": 35.0, "parapet_m": 0.4, "window_m": [1.2, 1.4], "window_pitch_m": 3.2, "sill_m": 0.9, "chimney": true, "stair_head": false}
+    block_two: {"label": "two-storey block", "storeys": [2, 2], "width_m": [12.0, 18.0], "depth_m": [9.0, 12.0], "roofs": ["gable", "flat"], "pitch_deg": 22.0, "parapet_m": 0.5, "window_m": [1.2, 1.4], "window_pitch_m": 3.0, "sill_m": 0.9, "chimney": false, "stair_head": false}
+    apartment: {"label": "apartment block", "storeys": [3, 6], "width_m": [14.0, 24.0], "depth_m": [11.0, 15.0], "roofs": ["flat"], "pitch_deg": 0.0, "parapet_m": 0.6, "window_m": [1.5, 1.5], "window_pitch_m": 3.0, "sill_m": 0.9, "chimney": false, "stair_head": true}
+  facades:
+    "temperate": ["render", "render", "render", "brick_white", "brick_grey"]
+    "mediterranean": ["render"]
+  palettes:
+    "default": ["off white", "greige", "light grey", "ivory", "white"]
+    "modern": ["off white", "greige", "light grey", "ivory", "white"]
+    "modern minimal": ["white", "off white", "light grey", "greige"]
+    "minimal": ["white", "off white", "light grey", "greige"]
+    "scandinavian": ["white", "off white", "greige", "light grey"]
+    "japandi": ["off white", "greige", "ivory", "light grey"]
+    "industrial": ["light grey", "grey", "greige", "off white", "taupe"]
+    "mediterranean": ["cream", "ivory", "sand", "off white", "beige"]
+    "classic": ["ivory", "cream", "off white", "greige", "beige"]
+    "rustic": ["cream", "beige", "sand", "off white", "greige"]
+  roofs:
+    "temperate": ["clay_tiles", "concrete_tiles", "slate"]
+    "mediterranean": ["clay_tiles"]
+  family_roofs:
+    "modern": ["concrete_tiles", "standing_seam", "slate"]
+    "modern minimal": ["standing_seam", "concrete_tiles", "slate"]
+    "minimal": ["standing_seam", "concrete_tiles", "slate"]
+    "scandinavian": ["slate", "standing_seam", "concrete_tiles"]
+    "japandi": ["slate", "concrete_tiles"]
+    "industrial": ["standing_seam", "concrete_tiles"]
+    "classic": ["clay_tiles", "slate"]
+    "rustic": ["clay_tiles"]
+    "mediterranean": ["clay_tiles"]
+  windows:
+    "default": "aluminium_anthracite"
+    "classic": "pvc_white"
+    "rustic": "pvc_white"
+    "mediterranean": "pvc_white"
+    "scandinavian": "pvc_white"
+  trim: {"material": "render", "colour": "white"}
+
 site_note:
   min_regions: 2
   spread_m: 2.0
