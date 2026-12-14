@@ -4846,7 +4846,7 @@ NEIGHBOUR_HOUSES = {
     "window_back": {"material": "lacquer_dark", "colour": None},
     "reveal_m": 0.2, "frame_w_m": 0.06, "frame_d_m": 0.07, "mullion_over_m": 1.1,
     "sill_proud_m": 0.07, "sill_t_m": 0.05, "sill_ears_m": 0.06, "lintel_h_m": 0.12, "lintel_ears_m": 0.08,
-    "lintel_proud_m": 0.025, "plinth_proud_m": 0.03, "door_m": [1.0, 2.1], "door_set_m": 0.12,
+    "lintel_proud_m": 0.025, "plinth_proud_m": 0.03, "plinth_inset_m": 0.01, "door_m": [1.0, 2.1], "door_set_m": 0.12,
     "door_gap_m": 0.3, "canopy_m": [1.8, 0.9, 0.08], "canopy_gap_m": 0.25, "step_m": [1.6, 0.9],
     "fascia_h_m": 0.18, "fascia_t_m": 0.03, "ridge_cap_m": [0.3, 0.1], "coping_proud_m": 0.04, "coping_t_m": 0.05,
     "chimney_m": [0.55, 0.55, 0.9], "chimney_cap_m": [0.7, 0.06], "stair_head_m": [3.0, 3.2, 2.6], "gable_t_m": 0.25,
@@ -5279,7 +5279,8 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
             quad([W(a0, z0, 0.0), W(a0, z0, -reveal), W(a0, z1, -reveal), W(a0, z1, 0.0)], e3, "facade")      # jambs
             quad([W(a1, z0, 0.0), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a1, z1, 0.0)], (-e[0], -e[1], 0.0), "facade")
             quad([W(a0, z1, 0.0), W(a1, z1, 0.0), W(a1, z1, -reveal), W(a0, z1, -reveal)], (0.0, 0.0, -1.0), "facade")
-            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z0, 0.0), W(a0, z0, 0.0)], (0.0, 0.0, 1.0), "facade")
+            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z0, 0.0), W(a0, z0, 0.0)], (0.0, 0.0, 1.0),
+                 "plinth" if op["kind"] == "door" else "facade")                            # the door's threshold: the plinth look
             quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a0, z1, -reveal)], m3, "window_back")  # the dark room behind
             lintel = [a0 - float(c["lintel_ears_m"]), a1 + float(c["lintel_ears_m"])]
             box(lintel[0], lintel[1], 0.0, float(c["lintel_proud_m"]), z1, z1 + float(c["lintel_h_m"]), "trim")
@@ -5308,10 +5309,15 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
                 box(mid - cw / 2, mid + cw / 2, 0.0, cdp, zc, zc + ct, "trim")
                 sw, sdp = (float(v) for v in c["step_m"])
                 box(mid - sw / 2, mid + sw / 2, 0.0, sdp, base, z0, "plinth")
-    # the plinth round the foot, the floor and the top cap that close the skin
-    pp = float(c["plinth_proud_m"])
-    add(geom2d.prism([world(-w / 2 - pp, -pp), world(w / 2 + pp, -pp), world(w / 2 + pp, d + pp), world(-w / 2 - pp, d + pp)],
-                     base, plinth_top), "plinth")
+    # the plinth: four strips outside the walls (``plinth_proud_m`` thick, ``plinth_inset_m`` into the wall line so no face
+    # lies on a wall quad; none stands inside the footprint, so the door's threshold is no coplanar pair), then the floor and
+    # the top cap that close the skin
+    pp, pi = float(c["plinth_proud_m"]), float(c["plinth_inset_m"])
+    for strip in ([(-w / 2 - pp, -pp), (w / 2 + pp, -pp), (w / 2 + pp, pi), (-w / 2 - pp, pi)],
+                  [(-w / 2 - pp, d - pi), (w / 2 + pp, d - pi), (w / 2 + pp, d + pp), (-w / 2 - pp, d + pp)],
+                  [(-w / 2 - pp, pi), (-w / 2 + pi, pi), (-w / 2 + pi, d - pi), (-w / 2 - pp, d - pi)],
+                  [(w / 2 - pi, pi), (w / 2 + pp, pi), (w / 2 + pp, d - pi), (w / 2 - pi, d - pi)]):
+        add(geom2d.prism([world(s_, t_) for s_, t_ in strip], base, plinth_top), "plinth")
     rect3 = [world(-w / 2, 0.0), world(w / 2, 0.0), world(w / 2, d), world(-w / 2, d)]
     add(([(x, y, base) for x, y in reversed(rect3)], [[0, 1, 2, 3]]), "facade")
     add(([(x, y, eave) for x, y in rect3], [[0, 1, 2, 3]]), "roof" if house["roof"] == "gable" else "flat_roof")

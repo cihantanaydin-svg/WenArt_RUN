@@ -424,6 +424,7 @@ neighbour_houses:
   lintel_ears_m: 0.08
   lintel_proud_m: 0.025
   plinth_proud_m: 0.03
+  plinth_inset_m: 0.01
   door_m: [1.0, 2.1]
   door_set_m: 0.12
   door_gap_m: 0.3

@@ -132,7 +132,7 @@ def test_openings_are_real_windows_with_reveal_frame_glass_sill_and_lintel():
         assert slots.count("window_back") == len(ops)                    # one dark back in every reveal (windows and the door)
         assert slots.count("window") >= 24 * len(windows)               # the frame bars (4-5 boxes of 6 faces)
         assert slots.count("trim") >= 12 * len(windows)                 # a sill and a lintel (2 boxes of 6 faces) each
-        assert slots.count("door") == 6 and slots.count("plinth") == 12      # the leaf; the plinth band and the step
+        assert slots.count("door") == 6 and slots.count("plinth") == 4 * 6 + 6 + 1   # the leaf; four strips, the step, the threshold face
         # the glass stands in the reveal: behind the wall plane by reveal - frame_d/2, on the front wall
         u, n, o = (np.asarray(h["axes"][k]) for k in ("u", "n", "origin"))
         depth_in = []
@@ -295,3 +295,27 @@ def test_the_dark_back_behind_the_glass_is_never_the_white_frame_look():
         assert slot_looks["window"]["material"] == "pvc_white" and slot_looks["window_back"]["material"] == "lacquer_dark"
         assert set(slots) - {"glass"} <= set(slot_looks)                  # every slot of the parts has a look
     assert ("lacquer_dark", "neighbour_window_back") in S.neighbour_house_slugs()
+
+
+def test_the_plinth_is_four_strips_outside_the_walls_and_no_face_lies_in_the_door_reveal_floor():
+    """Review 1 of round L6: the plinth prism's top covered the footprint and was coplanar with the door's reveal floor."""
+    c = S.NEIGHBOUR_HOUSES
+    h = _street(4)["houses"][0]
+    v, f, slots = S.neighbour_house_parts(h)
+    world_pts = np.asarray([(x, y) for x, y, _z in v])
+    u, n, o = (np.asarray(h["axes"][k]) for k in ("u", "n", "origin"))
+    top = h["ground_z"] + c["plinth_m"]
+    for face, slot in zip(f, slots):
+        zs = [v[i][2] for i in face]
+        if slot != "plinth" or max(zs) - min(zs) > 1e-9 or abs(zs[0] - top) > 1e-9:
+            continue
+        k = c["plinth_inset_m"] + 1e-6                   # a strip reaches plinth_inset_m into the wall line, no more
+        inside = [abs(float((world_pts[i] - o) @ u)) < h["width_m"] / 2 - k and
+                  k < float((world_pts[i] - o) @ n) < h["depth_m"] - k for i in face]
+        if any(inside):                                 # only the door's threshold lies in the wall's depth, and no wider than the door
+            assert len(face) == 4
+            ss = [float((world_pts[i] - o) @ u) for i in face]
+            assert max(ss) - min(ss) == pytest.approx(c["door_m"][0])
+    door = [op for op in S.neighbour_house_openings(h) if op["kind"] == "door"][0]
+    floors = [face for face, slot in zip(f, slots) if all(abs(v[i][2] - door["z0"]) < 1e-9 for i in face) and slot == "facade"]
+    assert floors == []                                 # the door's reveal floor is the plinth look, nothing coplanar of another look
