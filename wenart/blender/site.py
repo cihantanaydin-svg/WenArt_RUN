@@ -7097,8 +7097,36 @@ def backdrop_faces(inner: Sequence[Sequence[float]], terrain: dict, outer_reach:
 # 2 Nov 2026 (house-score item 5; the judge on real04's balcony view: "the background beyond the balcony is a flat grey
 # void with lollipop trees"): density 0.0009 -> 0.0003 (optical depth over the reach about 1 -> 0.36): the horizon keeps
 # a light aerial perspective instead of a white-grey band
+# 14 Dec 2026 (looks round L5: "trees to infinity with no aerial perspective, a hard green horizon line"): the density
+# follows a NAMED transmittance over the reach (``AERIAL["reach_transmittance"]``: 0.55 = a far tree keeps 55 % of its
+# contrast, optical depth 0.6) instead of a bare number: 0.0003 (T 0.70) left the far ground and the far trees as crisp
+# as the near ones; 0.0009 (T 0.34) gave the white-grey band of 2 Nov under a grey sky. With the clear sky of round L5
+# (a pale blue horizon) the middle value reads as depth, not as a band.
+AERIAL = {
+    "reach_transmittance": 0.55,    # the share of a far object's light that crosses the whole haze reach (density = -ln T / reach)
+    "far_camera_factor": 6.0,       # the far ring starts at least this x the farthest exterior camera distance (clear_m) ...
+    "far_max_reach_share": 0.9,     # ... and at most this share of the haze reach (beyond it the haze is as thick as it gets)
+    "far_min_angle_deg": 1.4,       # a far tree is at least this tall seen from the building's centre (it breaks the horizon line)
+    "far_height_spread": 1.6,       # the far ring's tallest trees are this x its shortest
+    "far_rows": 2,                  # rows of the far ring (a broken line two trees deep, never a single picket row)
+    "far_row_m": 45.0,              # distance between its rows
+    "far_pitch_m": 24.0,            # distance between two trees of a group
+    "far_cluster": (4, 9),          # trees per group
+    "far_gap": (3, 7),              # empty places between two groups (open fields keep the sky in view)
+    "edge_margin_m": 60.0,          # the ground (flat: HORIZON_M or more) extends this far beyond the far ring's outer row
+    "max_reach_m": 1500.0,          # the ground's reach never exceeds this (the backdrop ring and the haze stay inside the clip distance)
+}
+
+
+def haze_density(transmittance: float, reach_m: float) -> float:
+    """The Volume Scatter density that leaves ``transmittance`` of the light across ``reach_m`` (pure; Beer-Lambert:
+    ``T = exp(-density x reach)``)."""
+    t = min(max(float(transmittance), 0.01), 0.999)
+    return -math.log(t) / max(1.0, float(reach_m))
+
+
 HAZE = {"reach_m": 1200.0, "below_m": 50.0, "above_m": 250.0, "hole_above_m": 80.0, "hole_below_m": 5.0,
-        "density": 0.0003, "anisotropy": 0.3, "colour": (0.78, 0.84, 0.92)}
+        "density": haze_density(AERIAL["reach_transmittance"], 1200.0), "anisotropy": 0.3, "colour": (0.78, 0.84, 0.92)}
 # Fix round part 3 (17 Oct 2026): the haze object's reserved pass index (Blender's ``Object.pass_index`` maximum; the
 # build's indices count up from 1), recorded in its manifest entry. Cycles writes the haze shell into the depth and
 # index passes on a random half of the rays that cross it (bpy 5.2.2: real02's terrace and ext_2 at 16 and 128 spp),
@@ -7295,6 +7323,42 @@ def _rect_walk(cx: float, cy: float, hx: float, hy: float, s: float) -> tuple[tu
     return edges[0][0], edges[0][3]
 
 
+def far_ring_spec(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[dict] = None) -> dict:
+    """The far ring of the horizon context, sized from the camera distance (pure; looks round L5): ``{"from_m", "rows",
+    "row_m", "pitch_m", "cluster", "gap", "height_m", "angle_deg", "reason"}``.
+
+    The ring starts ``far_camera_factor`` x ``clear_m`` (the farthest exterior camera from the building's centre) out,
+    kept between the static ring's ``from_m`` and ``far_max_reach_share`` of the haze reach: far enough that the
+    haze fades it (aerial perspective), near enough to be seen. Its trees are at least ``far_min_angle_deg`` tall
+    seen from the building's centre along a side, even in the outer row and with the jitter (``farthest`` x tan), so
+    even the shortest one rises above the flat ground's horizon line, and at most ``far_height_spread`` x that. Rows, pitch, groups and gaps are the ``AERIAL`` ``far_*`` values."""
+    a = dict(AERIAL, **(aerial or {}))
+    base = dict(HORIZON_CONTEXT, **(cfg or {}))
+    static = [r for r in base["rings"] if r["name"] == "far"][0]
+    top = float(a["far_max_reach_share"]) * HAZE["reach_m"]
+    start = min(top, max(float(static.get("from_m") or 0.0), float(a["far_camera_factor"]) * float(clear_m)))
+    farthest = start + (int(a["far_rows"]) - 1) * float(a["far_row_m"]) + float(static.get("jitter_m", 8.0))
+    lo = farthest * math.tan(math.radians(float(a["far_min_angle_deg"])))
+    hi = lo * float(a["far_height_spread"])
+    return {"name": "far", "from_m": round(start, 3), "rows": int(a["far_rows"]), "row_m": float(a["far_row_m"]),
+            "pitch_m": float(a["far_pitch_m"]), "cluster": tuple(a["far_cluster"]), "gap": tuple(a["far_gap"]),
+            "height_m": (round(lo, 3), round(hi, 3)), "jitter_m": float(static.get("jitter_m", 8.0)),
+            "angle_deg": float(a["far_min_angle_deg"]),
+            "reason": (f"far tree line {start:.0f} m out ({float(a['far_camera_factor']):.0f} x the cameras' {clear_m:.0f} m, "
+                       f"inside {a['far_max_reach_share']:.0%} of the haze reach), trees {lo:.0f}-{hi:.0f} m "
+                       f"(at least {a['far_min_angle_deg']} deg tall from the centre: they break the horizon line)")}
+
+
+def horizon_reach_m(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[dict] = None) -> float:
+    """How far a flat ground reaches (pure; looks round L5): ``HORIZON_M`` or, where the far tree line stands farther
+    out, its outer row plus ``edge_margin_m`` (the trees stand on the ground, the ground's edge and the backdrop ring
+    lie beyond them), never more than ``max_reach_m``."""
+    a = dict(AERIAL, **(aerial or {}))
+    ring = far_ring_spec(clear_m, cfg, a)
+    outer = ring["from_m"] + (ring["rows"] - 1) * ring["row_m"]
+    return round(min(float(a["max_reach_m"]), max(HORIZON_M, outer + float(a["edge_margin_m"]))), 3)
+
+
 def horizon_context(outline: Sequence[Sequence[float]], near_extent: Sequence[Sequence[float]], terrain: dict,
                     climate: str = "temperate", height_m: float = 8.0, cfg: Optional[dict] = None) -> dict:
     """The distant context at the horizon (pure; 26 Oct 2026, the comment above): ``{"trees": [{"center", "z",
@@ -7315,6 +7379,11 @@ def horizon_context(outline: Sequence[Sequence[float]], near_extent: Sequence[Se
     nx0, ny0, nx1, ny1 = G.bbox([tuple(p[:2]) for p in near_extent]) if near_extent else (x0, y0, x1, y1)
     half = (max(cx - nx0, nx1 - cx, clear - c["gap_m"]) + c["gap_m"],
             max(cy - ny0, ny1 - cy, clear - c["gap_m"]) + c["gap_m"])
+    far = None
+    if not (cfg or {}).get("rings"):
+        # 14 Dec 2026 (looks round L5): the far ring is sized from the camera distance (``far_ring_spec``)
+        far = far_ring_spec(clear, c)
+        c["rings"] = tuple(far if r["name"] == "far" else r for r in c["rings"])
     palette = CONTEXT_SPECIES.get(climate) or CONTEXT_SPECIES["temperate"]
     names = [n for n, _w in palette]
     weights = [w for _n, w in palette]
@@ -7360,13 +7429,14 @@ def horizon_context(outline: Sequence[Sequence[float]], near_extent: Sequence[Se
     for t in trees:
         species[t["species"]] = species.get(t["species"], 0) + 1
     return {"trees": trees, "rings": rings, "clear_m": clear, "centre": [round(cx, 3), round(cy, 3)],
-            "species": species, "count": len(trees), "climate": climate, "inferred": True,
+            "species": species, "count": len(trees), "climate": climate, "inferred": True, "far_ring": far,
             "reason": (f"no context drawn: {len(trees)} trees of the {climate} climate ("
                        + ", ".join(f"{k} {v}" for k, v in sorted(species.items(), key=lambda kv: (-kv[1], kv[0])))
                        + f"; species inferred) in groups around the site, "
                        f"{rings[0]['half_m'][0]:.0f}-{rings[-1]['outer_half_m'][0]:.0f} m from the building's centre "
                        f"(the exterior cameras stand within {clear:.0f} m), with open fields between them so the "
-                       f"horizon stays in view (inferred context)")}
+                       f"horizon stays in view (inferred context); "
+                       + (far["reason"] if far else "far ring as configured"))}
 
 
 def _context_crown(center, rx: float, rz: float, shape: str, seed: int, segments: int, rings: int,
@@ -7960,7 +8030,14 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         terrain = terrain_model(building, outline, default_z, overrides=doors)
     plot, plot_src = plot_polygon(building) if mode == "full" else ([], "none")
     # Flat ground reaches the horizon (HORIZON_M); a sloped one keeps MARGIN_M.
-    extent = ground_extent(outline, plot, HORIZON_M if is_flat(terrain) else MARGIN_M)
+    # 14 Dec 2026 (looks round L5): the flat ground reaches the far tree line (sized from the cameras' distance) and a margin
+    # beyond it, never less than HORIZON_M
+    from wenart.blender import copies as _CP0
+
+    reach_m = horizon_reach_m(context_clear_radius(
+        list(outline) + [p for fp in _CP0.footprints(building) for p in fp], building_height(levels, default_z))) \
+        if len(outline) >= 3 else HORIZON_M
+    extent = ground_extent(outline, plot, reach_m if is_flat(terrain) else MARGIN_M)
     # 30 Oct 2026 (lesson UL162): a drive that ends at the lawn runs on to the plot's edge (its own area grows, so the
     # platforms, kerbs and paths all see it) and joins a street outside the plot
     roads = {"areas": [], "links": [], "dead_ends": []}
@@ -8244,7 +8321,7 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         context = clear_context_for_houses(context, houses["houses"])     # 2 Nov 2026: no tree through a house
         assumed.append({"field": "context", "value": context["count"], "reason": context["reason"]})
     return {"mode": mode, "terrain": terrain, "outline": geom2d.ccw(outline), "plot": plot, "plot_source": plot_src,
-            "extent": extent, "wells": wells, "plot_walls": plot_walls, "areas": areas, "trees": trees,
+            "extent": extent, "horizon_m": reach_m, "wells": wells, "plot_walls": plot_walls, "areas": areas, "trees": trees,
             "not_built": not_built, "assumed": assumed, "warnings": warnings, "ground_is_grass": ground_is_grass,
             "inferred": inferred, "copy_holes": copy_holes, "pools": pools, "hedges": hedges, "platforms": pfs,
             "climate": climate, "levers": levers, "near_extent": near_extent, "species": species, "context": context,
@@ -8638,7 +8715,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
             summary["warnings"].append(f"neighbouring houses not built: {summary['neighbour_houses']['error']}")
     outer_rect = list(plan["extent"])
     if not is_flat(terrain):                     # 11 Oct 2026 (real04): a sloped ground reaches the horizon too
-        sv, sf = skirt_faces(plan["extent"], terrain)
+        sv, sf = skirt_faces(plan["extent"], terrain, plan.get("horizon_m") or HORIZON_M)
         ob = common.new_mesh_object("ground_skirt", sv, sf, collection=collection, wenart_id="ground_skirt",
                                     kind="terrain", status="assumed", materials=[ground_mat])
         ob.pass_index = TERRAIN_PASS_INDEX             # looks round L1: only the terrain can be a lawn bank
@@ -8647,8 +8724,8 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
                                      "level there"}, "look_source": ground_look.get("source")})
         x0, y0 = min(p[0] for p in plan["extent"]), min(p[1] for p in plan["extent"])
         x1, y1 = max(p[0] for p in plan["extent"]), max(p[1] for p in plan["extent"])
-        outer_rect = [(x0 - HORIZON_M, y0 - HORIZON_M), (x1 + HORIZON_M, y0 - HORIZON_M),
-                      (x1 + HORIZON_M, y1 + HORIZON_M), (x0 - HORIZON_M, y1 + HORIZON_M)]
+        hm = plan.get("horizon_m") or HORIZON_M
+        outer_rect = [(x0 - hm, y0 - hm), (x1 + hm, y0 - hm), (x1 + hm, y1 + hm), (x0 - hm, y1 + hm)]
     if levers.get("sky"):
         bv, bf = backdrop_faces(outer_rect, terrain)
         ob = common.new_mesh_object("ground_backdrop", bv, bf, collection=collection, wenart_id="ground_backdrop",
@@ -8672,7 +8749,8 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
               {"site_part": "haze", "pass_index": HAZE_PASS_INDEX,       # fix round part 3: the reserved index
                "assumed": {"reason": "distance haze: a closed hollow mesh volume (Volume Scatter) beyond the near "
                                      "ground, not a World volume (that disables the sun and the sky)",
-                           "density_per_m": HAZE["density"]}, "inferred": True})
+                           "density_per_m": HAZE["density"], "reach_m": HAZE["reach_m"],
+                           "transmittance_over_reach": AERIAL["reach_transmittance"]}, "inferred": True})
         # 26 Oct 2026 (real06's "flat grey void" through the windows): the distant context at the horizon
         if (plan.get("context") or {}).get("trees"):
             summary["context"] = build_context(plan["context"], collection, entry)

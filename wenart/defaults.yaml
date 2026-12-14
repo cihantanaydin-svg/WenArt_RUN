@@ -686,3 +686,20 @@ open_ring:
   roof_clear_m: 0.3            # edge_guards: a space under a closed pitched roof has no guard on a wall the roof's underside meets below the guard's top + this
   band_face_min: 0.8           # open_ring: a wall between the band and a room is exterior when the band is its face over this share of its length
   room_side_min_m: 0.5         # open_ring: a wall with an indoor room on one side and a terrace or balcony on the other over this length is never flagged exterior
+
+# Looks round L5 (14 Dec 2026): aerial perspective and the horizon (a copy is AERIAL in wenart/blender/site.py: Blender's
+# Python has no PyYAML; tests/test_looks_L5_sunny_20261214.py pins the two). The haze density is no bare number: it follows
+# the transmittance over the haze reach (density = -ln T / reach). The far tree ring is sized from the exterior cameras' distance.
+aerial:
+  reach_transmittance: 0.55       # the share of a far object's light that crosses the haze reach (0.7 left the far ground crisp, 0.34 gave a white-grey band)
+  far_camera_factor: 6.0          # the far ring starts at least this x the farthest exterior camera distance (clear_m) ...
+  far_max_reach_share: 0.9        # ... and at most this share of the haze reach
+  far_min_angle_deg: 1.4          # a far tree is at least this tall seen from the building's centre: it breaks the horizon line
+  far_height_spread: 1.6          # the far ring's tallest trees are this x its shortest
+  far_rows: 2                     # rows of the far ring
+  far_row_m: 45.0                 # distance between its rows
+  far_pitch_m: 24.0               # distance between two trees of a group
+  far_cluster: [4, 9]             # trees per group
+  far_gap: [3, 7]                 # empty places between groups (open fields keep the sky in view)
+  edge_margin_m: 60.0             # the flat ground reaches this far beyond the far ring's outer row
+  max_reach_m: 1500.0             # the ground's reach never exceeds this

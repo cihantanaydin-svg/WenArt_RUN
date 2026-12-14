@@ -232,3 +232,65 @@ def test_a_view_that_already_looks_into_the_sun_does_not_stop_a_turn_for_the_oth
               "ext_3": {"facades": _facades((0.0, 1.0)), "view_az": 165.0}}          # 65 off the sun now; 45 at 120: refused
     res3 = SU.turn_sun(views3, 100.0, False)
     assert res3["turned"] is False or SU.angle_diff_deg(res3["azimuth_deg"], 165.0) > 45.0
+
+
+# --------------------------------------------------------------------------
+# Section 3: aerial perspective and the horizon
+# --------------------------------------------------------------------------
+
+def test_the_aerial_block_and_the_builtin_copy_are_one():
+    block = dict(DEFAULTS["aerial"])
+    for k in ("far_cluster", "far_gap"):
+        block[k] = tuple(block[k])
+    assert block == S.AERIAL
+
+
+def test_the_haze_density_follows_the_named_transmittance_over_the_reach():
+    d = S.haze_density(S.AERIAL["reach_transmittance"], S.HAZE["reach_m"])
+    assert S.HAZE["density"] == pytest.approx(d)
+    assert math.exp(-S.HAZE["density"] * S.HAZE["reach_m"]) == pytest.approx(S.AERIAL["reach_transmittance"])
+    # a far tree is visibly hazed (the old 0.0003 left 70 %), but the band stays below the white-grey one of 2 Nov (0.0009)
+    assert 0.0003 < S.HAZE["density"] < 0.0009
+
+
+def test_the_far_ring_is_sized_from_the_camera_distance_and_breaks_the_horizon():
+    near, far = S.far_ring_spec(30.0), S.far_ring_spec(120.0)
+    assert far["from_m"] > near["from_m"] >= 350.0                        # a larger building: a farther line
+    assert far["from_m"] <= S.AERIAL["far_max_reach_share"] * S.HAZE["reach_m"]
+    for ring in (near, far):
+        lo, hi = ring["height_m"]
+        assert math.degrees(math.atan2(lo, ring["from_m"])) >= S.AERIAL["far_min_angle_deg"] - 0.01
+        assert hi == pytest.approx(lo * S.AERIAL["far_height_spread"], rel=0.01)
+    assert S.far_ring_spec(5000.0)["from_m"] == S.AERIAL["far_max_reach_share"] * S.HAZE["reach_m"]   # capped
+
+
+def test_the_ground_reaches_beyond_the_far_ring_and_the_ring_stands_on_it():
+    for clear in (20.0, 60.0, 150.0, 400.0):
+        ring = S.far_ring_spec(clear)
+        reach = S.horizon_reach_m(clear)
+        outer = ring["from_m"] + (ring["rows"] - 1) * ring["row_m"]
+        assert S.HORIZON_M <= reach <= S.AERIAL["max_reach_m"]
+        assert reach >= min(outer + S.AERIAL["edge_margin_m"], S.AERIAL["max_reach_m"])
+
+
+def test_the_horizon_ring_exists_at_the_terrains_edge_in_a_built_context():
+    outline = [(0.0, 0.0), (20.0, 0.0), (20.0, 12.0), (0.0, 12.0)]
+    near = [(-30.0, -30.0), (50.0, -30.0), (50.0, 42.0), (-30.0, 42.0)]
+    terrain = {"kind": "flat", "z": {"+x": 0.0, "-x": 0.0, "+y": 0.0, "-y": 0.0}, "marks": [], "warnings": [], "assumed": []}
+    ctx = S.horizon_context(outline, near, terrain, "temperate", 9.0)
+    far = [t for t in ctx["trees"] if t["ring"] == "far"]
+    spec = ctx["far_ring"]
+    assert far and ctx["far_ring"]["from_m"] >= 350.0
+    cx, cy = ctx["centre"]
+    reach = S.horizon_reach_m(ctx["clear_m"])
+    half = [r for r in ctx["rings"] if r["name"] == "far"][0]
+    lo = spec["height_m"][0]
+    for t in far:
+        d = max(abs(t["center"][0] - cx), abs(t["center"][1] - cy))
+        assert d >= spec["from_m"] - 3.0 - spec["jitter_m"]
+        assert d <= reach                                                  # on the ground, not beyond its edge
+        assert t["height"] >= lo - 0.01
+        angle = math.degrees(math.atan2(t["height"], d))             # along a side (the corners stand farther out)
+        assert angle >= S.AERIAL["far_min_angle_deg"] - 0.05
+    assert half["outer_half_m"][0] > half["half_m"][0]                      # two rows
+    assert ctx["count"] == len(ctx["trees"]) <= S.HORIZON_CONTEXT["max_trees"]
