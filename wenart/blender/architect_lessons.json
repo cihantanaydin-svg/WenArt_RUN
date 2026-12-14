@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-13",
+ "updated": "2026-12-14",
  "lessons": [
   {
    "id": "UL01",
@@ -8688,6 +8688,97 @@
    ],
    "request": "A decision that builds is also measured by apply's own function on the draft, because the packet's reading may hold earlier runs' walls joined differently. Verify never says 'nothing to apply' for a decision whose apply builds geometry.",
    "lesson": "A decision that builds is also measured by apply's own function on the draft, because the packet's reading may hold earlier runs' walls joined differently. Verify never says 'nothing to apply' for a decision whose apply builds geometry.",
+   "question": null
+  },
+  {
+   "id": "UL846",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_s2_20261213.py::test_a_face_pair_band_one_and_a_half_degrees_off_is_one_angled_wall",
+    "test:tests/test_structure_s2_20261213.py::test_near_axis_walls_meet_face_to_face"
+   ],
+   "request": "A drawn wall 0.5-3 degrees off the plan's axes is built on its drawn angle when an axis rectangle would drift over its length by more than half its thickness; the same `angled_enough` test serves the face pairs, the filled bands and the openings reader; it is decided once per drawn line (collinear pieces across window and door gaps, not per piece) and every piece is built at the line's angle; near-axis walls that meet end to end are an L corner and one runs through to the far face (never both stop at each other's face), a wall that ends on another's side keeps face + 2 cm; every end is judged on the walls as they came in; and a stage that squares walls within a fixed angle must use that test, or it undoes the wall reader's work.",
+   "lesson": "A drawn wall 0.5-3 degrees off the plan's axes is built on its drawn angle when an axis rectangle would drift over its length by more than half its thickness; the same `angled_enough` test serves the face pairs, the filled bands and the openings reader; it is decided once per drawn line (collinear pieces across window and door gaps, not per piece) and every piece is built at the line's angle; near-axis walls that meet end to end are an L corner and one runs through to the far face (never both stop at each other's face), a wall that ends on another's side keeps face + 2 cm; every end is judged on the walls as they came in; and a stage that squares walls within a fixed angle must use that test, or it undoes the wall reader's work.",
+   "question": null
+  },
+  {
+   "id": "UL847",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_s2_20261213.py::test_an_unnamed_band_round_the_top_storeys_rooms_is_its_terrace",
+    "test:tests/test_structure_s2_20261213.py::test_an_unnamed_corridor_between_rooms_is_no_terrace"
+   ],
+   "request": "A closed region of the top storey that is a thin band round the rooms, that no text names and that holds no typed furniture and no drawn window or door in its outer edge is the storey's terrace (open air), not an indoor room: closing a ring through a gap the drawing leaves must not turn the outdoor band into rooms; type it before the completion rules read the faces, so the room beside it keeps an outside wall.",
+   "lesson": "A closed region of the top storey that is a thin band round the rooms, that no text names and that holds no typed furniture and no drawn window or door in its outer edge is the storey's terrace (open air), not an indoor room: closing a ring through a gap the drawing leaves must not turn the outdoor band into rooms; type it before the completion rules read the faces, so the room beside it keeps an outside wall.",
+   "question": null
+  },
+  {
+   "id": "UL848",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_s2_20261213.py::test_a_band_under_a_closed_roof_is_an_eaves_void_not_a_terrace",
+    "test:tests/test_structure_s2_20261213.py::test_no_guard_is_made_of_a_wall_a_closed_roof_covers"
+   ],
+   "request": "An open band round a top storey's rooms is a terrace only under open sky; where the roof model draws a closed roof over it (the vector section's gable continuous over it) it is an eaves void, no floor and no guards, and its outer walls stay full walls the roof cuts; a guard is never made of a wall a closed pitched roof meets below the guard's height; and a band needs an outer edge of its own (a corridor between rooms is no terrace).",
+   "lesson": "An open band round a top storey's rooms is a terrace only under open sky; where the roof model draws a closed roof over it (the vector section's gable continuous over it) it is an eaves void, no floor and no guards, and its outer walls stay full walls the roof cuts; a guard is never made of a wall a closed pitched roof meets below the guard's height; and a band needs an outer edge of its own (a corridor between rooms is no terrace).",
+   "question": null
+  },
+  {
+   "id": "UL849",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_s2_20261213.py::test_the_rooms_open_ring_types_validate_against_the_building_schema",
+    "test:tests/test_structure_s2_20261213.py::test_the_near_axis_terrace_test_is_the_one_wall_angle_threshold"
+   ],
+   "request": "A rule that a new kind of wall (near-axis, now) can reach is checked for every exact-axis test downstream (a 1e-6 rectilinear test, an opening that stops short of a wall): they take the one named wall angle; and every room type a rule writes is in the building schema and every type table (furniture, light, names, prompts) before the rule ships.",
+   "lesson": "A rule that a new kind of wall (near-axis, now) can reach is checked for every exact-axis test downstream (a 1e-6 rectilinear test, an opening that stops short of a wall): they take the one named wall angle; and every room type a rule writes is in the building schema and every type table (furniture, light, names, prompts) before the rule ships.",
+   "question": null
+  },
+  {
+   "id": "UL850",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_structure_s2_20261213.py::test_a_room_wall_with_a_0_7_band_share_stays_interior_even_if_the_share_threshold_is_lowered",
+    "test:tests/test_structure_s2_20261213.py::test_a_wall_next_to_a_band_keeps_an_earlier_adjusted_by_ai_under_previous"
+   ],
+   "request": "A threshold on a share is the second guard, never the rule: name the situation the share stands for (a room's wall with a terrace on its far side) and test it at a share the threshold would let through; a stage that labels a record adds to an earlier label (previous), never overwrites it.",
+   "lesson": "A threshold on a share is the second guard, never the rule: name the situation the share stands for (a room's wall with a terrace on its far side) and test it at a share the threshold would let through; a stage that labels a record adds to an earlier label (previous), never overwrites it.",
+   "question": null
+  },
+  {
+   "id": "UL851",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_mergeM3_20261213.py::test_the_slab_under_the_storey_above_grows_to_the_protruding_part_and_says_why",
+    "test:tests/test_mergeM3_20261213.py::test_the_exposed_roof_finds_the_part_with_a_finish_and_a_parapet_on_its_free_edges_only"
+   ],
+   "request": "A storey that sticks out beyond the storey above has a ceiling and a roof there: the slab under the storey above is the union of both outlines (every part of an outline that nothing above covers gets a slab, inferred, with its reason), except what a terrace, balcony, roof surface or roof model already covers, a basement below the street and parts under the named thresholds (which are noted, never dropped), and the exposed-roof pass then gives the part its finish and parapet; a slab that is only the outline of the storey above leaves the storey below open to the sky.",
+   "lesson": "A storey that sticks out beyond the storey above has a ceiling and a roof there: the slab under the storey above is the union of both outlines (every part of an outline that nothing above covers gets a slab, inferred, with its reason), except what a terrace, balcony, roof surface or roof model already covers, a basement below the street and parts under the named thresholds (which are noted, never dropped), and the exposed-roof pass then gives the part its finish and parapet; a slab that is only the outline of the storey above leaves the storey below open to the sky.",
+   "question": null
+  },
+  {
+   "id": "UL852",
+   "date": "2026-12-14",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_mergeM3_20261213.py::test_a_void_room_of_the_storey_above_is_no_cover_the_part_under_it_gets_its_slab",
+    "test:tests/test_mergeM3_20261213.py::test_a_light_well_that_runs_through_both_storeys_stays_open_and_gets_no_cover"
+   ],
+   "request": "A void is no floor: an eaves void, a light well, an air or lift shaft (every room that is open to the floors) covers nothing below it, so the part of a storey under the void of the storey above gets its roof slab like any part nothing covers, while a light well that runs through both storeys stays open and gets none; a footprint used to decide what covers what is made of the rooms that are floors, never of every room of the level.",
+   "lesson": "A void is no floor: an eaves void, a light well, an air or lift shaft (every room that is open to the floors) covers nothing below it, so the part of a storey under the void of the storey above gets its roof slab like any part nothing covers, while a light well that runs through both storeys stays open and gets none; a footprint used to decide what covers what is made of the rooms that are floors, never of every room of the level.",
    "question": null
   }
  ]
