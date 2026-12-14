@@ -796,3 +796,17 @@ def test_the_room_side_stretch_is_a_named_pinned_length():
     assert OR.ROOM_SIDE_MIN_M == 0.5
     wall, band, terrace, room = _facade_rooms(9.8, 9.8)        # a 0.2 m sliver of terrace is no room's wall
     assert OR._wall_faces_band(wall, band, [room, terrace], [room], [terrace]) is True
+
+
+def test_a_wall_next_to_a_band_keeps_an_earlier_adjusted_by_ai_under_previous():
+    from wenart.ingest import open_ring as OR
+    b = _roofed(_GABLE)
+    earlier = {"by": "code", "rule": "earlier rule", "reason": "an earlier change", "changed": {"x": 1},
+               "previous": [{"by": "architect", "reason": "first"}]}
+    b["walls"] = [{"id": "w_in", "level_id": "L1", "start": [4, 4], "end": [8, 4], "thickness": 0.2, "exterior": False,
+                   "adjusted_by_ai": dict(earlier), "evidence": []}]
+    OR.apply(b)
+    rec = b["walls"][0]["adjusted_by_ai"]
+    assert rec["rule"] == "open_ring" and [p["reason"] for p in rec["previous"]] == ["first", "an earlier change"]
+    from wenart.schema import contracts as C
+    assert C.check_adjusted(rec, "w_in") == []

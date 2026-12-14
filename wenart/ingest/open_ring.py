@@ -215,9 +215,13 @@ def apply(b: dict, warn=None) -> list:
                     and _wall_faces_band(w, p, every, others, open_air):
                 w["drawn_exterior"] = bool(w.get("exterior"))
                 w["exterior"] = True
+                earlier = w.get("adjusted_by_ai") if isinstance(w.get("adjusted_by_ai"), dict) else None
                 w["adjusted_by_ai"] = {"by": "code", "rule": RULE, "changed": {"exterior": False},
                                        "reason": f"{w['id']} stands between {r['id']} ({kind}, open to the outside) and a room: "
                                                  f"the weather side is on the band's face, so the wall is exterior (inferred)"}
+                if earlier:                         # the convention of the other stages: the earlier record is kept under ``previous``
+                    w["adjusted_by_ai"]["previous"] = list(earlier.get("previous") or []) + [
+                        {k: v for k, v in earlier.items() if k != "previous"}]
                 flagged.add(w["id"])
         reopened = _reopen_terraces(b, lid, flagged)
         out.append({"room": r["id"], "level_id": lid, "decision": r["type_inferred"]["decision"], "reason": why,
