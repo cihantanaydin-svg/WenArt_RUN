@@ -99,11 +99,26 @@ def test_the_sunlit_wall_is_the_high_quantile_of_a_facade_of_enough_blocks():
 
 
 def test_a_facade_of_a_few_blocks_has_no_sunlit_wall_quantile():
-    """Review pass 1: a quantile of a sliver (a fence, a leaf in the sun) is no wall: below EXTERIOR_WALL_MIN_BLOCKS: None."""
-    assert R.EXTERIOR_WALL_MIN_BLOCKS == 20
-    few = _stats(_scene(n=6), n=6)                             # 18 facade blocks
-    assert few["metered"] == "facade" and few["blocks_used"] == 18 and few["incident_p50"] == pytest.approx(20.0)
-    assert few["incident_hi"] is None and few["incident_hi_blocks"] == 18
+    """Review pass 1: a quantile of a sliver (a fence, a leaf in the sun) is no wall: below EXTERIOR_WALL_MIN_BLOCKS: None.
+    Looks round L5: the limit is 8 (was 20): real13 ext_6's facade view of 13 blocks fell to the interior target and came out
+    1.6 stops dark, so a small facade view now has its sunlit wall; a few-block sliver still has none."""
+    assert R.EXTERIOR_WALL_MIN_BLOCKS == 8
+    few = _stats(_scene(n=2), n=2)                             # 2 facade blocks
+    assert few["metered"] == "facade" and few["blocks_used"] == 2 and few["incident_p50"] == pytest.approx(20.0)
+    assert few["incident_hi"] is None and few["incident_hi_blocks"] == 2
+    small = _stats(_scene(n=6), n=6)                           # 18 facade blocks: a small facade view (real13 ext_6 had 13)
+    assert small["metered"] == "facade" and small["blocks_used"] == 18 and small["incident_hi"] == pytest.approx(100.0)
+
+
+def test_a_small_facade_view_is_exposed_by_its_sunlit_wall_not_by_the_interior_target():
+    """Looks round L5: the facade median (a shaded wall) against the interior target 0.9 put real13 ext_6 at EV -7.8; the sunlit wall
+    against EXTERIOR_TARGET (the ground cap decides where the lawn is lower) keeps a sunny facade out of grey."""
+    p50, hi = 60.0, 240.0                                      # a shaded-wall median and the sunlit wall of a small facade view
+    limits = (-8.0, 3.0)
+    ev_old, *_ = R.exterior_exposure(p50, None, R.EXPOSURE_TARGET, limits)
+    ev_new, _raw, _lim, rec = R.exterior_exposure(hi, None, R.EXTERIOR_TARGET, limits, ground_target=R.EXTERIOR_GROUND_TARGET)
+    assert ev_new == pytest.approx(math.log2(R.EXTERIOR_TARGET / hi), abs=0.09) and rec["ground_cap"] is False
+    assert ev_new > ev_old + 0.9                               # the sunlit wall keeps the view a stop brighter
 
 
 def test_exterior_exposure_judges_the_lawn_by_its_own_target():
@@ -129,7 +144,7 @@ def test_thresholds_of_part_two_are_in_defaults_yaml_and_the_builtin():
     for key, value in R.LOOKS_BUILTIN.items():
         assert data[key] == value, key
     assert 225.0 <= R.EXTERIOR_WALL_DISPLAY_SRGB <= 235.0 
-    assert R.EXTERIOR_GROUND_TARGET == R.EXPOSURE_TARGET and R.RENDER_CODE_VERSION == "m13.8"
+    assert R.EXTERIOR_GROUND_TARGET == R.EXPOSURE_TARGET and R.RENDER_CODE_VERSION == "m13.9"
 
 
 @pytest.mark.skipif(BLENDER is None, reason="no Blender binary (WENART_BLENDER, /workspace/tools/blender, PATH)")

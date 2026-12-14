@@ -437,7 +437,11 @@ DEPTH_BACKGROUND = 1e9  # Blender writes a huge value where no surface was hit
 # m13.8 (13 Dec 2026, looks round L1 part 2): the exterior exposure aims the sunlit white wall at EXTERIOR_TARGET, the lawn on a
 # bank counts as ground (lawn objects only); without the bump a re-run on an unchanged scene would reuse the grey exteriors
 # of pod 9cptbj0ife95m0
-RENDER_CODE_VERSION = "m13.8"
+# m13.9 (14 Dec 2026, looks round L5): the sunlit wall is metered on a facade view of EXTERIOR_WALL_MIN_BLOCKS = 8 blocks or more
+# (was 20: real13 ext_6 had 13 facade blocks, fell back to the interior target 0.9 on the facade median and came out at EV -7.8,
+# 1.6 stops under the lawn cap, a grey wall and a dark olive lawn); without the bump a re-run on an unchanged scene would reuse
+# the dark small-facade views
+RENDER_CODE_VERSION = "m13.9"
 PASSES = ("combined", "z", "normal", "object_index", "diffuse_color")
 VIEW_TRANSFORM = "AgX"
 LOOK = "AgX - Punchy"
@@ -584,7 +588,7 @@ LOOKS_BUILTIN = {
     "exterior_wall_albedo": 0.91,            # the off-white render of the facades (materials.render 0.392 x tint 2.5): the white wall of the target
     "exterior_ground_target": 0.9,           # the target the lawn is judged against by the ground cap (EXPOSURE_TARGET)
     "ground_bank_nz_min": 0.5,               # a lawn (by its green albedo) facing up more than sideways is ground: a bank, not only a flat lawn
-    "exterior_wall_min_blocks": 20,          # the sunlit wall (the quantile) is judged only on a facade view with at least this many blocks
+    "exterior_wall_min_blocks": 8,           # the sunlit wall (the quantile) is judged only on a facade view with at least this many blocks (20 until round L5: a 13-block facade view fell to the interior target and came out 1.6 stops dark)
 }
 WB_MIN_INCIDENT_PER_WM2 = LOOKS_BUILTIN["wb_min_incident_per_wm2"]
 WB_REFERENCE_SUN_WM2 = LOOKS_BUILTIN["wb_reference_sun_wm2"]

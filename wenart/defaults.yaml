@@ -650,7 +650,7 @@ looks:
   exterior_wall_albedo: 0.91       # the off-white render of the facades (materials.render 0.392 x tint 2.5)
   exterior_ground_target: 0.9      # the target the ground cap judges the lawn against (the interior EXPOSURE_TARGET)
   ground_bank_nz_min: 0.5          # a green lawn facing up more than sideways (nz above this) is ground: a bank, not only a flat lawn
-  exterior_wall_min_blocks: 20     # the sunlit wall is judged only on a facade view with at least this many metering blocks (of 40 x 22: 2.3 % of the frame), else the median
+  exterior_wall_min_blocks: 8      # the sunlit wall is judged only on a facade view with at least this many metering blocks (of 40 x 22: 0.9 % of the frame; 2.3 % = 20 until round L5), else the median
 
 
 # Structure round S2 (13 Dec 2026): a wall drawn a little off the plan's axes is built on its drawn angle. The thresholds of
