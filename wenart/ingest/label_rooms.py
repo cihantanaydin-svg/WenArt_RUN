@@ -11,8 +11,8 @@ reader's walls on those lines come after the rooms were made, and nothing made t
 text's 127 m2). Two more places lacked the word: ``dükkan`` was no room word (type ``other``, no use), and a wall built on a glazing line stayed a solid
 wall.
 
-Rules (one function each; thresholds in the ``complete:`` block of ``wenart/defaults.yaml`` and ``wenart.blender.complete.BUILTIN``; switch
-``s10_label_room`` in ``rule_guards.RULES``):
+Rules (one function each; thresholds in the ``complete:`` block of ``wenart/defaults.yaml`` and ``wenart.blender.complete.BUILTIN``; switches
+``s10_label_room`` and ``s10_shopfront`` in ``rule_guards.RULES``):
 
 1. ``mark_uses``: a room whose label names a shop or commercial unit (``textfold.is_shop_label``: the one word table) is ``room_use: shop`` (room type
    ``other``: the schema has no shop type, the reader's ``agent_build.SCHEMA_ROOM_TYPE`` says the same).
@@ -23,7 +23,13 @@ Rules (one function each; thresholds in the ``complete:`` block of ``wenart/defa
    self-check's own tolerance: a built face further off than that is listed as not matching its text). A face that holds another room's name is left
    to the reasoning reader (two names in one face is no room), a face over a room is cut to what is free (``label_room_overlap_max``), a label outside
    every closed face is no room. An entrance, a flue, a canopy and an outdoor label are no rooms.
-Every change is a record of ``building["completions"]`` (kind ``label_room``, contract ``schema.contracts.check_completion``), the
+3. ``shopfronts``: on the street storey (``levels.model.ground_level``), a wall built thin (``shopfront_wall_max_m``) on a line of a door or window frame
+   layer, with no opening in it, on the outside of a room (a room on one side, none on the other), in a run of at least ``shopfront_bays_min`` such walls
+   end to end (or ``shopfront_run_min_m`` long), is a glazing bay: one fixed, full-height window the width of the line less the frame
+   (``type_raw: shopfront``, sill ``shopfront_sill_m``, height up to the ceiling less ``shopfront_head_m``), ``inferred``. A bay that already has an
+   opening (the reasoning reader's glazed wall, a door) is left as it is.
+
+Every change is a record of ``building["completions"]`` (kinds ``label_room`` and ``shopfront``, contract ``schema.contracts.check_completion``), the
 thing it makes carries ``inferred: true`` and its evidence, and ``building["level_inference"]["label_rooms"]`` lists the labels it left out and why.
 Pure Python and shapely; no AI. The reading's own self-check (``reading_check.label_no_room_findings``) lists every labelled area that has no room.
 """
@@ -34,6 +40,7 @@ import re
 from typing import Optional
 
 RULE_ROOM = "s10_label_room"
+RULE_FRONT = "s10_shopfront"
 
 # a label that ends on an entrance or exit word names a door ('9. NOLU DÜKKAN GİRİŞİ', 'BİNA GİRİŞİ'); 'GİRİŞ HOLÜ' is a hall
 ENTRANCE_END_RE = re.compile(r"(?:giris|girisi|entrance|entry|eingang|entree|ingresso|entrada|ingang|cikis|cikisi|kacis|kacisi|exit|escape|ausgang|"
@@ -268,11 +275,126 @@ def complete_labels(building: dict, decisions=None, warn=None) -> list:
     return made
 
 
+# ------------------------------------------------------------------------------------------------------------------ the shopfront
+def _frame_wall(w: dict, cp: dict) -> bool:
+    """Whether wall ``w`` is a glazing line built as a wall: thin, and built on a line of a door or window frame layer (its evidence)."""
+    from wenart.ingest import agent_build as AB
+
+    if not w.get("start") or not w.get("end"):
+        return False
+    if float(w.get("thickness") or 0.0) > float(cp["shopfront_wall_max_m"]) + 1e-9:
+        return False
+    return any(isinstance(e, dict) and (e.get("frame_unpaired") or AB.is_frame_layer(e.get("layer"))) for e in w.get("evidence") or [])
+
+
+def _runs(walls: list, join: float) -> list:
+    """The groups of ``walls`` that meet end to end (ends within ``join``), as lists of walls."""
+    ends = [(tuple(w["start"][:2]), tuple(w["end"][:2])) for w in walls]
+    parent = list(range(len(walls)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(walls)):
+        for j in range(i + 1, len(walls)):
+            if any(math.dist(a, b) <= join for a in ends[i] for b in ends[j]):
+                parent[find(i)] = find(j)
+    groups: dict = {}
+    for i, w in enumerate(walls):
+        groups.setdefault(find(i), []).append(w)
+    return list(groups.values())
+
+
+def shopfronts(building: dict, warn=None) -> list:
+    """Rule 3 (module docstring): the glazing bays of the street storey's outer front; returns the records appended to ``building["completions"]``."""
+    from shapely.geometry import LineString, Point, Polygon
+    from shapely.ops import unary_union
+
+    from wenart.blender import complete as C
+    from wenart.ingest import rule_guards as RG
+    from wenart.levels import model as LM
+
+    if RG.switched_off(RULE_FRONT, building):
+        return []
+    cp = _p()
+    g = LM.ground_level(building)
+    if not g:
+        return []
+    lid = g["id"]
+    walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
+    carrying = {o.get("wall_id") for o in building.get("openings") or [] if o.get("level_id") == lid}
+    rooms = [Polygon(r["polygon"]).buffer(0) for r in building.get("rooms") or [] if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3]
+    if not walls or not rooms:
+        return []
+    solid = unary_union(rooms + [LineString([tuple(w["start"][:2]), tuple(w["end"][:2])]).buffer(float(w.get("thickness") or 0.2) / 2.0) for w in walls])
+    filled = unary_union([Polygon(x.exterior) for x in getattr(solid, "geoms", [solid]) if x.geom_type == "Polygon"])
+    probe = float(cp["shopfront_probe_m"])
+
+    def side(w, sign):
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        ln = math.hypot(x1 - x0, y1 - y0)
+        nx, ny = -(y1 - y0) / ln, (x1 - x0) / ln
+        mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        return Point(mx + sign * nx * probe, my + sign * ny * probe)
+
+    cands = []
+    for w in walls:
+        if not _frame_wall(w, cp):
+            continue
+        ln = math.dist(w["start"][:2], w["end"][:2])
+        if ln < float(cp["shopfront_bay_min_m"]):
+            continue
+        a, b = side(w, 1), side(w, -1)
+        in_a, in_b = any(r.contains(a) for r in rooms), any(r.contains(b) for r in rooms)
+        if in_a == in_b:
+            continue                                                   # a room on both sides (a partition) or on none
+        out_pt = b if in_a else a
+        if filled.contains(out_pt):
+            continue                                                   # the other side is inside the building's outline: not the street front
+        cands.append(w)
+    made: list = []
+    ceil = float(g.get("ceiling_height") or 2.8)
+    for run in _runs(cands, float(cp["shopfront_join_m"])):
+        total = sum(math.dist(w["start"][:2], w["end"][:2]) for w in run)
+        if len(run) < int(cp["shopfront_bays_min"]) and total < float(cp["shopfront_run_min_m"]):
+            continue
+        ids = []
+        for w in sorted(run, key=lambda x: x["id"]):
+            if w["id"] in carrying:
+                continue                                                   # a bay with an opening already (a door, a glazed wall of the reader) stays as drawn
+            (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+            ln = math.hypot(x1 - x0, y1 - y0)
+            width = round(ln - 2 * float(cp["shopfront_margin_m"]), 3)
+            n = sum(1 for o in building.get("openings") or [] if str(o.get("id", "")).startswith(f"o_{lid}_s")) + 1
+            height = round(min(float(cp["shopfront_height_max_m"]), ceil - float(cp["shopfront_head_m"])), 3)
+            reason = (f"{w['id']} ({ln:.2f} m, {float(w.get('thickness') or 0):.2f} m thick) is built on a line of a door or window frame layer on the outer front of "
+                      f"{lid}, the street storey, in a run of {len(run)} such line(s) ({total:.1f} m): a glazing bay of a shopfront, one fixed pane {width:.2f} x {height:.2f} m "
+                      f"from the floor (inferred; the drawing draws the glazing as a line)")
+            o = {"id": f"o_{lid}_s{n}", "type": "window", "type_raw": "shopfront", "level_id": lid, "wall_id": w["id"],
+                 "center": [round((x0 + x1) / 2.0, 4), round((y0 + y1) / 2.0, 4)], "width": width, "height": height,
+                 "sill_height": float(cp["shopfront_sill_m"]), "assumed": ["height", "sill_height"], "operation": "fixed", "operation_source": "assumed",
+                 "swing_side": None, "status": "unverified", "inferred": True, "shopfront": True,
+                 "evidence": list(w.get("evidence") or [])[:1] + [C.evidence(RULE_FRONT, reason, entity=w["id"])],
+                 "adjusted_by_ai": {"by": "code", "rule": RULE_FRONT, "reason": reason, "changed": {"added": [None, f"o_{lid}_s{n}"]}}}
+            building.setdefault("openings", []).append(o)
+            ids.append(o["id"])
+        if not ids:
+            continue
+        reason = f"{len(ids)} glazing bay(s) on the outer front of {lid} ({total:.1f} m of frame-layer lines end to end): a shopfront"
+        made.append(C.record(building, RULE_FRONT, "shopfront", lid, ids, reason, measured={"bays": len(ids), "run_m": round(total, 2)}, by="code"))
+        if warn:
+            warn(f"completion {RULE_FRONT}: {reason}")
+    return made
+
+
 def run(building: dict, warn=None, decisions=None) -> dict:
-    """The rules in order (module docstring); returns ``{"marked": [...], "rooms": [records], "shopfronts": [records]}``. A rule that cannot run is a warning."""
+    """The three rules in order (module docstring); returns ``{"marked": [...], "rooms": [records], "shopfronts": [records]}``. A rule that cannot run is a warning."""
     out = {"marked": [], "rooms": [], "shopfronts": []}
     for key, fn in (("marked", lambda: mark_uses(building)), ("rooms", lambda: complete_labels(building, decisions, warn)),
-                    ("marked_after", lambda: mark_uses(building))):
+                    ("shopfronts", lambda: shopfronts(building, warn)), ("marked_after", lambda: mark_uses(building))):
         try:
             res = fn()
             if key == "marked_after":

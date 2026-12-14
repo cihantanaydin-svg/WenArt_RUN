@@ -195,6 +195,64 @@ def test_shop_words_type_a_drawn_room_too():
     assert LR.mark_uses(b) == ["r1"] and r["room_use"] == "shop" and "room_use" not in r2
 
 
+# ---------------------------------------------------------------------------------------------- 3. the shopfront
+def _front_building(parts=4, front_layer="KAPI-GOR", front_t=0.08, lid="L0"):
+    from wenart.ingest import label_rooms as LR
+
+    b = _building(_box_walls(lid=lid, front_layer=front_layer, front_t=front_t, front_parts=parts), [("DÜKKAN", (5.0, 5.0), {"area_m2": 118.0})], lid=lid)
+    LR.complete_labels(b)
+    return b
+
+
+def test_a_run_of_glazing_lines_on_the_street_front_is_glazed():
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building()
+    made = LR.shopfronts(b)
+    assert len(made) == 1 and made[0]["kind"] == "shopfront"
+    bays = [o for o in b["openings"] if o.get("shopfront")]
+    assert len(bays) == 4 and {o["wall_id"] for o in bays} == {"f0", "f1", "f2", "f3"}
+    o = bays[0]
+    assert o["type"] == "window" and o["type_raw"] == "shopfront" and o["sill_height"] == 0.0 and o["operation"] == "fixed"
+    assert abs(o["width"] - (3.0 - 0.1)) < 1e-6 and abs(o["height"] - 2.5) < 1e-6        # the line less the frame; the ceiling less the lintel
+    assert o["inferred"] is True and any(e.get("rule") == LR.RULE_FRONT for e in o["evidence"])
+    from wenart.schema import contracts as K
+    assert K.check_completions(b) == []
+    assert LR.shopfronts(b) == []                                                 # a second run finds every bay glazed already
+
+
+def test_a_solid_front_a_partition_a_door_and_a_short_run_are_no_shopfront():
+    from wenart.ingest import label_rooms as LR
+
+    solid = _front_building(front_layer="DUVAR", front_t=0.2)                     # masonry on a wall layer
+    assert LR.shopfronts(solid) == [] and not solid["openings"]
+    door = _front_building()
+    door["openings"].append({"id": "d1", "type": "door", "level_id": "L0", "wall_id": "f1", "center": [4.5, 0], "width": 1.0})
+    LR.shopfronts(door)
+    assert {o["wall_id"] for o in door["openings"] if o.get("shopfront")} == {"f0", "f2", "f3"}        # the door's bay stays as drawn
+    # two bays make a run when they are long (12 m), none when the front is short (two 2.5 m lines)
+    assert len(LR.shopfronts(_front_building(parts=2))) == 1
+    from wenart.ingest import label_rooms as _LR
+
+    narrow = _building(_box_walls(x1=5.0, front_layer="KAPI-GOR", front_t=0.08, front_parts=2), [("DÜKKAN", (2.0, 5.0), {"area_m2": 48.0})])
+    _LR.complete_labels(narrow)
+    assert _LR.shopfronts(narrow) == [] and not [o for o in narrow["openings"] if o.get("shopfront")]
+
+
+def test_a_shopfront_only_on_the_street_storey():
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building()
+    b["levels"].append({"id": "L1", "label": "1. Kat", "order": 1, "elevation": 3.0, "ceiling_height": 2.8, "kind": "floor", "base_level_id": None})
+    for w in list(b["walls"]):
+        c = dict(w, id=w["id"] + "u", level_id="L1")
+        b["walls"].append(c)
+    for r in list(b["rooms"]):
+        b["rooms"].append(dict(r, id=r["id"] + "u", level_id="L1"))
+    LR.shopfronts(b)
+    assert {o["level_id"] for o in b["openings"] if o.get("shopfront")} == {"L0"}
+
+
 # ---------------------------------------------------------------------------------------------- 4. the self-check lists it
 def test_the_self_check_lists_a_labelled_area_with_no_room():
     from types import SimpleNamespace
@@ -223,8 +281,8 @@ def test_the_thresholds_are_in_the_yaml_and_the_module_builtin():
     from wenart.brief import DEFAULTS_PATH
 
     yml = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["complete"]
-    keys = [k for k in C.BUILTIN if k.startswith("label_room_")]
-    assert len(keys) >= 8
+    keys = [k for k in C.BUILTIN if k.startswith(("label_room_", "shopfront_"))]
+    assert len(keys) >= 17
     for k in keys:
         assert yml[k] == C.BUILTIN[k], k
 

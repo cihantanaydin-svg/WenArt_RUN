@@ -302,6 +302,8 @@ RULES = {
                                          "it cannot enter the way in of its twin on a level that draws doors, inferred"),
     "s10_label_room": (("S10-LABEL",), "a room label with an area text in no room of the model, inside the walls that close round it, is a room of that face "
                                        "(typed by the label, the face checked against the area text), inferred"),
+    "s10_shopfront": (("S10-SHOP",), "a run of glazing lines (frame layers, built thin) on the street storey's outer front is a shopfront: one fixed full-height "
+                                     "window per bay, inferred"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

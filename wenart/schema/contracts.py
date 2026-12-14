@@ -351,7 +351,7 @@ def check_level(level, where: Optional[str] = None) -> list:
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
                     "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
 # round S10: the kinds the reading's own code completions make (``wenart.ingest.label_rooms``); the reasoning reader may not propose them (``COMPLETION_KINDS`` is its list)
-CODE_COMPLETION_KINDS = ("label_room",)
+CODE_COMPLETION_KINDS = ("label_room", "shopfront")
 
 
 def check_completion(rec, where: str = "completions") -> list:
