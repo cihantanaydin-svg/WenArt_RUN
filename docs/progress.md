@@ -14990,70 +14990,97 @@ Lesson (text for lessons add, the coordinator numbers it, review pass 5): "A thr
 
 ## Structure round S8 (14 Dec 2026): the roof as the drawings show it; never a flat lid by default
 
-**Cause (real13: "why the roofs are missing why?"; real19).** real13's section A-A and four elevations draw a barrel (segmental)
-vault over the building (level marks +13.30 at the eaves, +15.95 at the apex, "ÇATI ARASI" and "ÇATI EĞİMİ TONOZ" under it). The
-roof reader knew only straight lines (the generic DXF reader flattens an ARC, a SPLINE or a bulged polyline into a stroke with an
-`arc`), the section was no usable section for heights (no slab bands), so no roof was read; the top plan's title "TERAS KATI" then
-made the roof flat (`roof_terrace`: parapets on the attic's walls and a flat roof over the stair house). A project with no section,
-no elevation and no roof plan (real19) got a flat lid from `f1_roof_cover`.
+**Cause (real13: "why the roofs are missing why?"; real19).** real13's section A-A and four elevations draw a segmental vault (rise
+0.14 of the chord; a barrel only from 0.45) over the building (level marks +13.30 at the eaves, +15.95 at the apex, "ÇATI ARASI" and
+"ÇATI EĞİMİ TONOZ" under it). The roof reader knew only straight lines (the generic DXF reader flattens an ARC, a SPLINE or a bulged
+polyline into a stroke with an `arc`), the section was no usable section for heights (no slab bands), so no roof was read; the top
+plan's title "TERAS KATI" then made the roof flat (`roof_terrace`: parapets on the attic's walls and a flat roof over the stair
+house). A project with no section, no elevation and no roof plan (real19) got a flat lid from `f1_roof_cover`.
 
 **Rule.** (1) `wenart/sheets/roof_curve.py` reads the roof profile vector first, straight or curved: arcs of one centre are one roof
-(the arc that spans most is the profile, a larger radius gives the shell's thickness), a free curve (spline, ellipse) the same;
-the drawing's y is put on building z by the level marks printed in the same region (a mark frame: every mark votes for
-`value - y x metres_per_unit`, the largest cluster is the frame), the ends and the apex snap to a printed mark. The roof record
-gets `type: vault` (barrel or segmental) with `vault`: chord, rise, eaves and apex z, the span axis (the section's cut line, else
-an elevation's compass side), `roof_curve_segments` (12) named segments as a profile `[[u, z]]`, thickness, `seen_in` (every
-drawing that shows it, agreeing or not), evidence on every value. (2) The decision order, logged in `roof.decision`: (a) roof plan,
-(b) section profile, (c) the elevations' top outline, (d) a terrace plan of the top storey only says that its terrace is open (the
-roof is built over the attic: `roof_terrace()` returns None when `roof_over_attic`, no parapet conversion, `roof_terrace_overridden`
-on the level), (e) nothing drawn gives `roof_default_by_region` (hipped clay tile roof at 30 %, 0.5 m overhang for the Turkish
-convention; the region comes from the room words of `blender.site.LANGUAGE_WORDS`), labelled `inferred` with the rule and the
-reason. Flat only when the top plan is a terrace with a parapet, a parapet line is drawn on it, or the brief says
-`roof_default: flat` (`pitched` forces the convention). A roof plan wins over a curve (listed); a straight section profile that
-stands higher than the curve wins (listed). (3) The builder: `roof.derive` of a vault gives one plane per profile segment (the
-roof is the lowest plane: convex, so walls, ceilings, the exposed-roof rule L4/M3 and the roof surface rule S7 work on it like on a
-gable), the chord's centre on the footprint's centre along the span, the outline the walls grown by the overhang
-(`(chord - walls' outer extent) / 2`, derived; the storey the vault springs from when it is wider and fits the chord:
-`footprint_levels`), no ridge tiles on the facet joints, covering a standing seam metal sheet in the style's roof colour
-(`vault_covering`, inferred when no drawing names one), a fascia in the gutter's look; the attic walls are cut by the roof planes,
-so the end walls close the vault in the facade's look. The hipped default has real planes, a ridge, eaves and tiles. (4) Self-check
-RC6: the section's or an elevation's roof against the built roof (type or apex height off by more than `roof_profile_tol_m`, major),
-a roof plan that wins over a curve (minor), and the inferred default roof (minor).
+(the arc that spans most is the profile, a larger radius gives the shell's thickness), a free curve (spline, ellipse) the same; the
+drawing's y is put on building z by the level marks printed in the same region (a mark frame: every mark votes for `value - y x
+metres_per_unit`, the largest cluster is the frame), the ends and the apex snap to a printed mark. The record gets `type: vault`
+(barrel or segmental) with `vault`: chord, rise, eaves and apex z, the span axis (the section's cut line, else an elevation's compass
+side; a drawing with no north arrow reads plan-up as north, assumed and listed), `roof_curve_segments` (12) named segments as a
+profile `[[u, z]]`, thickness, `seen_in`, evidence on every value. A vault is accepted only when it springs from the top storey (base
+within `vault_base_gap_m` of its floor) and its chord is at least `vault_chord_footprint_share` of the footprint's shorter side (else
+a warning, no vault). (2) The decision order, logged in `roof.decision`: roof plan, section, elevation, `block_definitions` (the
+unused section or elevation block definitions of a DWG: flat or pitched, confidence 0.4), `terrace_plan` (a terrace plan of the top
+storey only says that its terrace is open; the roof is built over the attic when a roof line stands over attic words, `roof_over_attic`),
+`parapet_evidence` (walls flagged parapet at 1.5 m or lower on at least half of the outer walls' length decide flat; stubs are listed,
+never decide), `region_default`. A roof words hint (`roof_hint`: roof words of every region whatever its class, the drawn pitch from a
+slope text such as 35 %) gives the default its pitch; a roof plan drawn inside another region is named as such, not "no roof plan".
+Flat also when the brief says `roof_default: flat` (`pitched` forces the convention), or when the block has more than
+`roof_default_max_storeys` storeys above ground (taller blocks: flat with a parapet, inferred). (3) The builder: `roof.derive` of a
+vault gives one plane per profile segment (the roof is the lowest plane: convex, so walls, ceilings and the exposed-roof rules work
+on it like on a gable), the chord's centre on the footprint's centre along the span, the outline the walls grown by the overhang
+(`vault_fit`: derived at build; the storey the vault springs from when it is wider and fits the chord), the open terraces under the
+vault (`site.outdoor_spaces` of the roof level, at least `roof_cutout_min_m2`) are cut out of its outline (a notch or an interior
+hole, listed; never roofed over). The two gable ends are closed by `roof_end_walls`: runs along the outline's edges, built in steps of
+`vault_end_wall_step_m` up to the roof's underside, 0.20 m thick, skipped where the underside is lower than
+`vault_end_wall_min_h_m` above the floor, in the facade's look, status assumed (inset by the overhang on the original edges, none on a
+cut edge). Covering: a standing seam metal sheet in the style's roof colour (`vault_covering`, inferred); a fascia in the gutter's
+look. The hipped default has real planes, a ridge, eaves and tiles; its covering is `covering_default` (clay tiles for the region
+`tr`, concrete tiles otherwise), source `inferred`, below the brief and the style in the look order, a drawn covering stays
+`documents`. (4) Self-check RC6 (`roof_findings`): a vault drawn but no roof built (major, `roof_missing`; the built scene's roof type
+is read where it exists), the section's or an elevation's roof against the built roof (type or apex height off by more than
+`roof_profile_tol_m`, major), a roof plan that wins over a curve (minor), the inferred default roof (minor). RC17 counts a built
+vault or pitched roof over a storey as cover: the slab under it is no notch open to the sky (see the gates). (5) A contract (`check_roof_decision`,
+enforced where the ingest writes the roof) pins the decision and vault records; the roof default is a code completion kind
+(`CODE_COMPLETION_KINDS`: `roof_default`, `roof_flat`), the reading agent never proposes it.
 
-**Thresholds** (`wenart/defaults.yaml` `roof:`, copied in `roof_curve.BUILTIN` and `complete/roofs.ROOF_BUILTIN`, pinned by a test):
-`roof_curve_segments` 12, `roof_profile_tol_m` 0.30, `curve_radius_min_m` 4.0, `curve_sweep_min_deg` 15, `curve_chord_min_m` 4.0,
-`curve_rise_min_m` 0.30, `curve_family_tol` 0.01, `curve_thickness_max_m` 0.60, `curve_marks_min` 3, `curve_mark_tol_m` 0.05,
-`curve_mark_cluster_m` 0.03, `curve_elevation_chord_tol` 0.08, `curve_free_turn_deg` 35, `curve_free_points_min` 8,
-`vault_overhang_max_m` 1.5, `vault_barrel_rise_share` 0.45, `vault_end_wall_t_m` 0.20, `vault_covering`, `roof_default_by_region`;
-brief key `roof_default: auto`.
+**Thresholds** (`wenart/defaults.yaml` `roof:`, copied in `roof_curve.BUILTIN`, `roof.VAULT_BUILTIN` and `complete/roofs.ROOF_BUILTIN`,
+pinned by tests): `roof_curve_segments` 12, `roof_profile_tol_m` 0.30, `curve_radius_min_m` 4.0, `curve_sweep_min_deg` 15,
+`curve_chord_min_m` 4.0, `curve_rise_min_m` 0.30, `curve_family_tol` 0.01, `curve_thickness_max_m` 0.60, `curve_marks_min` 3,
+`curve_mark_tol_m` 0.05, `curve_mark_cluster_m` 0.03, `curve_elevation_chord_tol` 0.08, `curve_free_turn_deg` 35,
+`curve_free_points_min` 8, `curve_apex_snap_m` 0.05, `facade_axis_tol_deg` 10, `vault_north_default_deg` 0, `vault_overhang_max_m` 1.5,
+`vault_barrel_rise_share` 0.45, `vault_base_gap_m` 0.5, `vault_chord_footprint_share` 0.5, `vault_chord_note_tol_m` 0.05,
+`vault_end_wall_t_m` 0.20, `vault_end_wall_min_h_m` 0.50, `vault_end_wall_step_m` 0.25, `roof_cutout_min_m2` 1.0, `vault_covering`,
+`attic_tol_m` 0.30, `attic_roof_width_share` 0.5, `roof_default_parapet_share` 0.5, `roof_parapet_height_max_m` 1.5,
+`roof_default_max_storeys` 4, `language_word_min` 2, `roof_default_by_region`; brief key `roof_default: auto`.
 
-**Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/exterior.py` (`vault_decision`, `facade_axis`), `wenart/sheets/to_building.py`
-(`roof_over_attic`, `_vault_fields`), `wenart/blender/roof.py` (`_derive_vault`, `vault_planes`), `wenart/blender/complete/roofs.py`
-(`default_roof`), `wenart/blender/build.py` (`roof_slot_looks`), `wenart/ingest/completion.py` (the ingest's default roof),
-`wenart/reading_check/__init__.py` (`roof_findings`), the schemas (`vault` roof type, `decision`), `wenart/schema/contracts.py`
-(completion kind `roof_default`), `wenart/brief.py`, `wenart/defaults.yaml`.
+**Two defaults the user has not approved yet** (decide before they ship as they are): (a) where nothing draws a roof (no roof plan, no
+section, no elevation, no block definition, no parapet), the roof is a hipped roof at 30 % pitch with a 0.5 m overhang, clay tiles for
+the room words of the region `tr` and concrete tiles otherwise, labelled `inferred` with the rule and the reason (before: a flat lid); a drawn
+pitch overrides the 30 %. (b) `roof_default_max_storeys` 4: a block of more than 4 storeys above ground gets no pitched default but a
+flat roof with a parapet (inferred); the number is a judgement, with the parapet share 0.5 as the drawn evidence. real01 stays flat
+(user decision of 10 Oct 2026).
 
-**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word); the F1 and variants tests that
-asserted a flat lid now assert the hipped default. Lesson UL855.
+**Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/roof_hint.py` (new), `wenart/sheets/exterior.py` (`vault_decision`,
+`facade_axis`, `attic_over_roof`, `parapet_evidence`), `wenart/sheets/titles.py` (`ROOF_WORDS`), `wenart/sheets/to_building.py`,
+`wenart/ingest/dwg_blocks.py` (`roof_read`), `wenart/blender/roof.py` (`_derive_vault`, `vault_end_walls`, `roof_cutouts`),
+`wenart/blender/complete/roofs.py` (`default_roof`), `wenart/blender/build.py`, `wenart/ingest/completion.py`,
+`wenart/reading_check/__init__.py` (`roof_findings`), `wenart/reading_check/structure.py` (`_roof_cover`), the schemas,
+`wenart/schema/contracts.py`, `wenart/brief.py`, `wenart/defaults.yaml`.
 
-**Measured.** real13 (fresh reading + bare build on the CPU, pre-flight `fix before a pod run`, as before the round: 0 critical, 22 major,
-2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid with parapets on L4 (`flat`, L4 79 walls); it is now a
-`vault` over L4 and L3 (`type_source: section`, decision `section`, `roof_over_attic: true`): chord 19.40 m, rise 2.65 m
-(radius 19.08 m, sweep 61.1 degrees), eaves +10.80 and apex +13.45 (marks +13.30 and +15.95 on the datum +2.50), thickness 0.20 m,
-span axis x (the section's cut line), seen in the section r1 and the elevation r2 (both agree), 12 segments, overhang fitted to the
-walls' outer faces (0.32 m), covering standing seam metal sheet (inferred); the built roof has 12 planes, z 10.57 to 13.45
-(its underside included), L4 keeps its drawn walls (45, no parapet conversion, no inferred edge parapets: 79 -> 45), the
-exposed-roof rule finds 61.7 m2 of L3's slab under the roof model, not open sky (no flat lid beside the attic). RC17 on the built
-building 17 -> 15 findings (6 major, 9 minor; two "slab open to the sky inside L4's walls" are the terraces under the vault, which the
-check does not know yet). real19 (no section, no elevation, no roof plan): `hip` over L3, `type_source: assumed`, inferred by
-`f1_roof_cover` (region `tr` from "antre, banyo, merdiven, mutfak"; clay tile, 30 % = 16.7 degrees, overhang 0.5 m), 4 planes,
-z 11.64 to 14.28, ridge caps, pre-flight `ready` (0 critical, 2 major) as before; before this round it was a flat lid. The RC6
-finding "the roof is the inferred default" (minor) shows it on the review page. Gates: `score --gate` holds (synthetic 98.5,
-overall 98.7); the fuzz gate holds (mean 93.74); `replay run` real13 and real19 ok; `reading_check regress` gives the same lines as
-`Fable_2nd` for real01 to real07 (real03, real06 and real07 already read REGRESSED against their baseline at the base; only real03's
-roof line changes: flat -> hip default). Tests: the groups of the brief pass (roof, sheets, F1, exterior looks, brief, M11,
-lessons); the failures that remain are the base's (UL330, two `test_sheets_real04`, four `test_blender_variants` example builds:
-the same four fail on a clean checkout of `Fable_2nd`).
+**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word; 52 tests; a mutation run of 29 mutants
+of the new code leaves none alive); the F1, R1 and variants tests that asserted a flat lid or a roof_flat agent proposal now assert
+the hipped default or `roof_outline`. Lesson UL855.
+
+**Measured.** real13 (fresh reading + bare build on the CPU, pre-flight `fix before a pod run`, as before the round: 0 critical, 22
+major, 2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid with parapets on L4; it is now a `vault` over L4 and L3
+(`type_source: section`, decision `section`, `roof_over_attic: true`): chord 19.40 m, rise 2.65 m (radius 19.08 m, sweep 61.1 degrees),
+eaves +10.80 and apex +13.45 (marks +13.30 and +15.95 on the datum +2.50), thickness 0.20 m, span axis x, seen in the section and
+the elevation (both agree), overhang fitted to the walls' outer faces; L4 keeps its drawn walls (45, no parapet conversion). real19 (no section, no elevation, no roof plan): `hip` over L3, inferred by `f1_roof_cover` (region `tr`; clay tile, 30 %, overhang
+0.5 m), pre-flight `ready` as before; before this round a flat lid. real03 (14 storeys, a block definition read as flat) stays flat.
+The classifier that names a region a roof plan (`classify.py`) is not changed (it would move the reading score); `roof_hint` reads the
+roof words of every region instead. real26 crashes on the base too (`completion._windows`), not touched. `regress` died after real07 in
+the first pass: that was the memory killer (real08, 2.1 GB), not a code fault; it now runs per project with `--jobs 1`.
+**Gates (review pass 1).** `score --gate` holds (synthetic 98.5, overall 98.7, against `381016c0d787`); the fuzz gate holds (mean 93.74,
+against `850329063b84`; a first run showed `needs_review` on 84 fuzz projects because the new roof contract refused the inferred flat roof
+that the ingest wrote before this round, an evidence entry and no `inference`: the contract now accepts that form, one test, the second run
+holds); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (its known finding of `known.json`); pre-flight
+real13 `fix before a pod run` as before the round (0 critical, 22 major, 2 stairs open); `reading_check regress` per project with a
+timeout (real13 ok, real20 ok, real11 ok; real19, real03, real06 read REGRESSED against their baseline exactly as at the base, only the
+roof lines differ: real19 flat -> hip default, real03 stays flat, real20 stays flat). RC17 on real13's built building: the slab notches
+"open to the sky" under L4 were the attic under the vault; the building JSON holds no roof outline (the build derives it), so RC17 takes
+the outlines of the storeys the roof stands on (`footprint_levels`) grown by its overhang as the cover: the findings of that kind 4 -> 2
+(L-2 and L3 remain, not under the roof). Tests: the roof, brief, F1, M10 to M13 contract, structure-rule, lessons, sheets-exterior,
+exterior and reading-agent groups pass (one failure, UL330, the base's).
+The failures that remain are the base's (UL330 and the next-lesson-id test, four `test_blender_variants` example builds, two
+`test_sheets_real04`, the build fingerprint closure, real17 french windows, the locked bath swap, the mirror-halves variants,
+`reading_check` project words, two m13 ingest crops, generality).
 
 **Not verified without a GPU.** The renders of the vault (standing seam material look, the fascia, the end walls and the attic's
 ceiling under the facets) and the hipped default's tile look; the bare Blender build and the top-downs ran on the CPU only.
