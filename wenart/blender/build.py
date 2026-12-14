@@ -4053,13 +4053,12 @@ def exterior_light_record(sunny_log: dict, world: Optional[dict]) -> dict:
 
     world = world or {}
     clouds = world.get("clouds") or {}
-    plan = clouds.get("plan") or {}
     # the choice's own fields are in ``clouds`` (``materials.exterior_sky_clouds`` keeps them there): ``hdri`` is the sky the
     # choice wanted (also when it is refused or its file is missing), ``shown`` the one the camera sees ("physical" then)
     sky = {"hdri": clouds.get("hdri"), "shown": world.get("exterior_sky") or "physical", "class": clouds.get("class"),
            "classes": clouds.get("classes"), "sun_deg": clouds.get("sun_deg"), "sun_offset_deg": clouds.get("sun_offset_deg"),
            "used": bool(clouds.get("used")), "reason": clouds.get("reason") or "no sky decision recorded",
-           "azimuth_error_deg": plan.get("azimuth_error_deg")}
+           "azimuth_error_deg": clouds.get("azimuth_error_deg")}
     sun = dict(sunny_log.get("sun") or {})
     if sunny_log.get("elevation"):
         sun.setdefault("elevation_deg", sunny_log["elevation"].get("elevation_deg"))

@@ -5,7 +5,11 @@ under the sky). CPU tests of the general rules: the exterior sky is chosen from 
 overcast layer by default, the HDRI's sun and the lamp agree, the sun models the facades the views show, the horizon is
 broken and hazed, the exposure of a small sunlit facade view is not pulled to grey. A pod must show the rest (the list is
 in docs/progress.md, "Looks round L5")."""
+import json
 import math
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -87,14 +91,44 @@ def test_the_nearest_sun_in_the_first_class_that_has_one_is_chosen():
     assert M.pick_pure_sky(("few_clouds",), 35.0, tight, table=far_only)["hdri"] is None
 
 
-def test_the_hdri_sun_and_the_lamp_agree_in_azimuth_within_the_named_tolerance():
+def test_the_azimuth_is_computed_from_the_image_and_the_node_not_from_the_plan():
+    """Review pass 1 item 10: the sun's world azimuth comes from the image's sun column and the Mapping's rotation (what the built
+    node holds); the plan's rotation puts it on the lamp, a rotation that is off by more than the tolerance does not."""
     tol = M.EXTERIOR_SKY_LOOK["sun_azimuth_tol_deg"]
-    stats = {"band_mean": 2.0, "sun_phi_deg": -36.035, "sun_elevation_deg": 48.0, "clip": 10.0, "band_deg": [2.0, 30.0]}
+    stats = {"band_mean": 2.0, "sun_phi_deg": -36.035, "sun_u": 0.6, "sun_elevation_deg": 48.0, "clip": 10.0, "band_deg": [2.0, 30.0]}
+    stats["sun_phi_deg"] = (0.5 - stats["sun_u"]) * 360.0
     for az in (0.0, 45.0, 210.0, 225.0, 299.5):
         plan = M.exterior_cloud_plan({"sun_elevation_deg": 35.0, "sun_azimuth_deg": az}, stats)
-        assert plan["azimuth_error_deg"] <= tol and plan["azimuth_error_deg"] == pytest.approx(0.0, abs=1e-4)
-        assert plan["hdri_sun_world_azimuth_deg"] == pytest.approx(az % 360.0, abs=1e-4)
+        at = M.hdri_sun_world_azimuth_deg(stats["sun_u"], plan["rotation_deg"])
+        assert M.azimuth_error_deg(at, az) <= tol and at == pytest.approx(az % 360.0, abs=1e-3)
+        assert M.azimuth_error_deg(M.hdri_sun_world_azimuth_deg(stats["sun_u"], plan["rotation_deg"] + 5.0), az) == pytest.approx(5.0, abs=1e-3)
     assert plan["sun_elevation_offset_deg"] == pytest.approx(13.0)
+    assert M.azimuth_error_deg(359.0, 1.0) == pytest.approx(2.0)
+
+
+
+@pytest.mark.skipif(shutil.which("blender") is None and not os.environ.get("WENART_BLENDER"),
+                    reason="no Blender binary (WENART_BLENDER or PATH)")
+def test_the_cloud_layers_sun_stands_at_the_lamps_azimuth_in_a_real_render_and_a_wrong_turn_is_refused(tmp_path):
+    """Review pass 1 item 10, in the Blender binary: an equirectangular camera renders the exterior world with and without the
+    cloud layer of a synthetic pure sky (one sun blob); the brightest direction of the difference is at the lamp's azimuth
+    (30, 135, 300) within 1 degree plus the render's pixel; the guard's own measurement agrees; a layer turned 10 degrees off is
+    refused with the world left as it was."""
+    binary = os.environ.get("WENART_BLENDER") or shutil.which("blender")
+    out = tmp_path / "az.json"
+    script = ROOT / "tests" / "fixtures" / "looks_cloud_azimuth.py"
+    proc = subprocess.run([binary, "-b", "--python", str(script), "--", str(ROOT), str(out), str(tmp_path / "w")],
+                          capture_output=True, text=True, timeout=900)
+    assert out.exists(), proc.stdout[-2000:] + proc.stderr[-2000:]
+    res = json.loads(out.read_text())
+    for az in ("30", "135", "300"):
+        r = res[az]
+        assert r["used"] is True, r
+        assert M.azimuth_error_deg(r["render_azimuth_deg"], float(az)) <= 1.5, r        # the render's pixel is 1.4 degrees
+        assert r["measured_error_deg"] <= M.EXTERIOR_SKY_LOOK["sun_azimuth_tol_deg"]
+    wrong = res["wrong"]
+    assert wrong["used"] is False and wrong["sky"] == "physical" and wrong["error"] > 5.0
+    assert "degrees from the lamp's azimuth" in wrong["reason"] and wrong["camera_colour_from"] == M.SKY_CAMERA_TEXTURE
 
 
 # --------------------------------------------------------------------------

@@ -2277,6 +2277,22 @@ def puresky_rotation_deg(sun_phi_deg: float, sun_azimuth_deg: float) -> float:
     return round(r - 360.0 if r > 180.0 else r, 6)
 
 
+def hdri_sun_world_azimuth_deg(sun_u: float, rotation_deg: float) -> float:
+    """Where the turned HDRI's sun stands in the world, as a compass azimuth (clockwise from +Y; pure; looks round L5, review
+    pass 1 item 10). Derived from what the built node and the image hold, not from the plan: ``sun_u`` the image column of the
+    sun (``puresky_stats``' ``sun_u``: Blender's equirectangular look-up gives a direction with counter-clockwise angle
+    ``(0.5 - u) x 360`` from +X) and ``rotation_deg`` the Z rotation the Mapping node (type POINT) was given: it turns the
+    look-up vector by +rotation, so the world direction of the sun is ``phi - rotation`` and the compass azimuth
+    ``90 - that``."""
+    phi = (0.5 - float(sun_u)) * 360.0
+    return (90.0 - (phi - float(rotation_deg))) % 360.0
+
+
+def azimuth_error_deg(a: float, b: float) -> float:
+    """The angle (0..180) between two compass azimuths (pure)."""
+    return abs((float(a) - float(b) + 180.0) % 360.0 - 180.0)
+
+
 def exterior_cloud_plan(rec: dict, stats: dict, cfg: dict | None = None) -> dict:
     """The cloud layer of an exterior world record (``exterior_world``) and an HDRI's ``puresky_stats`` (pure):
     ``{"rotation_deg", "gain" (strength-1 units: the camera Background's Strength stays the sky's), "clip", "mix",
@@ -2291,13 +2307,7 @@ def exterior_cloud_plan(rec: dict, stats: dict, cfg: dict | None = None) -> dict
     azimuth = float(rec["sun_azimuth_deg"])
     target = sky_band_luminance(max(1.0, elevation))
     rotation = puresky_rotation_deg(stats["sun_phi_deg"], azimuth)
-    # looks round L5: where the turned HDRI's sun stands in the world (compass azimuth; the Mapping turns the look-up
-    # vector by +rotation, so the world direction of the image's sun is phi - rotation, compass A = 90 - direction),
-    # and how far that is from the lamp: the sky has one sun, the lamp's
-    world_az = (90.0 - (float(stats["sun_phi_deg"]) - rotation)) % 360.0
-    az_err = abs((world_az - azimuth + 180.0) % 360.0 - 180.0)
-    return {"rotation_deg": rotation, "hdri_sun_world_azimuth_deg": round(world_az, 6),
-            "azimuth_error_deg": round(az_err, 6),
+    return {"rotation_deg": rotation,
             "gain": round(target / band_hdri, 6), "clip": float(stats["clip"]), "mix": float(c["mix"]),
             "fade_deg": [float(v) for v in c["fade_deg"]], "band_deg": [float(v) for v in stats["band_deg"]],
             "band_physical": round(target, 6), "band_hdri": round(band_hdri, 6),
@@ -2305,7 +2315,7 @@ def exterior_cloud_plan(rec: dict, stats: dict, cfg: dict | None = None) -> dict
             "sun_elevation_offset_deg": round(float(stats["sun_elevation_deg"]) - elevation, 3)}
 
 
-def _cloud_nodes(tree, rec: dict, image, plan: dict) -> None:
+def _cloud_nodes(tree, rec: dict, image, plan: dict, check=None) -> None:
     """Wire the cloud layer into the exterior world's node ``tree`` (bpy; the comment above ``EXTERIOR_SKY_PHYSICAL``).
     Every new node is made and linked first; the camera Background's colour (and, for a world with one Background for
     every ray, the camera split) is relinked last, so a failure on the way leaves the world as it was.
@@ -2314,7 +2324,8 @@ def _cloud_nodes(tree, rec: dict, image, plan: dict) -> None:
     ShaderNodeMapping 'Vector', 'Rotation'; ShaderNodeTexEnvironment 'Vector', 'Color'; ShaderNodeVectorMath
     MINIMUM / SCALE ('Scale') / SUBTRACT / MULTIPLY_ADD (inputs 0, 1, 2: vector x multiplier + addend);
     ShaderNodeSeparateXYZ 'Z'; ShaderNodeMapRange 'Value', 'From Min', 'From Max', 'To Min', 'To Max', 'Result',
-    interpolation SMOOTHSTEP; ShaderNodeMath MULTIPLY."""
+    interpolation SMOOTHSTEP; ShaderNodeMath MULTIPLY. ``check(mapping_node)`` (looks round L5), when given, is called with the
+    made Mapping node before the world is relinked; it raises to refuse the layer (the world stays as it was)."""
     nodes, links = tree.nodes, tree.links
     bg_cam = nodes.get("wenart_sky_camera")
     sky_cam = nodes.get(SKY_CAMERA_TEXTURE)
@@ -2367,6 +2378,8 @@ def _cloud_nodes(tree, rec: dict, image, plan: dict) -> None:
     links.new(diff.outputs["Vector"], colour.inputs[0])
     links.new(share.outputs["Value"], colour.inputs[1])
     links.new(sky_cam.outputs["Color"], colour.inputs[2])
+    if check is not None:
+        check(mapping)
     mix = nodes.get("wenart_sun_disc_mix")
     if mix is None:
         # One Background for every ray (no camera-only disc): the lighting keeps that sky, only the camera gets clouds
@@ -2429,13 +2442,26 @@ def exterior_sky_clouds(scene, rec: dict, hdri_path: str | None, choice: dict | 
         stats = puresky_stats(px.reshape(h, w, int(image.channels)))
         del px
         plan = exterior_cloud_plan(rec, stats)
-        if plan["azimuth_error_deg"] > float(EXTERIOR_SKY_LOOK["sun_azimuth_tol_deg"]):
-            raise ValueError(f"the turned HDRI's sun stands {plan['azimuth_error_deg']:g} degrees from the lamp's "
-                             f"azimuth (at most {EXTERIOR_SKY_LOOK['sun_azimuth_tol_deg']:g})")
         if abs(plan["sun_elevation_offset_deg"]) > float(EXTERIOR_SKY_LOOK["sun_elevation_tol_deg"]):
             raise ValueError(f"the HDRI's sun stands {plan['sun_elevation_offset_deg']:+g} degrees from the lamp's "
                              f"elevation (at most {EXTERIOR_SKY_LOOK['sun_elevation_tol_deg']:g})")
-        _cloud_nodes(world.node_tree, rec, image, plan)
+        measured: dict = {}
+
+        def azimuth_guard(mapping) -> None:
+            """Looks round L5 (review pass 1, item 10): the HDRI's sun against the lamp, measured on the built node: the Mapping's
+            Z rotation as the node holds it and the sun's column as the image holds it (never the plan's own numbers)."""
+            rot = math.degrees(float(mapping.inputs["Rotation"].default_value[2]))
+            at = hdri_sun_world_azimuth_deg(stats["sun_u"], rot)
+            err = azimuth_error_deg(at, float(rec["sun_azimuth_deg"]))
+            measured.update(azimuth_measured_deg=round(at, 4), azimuth_error_deg=round(err, 4), rotation_node_deg=round(rot, 4))
+            if err > float(EXTERIOR_SKY_LOOK["sun_azimuth_tol_deg"]):
+                raise ValueError(f"the turned HDRI's sun stands {err:g} degrees from the lamp's azimuth (at most "
+                                 f"{EXTERIOR_SKY_LOOK['sun_azimuth_tol_deg']:g}): one sun, one set of shadows")
+
+        try:
+            _cloud_nodes(world.node_tree, rec, image, plan, check=azimuth_guard)
+        finally:
+            clouds.update(measured)
     except Exception as exc:  # noqa: BLE001 - the physical sky stays; the reason is recorded and build.py warns
         clouds["reason"] = f"cloud layer not built ({type(exc).__name__}: {exc}): the physical sky without clouds"
         return out
