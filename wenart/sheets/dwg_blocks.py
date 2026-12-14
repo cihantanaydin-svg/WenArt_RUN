@@ -179,6 +179,9 @@ BLOCK_BUILTIN = {
     "roof_block_max_segments": 400000,    # a view with more strokes is not read (listed)
     "roof_parapet_height_max_m": 1.5,     # a rim up to this high over the last storey line is a parapet (its height), a taller one is no parapet
     "roof_language_word_min": 2,           # a language is the views' when this many of its marker words are in their texts (the roof words are read in it)
+    "roof_view_min_storey_lines": 3,      # an unused block is a view of a building only with this many storey lines ...
+    "roof_view_spacing_min_m": 2.0,       # ... one storey height apart (metres, where the scale is known: at least this ...
+    "roof_view_spacing_max_m": 5.0,       # ... and at most this)
     "roof_block_scale_marks": 3,          # level marks needed to give the view's scale (metres per unit)
 }
 ROOF_BLOCK_CONFIDENCE = BLOCK_BUILTIN["roof_block_confidence"]
@@ -308,6 +311,15 @@ def roof_geometry(segs: list, marks: list, prm: Optional[dict] = None) -> dict:
         best = max(runs, key=lambda r: (len(r), r[-1]))
         y_last = best[-1]
         regular = best
+    # a building view draws at least ``roof_view_min_storey_lines`` storey lines one storey height apart; a symbol (a section-line tag) does not
+    if not spacing or len(regular) < int(prm["roof_view_min_storey_lines"]):
+        out["reason"] = (f"{len(regular)} storey line(s), fewer than roof_view_min_storey_lines {int(prm['roof_view_min_storey_lines'])}: "
+                         f"no view of a building")
+        return out
+    if out["scale_m_per_unit"] and not prm["roof_view_spacing_min_m"] <= spacing * out["scale_m_per_unit"] <= prm["roof_view_spacing_max_m"]:
+        out["reason"] = (f"the storey lines stand {spacing * out['scale_m_per_unit']:.2f} m apart, not a storey height "
+                         f"({prm['roof_view_spacing_min_m']:g} to {prm['roof_view_spacing_max_m']:g} m): no view of a building")
+        return out
     rim = sorted(y for y, n in by_y.items() if y > y_last + 1e-6 and n >= prm["roof_block_rim_share"] * longest)
     slopes = []
     for x0, y0, x1, y1 in segs:
@@ -330,13 +342,15 @@ def roof_geometry(segs: list, marks: list, prm: Optional[dict] = None) -> dict:
         out["rim_units"] = round(rim_units, 2)
         if out["scale_m_per_unit"]:
             out["rim_m"] = round(rim_units * out["scale_m_per_unit"], 2)
-        if spacing and rim_units <= prm["roof_block_rim_max_storeys"] * spacing:
+        too_tall = out["rim_m"] is not None and out["rim_m"] > prm["roof_parapet_height_max_m"]
+        if spacing and rim_units <= prm["roof_block_rim_max_storeys"] * spacing and not too_tall:
             out.update(kind="flat", reason=f"a flat top line {rim_units:.0f} units over the last storey line (storey spacing {spacing:.0f}): a parapet"
                                            + (f" of {out['rim_m']:.2f} m" if out["rim_m"] else ""))
         else:
             out.update(kind="flat", housing=True,
-                       reason=f"a top line {rim_units:.0f} units over the last storey line, more than {prm['roof_block_rim_max_storeys']:g} of the "
-                              f"storey spacing: a housing over a flat roof, no slope")
+                       reason=f"a top line {rim_units:.0f} units" + (f" ({out['rim_m']:.2f} m)" if out["rim_m"] else "")
+                              + f" over the last storey line, more than a parapet ({prm['roof_parapet_height_max_m']:g} m, "
+                                f"{prm['roof_block_rim_max_storeys']:g} of the storey spacing): a housing over a flat roof, no slope")
         return out
     if spacing:
         out.update(kind="flat", reason="the view ends in a horizontal storey line and draws no slope")
@@ -378,7 +392,7 @@ def roof_read(path) -> Optional[dict]:
     buildings of a site). Two sources: the texts (roof words, nested inserts resolved) and the roof line (``roof_geometry``: a flat
     top line with a parapet, a housing, sloped lines of a pitched roof).
     ``{"blocks": [names], "owner", "other_owners", "kind": "flat" | "pitched" | None, "words": {class: [texts]}, "pitch_pct",
-    "parapet": {"height_m", "rim_m", "rim_units", "source"} | None, "geometry": [per view], "confidence", "evidence", "note"}``;
+    "parapet": {"height_m", "rim_m", "rim_units", "source"} | None, "housing": {"rim_m", "rim_units", "block"} | None, "geometry": [per view], "confidence", "evidence", "note"}``;
     None for a file without such blocks."""
     import ezdxf
     from ezdxf import recover
@@ -441,6 +455,8 @@ def roof_read(path) -> Optional[dict]:
             height = rim_m if rim_m is not None and rim_m <= prm["roof_parapet_height_max_m"] else None
             parapet = {"height_m": height, "rim_m": rim_m, "rim_units": rims[0]["rim_units"] if rims else None,
                        "source": "the view's top line over the last storey line" if rims else "a parapet word"}
+    tall = [g for g in geo if g["kind"] == "flat" and g["housing"] and g["rim_units"]]
+    housing = {"rim_m": tall[0]["rim_m"], "rim_units": tall[0]["rim_units"], "block": tall[0]["block"]} if tall and parapet is None else None
     ev = [{"rule": "dwg_unused_block_roof", "block": b} for b in blocks[:4]]
     note = (f"{len(blocks)} section and elevation block definition(s) of '{owner or 'the drawing'}' that no layout inserts "
             f"({', '.join(blocks[:3])}{' ...' if len(blocks) > 3 else ''}) "
@@ -449,6 +465,6 @@ def roof_read(path) -> Optional[dict]:
             + (f"; views of other buildings left aside: {', '.join(f'{k} ({v})' for k, v in others.items())}" if others else "")
             + (f"; not read (too many strokes): {', '.join(skipped[:3])}" if skipped else ""))
     return {"blocks": blocks[:12], "owner": owner, "other_owners": others, "kind": kind, "words": {k: v[:4] for k, v in words.items()},
-            "pitch_pct": pitch, "parapet": parapet,
+            "pitch_pct": pitch, "parapet": parapet, "housing": housing,
             "geometry": [{k: v for k, v in g.items() if k != "strokes"} for g in geo][:6],
             "confidence": prm["roof_block_confidence"], "evidence": ev, "note": note}

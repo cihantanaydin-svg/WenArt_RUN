@@ -1273,7 +1273,8 @@ def test_the_roof_line_of_a_view_reads_flat_with_a_parapet_and_the_scale_from_it
     assert got["kind"] == "flat" and got["owner"] == "D BLOK" and got["words"] == {}
     assert got["parapet"]["rim_m"] == 0.9 and got["parapet"]["height_m"] == 0.9 and got["geometry"][0]["scale_m_per_unit"] == 0.01
     tall = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=220.0)}, ["D BLOK_ZK"], "t.dxf"))
-    assert tall["kind"] == "flat" and tall["parapet"]["height_m"] is None and tall["parapet"]["rim_m"] == 2.2     # taller than a parapet
+    assert tall["kind"] == "flat" and tall["parapet"] is None and tall["housing"]["rim_m"] == 2.2      # taller than a parapet: a housing
+    assert tall["geometry"][0]["housing"] is True and "parapet" not in tall["geometry"][0]["reason"].split("more than a parapet")[0]
     plain = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation()}, ["D BLOK_ZK"], "p.dxf"))
     assert plain["kind"] == "flat" and plain["parapet"] is None
 
@@ -1496,3 +1497,50 @@ def test_the_language_markers_are_pinned_to_the_yaml():
 
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
     assert block["language_word_min"] == T.LANGUAGE_WORD_MIN == RH.HINT_BUILTIN["language_word_min"] == block["roof_language_word_min"]
+
+
+def test_the_reason_of_a_pitched_default_says_the_roof_plan_was_read_as_words_not_geometry():
+    """Pass 3, m6: the reason said 'no roof plan ... gives one' and 'a roof plan is drawn' in one breath."""
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import roof_hint as RH
+
+    b = _plain_house()
+    b["roof_hint"] = RH.build([_hint_region(), section()], [])
+    reason = CR.default_roof(b)["inference"]["reason"]
+    assert "is read as geometry" in reason and "read as words inside r9" in reason and "gives one" not in reason
+
+
+# ---------------------------------------------------------------------------------------------------- pass 3: S3, m3
+def test_a_section_line_tag_block_is_no_view_of_a_building_and_leaves_a_low_house_hipped(tmp_path):
+    """Pass 3, S3: an unused 'section line' tag block (two short parallel lines) made a two-storey house flat (block_definitions)."""
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import dwg_blocks as DB
+    from wenart.sheets import roof_hint as RH
+
+    tag = {"KESIT CIZGISI": {"lines": [(0, 0, 100, 0), (0, 25, 100, 25)]}}
+    got = DB.roof_read(_view_dxf(tmp_path, tag, []))
+    assert got["kind"] is None and "no view of a building" in got["note"] and got["geometry"][0]["kind"] is None
+    b = _plain_house()
+    b["roof_hint"] = dict(RH.build([], []), blocks=got)
+    rec = CR.default_roof(b)
+    assert rec["type"] == "hip" and rec["decision"]["chosen"] == "region_default"
+    # three lines are not enough either when they stand 0.25 m apart (the level marks give the scale), two storeys' lines are
+    close = _elevation(storeys=4, spacing=25.0, width=2300.0)
+    near = DB.roof_read(_view_dxf(tmp_path, {"A BLOK GORUNUSLER": close}, ["A BLOK_ZK"], "c.dxf"))
+    assert near["kind"] is None and "not a storey height" in near["note"]
+    assert DB.roof_read(_view_dxf(tmp_path, {"A BLOK GORUNUSLER": _elevation(storeys=2)}, ["A BLOK_ZK"], "d.dxf"))["kind"] == "flat"
+    assert DB.roof_read(_view_dxf(tmp_path, {"A BLOK GORUNUSLER": _elevation(storeys=1)}, ["A BLOK_ZK"], "e.dxf"))["kind"] is None
+    import yaml
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block["roof_view_min_storey_lines"] == DB.BLOCK_BUILTIN["roof_view_min_storey_lines"] == 3
+
+
+def test_a_rim_over_the_parapet_maximum_is_a_housing_in_its_own_record_never_called_a_parapet(tmp_path):
+    """Pass 3, m3: the two thresholds disagreed (2.20 m under 0.9 of a 3.2 m storey, so 'a parapet of 2.20 m')."""
+    from wenart.sheets import dwg_blocks as DB
+
+    got = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=220.0)}, ["D BLOK_ZK"]))
+    g = got["geometry"][0]
+    assert g["housing"] is True and g["rim_m"] == 2.2 and "a parapet of" not in g["reason"] and got["parapet"] is None
+    assert got["housing"]["rim_m"] == 2.2
