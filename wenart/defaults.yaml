@@ -477,6 +477,26 @@ neighbour_houses:
     "scandinavian": "pvc_white"
   trim: {"material": "render", "colour": "white"}
 
+# Looks round L6 (14 Dec 2026): the composition of an eye-level exterior view (wenart/blender/exterior.py; a copy is COMPOSITION there; the
+# same test pins the two). The building is the subject: a neighbour's house or fence may frame it, never dominate it.
+exterior_composition:
+  enabled: true
+  neighbour_frame_share_max: 0.15
+  foreground_depth_ratio_min: 0.6
+  centre_band_share: 0.4
+  fence_lower_band_share: 0.3
+  fence_lower_band_clear_m: 10.0
+  fence_lower_band_min_share: 0.2
+  move_along_m: [3.0, 6.0, 9.0, 12.0]
+  move_in_m: [2.0, 4.0, 6.0]
+  move_from_places: 2
+
+# Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
+# note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
+# different places in the SHEET frame (a copy is BUILTIN as ``SITE_NOTE`` in wenart/sheets/classify.py; tests/test_mergeM2_20261213.py
+# pins the two). ``min_regions``: how many plan regions must show it (the built block's ignored copies count, merge round M2);
+# ``spread_m``: how far apart its building-frame points may lie; ``sheet_same_m``: how far apart its sheet points may lie to count as
+# one place (a stamp); ``reach_m``: how far from the building's outline it may lie to be a street beside the plot.
 site_note:
   min_regions: 2
   spread_m: 2.0

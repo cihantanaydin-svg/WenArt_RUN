@@ -1153,6 +1153,119 @@ def share_only(check: dict) -> bool:
             and float(check.get("building_share") or 0.0) < MIN_BUILDING_SHARE)
 
 
+# Looks round L6 (14 Dec 2026, user: "Terrible renders continues you need to fix them"; real13 ext_1 and ext_2 of
+# 20261214-052813-full): the composition of an eye-level exterior view. The building is the subject; a neighbouring house or
+# fence may frame it, never dominate it. ``composition_check`` casts the view's ``RAY_GRID`` through the model and measures
+# (1) the share of the frame the neighbouring houses and fences cover (``neighbour_frame_share_max``), (2) the nearest
+# neighbour house or fence in the middle ``centre_band_share`` of the frame's width against the building's distance
+# (``foreground_depth_ratio_min``: no neighbour nearer than that fraction of it), and (3) a neighbour's fence in the lower
+# ``fence_lower_band_share`` of the frame nearer than ``fence_lower_band_clear_m`` (over ``fence_lower_band_min_share`` of the
+# band: a board fence across the bottom of the picture). ``_try`` refuses a candidate that breaks one, with the reason, and
+# takes the next; when every candidate breaks it, the first two refused places move along the facade (``move_along_m``, the side
+# away from the offending neighbour first) or in towards the building (``move_in_m``, back into our own plot) and the
+# plan says so in its warning and its ``composition`` record; when no place passes, a policy view (``keep_best_share``: the
+# frontal and the drawn elevations) keeps the least bad refused place with the warning, any other view is dropped with the
+# reasons. Why: real13's ext_1 and ext_2 had a neighbour box a third of the frame wide, nearer than the building, behind a
+# slat fence across the bottom; the camera stood on the pavement between a neighbour's fence and its wall. A copy of the
+# ``exterior_composition:`` block of wenart/defaults.yaml (Blender's Python has no PyYAML; the test pins the two).
+COMPOSITION = {
+    "enabled": True, "neighbour_frame_share_max": 0.15, "foreground_depth_ratio_min": 0.6, "centre_band_share": 0.4,
+    "fence_lower_band_share": 0.3, "fence_lower_band_clear_m": 10.0, "fence_lower_band_min_share": 0.2,
+    "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
+}
+
+
+def composition_check(model: "ExteriorModel", position, target, lens: float, shift_y: float = 0.0, aim=None,
+                      cfg: Optional[dict] = None) -> dict:
+    """The composition of an eye-level exterior view (pure numpy; looks round L6, the comment above ``COMPOSITION``):
+    ``{"ok", "why", "problems", "share" (neighbouring houses and fences over the frame), "house_share", "fence_share",
+    "building_distance_m", "nearest_centre_m" (the nearest neighbour house or fence in the centre band, None: none),
+    "fence_lower_share", "fence_lower_m", "score" (0 when ok, else how far over), "side" (-1 left, +1 right: where the
+    offending neighbours are)}``. The measure is the model's own ray cast (``RAY_GRID`` through ``model.cast``): the first
+    hit of each ray decides, the depth is the distance along the view axis."""
+    from wenart.blender import camsearch
+
+    c = dict(COMPOSITION, **(cfg or {}))
+    cols, rows = RAY_GRID
+    a, b = camsearch.ray_grid(RAY_GRID, lens_mm=lens, sensor_mm=SENSOR_MM, resolution=RESOLUTION, shift_y=shift_y)
+    dirs = camsearch.camera_directions(position, target, a, b)
+    labels, depth = model.cast(position, dirs)
+    n = len(labels)
+    idx = np.arange(n)
+    col, row = idx % cols, idx // cols
+    house = labels == LABELS["neighbour"]
+    fence = labels == LABELS["neighbour_fence"]
+    bld = (labels == LABELS["building"]) & np.isfinite(depth)
+    if bld.any():
+        dist = float(np.median(depth[bld]))
+    elif aim is not None:
+        dist = float(np.linalg.norm(np.asarray(aim, dtype=np.float64) - np.asarray(position, dtype=np.float64)))
+    else:
+        dist = float(np.linalg.norm(np.asarray(target, dtype=np.float64) - np.asarray(position, dtype=np.float64)))
+    centre = np.abs((col + 0.5) / cols - 0.5) <= float(c["centre_band_share"]) / 2.0 + 1e-9
+    near = (house | fence) & centre & (depth < float(c["foreground_depth_ratio_min"]) * dist)
+    lower = row >= int(round(rows * (1.0 - float(c["fence_lower_band_share"]))))
+    low_fence = fence & lower & (depth < float(c["fence_lower_band_clear_m"]))
+    band_rays = max(1, int(np.count_nonzero(lower)))
+    share_h, share_f = float(house.mean()), float(fence.mean())
+    share = share_h + share_f
+    low_share = float(np.count_nonzero(low_fence)) / band_rays
+    problems, score = [], 0.0
+    if share > float(c["neighbour_frame_share_max"]) + 1e-9:
+        problems.append(f"the neighbouring houses and fences fill {share:.0%} of the frame "
+                        f"(> {float(c['neighbour_frame_share_max']):.0%})")
+        score += (share - float(c["neighbour_frame_share_max"])) / float(c["neighbour_frame_share_max"])
+    nearest = float(depth[near].min()) if near.any() else None
+    if nearest is not None:
+        kind = "house" if house[near][int(np.argmin(depth[near]))] else "fence"
+        problems.append(f"a neighbour's {kind} stands {nearest:.1f} m away in the centre of the frame, nearer than "
+                        f"{float(c['foreground_depth_ratio_min']):.0%} of the building's {dist:.1f} m")
+        score += 1.0 - nearest / max(1e-6, float(c["foreground_depth_ratio_min"]) * dist)
+    low_m = float(depth[low_fence].min()) if low_fence.any() else None
+    if low_share >= float(c["fence_lower_band_min_share"]) - 1e-9 and low_m is not None:
+        problems.append(f"a neighbour's fence crosses the lower part of the frame {low_m:.1f} m away "
+                        f"(< {float(c['fence_lower_band_clear_m']):g} m)")
+        score += low_share
+    bad = (house | fence) if problems else np.zeros(n, dtype=bool)
+    side = 0
+    if bad.any():
+        off = ((col[bad] + 0.5) / cols - 0.5).mean()
+        side = -1 if off < 0 else 1
+    return {"ok": not problems, "why": "; ".join(problems) or None, "problems": problems, "share": round(share, 4),
+            "house_share": round(share_h, 4), "fence_share": round(share_f, 4), "building_distance_m": round(dist, 2),
+            "nearest_centre_m": None if nearest is None else round(nearest, 2),
+            "fence_lower_share": round(low_share, 4), "fence_lower_m": None if low_m is None else round(low_m, 2),
+            "score": round(float(score), 4), "side": side}
+
+
+def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None) -> list[tuple[tuple, str]]:
+    """The places a refused eye-level camera may move to (pure; looks round L6): ``[(position, how)]`` along the facade
+    (the horizontal line square to the line of sight; the side away from the offending neighbours first) by each
+    ``move_along_m`` and in towards the aim by each ``move_in_m``, in the order of the steps."""
+    c = dict(COMPOSITION, **(cfg or {}))
+    p = np.asarray(pos, dtype=np.float64)
+    d = np.asarray(aim, dtype=np.float64) - p
+    d[2] = 0.0
+    dist = float(np.linalg.norm(d))
+    if dist < 1e-6:
+        return []
+    d /= dist
+    lateral = np.array([-d[1], d[0], 0.0])                # to the camera's left
+    away = 1.0 if comp.get("side", 0) > 0 else -1.0       # the neighbours are on the right: step left first
+    moves: list = []
+    for step in c["move_along_m"]:
+        for sign in (away, -away):
+            q = p + lateral * sign * float(step)
+            moves.append(((float(q[0]), float(q[1]), float(p[2])), f"moved {float(step):g} m along the facade "
+                                                                  f"({'left' if sign > 0 else 'right'}) off the neighbours"))
+    for step in c["move_in_m"]:
+        if step < dist - 4.0:
+            q = p + d * float(step)
+            moves.append(((float(q[0]), float(q[1]), float(p[2])), f"moved {float(step):g} m in towards the building, "
+                                                                  f"back into our own plot, away from the neighbours"))
+    return moves
+
+
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
          lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
          lens_min: Optional[float] = None) -> dict:
@@ -1161,27 +1274,37 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
     2026): the longest lens ``frame`` may pick (the aerial view: a longer lens would cut its horizon off).
     ``keep_best_share`` (integration after P4b, module docstring): when no candidate passed, the one with the best
-    share among those that failed on the share alone (``share_only``) is the plan, with ``SHARE_KEPT_WARNING``."""
+    share among those that failed on the share alone (``share_only``) is the plan, with ``SHARE_KEPT_WARNING``.
+    Looks round L6: a level (eye-level) candidate must also pass ``composition_check`` (the comment above
+    ``COMPOSITION``): refused with the reason, the next one taken; when all are refused the first places move
+    (``_composition_moves``); the plan records ``composition``."""
     extra = dict({"sides": [], "region_id": None, "variant": None}, **(extra or {}))
     pts = building_points(model)
     reasons = []
     best = None                 # (share, k, pos, how, lens, shift_y, target, warn, fill, check) of a share-only fail
     short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
-    for k, (pos, how) in enumerate(candidates):
+    comp_on = bool(level_cam and COMPOSITION["enabled"])
+    refused_comp: list = []     # (score, k, pos, how, lens, shift_y, target, warn, fill, check, comp) of a composition fail
+
+    def step(k, pos, how, moved=False):
+        nonlocal best, short
         inside = model.inside(pos)
         if inside:
             reasons.append(f"{how}: inside the {inside}")
-            continue
+            return None
         if level_cam:
             near = model.fence_on_sight(pos, aim)
             if near is not None:
                 reasons.append(f"{how}: a neighbour's fence stands {near:.1f} m in front")
-                continue
+                return None
         fill = None
         if lens_mm is not None and level_cam:
             rec = frame_fixed(pos, aim, pts, lens_mm)
             lens, shift_y, target, warn, fill = rec["lens_mm"], rec["shift_y"], rec["target"], rec["warning"], rec["fill"]
             if not rec["fits"]:
+                if moved:
+                    reasons.append(f"{how}: the building does not fit the frame from there")
+                    return None
                 warn = "; ".join(w for w in (warn, "the building does not fit the frame") if w)
         else:
             lens, shift_y, target, warn = frame(pos, aim, pts, level=level_cam)
@@ -1190,18 +1313,54 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             if lens_min is not None and lens < lens_min - 1e-6:        # review pass 3 of L3: never under the policy's lens
                 # the policy's lens is kept and the view cropped: the nearest free distance that does not fit is the
                 # fallback (a finding in the plan's warning), a farther one that fits is taken when there is one
-                short = short or (k, pos, how, aim, lens)
+                if not moved:
+                    short = short or (k, pos, how, aim, lens)
                 reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
-                continue
+                return None
         check = view_check(model, pos, target, lens, shift_y, aim)
         if not check["ok"]:
             reasons.append(f"{how}: {check['why']}")
             if share_only(check) and (best is None or check["building_share"] > best[0]):
                 best = (check["building_share"], k, pos, how, lens, shift_y, target, warn, fill, check)
-            continue
-        warning = "; ".join([w for w in ([warn] + ([f"moved: {reasons[-1]}"] if reasons else [])) if w]) or None
-        return _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
+            return None
+        comp = None
+        if comp_on:
+            comp = composition_check(model, pos, target, lens, shift_y, aim)
+            if not comp["ok"]:
+                reasons.append(f"{how}: {comp['why']}")
+                if not moved:
+                    refused_comp.append((comp["score"], k, pos, how, lens, shift_y, target, warn, fill, check, comp))
+                return None
+        moved_note = [f"moved: {reasons[-1]}"] if reasons and not moved else []
+        warning = "; ".join([w for w in ([warn] + moved_note) if w]) or None
+        plan = _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
                         check, extra)
+        if comp is not None:
+            plan["composition"] = comp
+        return plan
+
+    for k, (pos, how) in enumerate(candidates):
+        plan = step(k, pos, how)
+        if plan is not None:
+            return plan
+    if refused_comp:                  # every place that was free and saw the building broke the composition rule
+        why_first = refused_comp[0][10]["why"]
+        for _score, k, pos0, how0, *_rest, comp0 in refused_comp[:int(COMPOSITION["move_from_places"])]:
+            for pos, how in _composition_moves(pos0, aim, comp0):
+                plan = step(k, pos, f"{how0}, {how}", moved=True)
+                if plan is not None:
+                    plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"{how}: the place first chosen was "
+                                                            f"refused ({why_first})") if w)
+                    plan["composition"]["moved"] = how
+                    return plan
+        if keep_best_share:
+            score, k, pos, how, lens, shift_y, target, warn, fill, check, comp = min(refused_comp, key=lambda r: r[0])
+            warning = "; ".join(w for w in (warn, f"kept although the composition is not clean ({comp['why']}): no place "
+                                                  f"along the facade or in towards the building is better") if w)
+            plan = _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
+                            check, extra)
+            plan["composition"] = dict(comp, kept=True)
+            return plan
     if short is not None and lens_min is not None:
         k, pos, how, aim_, need = short
         lens, shift_y, target, warn = frame(pos, aim_, pts, level=level_cam)
@@ -1236,6 +1395,7 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
     pts = facade_points(model)
     lens = EYE_LENS_MM
     reasons, first = [], None
+    comp_first = None                 # looks round L6: the least bad place that broke the composition rule alone
     for k, (pos, how) in enumerate(candidates):
         inside = model.inside(pos)
         if inside:
@@ -1251,6 +1411,13 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
             if not check["ok"]:
                 reasons.append(f"{how}{tag}: {check['why']}")
                 continue
+            comp = composition_check(model, pos, target, lens, shift_y, aim) if COMPOSITION["enabled"] else None
+            if comp is not None and not comp["ok"]:          # looks round L6: a neighbour may frame the door, not fill the view
+                reasons.append(f"{how}{tag}: {comp['why']}")
+                if comp_first is None or comp["score"] < comp_first[0]:
+                    comp_first = (comp["score"], k, pos, how, shift_y, rec["warning"] if not tag else note, target, check,
+                                  comp)
+                continue
             sky = sky_share(model, pos, target, lens, shift_y)
             why = entrance_shot_problem(door, visible_openings(model, building, levels, pos, target, lens, shift_y),
                                         sky)
@@ -1264,6 +1431,8 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
             plan = _plan_of(model, building, levels, name, "entrance", k, pos, how, lens, shift_y, target, warning,
                             None, check, extra)
             plan["sky_share"] = sky
+            if comp is not None:
+                plan["composition"] = comp
             return plan
     if first is not None:
         k, pos, how, shift_y, note, target, check, sky, why = first
@@ -1271,6 +1440,15 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
         plan = _plan_of(model, building, levels, name, "entrance", k, pos, how, lens, shift_y, target, warning, None,
                         check, extra)
         plan["sky_share"] = sky
+        return plan
+    if comp_first is not None:
+        _score, k, pos, how, shift_y, note, target, check, comp = comp_first
+        warning = "; ".join(w for w in (note, f"kept although the composition is not clean ({comp['why']}): no other "
+                                              f"place shows the door") if w)
+        plan = _plan_of(model, building, levels, name, "entrance", k, pos, how, lens, shift_y, target, warning, None,
+                        check, extra)
+        plan["sky_share"] = sky_share(model, pos, target, lens, shift_y)
+        plan["composition"] = dict(comp, kept=True)
         return plan
     return {"name": name, "kind": KIND, "view": "entrance", "room_id": None, "level_id": None,
             "index": int(name.split("_")[1]), "dropped": True, "dropped_reason": "; ".join(reasons) or "no candidate",

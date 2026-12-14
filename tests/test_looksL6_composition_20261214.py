@@ -1,0 +1,164 @@
+"""CPU tests of looks round L6, part 2 (14 Dec 2026, user: "Terrible renders continues you need to fix them"): the composition
+of an eye-level exterior view (wenart/blender/exterior.py ``composition_check``, ``_composition_moves``, ``_try``,
+``_try_entrance``, ``COMPOSITION``).
+
+Cause: real13's ext_1 and ext_2 (20261214-052813-full) had a neighbour box a third of the frame wide, nearer than the building,
+behind a slat fence across the bottom of the picture; the camera stood on the pavement between a neighbour's fence and wall.
+What is pinned: the thresholds are the ``exterior_composition:`` block of defaults.yaml (``neighbour_frame_share_max`` 0.15,
+``foreground_depth_ratio_min`` 0.6, a fence in the lower band nearer than 10 m); a neighbour house 2 m in front of the camera
+filling the frame is rejected with the reason; a neighbour at the far side that frames the building is kept; a near fence
+across the lower band is rejected; ``_try`` takes the next candidate when the first breaks the rule, moves the camera along the
+facade (and says so) when every candidate breaks it, drops a non-policy view and keeps a policy view with the warning when no
+place is clean; an entrance view refuses such a place too. Pure Python, no Blender."""
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import yaml
+
+from wenart.blender import exterior as E
+from wenart.blender import geom2d
+
+ROOT = Path(__file__).resolve().parents[1]
+AIM = (5.0, 0.0, 6.0)
+BUILDING = {"walls": [], "openings": []}
+
+
+def _box(m, x0, y0, x1, y1, z0, z1, label):
+    v, f = geom2d.prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1)
+    m.add_mesh(v, f, label)
+
+
+def _model(*extra):
+    """A 10 x 10 x 12 m building at the origin and the ``extra`` boxes ``(x0, y0, x1, y1, z0, z1, label)``."""
+    m = E.ExteriorModel()
+    out = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    v, f = geom2d.prism(out, 0, 12)
+    m.add_mesh(v, f, "building")
+    m.prisms.append((out, 0.0, None, 12.0))
+    m.outline = out
+    m.z_range = (0.0, 12.0)
+    for e in extra:
+        _box(m, *e)
+    return m
+
+
+def _check(m, pos, lens=26.0):
+    rec = E.frame_fixed(pos, AIM, E.building_points(m), lens)
+    return E.composition_check(m, pos, rec["target"], lens, rec["shift_y"], AIM)
+
+
+def test_the_thresholds_are_the_defaults_block_and_named():
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["exterior_composition"] == E.COMPOSITION
+    c = E.COMPOSITION
+    assert c["neighbour_frame_share_max"] == 0.15 and c["foreground_depth_ratio_min"] == 0.6
+    assert c["fence_lower_band_clear_m"] == 10.0 and c["move_along_m"][0] == 3.0
+    assert E.LABELS["neighbour_fence"] == 8 and "neighbour_fence" in E.SHADOW_SKIP      # a fence casts no shadow, as before
+
+
+def test_a_neighbour_two_metres_away_filling_the_frame_is_rejected_with_the_reason():
+    m = _model((1, -22, 15, -14, 0, 8, "neighbour"))
+    c = _check(m, (5.0, -24.0, 1.6))
+    assert not c["ok"] and c["share"] > 0.9 > c["house_share"] - 0.2 and c["house_share"] == c["share"]
+    assert c["nearest_centre_m"] == pytest.approx(2.0, abs=0.01)
+    assert any("fill" in p and "15%" in p for p in c["problems"])
+    assert any("nearer than 60% of the building's" in p and "house" in p for p in c["problems"])
+    assert c["score"] > 1.0 and c["why"]
+
+
+def test_a_neighbour_at_the_far_side_that_frames_the_building_is_kept():
+    far = _model((-16, -4, -8, 2, 0, 7, "neighbour"))
+    c = _check(far, (5.0, -20.0, 1.6))
+    assert c["ok"] and 0.0 < c["share"] < E.COMPOSITION["neighbour_frame_share_max"] and c["nearest_centre_m"] is None
+    assert c["building_distance_m"] == pytest.approx(20.0, abs=0.5) and c["why"] is None and c["score"] == 0.0
+    # with a short fence beside it, far away in the lower band: still clean
+    fenced = _model((-16, -4, -8, 2, 0, 7, "neighbour"), (-16, -9, -6, -8.9, 0, 1.8, "neighbour_fence"))
+    assert _check(fenced, (5.0, -20.0, 1.6))["ok"]
+    t = E._try(far, BUILDING, [], "ext_1", "corner", [((5.0, -20.0, 1.6), "20 m")], AIM, lens_mm=26.0)
+    assert not t.get("dropped") and t["composition"]["ok"] and t["warning"] is None and "moved" not in t["composition"]
+
+
+def test_a_fence_across_the_lower_band_nearer_than_the_named_distance_is_rejected():
+    near = _model((-30, -12, 40, -11.9, 0, 1.8, "neighbour_fence"))          # 8 m from the camera, across the frame
+    c = _check(near, (5.0, -20.0, 1.6))
+    assert not c["ok"] and c["fence_lower_m"] == pytest.approx(8.0, abs=0.01) and c["fence_lower_share"] >= 0.2
+    assert any("fence crosses the lower part of the frame" in p for p in c["problems"])
+    short = _model((-30, -12, -22, -11.9, 0, 1.8, "neighbour_fence"))        # a short run far to the left: under the share
+    assert _check(short, (5.0, -20.0, 1.6))["fence_lower_share"] < 0.2
+    clear = _model((-30, -5, 40, -4.9, 0, 1.8, "neighbour_fence"))           # 15 m away: beyond the named distance
+    assert _check(clear, (5.0, -20.0, 1.6))["fence_lower_share"] == 0.0
+
+
+def test_try_takes_the_next_candidate_when_the_first_breaks_the_rule():
+    m = _model((-3, -19, 2, -15, 0, 9, "neighbour"))
+    cands = [((6.0, -26.0, 1.6), "26 m"), ((6.0, -22.0, 1.6), "22 m")]
+    bad = _check(m, cands[0][0])
+    assert not bad["ok"] and "fill" in bad["why"] and E.view_check(m, cands[0][0], [5, 0, 1.6], 26.0, 0.0, AIM)["ok"]
+    plan = E._try(m, BUILDING, [], "ext_1", "corner", cands, AIM, lens_mm=26.0)
+    assert plan["placement"] == "22 m" and plan["position"][1] == -22.0 and plan["composition"]["ok"]
+    assert plan["warning"].startswith("moved: 26 m: the neighbouring houses and fences fill")     # the refusal, in the plan
+    assert plan["score"]["tried"] == 2
+
+
+def test_when_every_candidate_breaks_it_the_camera_moves_along_the_facade_and_the_plan_says_so():
+    m = _model((-8, -15, 2, -8, 0, 9, "neighbour"))
+    cands = [((6.0, -22.0, 1.6), "22 m")]
+    assert not _check(m, cands[0][0])["ok"]
+    plan = E._try(m, BUILDING, [], "ext_1", "corner", cands, AIM, lens_mm=26.0)
+    assert not plan.get("dropped") and "moved" in plan["composition"] and plan["composition"]["ok"]
+    assert "along the facade" in plan["placement"] and "along the facade" in plan["warning"]
+    assert "the place first chosen was refused" in plan["warning"] and "fill" in plan["warning"]
+    assert plan["position"][0] > 6.0                                      # away from the neighbour on the left
+    assert plan["composition"]["share"] <= E.COMPOSITION["neighbour_frame_share_max"]
+
+
+def test_with_no_clean_place_a_policy_view_is_kept_with_the_warning_and_any_other_is_dropped():
+    # a fence line all across the view, near: no place along the facade or in towards the building gets clear of it
+    low = _model((-300, -12.0, 300, -11.9, 0, 1.8, "neighbour_fence"))
+    cands = [((5.0, -22.0, 1.6), "22 m")]
+    assert not _check(low, cands[0][0])["ok"]
+    dropped = E._try(low, BUILDING, [], "ext_1", "corner", cands, AIM, lens_mm=26.0)
+    assert dropped["dropped"] and "fence crosses the lower part of the frame" in dropped["dropped_reason"]
+    kept = E._try(low, BUILDING, [], "ext_6", "frontal", cands, AIM, lens_mm=26.0, keep_best_share=True)
+    assert not kept.get("dropped") and kept["composition"]["kept"] is True and not kept["composition"]["ok"]
+    assert "kept although the composition is not clean" in kept["warning"] and kept["position"] == [5.0, -22.0, 1.6]
+    # the aerial (not level) is never judged
+    aerial = E._try(low, BUILDING, [], "ext_5", "aerial", cands, AIM, level_cam=False)
+    assert "composition" not in aerial
+
+
+def test_moves_go_along_the_facade_away_from_the_neighbours_and_in_towards_the_building():
+    moves = E._composition_moves((5.0, -30.0, 1.6), AIM, {"side": -1})
+    along = [(p, h) for p, h in moves if "along the facade" in h]
+    inward = [(p, h) for p, h in moves if "in towards the building" in h]
+    assert len(along) == 2 * len(E.COMPOSITION["move_along_m"]) and len(inward) == len(E.COMPOSITION["move_in_m"])
+    (p0, h0), (p1, _h1) = along[0], along[1]
+    assert p0[0] > 5.0 > p1[0] and abs(p0[0] - 5.0) == pytest.approx(3.0, abs=1e-6) and "right" in h0   # offenders left: go right
+    assert all(p[1] == -30.0 for p, _ in along) and all(p[2] == 1.6 for p, _ in moves)
+    assert [round(-30.0 - p[1], 3) for p, _ in inward] == [-s for s in E.COMPOSITION["move_in_m"]]
+    flipped = E._composition_moves((5.0, -30.0, 1.6), AIM, {"side": 1})
+    assert flipped[0][0][0] < 5.0
+    assert E._composition_moves((5.0, 0.0, 1.6), AIM, {"side": 1}) == []          # standing on the aim: no move
+
+
+def test_an_entrance_view_refuses_a_place_that_breaks_the_rule(monkeypatch):
+    monkeypatch.setattr(E, "facade_points", lambda model: np.zeros((1, 3)))
+    monkeypatch.setattr(E, "entrance_frame", lambda pos, aim, pts, lens: {
+        "lens_mm": lens, "shift_y": 0.0, "target": [aim[0], aim[1], pos[2]], "warning": None, "fill": None, "fits": None})
+    monkeypatch.setattr(E, "view_check", lambda model, pos, *a: dict(ok=True, why=None, building_share=0.5, blocked=0.0,
+                                                                       aim_visible=True))
+    monkeypatch.setattr(E, "visible_openings", lambda model, b, lv, pos, tgt, lens, s: ["d1"])
+    monkeypatch.setattr(E, "sky_share", lambda model, pos, tgt, lens, s=0.0: 0.2)
+    bad = {"ok": False, "why": "the neighbouring houses and fences fill 40% of the frame (> 15%)", "score": 1.7}
+    monkeypatch.setattr(E, "composition_check", lambda model, pos, *a: dict(bad) if pos[0] == 8.0 else
+                        {"ok": True, "why": None, "score": 0.0})
+    model = SimpleNamespace(inside=lambda pos: None)
+    cands = [((8.0, -8.0, 1.6), "8.0 m"), ((10.0, -10.0, 1.6), "10.0 m")]
+    plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
+    assert plan["position"] == [10.0, -10.0, 1.6] and "fill 40%" in plan["warning"] and plan["composition"]["ok"]
+    monkeypatch.setattr(E, "composition_check", lambda model, pos, *a: dict(bad, score=2.0 if pos[0] == 8.0 else 1.0))
+    plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
+    assert plan["position"] == [10.0, -10.0, 1.6] and plan["composition"]["kept"] is True
+    assert "kept although the composition is not clean" in plan["warning"]
