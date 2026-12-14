@@ -15048,13 +15048,13 @@ flat roof with a parapet (inferred); the number is a judgement, with the parapet
 (user decision of 10 Oct 2026).
 
 **Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/roof_hint.py` (new), `wenart/sheets/exterior.py` (`vault_decision`,
-`facade_axis`, `attic_over_roof`, `parapet_evidence`), `wenart/sheets/titles.py` (`ROOF_WORDS`), `wenart/sheets/to_building.py`,
-`wenart/ingest/dwg_blocks.py` (`roof_read`), `wenart/blender/roof.py` (`_derive_vault`, `vault_end_walls`, `roof_cutouts`),
-`wenart/blender/complete/roofs.py` (`default_roof`), `wenart/blender/build.py`, `wenart/ingest/completion.py`,
+`facade_axis`, `attic_over_roof`), `wenart/sheets/titles.py` (`ROOF_WORDS`), `wenart/sheets/to_building.py`,
+`wenart/sheets/dwg_blocks.py` (`roof_read`, `roof_geometry`), `wenart/blender/roof.py` (`_derive_vault`, `vault_end_walls`, `roof_cutouts`),
+`wenart/blender/complete/roofs.py` (`default_roof`, `parapet_evidence`, `flat_parapet`), `wenart/blender/build.py`, `wenart/ingest/completion.py`,
 `wenart/reading_check/__init__.py` (`roof_findings`), `wenart/reading_check/structure.py` (`_roof_cover`), the schemas,
 `wenart/schema/contracts.py`, `wenart/brief.py`, `wenart/defaults.yaml`.
 
-**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word; 52 tests; a mutation run of 29 mutants
+**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word; 73 tests after pass 2; a mutation run of 29 mutants (pass 1)
 of the new code leaves none alive); the F1, R1 and variants tests that asserted a flat lid or a roof_flat agent proposal now assert
 the hipped default or `roof_outline`. Lesson UL855.
 
@@ -15063,14 +15063,15 @@ major, 2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid 
 (`type_source: section`, decision `section`, `roof_over_attic: true`): chord 19.40 m, rise 2.65 m (radius 19.08 m, sweep 61.1 degrees),
 eaves +10.80 and apex +13.45 (marks +13.30 and +15.95 on the datum +2.50), thickness 0.20 m, span axis x, seen in the section and
 the elevation (both agree), overhang fitted to the walls' outer faces; L4 keeps its drawn walls (45, no parapet conversion). real19 (no section, no elevation, no roof plan): `hip` over L3, inferred by `f1_roof_cover` (region `tr`; clay tile, 30 %, overhang
-0.5 m), pre-flight `ready` as before; before this round a flat lid. real03 (14 storeys, a block definition read as flat) stays flat.
+0.5 m), pre-flight `ready` as before; before this round a flat lid. real03 (14 storeys) stays flat; its first-pass reason was the storey limit, from pass 2 on it is the views' geometry (see below).
 The classifier that names a region a roof plan (`classify.py`) is not changed (it would move the reading score); `roof_hint` reads the
 roof words of every region instead. real26 crashes on the base too (`completion._windows`), not touched. `regress` died after real07 in
-the first pass: that was the memory killer (real08, 2.1 GB), not a code fault; it now runs per project with `--jobs 1`.
+the first pass: that was the memory killer (real08, 2.1 GB), not a code fault; it is run one project at a time with a timeout.
 **Gates (review pass 1).** `score --gate` holds (synthetic 98.5, overall 98.7, against `381016c0d787`); the fuzz gate holds (mean 93.74,
-against `850329063b84`; a first run showed `needs_review` on 84 fuzz projects because the new roof contract refused the inferred flat roof
-that the ingest wrote before this round, an evidence entry and no `inference`: the contract now accepts that form, one test, the second run
-holds); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (its known finding of `known.json`); pre-flight
+against `850329063b84`; a first run showed `needs_review` on 84 of 100 fuzz projects because the new roof contract refused the single-level
+`flat_cut` roof that the live writer `wenart/levels/model.py` wrote with an evidence entry and no `inference`. The first fix was to let the
+contract accept that old form; the reviewer found that this weakened it for new readings. Pass 2 (S3) fixes the writer instead: it writes
+the full record, and the old form is read only from a stored reading, which the loader marks `legacy: true`); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (its known finding of `known.json`); pre-flight
 real13 `fix before a pod run` as before the round (0 critical, 22 major, 2 stairs open); `reading_check regress` per project with a
 timeout (real13 ok, real20 ok, real11 ok; real19, real03, real06 read REGRESSED against their baseline exactly as at the base, only the
 roof lines differ: real19 flat -> hip default, real03 stays flat, real20 stays flat). RC17 on real13's built building: the slab notches
@@ -15081,6 +15082,41 @@ exterior and reading-agent groups pass (one failure, UL330, the base's).
 The failures that remain are the base's (UL330 and the next-lesson-id test, four `test_blender_variants` example builds, two
 `test_sheets_real04`, the build fingerprint closure, real17 french windows, the locked bath swap, the mirror-halves variants,
 `reading_check` project words, two m13 ingest crops, generality).
+
+**Review pass 2 (14 Dec 2026): what changed, by cause.**
+| Item | Cause | Fix (general rule) |
+|---|---|---|
+| B1 | the vault's end walls bricked up drawn openings (real13's L4 openings) | the end wall stands on the roof storey's facade line and is built only where no drawn wall of that storey stands under the profile; a drawn wall there that is lower than the underside is raised to it (`kind: raised`, drawn height kept, openings kept; a railing is not raised); no end wall within a drawn opening's width/2 + `vault_end_opening_margin_m` + 0.5 m; a cut-out within overhang + `vault_notch_margin_m` of the outline is a notch (cut before the overhang is grown), not a hole |
+| B2 | real11's roof plan (ridge mark + "EĞİMİ" and "%%% 35" as two stacked texts) read as flat | a roof plan title or a ridge mark forces pitched whatever the storey count; the slope word and the neighbouring `%` number are joined within `roof_slope_join_heights` text heights; the DXF escape `%%%` is folded to `%` by `titles.unescape_dxf` (struct-S10 has the shared decoder `wenart/cad_text.py`, not on this branch: at the merge `unescape_dxf` must call it); real11 reads 35 % |
+| S1 | RC6 read the built scene from the wrong place | `reading_check.scene_manifest(out_dir)` reads `scene/scene_manifest.json`; the built roof top is compared with the drawn ridge |
+| S2 | `footprint_m` was None on real projects, so the chord-share rule never ran | computed from the storey outlines (shapely, point lists or dicts) |
+| S3 | the legacy acceptance of the contract weakened it for new readings | live writers write `inferred` and `inference` (rule, reason, round); `legacy: true` is set only by the loader of a stored reading (`replay.corpus.mark_legacy`); a new record without them fails |
+| S4 | `roof_read` returned `kind: null` on real03 (no roof word in its views) | it reads the roof-line geometry of the unused views per owner building (never pooled): storey lines one spacing apart, a rim above the last one = flat with a parapet, sloped lines = pitched; the scale comes from the level marks; real03's D BLOK views read flat with a rim of 2.20 m (taller than a parapet), the decision is `block_definitions`; the staircase word is no roof housing |
+| S5 | "flat with a parapet" built no parapet | a flat default roof carries `parapet_height` (the views' rim when up to 1.5 m, else the named default `roof_default_parapet_m` 0.9, `inferred`) and `roof_model` builds the ring (none where the top storey draws its own parapet walls or is a terrace floor) |
+| S6 | `decision.chosen` | names the step that decided, one test per step |
+| S7 | end walls had no source | `method: inferred`, rule `vault_end_wall`, an evidence entry pointing at the section's arc; the status word stays `assumed` |
+| m1-m4 | text, north, word table, thresholds | covering text; `north_source: assumed|drawn` on the facade axis; `BRUESTUNG` under `de`, `PARAPET` once; the block confidence, the RC17 overhang fallback 0.5 and the new limits in `defaults.yaml` and the modules' BUILTIN copies (pinned); project names out of docstrings |
+New thresholds: `vault_end_parallel_deg` 20, `vault_end_opening_margin_m` 0.30, `vault_notch_margin_m` 0.35, `vault_end_wall_min_run_m` 0.30,
+`vault_raise_wall_min_h_m` 1.80, `vault_end_confidence` 0.5, `roof_slope_join_heights` 6.0, `roof_block_confidence` 0.4,
+`roof_block_regular_share` 0.5, `roof_block_rim_share` 0.15, `roof_block_spacing_tol` 0.15, `roof_block_rim_max_storeys` 0.9,
+`roof_block_slope_min_deg` 3, `roof_block_slope_max_deg` 70, `roof_block_slope_len_share` 0.05, `roof_block_max_segments` 400000,
+`roof_block_scale_marks` 3, `roof_default_parapet_m` 0.9, `roof_cover_overhang_fallback_m` 0.5.
+
+**Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
+(R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
+that the loader's `legacy` mark broke (fixed in the last pass-2 commit, 22 pass). `score --gate` holds (synthetic 98.5, overall 98.7,
+against `381016c0d787`). Fuzz gate (`--seed 20261207 --count 100`) holds (mean 93.74, no `needs_review`, against `850329063b84`).
+`replay run` real13, real19, real03, real20, real06 ok; real11 stops at review (its known finding of `known.json`: the lift shaft
+twin's evidence has no `file`). Pre-flight real13 with the Blender build: `fix before a pod run`, as before (0 critical, 22 major, 2
+stairs open), 6 end-wall runs; the reviewer's ray cast (`raycast_doors.py`) from both sides of every L4 door and window hits no
+`roof_end_walls` object. `regress`, one project at a time: real13 ok, real20 ok (flat default roof with its 0.9 m parapet), real11 ok
+(reads 35 %, hipped default), real19, real03, real06 REGRESSED against their baselines in rooms, walls and openings exactly as at the
+base (the roof lines are the only difference this round: real03 stays flat, now by `block_definitions`).
+**Not done in pass 2.** The classifier (`classify.py`) still names a roof plan a site plan; `roof_hint` reads the words of every region
+instead. real26 crashes on the base too (`completion._windows`). The parapet of a flat default roof (0.9 m, inferred), its look
+(facade render with the coping on top) and the vault with its end walls are not looked at in a GPU render. real03's views read a rim
+of 2.20 m over the last storey line: taller than a parapet, so the default 0.9 m is used and the rim is listed.
+`titles.unescape_dxf` and struct-S10's `wenart/cad_text.py` decode the same DXF escapes: unify at the merge.
 
 **Not verified without a GPU.** The renders of the vault (standing seam material look, the fascia, the end walls and the attic's
 ceiling under the facets) and the hipped default's tile look; the bare Blender build and the top-downs ran on the CPU only.
