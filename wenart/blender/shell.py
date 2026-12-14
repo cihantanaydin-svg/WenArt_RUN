@@ -4269,6 +4269,22 @@ def outward_side(wall: dict, outline, centre) -> tuple[float, float] | None:
     return (nx, ny) if out[0] else (-nx, -ny)
 
 
+def runs_from_floor(opening: dict, level: dict, levels_above: bool) -> Optional[str]:
+    """Round S10 (review pass 2, P2-3): why a window has no outside sill ledge, or None. A pane that runs from the floor (a shopfront pane, a window whose
+    sill ``site.raise_sills_to_ground`` put on the ground, or one whose bottom lies within ``window_ground_tol_m`` of its floor) stands on the
+    threshold: a stone ledge at its foot would be a step in front of the glass (same reason as its missing inside sill)."""
+    from wenart.blender import complete as C
+
+    bottom, _top, _ = opening_vertical(opening, level, levels_above)
+    if opening.get("shopfront"):
+        return "a fixed shopfront pane stands on the threshold"
+    if opening.get("sill_raised"):
+        return "its sill is the ground outside"
+    if bottom - float(level["elevation"]) <= float(C.params()["window_ground_tol_m"]):
+        return "the glass runs from the floor"
+    return None
+
+
 def sill_box(opening: dict, wall: dict, level: dict, levels_above: bool, outward, cfg: dict | None = None
              ) -> tuple[list, list, dict]:
     """``(verts, faces, info)`` of the outside sill of a window (pure): from the frame's outer edge to
@@ -4385,7 +4401,8 @@ def build_outside_details(building: dict, level: dict, collection, library, look
     room as parent, status assumed), and, when the documents, the brief or the style give the window frames
     another look outside (``looks["window_frame"]`` of ``exterior.resolve_looks`` with a source other than the
     fallback) than inside (``window_frame_look(style, window)``), that look on the frame faces turned outwards
-    (``recolour_outside``). Returns ``{"sills": n, "railings": n, "frames_outside": n}``."""
+    (``recolour_outside``). Returns ``{"sills": n, "railings": n, "frames_outside": n, "sills_left_out": n}`` (a window that
+    runs from the floor has no ledge, ``runs_from_floor``)."""
     from wenart.blender import common
 
     floor_z = float(level["elevation"])
@@ -4398,7 +4415,7 @@ def build_outside_details(building: dict, level: dict, collection, library, look
     for key in ("depth", "projection"):
         if isinstance(sills_cfg.get(key), (int, float)):
             cfg[key] = float(sills_cfg[key])
-    counts = {"sills": 0, "railings": 0, "frames_outside": 0}
+    counts = {"sills": 0, "railings": 0, "frames_outside": 0, "sills_left_out": 0}
     frame_look = looks.get("window_frame") or {}
     own_outside = bool(frame_look.get("material")) and frame_look.get("source") in ("documents", "brief", "style")
     for o in building["openings"]:
@@ -4418,6 +4435,9 @@ def build_outside_details(building: dict, level: dict, collection, library, look
                 if entry.get("name") == f"{o['id']}_frame":
                     entry["material_outside"] = outside_frame.name
                     entry["outside_source"] = frame_look.get("reason")
+        if runs_from_floor(o, level, above):                  # review pass 2, P2-3: no ledge at the foot of a pane that runs from the floor
+            counts["sills_left_out"] += 1
+            continue
         frame_entry = next((e for e in manifest_objects if e.get("name") == f"{o['id']}_frame"), None)
         depth = ((frame_entry or {}).get("window") or {}).get("frame_depth")     # Milestone 10 window_parts
         verts, faces, info = sill_box(o, wall, level, above, out, dict(cfg, frame_depth=depth) if depth else cfg)
@@ -4429,7 +4449,10 @@ def build_outside_details(building: dict, level: dict, collection, library, look
                   f"({'facade.sills' if sills_cfg else 'not drawn'}; size assumed)")
         manifest_objects.append({
             "name": ob.name, "wenart_id": o["id"], "kind": "window", "status": "assumed", "level_id": level["id"],
-            "element_id": o["id"], "parent": o["id"], "evidence": [], "material": sill_mat.name,
+            "inferred": True, "method": "inferred",        # review pass 2, P2-3: a ledge kept is an inference (the manifest's status words stay verified / unverified / assumed)
+            "element_id": o["id"], "parent": o["id"],
+            "evidence": [{"file": "wenart.blender.shell", "method": "inferred", "confidence": 0.5, "rule": "outside_sill", "note": reason}],
+            "material": sill_mat.name,
             "textured": library.textured(sill_mat), "pass_index": ob.pass_index or None,
             "assumed": {"detail": "sill", **info, "reason": reason}, "room_ids": [], "wall_id": o.get("wall_id"),
             "has_geometry": True,

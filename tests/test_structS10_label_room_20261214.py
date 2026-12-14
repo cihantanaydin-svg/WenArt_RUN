@@ -667,6 +667,30 @@ def test_the_sill_rule_can_be_switched_off():
     assert S.raise_sills_to_ground(b, b["levels"], _ground(0.2), _OUTLINE) == [] and b["openings"][0]["sill_height"] == 0.0
 
 
+def test_a_pane_that_runs_from_the_floor_has_no_outside_ledge():
+    """P2-3: no stone ledge at the foot of a shopfront pane, of a window whose sill is the ground, or of glass that runs from the floor; an ordinary window keeps its ledge."""
+    from wenart.blender import shell as SH
+
+    lv = {"type": "window", "id": "L0", "elevation": 0.0, "ceiling_height": 2.8}
+    assert SH.runs_from_floor({"type": "window", "id": "a", "shopfront": True, "sill_height": 0.0, "height": 2.5}, lv, False) == "a fixed shopfront pane stands on the threshold"
+    assert SH.runs_from_floor({"type": "window", "id": "b", "sill_height": 0.16, "height": 1.8, "sill_raised": {"ground_z": 0.16}}, lv, False) == "its sill is the ground outside"
+    assert SH.runs_from_floor({"type": "window", "id": "c", "sill_height": 0.0, "height": 2.2}, lv, False) == "the glass runs from the floor"
+    assert SH.runs_from_floor({"type": "window", "id": "d", "sill_height": 0.9, "height": 1.2}, lv, False) is None                   # an ordinary window keeps its ledge
+    assert SH.runs_from_floor({"type": "window", "id": "e", "sill_height": 0.3, "height": 1.2}, lv, False) is None
+
+
+def test_a_ledge_that_is_kept_is_labelled_inferred_with_its_reason():
+    """P2-3: the ledge is not drawn: its manifest entry says ``inferred`` (method and flag) with an evidence entry; the manifest's status words stay as they are."""
+    import pathlib
+    import re
+
+    src = (pathlib.Path(__file__).resolve().parents[1] / "wenart" / "blender" / "shell.py").read_text(encoding="utf-8")
+    body = src[src.index("def build_outside_details("):src.index("rail_mat = look_material")]
+    assert "runs_from_floor(o, level, above)" in body and 'counts["sills_left_out"] += 1' in body                   # Blender-free pin: the build itself runs in Blender
+    entry = body[body.index('"name": ob.name, "wenart_id": o["id"], "kind": "window"'):body.index('"has_geometry": True')]
+    assert '"inferred": True' in entry and '"method": "inferred"' in entry and re.search(r'"evidence": \[\{"file": "wenart.blender.shell", "method": "inferred"', entry)
+
+
 def test_the_fixed_pane_gets_no_handle_and_no_inside_sill():
     import pathlib
 
