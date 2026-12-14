@@ -2334,6 +2334,10 @@ def exterior_sky_clouds(scene, rec: dict, hdri_path: str | None, choice: dict | 
     clouds = {"hdri": hdri, "file": hdri_path, "used": False, "rays": EXTERIOR_CLOUDS["rays"],
               "factor": "ShaderNodeLightPath 'Is Camera Ray' (the camera Background of the exterior world)",
               "reason": choice.get("reason") or "no pure sky chosen"}
+    # looks round L5 (review pass 1, item 1): the choice's class and sun stay in the record (the manifest's per-view look reads
+    # them there, also when the layer is refused or its file is missing: then ``hdri`` names the wanted sky, ``exterior_sky``
+    # the one shown)
+    clouds.update({k: choice.get(k) for k in ("class", "classes", "sun_deg", "sun_offset_deg", "mood", "sky")})
     out = dict(rec, clouds=clouds, exterior_sky=EXTERIOR_SKY_PHYSICAL)
     if not hdri:
         return out

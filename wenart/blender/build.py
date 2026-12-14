@@ -3991,7 +3991,7 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -
 
 def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
     """What the exterior look of a build decided (pure; looks round L5), for the render manifest's per-view
-    ``exterior_look`` (``render.exterior_look_for``): ``{"sky": {hdri, class, classes, sun_deg, sun_offset_deg, used, reason,
+    ``exterior_look`` (``render.exterior_look_for``): ``{"sky": {hdri, shown, class, classes, sun_deg, sun_offset_deg, used, reason,
     azimuth_error_deg}, "sun": {azimuth_deg, elevation_deg, turn, north_drawn}, "views": {name: modelling record}, "haze":
     {density_per_m, reach_m, transmittance_over_reach}, "inferred": True}``. Every part is inferred (the documents draw
     no sky, no sun disc and no haze)."""
@@ -4000,9 +4000,12 @@ def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
     world = world or {}
     clouds = world.get("clouds") or {}
     plan = clouds.get("plan") or {}
-    sky = {"hdri": world.get("hdri") or world.get("exterior_sky"), "class": world.get("class"), "classes": world.get("classes"),
-           "sun_deg": world.get("sun_deg"), "sun_offset_deg": world.get("sun_offset_deg"), "used": bool(clouds.get("used")),
-           "reason": clouds.get("reason") or world.get("reason"), "azimuth_error_deg": plan.get("azimuth_error_deg")}
+    # the choice's own fields are in ``clouds`` (``materials.exterior_sky_clouds`` keeps them there): ``hdri`` is the sky the
+    # choice wanted (also when it is refused or its file is missing), ``shown`` the one the camera sees ("physical" then)
+    sky = {"hdri": clouds.get("hdri"), "shown": world.get("exterior_sky"), "class": clouds.get("class"),
+           "classes": clouds.get("classes"), "sun_deg": clouds.get("sun_deg"), "sun_offset_deg": clouds.get("sun_offset_deg"),
+           "used": bool(clouds.get("used")), "reason": clouds.get("reason"),
+           "azimuth_error_deg": plan.get("azimuth_error_deg")}
     sun = dict(sunny_log.get("sun") or {})
     if sunny_log.get("elevation"):
         sun.setdefault("elevation_deg", sunny_log["elevation"].get("elevation_deg"))

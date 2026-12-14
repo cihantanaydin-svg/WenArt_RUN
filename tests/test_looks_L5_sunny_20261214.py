@@ -301,15 +301,27 @@ def test_the_horizon_ring_exists_at_the_terrains_edge_in_a_built_context():
 # --------------------------------------------------------------------------
 
 def test_the_exterior_look_record_names_the_sky_the_sun_and_the_haze_all_inferred():
-    world = M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})
-    assert world["class"] in ("few_clouds", "clear")
+    """The world record in the shape the build makes it (``exterior_sky_clouds`` with the choice and no file): the class and the
+    wanted HDRI stay in the record, ``shown`` is the physical sky."""
+    from wenart.style import vocabulary as V
+
+    style = {"lighting": dict(V.LIGHTING["warm daylight"], mood="warm daylight")}
+    choice, _path = B.exterior_sky_file({}, "/nowhere", style)
+    rec = {"name": M.EXTERIOR_WORLD, "sun_elevation_deg": 35.0, "sun_azimuth_deg": 210.0, "sun_disc": True}
+    world = M.exterior_sky_clouds({}, rec, None, choice)
     sunny = {"sun": {"azimuth_deg": 120.0, "elevation_deg": 35.0}, "turn": {"turned": False, "accepted": False},
              "north_drawn": False, "elevation": {"elevation_deg": 35.0, "changed": False, "reason": "inside the band"},
              "views": {"ext_1": {"ok": True, "modelled_share": 0.6}}}
-    rec = B.exterior_look_record(sunny, dict(world, clouds={"used": False, "reason": "file missing"}))
-    assert rec["inferred"] and rec["sun"]["inferred"] and rec["sun"]["elevation_deg"] == 35.0
-    assert rec["views"]["ext_1"]["ok"] and rec["haze"]["density_per_m"] == S.HAZE["density"]
-    assert rec["sky"]["used"] is False and rec["sky"]["reason"] == "file missing" and rec["sky"]["class"] == world["class"]
+    look = B.exterior_look_record(sunny, world)
+    assert look["inferred"] and look["sun"]["inferred"] and look["sun"]["elevation_deg"] == 35.0
+    assert look["views"]["ext_1"]["ok"] and look["haze"]["density_per_m"] == S.HAZE["density"]
+    sky = look["sky"]
+    assert sky["class"] == "few_clouds" and sky["hdri"] == "kloofendal_48d_partly_cloudy_puresky"
+    assert sky["shown"] == "physical" and sky["used"] is False and sky["classes"] and sky["sun_deg"] == 48
+    assert "not available" in sky["reason"] and "kloofendal_48d" in sky["reason"]          # names the missing HDRI
+    # a refused layer keeps its class too (the overcast layer under a sunny mood)
+    refused = M.exterior_sky_clouds({}, rec, "/x", {"hdri": "overcast_soil_puresky", "classes": ["clear"], "class": "overcast"})
+    assert refused["clouds"]["class"] == "overcast" and refused["exterior_sky"] == "physical"
 
 
 def test_render_reads_the_record_per_exterior_camera_and_not_under_the_interior_world():
