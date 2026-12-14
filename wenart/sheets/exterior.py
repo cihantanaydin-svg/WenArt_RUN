@@ -1697,9 +1697,9 @@ def _roof_curve_params() -> dict:
 
 def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: list, elevations: list,
                    cut: Optional[dict], heights: dict, north_deg: Optional[float], section, warnings: list,
-                   conflict: Callable, cover: Optional[dict]) -> Optional[dict]:
+                   conflict: Callable, cover: Optional[dict], roof_hint: Optional[dict] = None) -> Optional[dict]:
     """Round S8: the roof of a building whose section or elevation draws a curve over it. The order (logged in
-    ``roof.decision``): (a) a roof plan, (b) the section's profile, (c) the elevations' top outline, (d) a terrace plan of
+    ``roof.decision``): (a) a roof plan, (b) the section's profile, (c) the elevations' top outline, (c2) the section and elevation block definitions no layout inserts (lower confidence, inferred), (d) a terrace plan of
     the top storey decides only that the terrace is open, never that the roof is flat, (e) the top storey's parapet evidence
     (its parapet walls make ``roof_default_parapet_share`` of its outer walls: flat), (f) the region's convention for a
     roof nothing draws (``blender.complete.roofs``). A roof the roof plan gave (type_source roof_plan or plan_roof_lines)
@@ -1721,7 +1721,7 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     if found is None:
         return roof
     vault = found["vault"]
-    order = ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
+    order = ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
     source = found["role"]
     ridge = ((heights.get("roof") or {}).get("ridge_z") or {}).get("value")
     if roof is not None and roof.get("type_source") in ("roof_plan", "plan_roof_lines"):
@@ -1754,9 +1754,16 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
         out["covering"], out["covering_source"] = cover["covering"], cover["source"]
         out["evidence"] += cover["evidence"]
     top_terrace = bool(vault.get("attic_words"))
+    inside = [x for x in (roof_hint or {}).get("regions") or []
+              if {"roof_plan_title", "ridge_mark"} & set(x.get("words") or {}) and x.get("cls") != "roof_plan"]
+    plan_text = "no roof plan split out"
+    if inside:
+        plan_text = (f"a roof plan is drawn inside {', '.join(x['region_id'] for x in inside[:2])} "
+                     f"({'; '.join(t for x in inside[:2] for ws in x['words'].values() for t in ws[:1])[:80]}), not split out as a "
+                     f"sheet of its own: its slopes are not read, the vault's cut-outs come from the top storey's open areas")
     out["decision"] = {"order": order, "chosen": source,
                        "reason": f"the {source} {vault['source_region']} draws a {vault['kind']} vault "
-                                 f"(chord {vault['chord_m']:.2f} m, rise {vault['rise_m']:.2f} m): no roof plan"
+                                 f"(chord {vault['chord_m']:.2f} m, rise {vault['rise_m']:.2f} m): {plan_text}"
                                  + ("; an attic word under it (" + ", ".join(w["text"] for w in vault["attic_words"][:2])
                                     + "): the roof is built over the attic, a terrace plan of the top storey only "
                                       "says that its terrace is open" if top_terrace else "")}
@@ -1768,7 +1775,7 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
 def exterior(top_plan, section, elevations: list, sites: list, reference_outline, conflict: Callable,
              warnings: list, reference=None, heights: Optional[dict] = None, plans: Optional[list] = None,
              outlines: Optional[dict] = None, roof_plans: Optional[list] = None, building_outline=None,
-             sections: Optional[list] = None, cut: Optional[dict] = None) -> dict:
+             sections: Optional[list] = None, cut: Optional[dict] = None, roof_hint: Optional[dict] = None) -> dict:
     """The ``exterior`` block. ``reference``: the reference plan region (site plans register onto it);
     ``heights``: the ``heights`` block (datum, ground, cut axis, roof profile); ``plans`` / ``outlines``: the read
     plans and their outlines in building metres (11 Oct 2026: every copy of the building on a site plan,
@@ -1971,7 +1978,7 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     # Round S8 (14 Dec 2026): a curved roof the section or an elevation draws (decision order b, c, d of the roof type)
     out["roof"] = vault_decision(out["roof"], plan_roof, sections or ([section.region] if section is not None else []),
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
-                                 covering_of(elevations))
+                                 covering_of(elevations), roof_hint)
     for r in elevations:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):

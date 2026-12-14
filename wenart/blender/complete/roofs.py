@@ -39,7 +39,13 @@ ROOF_BUILTIN = {
 }
 
 
-DECISION_ORDER = ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
+DECISION_ORDER = ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
+
+
+def _slope_range() -> tuple[float, float]:
+    from wenart.sheets import titles as T
+
+    return T.SLOPE_PCT_PLAUSIBLE
 
 
 def _poly(points) -> Optional[Polygon]:
@@ -177,13 +183,27 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
     if flat_why is None and mode != "pitched" and top is not None and storeys > int(p["roof_default_max_storeys"]):
         flat_why = (f"the building has {storeys} storeys above the ground, more than the {int(p['roof_default_max_storeys'])} of the "
                     f"hipped default (roof_default_max_storeys): a tall block gets a flat roof with a parapet")
-    conv = (p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"])
+    hint = vb.get("roof_hint") if isinstance(vb.get("roof_hint"), dict) else {}
+    blocks = hint.get("blocks") if isinstance(hint.get("blocks"), dict) else {}
+    if flat_why is None and mode != "pitched" and top is not None and blocks.get("kind") == "flat":
+        # round S8 (review S9a): the section and elevation block definitions no layout inserts are drawings of the building:
+        # they draw a roof housing or a parapet and no slope, so the roof is flat (inferred, at their lower confidence)
+        flat_why = f"{blocks.get('note')} (lower confidence than a placed sheet, {blocks.get('confidence')})"
+    conv = dict(p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"])
+    seen = [x["region_id"] + ": " + "; ".join(t for ws in x["words"].values() for t in ws[:1]) for x in hint.get("regions") or []][:3]
+    seen_text = (f"; roof words are drawn in {', '.join(seen)}" + ("" if hint.get("pitch_pct") else " (no slope text)")) if seen else ""
+    drawn_pitch = hint.get("pitch_pct")
+    pitch_from_text = None
+    lo, hi = _slope_range()
+    if drawn_pitch is not None and lo <= float(drawn_pitch) <= hi:
+        pitch_from_text = float(drawn_pitch)
+        conv["pitch_pct"] = pitch_from_text
     if flat_why is not None or top is None or conv.get("type") == "flat":
         rec = R.flat_roof(vb)
         why = flat_why or "the region's convention is a flat roof"
-        reason = (f"no roof is read (none drawn, none in a section, an elevation or on a site plan): a flat roof over the top "
+        reason = (f"no roof geometry is read (no roof plan, section or elevation gives one): a flat roof over the top "
                   f"storey {top['id'] if top else '?'} is completed, because {why}; its height, outline and thickness "
-                  f"assumed ({RULE})")
+                  f"assumed{seen_text} ({RULE})")
         rec["inferred"] = True
         rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat",
                             "parapet_evidence": parapet_evidence(vb, top, p) if top else None, "storeys": storeys}
@@ -191,16 +211,22 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
         rec["evidence"] = [C.evidence(RULE, reason)]
         return rec
     pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
-    reason = (f"no roof is read (none drawn, none in a section, an elevation or on a site plan) and the top plan "
+    reason = (f"no roof geometry is read (no roof plan, section or elevation gives one) and the top plan "
               f"{top['id']} is a storey plan, not a terrace: the convention of the drawing's language ({region}), a "
-              f"{conv['type']} {conv['covering']} roof at {conv['pitch_pct']:g} % ({pitch_deg:.1f} degrees) with a "
+              f"{conv['type']} {conv['covering'].replace('_', ' ')} roof at {conv['pitch_pct']:g} % ({pitch_deg:.1f} degrees"
+              f"{', the slope text ' + repr(hint.get('pitch_text')) if pitch_from_text is not None else ''}) with a "
               f"{conv['overhang_m']:g} m eaves overhang, is completed over it (inferred; the region is read from "
-              f"{', '.join(words) if words else 'nothing: the default convention'}) ({RULE})")
+              f"{', '.join(words) if words else 'nothing: the default convention'}{seen_text}) ({RULE})")
     note = f"the {region} convention (roof_default_by_region)"
     value = lambda v, unit: {"value": v, "method": "assumed", "confidence": 0.0, "evidence": [C.evidence(RULE, reason)],
                              "note": f"{note}: {unit}"}
+    pe = hint.get("pitch_evidence") or {}
+    pitch_value = {"value": pitch_deg, "method": "ocr", "confidence": 0.6, "note": f"the drawing's slope text {hint.get('pitch_text')!r}: "
+                                                                                  f"{conv['pitch_pct']:g} %",
+                   "evidence": [{"file": (vb.get("documents") or [{}])[0].get("file") or C.FILE, "method": "ocr", "confidence": 0.6,
+                                 "entity": pe.get("entity"), "note": f"{pe.get('region_id')}: {pe.get('text')}"}]}
     rec = {"type": str(conv["type"]), "type_source": "assumed", "over_level_id": top["id"], "outline": None,
-           "planes": [], "openings": [], "pitches_deg": [value(pitch_deg, f"{conv['pitch_pct']:g} %")],
+           "planes": [], "openings": [], "pitches_deg": [pitch_value if pitch_from_text is not None else value(pitch_deg, f"{conv['pitch_pct']:g} %")],
            "overhang": value(float(conv["overhang_m"]), "eaves overhang"), "covering": None,
            "covering_default": conv["covering"], "covering_source": "inferred", "inferred": True, "status": "assumed", "note": reason,
            "inference": {"rule": RULE, "reason": reason, "region": region, "convention": conv["type"],

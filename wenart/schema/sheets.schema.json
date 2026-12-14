@@ -330,6 +330,7 @@
         }},
         "north": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/value"}], "description": "Compass bearing of the building +Y after the site plan's registration (north arrow)"},
         "balconies": {"type": "array", "items": {"type": "object"}},
+        "roof_hint": {"type": ["object", "null"], "description": "Round S8 (review 1): the roof words of every region's texts whatever its class (a roof plan drawn inside a section, a ridge mark, a roof slope text such as the pitch the default roof uses, a lift or stair housing, a parapet) and what the section and elevation block definitions no layout inserts say (lower confidence, inferred): {regions, pitch_pct, pitch_text, pitch_evidence, roof_plan_words, blocks}"},
         "chimneys": {"type": "array", "items": {"type": "object"}}
       }
     },

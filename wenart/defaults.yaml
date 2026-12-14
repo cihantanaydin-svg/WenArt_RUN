@@ -262,6 +262,7 @@ storey_labels:
 # missing why?"). The reader's thresholds (wenart/sheets/roof_curve.py BUILTIN) and the region's convention for a roof nothing draws
 # (wenart/blender/complete/roofs.py ROOF_BUILTIN); tests pin both copies.
 roof:
+  # the roof decision order (logged in roof.decision.order): roof_plan, section, elevation, block_definitions (the unused section and elevation blocks, lower confidence, inferred), terrace_plan (only says the terrace is open), parapet_evidence (the top storey's parapet walls, roof_default_parapet_share), region_default (the region's convention, flat above roof_default_max_storeys)
   roof_curve_segments: 12          # a curved roof profile is read as this many named segments (planes of the built vault)
   roof_profile_tol_m: 0.30         # self-check: the section's or an elevation's roof profile and the built roof differ by more than this (type or apex height) -> a finding
   curve_radius_min_m: 4.0          # an arc is a roof curve at this radius or more (door swings and arched windows are smaller) ...

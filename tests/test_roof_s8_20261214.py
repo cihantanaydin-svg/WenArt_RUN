@@ -122,7 +122,7 @@ def _decision(roof, sections, elevations=(), **kw):
 def test_the_order_is_logged_and_a_section_curve_makes_the_vault():
     out, w, _c = _decision(None, [section()])
     assert out["type"] == "vault" and out["type_source"] == "section"
-    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
+    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
     assert out["decision"]["chosen"] == "section" and out["vault"]["rise_m"] == pytest.approx(2.65, abs=0.05)
     assert out["roof_over_attic"] is False and any("roof: decision" in x for x in w)
 
@@ -582,3 +582,75 @@ def test_a_tall_block_gets_a_flat_roof_with_a_parapet_the_hipped_default_is_for_
 
     block_yaml = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
     assert block_yaml["roof_default_max_storeys"] == 4 and block_yaml["roof_default_parapet_share"] == 0.5
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: B1a, M5, S9a
+def _hint_region():
+    reg = section(arc=False, region_id="r9")
+    for i, text in enumerate(["ÇATI KAT PLANI", "MAHYA +26.56", "ÇATI EĞİMİ %35"]):
+        reg.texts.append(Txt(id=f"TEXT:H{i}", text=text, box=(0, 0, 10, 10), height=5.0))
+    reg.cls = "site_plan"
+    return reg
+
+
+def test_roof_words_of_a_region_are_read_whatever_its_class_and_give_the_drawn_pitch():
+    from wenart.sheets import roof_hint as RH
+
+    hint = RH.build([_hint_region(), section()], [])
+    assert hint["pitch_pct"] == 35.0 and hint["roof_plan_words"] == ["r9"] and hint["pitch_evidence"]["region_id"] == "r9"
+    assert {"roof_plan_title", "ridge_mark", "roof_slope"} <= set(hint["regions"][0]["words"])
+    assert RH.build([section()], [])["pitch_pct"] is None
+
+
+def test_the_default_roof_reads_the_drawn_pitch_and_never_says_nothing_is_drawn():
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import roof_hint as RH
+
+    b = _plain_house()
+    b["roof_hint"] = RH.build([_hint_region()], [])
+    rec = CR.default_roof(b)
+    assert rec["type"] == "hip" and rec["inference"]["pitch_pct"] == 35.0
+    assert rec["pitches_deg"][0]["method"] == "ocr" and rec["pitches_deg"][0]["value"] == pytest.approx(math.degrees(math.atan(0.35)), abs=0.01)
+    assert "none drawn" not in rec["note"] and "MAHYA" in rec["note"] and "35 %" in rec["note"]
+    assert CR.default_roof(_plain_house())["inference"]["pitch_pct"] == 30.0           # no slope text: the convention's
+
+
+def test_a_vault_decision_says_when_the_roof_plan_is_drawn_inside_a_region_not_split_out():
+    from wenart.sheets import exterior as EX
+    from wenart.sheets import roof_hint as RH
+
+    hint = RH.build([_hint_region()], [])
+    out = EX.vault_decision(None, None, [section()], [], None, {"datum": {"relative": None, "value": None}, "roof": {}}, None, None,
+                            [], lambda *a: None, None, hint)
+    assert "no roof plan" not in out["decision"]["reason"] and "drawn inside r9" in out["decision"]["reason"]
+
+
+def _dxf_with_blocks(tmp_path, texts, inserted=False):
+    import ezdxf
+
+    doc = ezdxf.new()
+    blk = doc.blocks.new("T BLOK KESITLER")
+    for i, t in enumerate(texts):
+        blk.add_text(t, dxfattribs={"insert": (0, i), "height": 1})
+    if inserted:
+        doc.modelspace().add_blockref("T BLOK KESITLER", (0, 0))
+    path = tmp_path / "x.dxf"
+    doc.saveas(path)
+    return path
+
+
+def test_unused_section_blocks_that_draw_a_housing_and_a_parapet_make_a_flat_default_labelled_inferred(tmp_path):
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import dwg_blocks as DB
+    from wenart.sheets import roof_hint as RH
+
+    path = _dxf_with_blocks(tmp_path, ["A-A KESİTİ", "ASANSÖR KULESİ", "PARAPET +41.70"])
+    got = DB.roof_read(path)
+    assert got["kind"] == "flat" and got["blocks"] == ["T BLOK KESITLER"] and got["confidence"] < 0.5
+    assert DB.roof_read(_dxf_with_blocks(tmp_path, ["ASANSÖR KULESİ"], inserted=True)) is None      # a placed view is a sheet
+    assert DB.roof_read(_dxf_with_blocks(tmp_path, ["ASANSÖR KULESİ", "ÇATI EĞİMİ %35"]))["kind"] == "pitched"
+    b = _plain_house()
+    b["roof_hint"] = dict(RH.build([], []), blocks=got)
+    rec = CR.default_roof(b)
+    assert rec["type"] == "flat" and rec["inferred"] is True and "T BLOK KESITLER" in rec["inference"]["reason"]
+    assert CR.default_roof(b, "pitched")["type"] == "hip"

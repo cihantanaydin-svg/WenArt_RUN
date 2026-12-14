@@ -163,3 +163,55 @@ def read(path, plan_values: set) -> Optional[dict]:
             + (f"; the unused section and elevation blocks step {pitch:.2f} m a storey" if pitch else ""))
     return {"count": above + 1, "basements": basements, "pitch_m": pitch, "basement_floors_m": floors,
             "text": short, "evidence": ev[:4], "note": note}
+
+
+# ---------------------------------------------------------------------------------------------------------------- the roof
+ROOF_BLOCK_CONFIDENCE = 0.4          # review 1 (S9): lower than a drawn sheet (the views are no sheet of the project)
+
+
+def roof_read(path) -> Optional[dict]:
+    """What the section and elevation block definitions that no layout inserts say about the roof (round S8, review S9; pure
+    apart from reading the file): they are drawings of the building (a titled section or elevation, a name with a
+    ``SECTION_WORDS`` word), only not placed on a sheet, so their texts count as roof evidence at a lower confidence
+    (``ROOF_BLOCK_CONFIDENCE``) and everything decided on them alone is ``inferred``.
+    ``{"blocks": [names], "kind": "flat" | "pitched" | None, "words": {class: [texts]}, "pitch_pct", "confidence", "evidence",
+    "note"}``: ``pitched`` when a roof slope text or a ridge mark word is drawn there, else ``flat`` when a roof housing (a lift
+    or stair house) or a parapet is, else None; None for a file without such blocks."""
+    import ezdxf
+    from ezdxf import recover
+
+    from wenart.sheets import titles as T
+
+    p = Path(path)
+    if p.suffix.lower() != ".dxf" or not p.is_file():
+        return None
+    try:
+        doc = ezdxf.readfile(str(p))
+    except Exception:  # noqa: BLE001 - a damaged file: the recover reader
+        try:
+            doc, _aud = recover.readfile(str(p))
+        except Exception:  # noqa: BLE001
+            return None
+    used = _used(doc)
+    blocks, words, pitch = [], {}, None
+    for blk in doc.blocks:
+        if blk.name in used or blk.name.startswith("*") or not any(w in _fold(blk.name) for w in SECTION_WORDS):
+            continue
+        blocks.append(blk.name)
+        for text in _texts(blk):
+            for w in T.roof_words(text):
+                if w["class"] in ("ridge_mark", "roof_slope", "roof_housing", "parapet"):
+                    words.setdefault(w["class"], [])
+                    if " ".join(text.split())[:60] not in words[w["class"]]:
+                        words[w["class"]].append(" ".join(text.split())[:60])
+                if w["class"] == "roof_slope" and pitch is None:
+                    pitch = (T.slope_reading(text) or {}).get("pct")
+    if not blocks:
+        return None
+    kind = "pitched" if words.get("roof_slope") or words.get("ridge_mark") else ("flat" if words.get("roof_housing") or words.get("parapet") else None)
+    ev = [{"rule": "dwg_unused_block_roof", "block": b} for b in blocks[:4]]
+    note = (f"{len(blocks)} section and elevation block definition(s) that no layout inserts ({', '.join(blocks[:3])}"
+            f"{' ...' if len(blocks) > 3 else ''}) "
+            + ("draw " + ", ".join(f"{k} ({'; '.join(v[:2])})" for k, v in words.items()) if words else "name no roof word"))
+    return {"blocks": blocks[:12], "kind": kind, "words": {k: v[:4] for k, v in words.items()}, "pitch_pct": pitch,
+            "confidence": ROOF_BLOCK_CONFIDENCE, "evidence": ev, "note": note}
