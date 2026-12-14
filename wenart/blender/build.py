@@ -555,9 +555,9 @@ def referenced_asset_ids(building: dict, style: dict) -> list[str]:
     # redone)
     try:
         from wenart.blender import materials as M
-        cloud = M.exterior_cloud_sky(style.get("lighting") or {}).get("hdri")
-        if cloud:
-            ids.add(str(cloud))
+        # looks round L5 (review pass 2): every sky the build may pick for this lamp or an agent's / the elevation step's
+        # (``exterior_sky_candidates``), so the fingerprint follows the sky the build shows
+        ids.update(str(h) for h in M.exterior_sky_candidates(style.get("lighting") or {}))
     except (ImportError, AttributeError, KeyError, TypeError, ValueError):
         pass
     items = list(building.get("furniture") or []) + list(building.get("decor") or [])

@@ -492,9 +492,20 @@ def test_the_fetch_holds_the_sky_the_build_picks_for_an_agent_elevation():
     for mood in ("warm daylight", "cool daylight", "bright noon"):
         base = dict(V.LIGHTING[mood], mood=mood)
         ids = {r[1] for r in fetch.hdri_plan({"lighting": base})}
-        for e in (12.0, 20.0, 30.0, 35.0, 50.0, 65.0):
+        for k in range(0, 181):                       # the lamp's elevation on a 0.5 degree grid, 0-90: the pick is always fetched
+            e = k * 0.5
             pick = M.exterior_cloud_sky(dict(base, sun_elevation_deg=e))["hdri"]
-            assert pick is None or pick in ids, (mood, e)
+            assert pick is None or pick in ids, (mood, e, pick)
+    # the case of review pass 2: bright noon at 40.5-41.9 degrees picks qwantani_afternoon (41)
+    noon = dict(V.LIGHTING["bright noon"], mood="bright noon", sun_elevation_deg=41.2)
+    assert M.exterior_cloud_sky(noon)["hdri"] == "qwantani_afternoon_puresky"
+    assert "qwantani_afternoon_puresky" in {r[1] for r in fetch.hdri_plan({"lighting": dict(noon, sun_elevation_deg=35.0)})}
+    # no overcast, broken or sunset sky is ever fetched for a daylight mood, and the list stays small
+    allowed = {h for h, e in M.PURESKY_HDRIS.items() if e["class"] in ("clear", "few_clouds")}
+    assert set(M.exterior_sky_candidates(noon)) <= allowed and len(M.exterior_sky_candidates(noon)) <= 9
+    # the build fingerprint names the same list: a lamp moved by the elevation step or an agent is fingerprinted with the sky it shows
+    ref = set(B.referenced_asset_ids({}, {"lighting": noon}))
+    assert set(M.exterior_sky_candidates(noon)) <= ref and "qwantani_afternoon_puresky" in ref
 
 
 def test_an_agents_sun_azimuth_is_never_turned_by_the_modelling_step(box_model):

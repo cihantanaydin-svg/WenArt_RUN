@@ -380,8 +380,7 @@ exterior_sky:
   sun_azimuth_tol_deg: 1.0               # the turned HDRI's sun stands within this of the lamp's azimuth (one sun, one set of shadows), else the physical sky
   cloud_share_max: {clear: 0.05, few_clouds: 0.20, partly_cloudy: 0.40}   # a sky's class from its measured cloud share (grey-white share of the dome); above the last: broken
   measure: {band_deg: [8.0, 75.0], sun_exclusion_deg: 20.0, blue_red_max: 1.3}   # how puresky_cloud_share measures a pure sky: the share of the dome in the band, away from the sun, whose B/R is under the last (grey-white) = the cloud share
-  fetch_elevation_range_deg: [10.0, 75.0]   # the fetch takes the sky of every lamp elevation in this range (a default mood's step into the sunny band, an agent's sun) ...
-  fetch_elevation_step_deg: 5.0             # ... in steps of this, so the build's pick is on the volume
+  fetch_elevation_range_deg: [10.0, 75.0]   # the fetch takes every sky of the mood's classes whose sun is within sun_elevation_tol_deg of a lamp elevation in this range (a default mood's step into the sunny band, an agent's sun), so the build's pick is on the volume
 
 # Looks round L5 (14 Dec 2026): the sun models the facades the exterior views show (wenart/blender/sunny.py; a copy is BUILTIN
 # there: Blender's Python has no PyYAML; tests/test_looks_L5_sunny_20261214.py pins the two).

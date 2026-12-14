@@ -2039,8 +2039,7 @@ EXTERIOR_SKY_LOOK = {
     "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
     # how ``puresky_cloud_share`` measures a pure sky (scripts/measure_puresky.py prints the PURESKY_HDRIS rows with it)
     "measure": {"band_deg": [8.0, 75.0], "sun_exclusion_deg": 20.0, "blue_red_max": 1.3},
-    "fetch_elevation_range_deg": [10.0, 75.0],      # the fetch takes the sky of every lamp elevation in this range (an agent's sun, the build's step) ...
-    "fetch_elevation_step_deg": 5.0,                # ... in steps of this
+    "fetch_elevation_range_deg": [10.0, 75.0],      # the fetch takes every sky of the mood's classes whose sun is within sun_elevation_tol_deg of a lamp elevation in this range (an agent's sun, the build's step)
 }
 # A mood's sky classes. The daylight moods take the default (a sunny day: ``few_clouds`` first, then ``clear``; bright
 # noon prefers clear); the sunless, overcast and sunset moods keep their own sky (``EXTERIOR_CLOUD_SKIES``): the brief
@@ -2110,26 +2109,28 @@ def pick_pure_sky(classes, elevation_deg: float, cfg: dict | None = None, table:
 
 
 def exterior_sky_candidates(lighting: dict) -> list[str]:
-    """Every pure sky the build may pick for a style's ``lighting`` (pure; looks round L5, review pass 1 item 2): the one of
-    its own lamp (``exterior_cloud_sky``) and, for a daylight mood without a sky of its own, the one of every lamp elevation
-    in ``fetch_elevation_range_deg`` (the build moves a default mood's elevation into the band, an agent's sun may be
-    anywhere): the fetch gets them all, so the build's pick is on the volume (at most about 7 files of 1 MB)."""
+    """Every pure sky the build may pick for a style's ``lighting`` (pure; looks round L5, review pass 1 item 2, pass 2 item 2):
+    the one of its own lamp (``exterior_cloud_sky``) and, for a daylight mood without a sky of its own, EVERY sky of the mood's
+    classes whose sun stands within ``sun_elevation_tol_deg`` of a lamp elevation in ``fetch_elevation_range_deg`` (the build
+    moves a default mood's elevation into the band, an agent's sun may be anywhere). No sampling of elevations: whatever lamp
+    the build ends with, the sky it picks is in this list, so the fetch gets it and the fingerprint follows it (at most 9 files
+    of 1 MB)."""
     c = EXTERIOR_SKY_LOOK
     ids: list[str] = []
     first = exterior_cloud_sky(lighting).get("hdri")
     if first:
         ids.append(first)
     mood = str((lighting or {}).get("mood") or "").strip().lower()
-    if mood in EXTERIOR_CLOUD_SKIES or mood in EXTERIOR_CLOUD_SUNLESS or not mood:
+    if mood in EXTERIOR_CLOUD_SKIES or mood in EXTERIOR_CLOUD_SUNLESS or not mood or not EXTERIOR_CLOUDS["on"]:
         return ids
     lo, hi = (float(v) for v in c["fetch_elevation_range_deg"])
-    step = max(0.5, float(c["fetch_elevation_step_deg"]))
-    e = lo
-    while e <= hi + 1e-9:
-        got = exterior_cloud_sky(dict(lighting, sun_elevation_deg=e)).get("hdri")
-        if got and got not in ids:
-            ids.append(got)
-        e += step
+    tol = float(c["sun_elevation_tol_deg"])
+    classes = EXTERIOR_SKY_CLASSES_BY_MOOD.get(mood) or tuple(c["default_classes"])
+    for cls in classes:
+        for hid, e in sorted(PURESKY_HDRIS.items()):
+            sun = e.get("sun_deg")
+            if e.get("class") == cls and sun is not None and lo - tol <= float(sun) <= hi + tol and hid not in ids:
+                ids.append(hid)
     return ids
 
 

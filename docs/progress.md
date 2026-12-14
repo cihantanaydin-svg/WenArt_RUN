@@ -15038,7 +15038,7 @@ Lesson (text for `lessons add`, the coordinator numbers it): "The look of a day 
 | # | Finding | Fix |
 |---|---|---|
 | 1 | the manifest's sky class and sun were always None | `exterior_sky_clouds` copies the choice's class, classes, sun and offset into the `clouds` record, also when the layer is refused or missing; the test builds the world through it |
-| 2 | an agent's sun was overridden | each step (elevation, facade rule, turn) is skipped when `sun_applied` carries the field; an agent azimuth locks the turn; the fetch gets the class skies of every lamp elevation in 10-75 deg (5 deg steps) so the build's pick is on the volume |
+| 2 | an agent's sun was overridden | each step (elevation, facade rule, turn) is skipped when `sun_applied` carries the field; an agent azimuth locks the turn; the fetch gets every sky of the mood's classes whose sun is within the tolerance of a lamp elevation in 10-75 deg (at most 9 files, no sampling; pass 2: the 5-degree sampling missed bright noon at 40.5-41.9 deg) and the build fingerprint (`referenced_asset_ids`) names the same list |
 | 3, 13 | a mood's own sky lost its elevation; `mood_is_default` read a warning text | `lighting.mood_source` (brief / family / default) typed by the style profile (schema, defaults, fixtures); moods with a sky of their own keep their elevation |
 | 4 | `exterior_sun` log stale after a turn | `update_exterior_sun_log` writes the turned azimuth, `sun_before_turn`, `views_after_turn`; the contract is enforced again |
 | 5 | the HDRI measure was not in the repo | `materials.puresky_cloud_share` (pure numpy) and `scripts/measure_puresky.py`; synthetic test; sample re-check (`WENART_PURESKY_DIR`, skips without) |

@@ -89,7 +89,7 @@ def test_the_pod_fetches_the_pure_sky_with_the_style(tmp_path, monkeypatch):
                         ("polyhaven", "kloofendal_48d_partly_cloudy_puresky", fetch.SKY_LABEL)]
     # looks round L5 (review pass 1, item 2): and the skies of the lamp elevations the build can reach (a default mood's step
     # into the band, an agent's sun): every id once, the pure skies only, a handful of files
-    assert len({r[1] for r in plan}) == len(plan) <= 9 and all(r[2] == fetch.SKY_LABEL for r in plan[1:])
+    assert len({r[1] for r in plan}) == len(plan) <= 10 and all(r[2] == fetch.SKY_LABEL for r in plan[1:])
     # an overcast style's own HDRI is its pure sky: fetched once
     over = {"lighting": {"hdri": "overcast_soil_puresky", "mood": "overcast", "sun_elevation_deg": 45}}
     assert fetch.hdri_plan(over) == [("polyhaven", "overcast_soil_puresky", "style")]
