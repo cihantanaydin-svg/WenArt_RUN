@@ -73,6 +73,8 @@ BUILTIN = {
     "vault_overhang_max_m": 1.5,
     "vault_barrel_rise_share": 0.45,
     "curve_apex_snap_m": 0.05,
+    "vault_base_gap_m": 0.5,
+    "vault_chord_footprint_share": 0.5,
     "facade_axis_tol_deg": 10.0,
     "vault_north_default_deg": 0.0,
     "vault_covering": "standing_seam",
@@ -339,13 +341,17 @@ def _read(region, mpu: float, p: dict) -> Optional[dict]:
 
 
 def vault_roof(sections: list, elevations: list, cut: Optional[dict], datum: Optional[dict], elevation_axis,
-               warnings: list, p: Optional[dict] = None) -> Optional[dict]:
+               warnings: list, p: Optional[dict] = None, top_floor_z: Optional[float] = None,
+               footprint_m: Optional[float] = None) -> Optional[dict]:
     """The vault the drawings show, as a record for ``exterior.roof`` (None when no drawing shows a curved roof).
 
     ``sections`` / ``elevations``: regions; ``cut``: the section's cut line (``register.cut_line``: ``axis``, ``flipped``);
     ``datum``: ``{"relative": printed level of building z 0, "value": absolute ...}`` or None (a printed ``+0.00`` is then
     z 0, listed); ``elevation_axis``: ``f(region) -> 'x' | 'y' | None``, the horizontal axis of an elevation's facade in
-    building coordinates. Every value is a ``{value, method, confidence, evidence}`` entry."""
+    building coordinates. Every value is a ``{value, method, confidence, evidence}`` entry.
+    Review 1 (S4): a curve is a roof vault only at the top of the building: its base (building z) lies at or above the top
+    storey's floor (``top_floor_z``) less ``vault_base_gap_m``, and its chord is at least ``vault_chord_footprint_share`` of the
+    footprint's shorter side (``footprint_m``); an arch over a door or a window of a lower storey is neither (listed)."""
     p = p or params()
     reads = []
     for r in sections:
@@ -363,11 +369,6 @@ def vault_roof(sections: list, elevations: list, cut: Optional[dict], datum: Opt
                 rd["role"] = "elevation"
                 reads.append(rd)
     reads = [rd for rd in reads if rd.get("eaves_z") is not None]
-    if not reads:
-        return None
-    # the drawing that decides: the first section, else the first elevation (decision order b, c)
-    lead = next((rd for rd in reads if rd["role"] == "section"), None) or reads[0]
-    notes = []
 
     def building_z(rd, z_printed: float) -> tuple[float, Optional[str]]:
         frame = rd["frame"]
@@ -377,6 +378,27 @@ def vault_roof(sections: list, elevations: list, cut: Optional[dict], datum: Opt
             return z_printed - float(datum["value"]), None
         return z_printed, (f"no datum in the frame of the {rd['role']} {rd['region'].id}'s marks: a printed "
                            f"+0.00 is taken as building z 0 (assumed)")
+
+    at_top = []
+    for rd in reads:
+        base = building_z(rd, rd["eaves_z"])[0]
+        why = None
+        if top_floor_z is not None and base < float(top_floor_z) - p["vault_base_gap_m"]:
+            why = (f"its base {base:+.2f} lies {float(top_floor_z) - base:.2f} m under the top storey's floor "
+                   f"{float(top_floor_z):+.2f}: an arch of a lower storey, not at the top of the building")
+        elif footprint_m and rd["chord_m"] < p["vault_chord_footprint_share"] * float(footprint_m):
+            why = (f"its chord {rd['chord_m']:.2f} m is under {round(100 * p['vault_chord_footprint_share'])} % of the "
+                   f"footprint's {float(footprint_m):.2f} m: no roof over the building")
+        if why:
+            warnings.append(f"roof: the curve of {rd['role']} {rd['region'].id} is no roof vault: {why}")
+        else:
+            at_top.append(rd)
+    reads = at_top
+    if not reads:
+        return None
+    # the drawing that decides: the first section, else the first elevation (decision order b, c)
+    lead = next((rd for rd in reads if rd["role"] == "section"), None) or reads[0]
+    notes = []
     eaves_z, why = building_z(lead, lead["eaves_z"])
     apex_z, _ = building_z(lead, lead["apex_z"])
     if why:

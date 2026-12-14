@@ -654,3 +654,30 @@ def test_unused_section_blocks_that_draw_a_housing_and_a_parapet_make_a_flat_def
     rec = CR.default_roof(b)
     assert rec["type"] == "flat" and rec["inferred"] is True and "T BLOK KESITLER" in rec["inference"]["reason"]
     assert CR.default_roof(b, "pitched")["type"] == "hip"
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S4
+def _arch_section():
+    """An arch of a lower storey's opening: radius 6.29 m, chord 4.0 m, rise 0.33 m, its top at +2.74 (no roof plan)."""
+    return section(radius_m=6.29, eaves=2.41, apex=2.74, marks=(2.41, 2.74, 0.0, -3.0), region_id="r5")
+
+
+def test_an_arch_of_a_lower_storey_is_no_roof_vault_even_with_no_roof_plan():
+    arch = _arch_section()
+    assert len(RC.curves(arch, MPU)) == 1                                     # it passes the size thresholds
+    assert RC.vault_roof([arch], [], None, None, lambda r: None, []) is not None      # no building context: still a candidate
+    w: list = []
+    assert RC.vault_roof([arch], [], None, None, lambda r: None, w, top_floor_z=5.4) is None
+    assert any("not at the top of the building" in x for x in w)
+    w = []
+    assert RC.vault_roof([arch], [], None, None, lambda r: None, w, top_floor_z=2.0, footprint_m=12.0) is None
+    assert any("no roof over the building" in x for x in w)
+    # the real vault at the top passes both
+    assert RC.vault_roof([section()], [], None, None, lambda r: None, [], top_floor_z=10.8, footprint_m=10.6) is not None
+    from wenart.sheets import exterior as EX
+
+    heights = {"datum": {"relative": None, "value": None}, "roof": {}, "levels": [{"level_id": "L0", "floor_z": {"value": 0.0}},
+                                                                                     {"level_id": "L2", "floor_z": {"value": 5.4}}]}
+    assert EX.vault_decision(None, None, [arch], [], None, heights, None, None, [], lambda *a: None, None) is None
+    assert EX.vault_decision(None, None, [section()], [], None, dict(heights, levels=[{"level_id": "L4", "floor_z": {"value": 10.8}}]),
+                             None, None, [], lambda *a: None, None)["type"] == "vault"

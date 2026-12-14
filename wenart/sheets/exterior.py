@@ -1697,7 +1697,8 @@ def _roof_curve_params() -> dict:
 
 def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: list, elevations: list,
                    cut: Optional[dict], heights: dict, north_deg: Optional[float], section, warnings: list,
-                   conflict: Callable, cover: Optional[dict], roof_hint: Optional[dict] = None) -> Optional[dict]:
+                   conflict: Callable, cover: Optional[dict], roof_hint: Optional[dict] = None,
+                   footprint_m: Optional[float] = None) -> Optional[dict]:
     """Round S8: the roof of a building whose section or elevation draws a curve over it. The order (logged in
     ``roof.decision``): (a) a roof plan, (b) the section's profile, (c) the elevations' top outline, (c2) the section and elevation block definitions no layout inserts (lower confidence, inferred), (d) a terrace plan of
     the top storey decides only that the terrace is open, never that the roof is flat, (e) the top storey's parapet evidence
@@ -1713,8 +1714,10 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
         # could not confirm the span; the plan's up is taken as north (the drawing convention), assumed and listed
         north_deg = float(RC.params()["vault_north_default_deg"])
     try:
+        floors = [float(lv["floor_z"]["value"]) for lv in heights.get("levels") or []
+                  if isinstance(lv.get("floor_z"), dict) and lv["floor_z"].get("value") is not None]
         found = RC.vault_roof(sections, elevations, cut, heights.get("datum"), lambda r: facade_axis(r, north_deg),
-                              warnings)
+                              warnings, top_floor_z=max(floors) if floors else None, footprint_m=footprint_m)
     except Exception as exc:  # noqa: BLE001 - logged: the roof keeps what the straight reader found
         warnings.append(f"roof: the curved-roof reader failed ({type(exc).__name__}: {exc}): no curve used")
         return roof
@@ -1770,6 +1773,19 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     out["roof_over_attic"] = top_terrace
     warnings.append(f"roof: decision {out['decision']['reason']}")
     return out
+
+
+def _footprint_short_m(*outlines) -> Optional[float]:
+    """The shorter side of the bounding box of the first outline (building metres) that has one, else None (pure)."""
+    for o in outlines:
+        try:
+            pts = [(float(p[0]), float(p[1])) for p in (o or []) if isinstance(p, (list, tuple)) and len(p) >= 2]
+        except TypeError:                                  # not a list of points (a geometry object)
+            continue
+        if len(pts) >= 3:
+            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+            return min(max(xs) - min(xs), max(ys) - min(ys))
+    return None
 
 
 def exterior(top_plan, section, elevations: list, sites: list, reference_outline, conflict: Callable,
@@ -1978,7 +1994,7 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     # Round S8 (14 Dec 2026): a curved roof the section or an elevation draws (decision order b, c, d of the roof type)
     out["roof"] = vault_decision(out["roof"], plan_roof, sections or ([section.region] if section is not None else []),
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
-                                 covering_of(elevations), roof_hint)
+                                 covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline))
     for r in elevations:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):

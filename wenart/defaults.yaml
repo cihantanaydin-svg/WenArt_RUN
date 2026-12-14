@@ -284,6 +284,8 @@ roof:
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
+  vault_base_gap_m: 0.5            # review 1 (S4): a curve is a roof vault only when its base lies at most this far under the top storey's floor (at the top of the building)
+  vault_chord_footprint_share: 0.5 # review 1 (S4): ... and its chord is at least this share of the footprint's shorter side
   curve_apex_snap_m: 0.05          # review 1: the profile's top point is the printed apex mark when it lies within this of it
   facade_axis_tol_deg: 10.0        # review 1: an elevation's facade is along an axis of the building when its normal is within this of it
   vault_north_default_deg: 0.0     # review 1: no north drawn: the compass bearing of the plan's +Y (up = north), assumed and listed
