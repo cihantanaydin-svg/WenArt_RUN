@@ -121,11 +121,11 @@ def test_a_labelled_area_with_no_room_is_built_from_the_walls_round_it():
     b = _building(_box_walls(), [("DÜKKAN", (5.0, 5.0), {"area_m2": 110.0, "area_text": "110.00m²"})])
     made = LR.complete_labels(b)
     assert len(made) == 1 and made[0]["kind"] == "label_room" and made[0]["label"] == "inferred"
-    room = next(r for r in b["rooms"] if r["id"].startswith("r_L0_l"))
+    room = next(r for r in b["rooms"] if r["id"] == "r_L0_dukkan")           # the id carries the label (M4)
     assert room["room_type"] == "other" and room["room_use"] == "shop" and room["inferred"] is True
     assert room["label_raw"] == "DÜKKAN" and room["status"] == "unverified"
     assert 105.0 < room["area_computed"] < 120.0                                  # the 12 x 10 m outline less the walls' half thickness
-    assert room["area_check"]["within_text_tol"] is False or room["area_check"]["share"] <= 0.3
+    assert room["area_check"]["text_m2"] == 110.0 and room["area_check"]["share"] < 0.1
     assert any(e.get("rule") == LR.RULE_ROOM and e.get("method") == "inferred" for e in room["evidence"])
     assert room["adjusted_by_ai"]["by"] == "code" and room["adjusted_by_ai"]["reason"]
     assert b["completions"][0]["items"] == [room["id"]]
@@ -155,7 +155,7 @@ def test_entrance_flue_canopy_and_two_names_are_no_room():
 
     for text in ("9. NOLU DÜKKAN GİRİŞİ", "BİNA GİRİŞİ", "ASMA BACA", "GİRİŞ SAÇAĞI", "VERANDA", "12.50 m2"):
         assert not LR.is_room_label(text), text
-    for text in ("DÜKKAN", "GİRİŞ HOLÜ", "SALON", "Shop", "Küche", "OTOPARK"):
+    for text in ("DÜKKAN", "GİRİŞ HOLÜ", "ENTRANCE HALL", "SALON", "Shop", "Küche", "OTOPARK"):
         assert LR.is_room_label(text), text
     b = _building(_box_walls(), [("SALON", (3.0, 5.0), {"area_m2": 118.0}), ("MUTFAK", (8.0, 5.0), {})])
     assert LR.complete_labels(b) == []                                            # two names in one face: left to a room_add
@@ -170,7 +170,7 @@ def test_a_room_that_covers_the_label_is_kept_and_an_overlap_is_cut_off():
     b = _building(_box_walls(), [("HOL", (1.0, 1.0), {}), ("DÜKKAN", (8.0, 6.0), {"area_m2": 118.0})], rooms=[core])
     made = LR.complete_labels(b)
     assert len(made) == 1                                                         # the hall's label lies in the hall already
-    new = next(r for r in b["rooms"] if r["id"].startswith("r_L0_l"))
+    new = next(r for r in b["rooms"] if r["id"] == "r_L0_dukkan")
     from shapely.geometry import Polygon
     assert Polygon(new["polygon"]).intersection(Polygon(core["polygon"])).area < 0.01
     assert LR.complete_labels(b) == []                                            # a second run adds nothing
@@ -193,6 +193,27 @@ def test_shop_words_type_a_drawn_room_too():
     r2 = {"id": "r2", "level_id": "L0", "label": "Salon", "label_raw": "SALON", "room_type": "living", "polygon": [[6, 0], [9, 0], [9, 5], [6, 5]]}
     b = {"rooms": [r, r2], "levels": [], "walls": []}
     assert LR.mark_uses(b) == ["r1"] and r["room_use"] == "shop" and "room_use" not in r2
+
+
+def test_a_shop_use_is_never_a_silent_change():
+    """Review S1: the use a drawn room gets from its label carries evidence, ``adjusted_by_ai`` (by code, with the reason), a log line and a row."""
+    from wenart.ingest import label_rooms as LR
+
+    r = {"id": "r1", "level_id": "L0", "label": "Dükkan", "label_raw": "DÜKKAN", "room_type": "other", "polygon": [[0, 0], [5, 0], [5, 5], [0, 5]],
+         "evidence": [{"file": "plan.dxf", "page": 1, "method": "vector", "confidence": 1.0, "entity": "TEXT:1A", "layer": "YAZI"}]}
+    b = {"rooms": [r], "levels": [], "walls": [], "documents": [{"file": "plan.dxf"}]}
+    log: list = []
+    assert LR.mark_uses(b, log.append) == ["r1"]
+    ev = r["evidence"][-2:]
+    assert ev[0]["text"] == "DÜKKAN" and ev[0]["file"] == "plan.dxf" and ev[0]["entity"] == "TEXT:1A" and ev[0]["method"] == "inferred"
+    assert ev[1]["rule"] == LR.RULE_ROOM and "shop" in ev[1]["note"]
+    assert r["adjusted_by_ai"]["by"] == "code" and r["adjusted_by_ai"]["rule"] == LR.RULE_ROOM and r["adjusted_by_ai"]["changed"] == {"room_use": [None, "shop"]}
+    assert r["adjusted_by_ai"]["reason"]
+    assert len(log) == 1 and "r1" in log[0] and "shop" in log[0]
+    assert b["level_inference"]["label_rooms"]["marked"] == [{"room_id": "r1", "level_id": "L0", "label": "DÜKKAN", "room_use": "shop"}]
+    assert LR.mark_uses(b, log.append) == [] and len(log) == 1                     # a second run changes nothing and logs nothing
+    from wenart.schema import contracts as K
+    assert K.check_adjusted(r["adjusted_by_ai"], "r1") == []
 
 
 # ---------------------------------------------------------------------------------------------- 3. the shopfront
@@ -282,7 +303,7 @@ def test_the_thresholds_are_in_the_yaml_and_the_module_builtin():
 
     yml = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["complete"]
     keys = [k for k in C.BUILTIN if k.startswith(("label_room_", "shopfront_"))]
-    assert len(keys) >= 17
+    assert len(keys) >= 15
     for k in keys:
         assert yml[k] == C.BUILTIN[k], k
 
@@ -318,3 +339,403 @@ def test_a_flue_label_in_a_room_is_no_space_of_its_area_check():
     page = SimpleNamespace(texts=[run("DÜKKAN", 5, 5.3), run("127.00 m2", 5, 5.0), run("ASMA BACA", 7, 6), run("ASMA BACA", 3, 7)])
     room = {"id": "r1", "label": "Dükkan", "polygon": [[0.2, 0.2], [11.8, 0.2], [11.8, 9.8], [0.2, 9.8]], "area_computed": 127.0}
     assert RC.area_findings(page, [1, 0, 0, 0, 1, 0], [room], "L0") == []         # not 'joins 3 labelled spaces'
+
+
+# ---------------------------------------------------------------------------------------------- 6. review pass 1: the words, the types, the tolerances
+def test_the_shop_the_door_the_flue_and_the_canopy_are_roles_of_the_one_table():
+    """B1: no language in the rule's code; ``room_names.names_role`` reads ``ROLE_WORDS`` for every language of the table."""
+    from wenart.ingest.room_names import names_role as N
+
+    for text in ("DÜKKAN", "Dükkan 2", "DÜKKAN2", "MAĞAZA", "İŞYERİ", "Shop", "Retail Unit", "Ladenlokal 40 m2", "Geschäft", "Magasin", "Tienda", "Negozio", "Winkel"):
+        assert N(text, "shop"), text
+    for text in ("9. NOLU DÜKKAN GİRİŞİ", "BİNA GİRİŞİ", "Entrance", "Eingang", "Entrée", "Ingresso", "Ingang", "YANGIN ÇIKIŞI", "Ausgang", "Sortie", "Uscita", "Salida"):
+        assert N(text, "entrance"), text
+    for text in ("ASMA BACA", "Flue", "Chimney", "Schornstein", "Cheminée", "Chimenea", "Canna Fumaria"):
+        assert N(text, "duct"), text
+    for text in ("GİRİŞ SAÇAĞI", "Canopy", "Vordach", "Auvent", "Marquesina", "Tettoia"):
+        assert N(text, "canopy"), text
+    assert not N("9. NOLU DÜKKAN GİRİŞİ", "shop") and not N("SHOP ENTRANCE", "shop")      # the door of a shop is no shop
+    assert not N("GİRİŞ HOLÜ", "entrance") and not N("ENTRANCE HALL", "entrance")          # a hall is no door
+    assert not N("SALON", "shop") and not N("DÜKKAN'A AİT EKLENTİ", "shop")               # the annex 'of the shop' is not the shop
+
+
+def test_the_rule_modules_carry_no_word_of_a_language():
+    """B1, as the generality test of the project words: no string of ``label_rooms`` or ``textfold`` is a word of the shop, door, flue or canopy roles."""
+    import ast
+    import pathlib
+    import re
+
+    from wenart import building as B
+    from wenart.ingest import room_names as RN
+
+    words = set()
+    for table in RN.ROLE_WORDS.values():
+        for role in ("shop", "entrance", "duct", "canopy"):
+            for w in table.get(role, ()):
+                if " " not in w:                                     # a compound ('Store Front', 'Porch Roof') holds code words too
+                    words.add(RN._fold(w))
+    for names in RN.ROLE_NAMES.values():
+        words.update(RN._fold(names["shop"]).split())
+    words -= {"shop", "shopfront", "entrance", "duct", "canopy", "door", "exit", "entry"}          # the role keys, 'shopfront' (the opening's own key) the others plain English the code holds
+    root = pathlib.Path(__file__).resolve().parents[1] / "wenart"
+    bad = []
+    for rel in ("ingest/label_rooms.py", "textfold.py"):
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        docstrings = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
+                      and isinstance(n.body[0], ast.Expr) and isinstance(getattr(n.body[0], "value", None), ast.Constant)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings:
+                hit = set(re.findall(r"[a-z]+", B.fold_ascii(n.value).lower())) & words
+                if hit:
+                    bad.append((rel, n.lineno, sorted(hit)))
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("label,room_type,is_shop", [
+    ("DÜKKAN", "other", True), ("Ladenlokal", "other", True), ("9. NOLU DÜKKAN GİRİŞİ", "hall", False),
+    ("DÜKKAN WC", "wc", False), ("MAĞAZA DEPOSU", "storage", False), ("SHOP STORAGE", "storage", False),
+    ("7 NOLU DÜKKAN AİT DEPO", "storage", False), ("DÜKKAN'A AİT EKLENTİ", "other", False), ("SALON", "living", False),
+])
+def test_a_label_that_names_a_room_of_a_shop_keeps_its_own_type(label, room_type, is_shop):
+    """S5: the shop word types a room only when nothing else does; the room of a shop is that room."""
+    from wenart import building as B
+    from wenart.ingest import label_rooms as LR
+
+    assert LR.is_shop_label(label) is is_shop
+    assert B.room_type_for(label) == room_type
+    b = _building(_box_walls(), [(label, (5.0, 5.0), {"area_m2": 118.0})])
+    made = LR.complete_labels(b)
+    if label in ("9. NOLU DÜKKAN GİRİŞİ",):
+        assert made == []                                                           # a door is no room
+        return
+    room = next((r for r in b["rooms"]), None)
+    assert room is not None
+    assert (room["room_type"], room.get("room_use")) == (("other", "shop") if is_shop else (room_type, None))
+
+
+def test_the_shopfront_needs_a_shop_behind_it():
+    """S3: a living room with a run of glazing lines keeps the reader's ordinary windows."""
+    from wenart.ingest import label_rooms as LR
+
+    salon = _building(_box_walls(front_layer="KAPI-GOR", front_t=0.08, front_parts=4), [("SALON", (5.0, 5.0), {"area_m2": 118.0})])
+    LR.complete_labels(salon)
+    assert salon["rooms"][0]["room_type"] == "living" and LR.shopfronts(salon) == [] and not salon["openings"]
+    shop = _front_building()
+    assert len(LR.shopfronts(shop)) == 1 and sum(1 for o in shop["openings"] if o.get("shopfront")) == 4
+    named = _front_building()                                                       # a drawn room that names a shop but has no use yet
+    named["rooms"][0].pop("room_use")
+    assert len(LR.shopfronts(named)) == 1
+
+
+def test_the_tolerances_are_the_readers_and_the_self_checks_own(monkeypatch):
+    """S4: no second copy: the face's range is the reader's ``room_area_text_tol``, the shop's range its ``room_shop_m2``, the 'matches its text' test the
+    self-check's ``AREA_TOL_SHARE`` / ``AREA_TOL_M2``."""
+    import wenart.reading_check as RC
+    from wenart.blender import complete as C
+    from wenart.ingest import agent_build as AB
+    from wenart.ingest import label_rooms as LR
+
+    assert not [k for k in C.BUILTIN if k.startswith(("label_room_face_tol", "label_room_text_tol", "label_room_shop_m2"))]
+    face = 0.0
+    b = _building(_box_walls(), [("SALON", (5.0, 5.0), {"area_m2": 100.0})])        # the walls close ~118 m2: 18 % over the text
+    assert len(LR.complete_labels(b)) == 1
+    face = b["rooms"][0]["area_computed"]
+    share = (face - 100.0) / 100.0
+    assert 0.1 < share < 0.3
+    real_p = AB._p
+    monkeypatch.setattr(AB, "_p", lambda *a, **k: dict(real_p(*a, **k), room_area_text_tol=0.1))
+    b2 = _building(_box_walls(), [("SALON", (5.0, 5.0), {"area_m2": 100.0})])
+    assert LR.complete_labels(b2) == []                                              # the reader's tolerance narrowed: the same face is refused
+    monkeypatch.setattr(AB, "_p", real_p)
+    assert b["rooms"][0]["area_check"]["within_text_tol"] is False
+    monkeypatch.setattr(RC, "AREA_TOL_SHARE", 0.5)
+    b3 = _building(_box_walls(), [("SALON", (5.0, 5.0), {"area_m2": 100.0})])
+    LR.complete_labels(b3)
+    assert b3["rooms"][0]["area_check"]["within_text_tol"] is True                   # the self-check's tolerance widened: the same face now matches
+    # a shop with no area text: the range of the reader's room_shop_m2
+    monkeypatch.setattr(AB, "_p", lambda *a, **k: dict(real_p(*a, **k), room_shop_m2=[6.0, 50.0]))
+    b4 = _building(_box_walls(), [("DÜKKAN", (5.0, 5.0), {})])
+    assert LR.complete_labels(b4) == []
+
+
+def test_within_text_tol_separates_a_near_face_from_a_far_one():
+    from wenart.ingest import label_rooms as LR
+
+    probe = _building(_box_walls(), [("SALON", (5.0, 5.0), {"area_m2": 100.0})])
+    LR.complete_labels(probe)
+    face = probe["rooms"][0]["area_computed"]
+    for factor, within in ((1.04, True), (1.10, False)):                              # the text 4 % and 10 % under the face
+        b = _building(_box_walls(), [("SALON", (5.0, 5.0), {"area_m2": face / factor})])
+        LR.complete_labels(b)
+        chk = b["rooms"][0]["area_check"]
+        assert chk["within_text_tol"] is within, (factor, chk)
+
+
+def test_the_id_is_the_labels_slug_with_a_counter_on_a_clash():
+    """M4: reports that name a room from its id read 'dukkan', never 'l1'."""
+    from wenart.ingest import label_rooms as LR
+
+    b = _building(_box_walls(), [("DÜKKAN", (3.0, 5.0), {"area_m2": 118.0})])
+    LR.complete_labels(b)
+    assert b["rooms"][0]["id"] == "r_L0_dukkan"
+    assert LR._room_id(b, "L0", "Dükkan") == "r_L0_dukkan_2" and LR._room_id(b, "L1", "Dükkan") == "r_L1_dukkan"
+
+
+# ---------------------------------------------------------------------------------------------- 7. review pass 1: tests that kill the mutations (S2)
+def test_the_rules_can_be_switched_off():
+    from wenart.ingest import label_rooms as LR
+
+    b = _building(_box_walls(), [("DÜKKAN", (5.0, 5.0), {"area_m2": 118.0})])
+    b["level_inference"]["rules_off"] = [LR.RULE_ROOM]
+    assert LR.complete_labels(b) == [] and LR.mark_uses(b) == [] and not b["rooms"]
+    c = _front_building()
+    c["level_inference"]["rules_off"] = [LR.RULE_FRONT]
+    assert LR.shopfronts(c) == [] and not c["openings"]
+
+
+def test_a_glazing_line_needs_a_frame_layer():
+    """The front is thin but drawn on a masonry layer: that is a wall, no glazing."""
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building(front_layer="DUVAR", front_t=0.08)
+    assert LR.shopfronts(b) == [] and not b["openings"]
+    flagged = _front_building(front_layer="DUVAR", front_t=0.08)
+    for w in flagged["walls"]:
+        if w["id"].startswith("f"):
+            w["evidence"][0]["frame_unpaired"] = True                               # the reader's own mark of an unpaired frame line
+    assert len(LR.shopfronts(flagged)) == 1
+
+
+def test_the_street_storey_only_with_walls_at_other_coordinates_too():
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building()
+    b["levels"].append({"id": "L1", "label": "1. Kat", "order": 1, "elevation": 3.0, "ceiling_height": 2.8, "kind": "floor", "base_level_id": None})
+    for w in list(b["walls"]):
+        b["walls"].append(dict(w, id=w["id"] + "u", level_id="L1"))
+    for r in list(b["rooms"]):
+        b["rooms"].append(dict(r, id=r["id"] + "u", level_id="L1"))
+    LR.shopfronts(b)
+    bays = [o for o in b["openings"] if o.get("shopfront")]
+    assert len(bays) == 4 and {o["wall_id"] for o in bays} == {"f0", "f1", "f2", "f3"} and {o["level_id"] for o in bays} == {"L0"}
+
+
+def test_an_inner_partition_of_frame_lines_is_no_shopfront():
+    """A room on one side, a closet that is no room on the other, both inside the walls' outline: a partition, not the street front."""
+    from wenart.ingest import label_rooms as LR
+
+    walls = _box_walls() + [_wall(f"p{k}", (6.0, 2.0 + 2.0 * k), (6.0, 4.0 + 2.0 * k), t=0.08, layer="KAPI-GOR") for k in range(4)]
+    room = {"id": "r_left", "level_id": "L0", "label": "Dükkan", "label_raw": "DÜKKAN", "room_type": "other", "room_use": "shop",
+            "polygon": [[0.2, 0.2], [5.9, 0.2], [5.9, 9.8], [0.2, 9.8]], "area_computed": 55.0, "evidence": []}
+    b = _building(walls, [], rooms=[room])
+    assert LR.shopfronts(b) == [] and not b["openings"]
+    walls_out = [w for w in walls if not w["id"].startswith("p")]
+    assert LR.shopfronts(_building(walls_out, [], rooms=[room])) == []              # and the solid front stays solid
+
+
+def test_a_label_without_an_area_text_builds_the_room_when_its_face_is_closed():
+    """M1, as coded: no area text, a closed face of a plausible size for the type (real14's two MUTFAK rooms)."""
+    from wenart.ingest import label_rooms as LR
+
+    b = _building(_box_walls(x1=4.0, y1=3.5), [("MUTFAK", (2.0, 1.7), {})])
+    made = LR.complete_labels(b)
+    assert len(made) == 1 and b["rooms"][0]["room_type"] == "kitchen" and "no area text" in made[0]["reason"]
+    assert "area_check" not in b["rooms"][0]
+    far = _building(_box_walls(x1=40.0, y1=30.0), [("MUTFAK", (20.0, 15.0), {})])
+    assert LR.complete_labels(far) == []                                            # 1100 m2 is no kitchen: the type's range refuses it
+
+
+def test_a_fixed_shopfront_pane_is_never_narrowed_by_the_pier_rule():
+    """M5: ``window_order.piers`` keeps 0.4 m of wall to a facade corner for a window; a bay of a shopfront is the wall itself."""
+    from wenart.blender import window_order as WO
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building()
+    LR.shopfronts(b)
+    b["levels"][0]["elevation"] = 0.0
+    before = {o["id"]: (o["width"], o["center"]) for o in b["openings"]}
+    WO.piers(b)
+    assert {o["id"]: (o["width"], o["center"]) for o in b["openings"]} == before
+    assert not [o for o in b["openings"] if o.get("window_pier")]
+
+
+def test_a_shopfront_pane_never_sits_under_the_ground_outside():
+    """M5: the sill is the floor or the ground outside, whichever is higher; the head stays; the change is logged."""
+    from wenart.blender import site as S
+    from wenart.ingest import label_rooms as LR
+
+    b = _front_building()
+    LR.shopfronts(b)
+    outline = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)]
+    levels = b["levels"]
+    flat = {"kind": "flat", "z": {"+x": 0.0, "-x": 0.0, "+y": 0.0, "-y": 0.0}, "warnings": [], "assumed": []}
+    assert S.shopfront_sills(b, levels, flat, outline) == []                         # ground at the floor: nothing changes
+    high = {"kind": "flat", "z": {"+x": 0.16, "-x": 0.16, "+y": 0.16, "-y": 0.16}, "warnings": [], "assumed": []}
+    out = S.shopfront_sills(b, levels, high, outline)
+    assert len(out) == 4
+    o = next(x for x in b["openings"] if x.get("shopfront"))
+    assert abs(o["sill_height"] - 0.16) < 1e-6 and abs(o["sill_height"] + o["height"] - 2.5) < 1e-6           # the head stays at 2.5 m
+    assert o["shopfront_sill"]["ground_z"] == 0.16 and "the higher of the floor and the ground" in o["adjusted_by_ai"]["reason"]
+    assert o["adjusted_by_ai"]["changed"]["sill_height"] == [0.0, 0.16]
+    assert len(b["level_inference"]["shopfront_sills"]) == 4
+    assert S.shopfront_sills(b, levels, high, outline) == []                         # a second run finds the sills on the ground already
+
+
+def test_the_fixed_pane_gets_no_handle_and_no_inside_sill():
+    import pathlib
+
+    src = (pathlib.Path(__file__).resolve().parents[1] / "wenart" / "blender" / "shell.py").read_text(encoding="utf-8")
+    assert 'sill = [] if shopfront else' in src and 'handles = [] if shopfront else' in src      # Blender-free pin: the build itself runs in Blender
+
+
+# ---------------------------------------------------------------------------------------------- 8. through the pipeline and the self-check (S2)
+import copy
+import json
+import pathlib
+import shutil
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_SRC = ROOT / "projects" / "synthetic-01"
+
+
+@pytest.fixture(scope="module")
+def open_front(tmp_path_factory):
+    """synthetic-01 with its south wall left out of the drawing: the two rooms at the front are open, their labels lie in the walls' hull and in no closed
+    face. Returns ``(building as the pipeline made it, out dir)``."""
+    if not (_SRC / "zemin_kat.dxf").exists():
+        pytest.skip("projects/synthetic-01 not present")
+    import ezdxf
+
+    from wenart.ingest import pipeline as P
+
+    tmp = tmp_path_factory.mktemp("s10_open_front")
+    proj, out = tmp / "project", tmp / "out"
+    proj.mkdir()
+    out.mkdir()
+    doc = ezdxf.readfile(str(_SRC / "zemin_kat.dxf"))
+    msp = doc.modelspace()
+    for e in list(msp):
+        if e.dxftype() == "LWPOLYLINE" and [(round(q[0]), round(q[1])) for q in e.get_points()] == [(0, 0), (9600, 0), (9600, 250), (0, 250)]:
+            msp.delete_entity(e)
+    doc.saveas(str(proj / "zemin_kat.dxf"))
+    shutil.copy(_SRC / "brief.yaml", proj / "brief.yaml")
+    building, _build = P.run_project(proj, out, no_ai=True)
+    return building, out
+
+
+def _south_wall():
+    return {"id": "w_L0_s", "level_id": "L0", "start": [0.0, 0.125], "end": [9.6, 0.125], "thickness": 0.25, "exterior": True, "status": "unverified",
+            "evidence": [{"file": "zemin_kat.dxf", "method": "vector", "confidence": 1.0}]}
+
+
+def test_the_pipeline_runs_the_label_rooms_after_the_rooms(open_front):
+    """The call in ``pipeline.py`` (the round's cause 2: nothing made the rooms again after the walls were in): the open labels are listed with their reason."""
+    building, _out = open_front
+    left = building["level_inference"]["label_rooms"]["left_out"]
+    assert {x["text"] for x in left} == {"SALON 24,50 m²", "YATAK ODASI"} and all("no closed face" in x["why"] for x in left)
+    assert [r["id"] for r in building["rooms"]] == ["r_L0_hol", "r_L0_banyo", "r_L0_mutfak"]
+
+
+def test_the_pipelines_own_reading_with_the_wall_closed_yields_the_rooms(open_front):
+    """The reading as the pipeline made it, then the wall the reasoning reader's pin would add: ``LRM.run`` makes the two rooms from their faces."""
+    from wenart.ingest import pipeline as P
+
+    building, _out = open_front
+    b = copy.deepcopy(building)
+    b["walls"].append(_south_wall())
+    log: list = []
+    res = P.LRM.run(b, log.append, decisions=None)
+    ids = [r["id"] for r in b["rooms"]]
+    assert ids[-2:] == ["r_L0_salon", "r_L0_yatak_odasi"] and len(res["rooms"]) == 2
+    salon = next(r for r in b["rooms"] if r["id"] == "r_L0_salon")
+    assert salon["room_type"] == "living" and 22.0 < salon["area_computed"] < 26.0 and salon["area_check"]["text_m2"] == 24.5
+    assert salon["area_check"]["within_text_tol"] is True and any("completion s10_label_room: r_L0_salon" in x for x in log)
+    assert not salon.get("room_use")                                                  # a salon is no shop
+
+
+def test_the_self_check_lists_the_levels_whose_labelled_area_has_no_room(open_front):
+    import wenart.reading_check as RC
+
+    building, out = open_front
+    b = copy.deepcopy(building)
+    b["walls"].append(_south_wall())
+    (out / "building.json").write_text(json.dumps(b, default=str), encoding="utf-8")
+    res = RC.check(out)
+    notes = [n for n in res["notes"] if "labelled area(s) with no room" in n]
+    assert notes and notes[0].startswith("L0: 2 labelled area(s)") and "SALON 24 m2" in notes[0]
+    assert [f["kind"] for f in res["findings"] if f.get("kind") == "label_no_room"] == ["label_no_room"] * 2
+
+
+def test_the_label_fields_are_taken_from_the_reader_s_label_block_and_both_readers_carry_them():
+    from types import SimpleNamespace
+
+    from wenart.ingest import label_rooms as LR
+
+    block = SimpleNamespace(area_m2=127.0, area_text="127.00m²", evidence=[{"file": "x.dxf", "page": 1, "layer": "YAZI", "entity": "TEXT:7", "method": "vector",
+                                                                              "confidence": 1.0, "junk": "dropped"}])
+    out = LR.label_fields(block)
+    assert out["area_m2"] == 127.0 and out["area_text"] == "127.00m²" and out["evidence"] == [{"file": "x.dxf", "page": 1, "layer": "YAZI", "entity": "TEXT:7",
+                                                                                           "method": "vector", "confidence": 1.0}]
+    assert LR.label_fields(None) == {} and LR.label_fields(SimpleNamespace(area_m2=None, evidence=None)) == {}
+    for rel, n in (("wenart/ingest/generic/core.py", 2), ("wenart/ingest/pipeline.py", 2)):            # the records of the two places a label is found in no face
+        assert (ROOT / rel).read_text(encoding="utf-8").count("LRM.label_fields(") == n, rel
+
+
+def test_the_attribute_of_an_insert_is_decoded_too(tmp_path):
+    import ezdxf
+
+    from wenart.cad_text import read_dxf
+
+    doc = ezdxf.new("R2010")
+    blk = doc.blocks.new("ODA")
+    blk.add_attdef("AD", (0, 0), dxfattribs={"height": 0.2})
+    ins = doc.modelspace().add_blockref("ODA", (1, 1))
+    ins.add_attrib("AD", "D\\U+00DCKKAN", (1, 1), dxfattribs={"height": 0.2})
+    path = tmp_path / "attrib.dxf"
+    doc.saveas(str(path))
+    for strict in (False, True):
+        got, _aud = read_dxf(path, strict=strict)
+        e = next(x for x in got.modelspace() if x.dxftype() == "INSERT")
+        assert [a.dxf.text for a in e.attribs] == ["DÜKKAN"]
+
+
+def test_the_levels_model_raises_the_shopfront_sills_it_finds_under_the_ground(monkeypatch):
+    """The call site: step 8 of the levels model (the basements and light wells) runs ``site.shopfront_sills`` with its terrain before any light well."""
+    from wenart.blender import site as S
+    from wenart.ingest import label_rooms as LR
+    from wenart.levels import model as LM
+
+    b = _front_building()
+    LR.shopfronts(b)
+    outline = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)]
+    high = {"kind": "flat", "z": {"+x": 0.16, "-x": 0.16, "+y": 0.16, "-y": 0.16}, "warnings": [], "assumed": []}
+    seen = []
+    real = S.shopfront_sills
+    monkeypatch.setattr(S, "shopfront_sills", lambda *a, **k: seen.append(1) or real(*a, **k))
+    LM._basements(b, {}, b["levels"][0], b["levels"], outline, {}, high, None)
+    assert seen and all(abs(o["sill_height"] - 0.16) < 1e-6 for o in b["openings"] if o.get("shopfront"))
+
+
+def test_a_shop_and_a_salon_side_by_side_only_the_shops_front_is_glazed():
+    """S3, per bay: the bays in front of the salon keep the reader's windows even when the shop's bays beside them are glazed."""
+    from wenart.ingest import label_rooms as LR
+
+    walls = _box_walls(front_layer="KAPI-GOR", front_t=0.08, front_parts=4)
+    shop = {"id": "r_shop", "level_id": "L0", "label": "Dükkan", "label_raw": "DÜKKAN", "room_type": "other", "room_use": "shop",
+            "polygon": [[0.2, 0.2], [5.95, 0.2], [5.95, 9.8], [0.2, 9.8]], "area_computed": 55.0, "evidence": []}
+    salon = {"id": "r_salon", "level_id": "L0", "label": "Salon", "label_raw": "SALON", "room_type": "living",
+             "polygon": [[6.05, 0.2], [11.8, 0.2], [11.8, 9.8], [6.05, 9.8]], "area_computed": 55.0, "evidence": []}
+    b = _building(walls, [], rooms=[shop, salon])
+    LR.shopfronts(b)
+    assert {o["wall_id"] for o in b["openings"] if o.get("shopfront")} == {"f0", "f1"}
+
+
+def test_a_shop_room_is_the_schemas_other_type_whatever_the_type_table_says_for_it(monkeypatch):
+    """The schema has no shop type: ``other`` + ``room_use: shop``, even where the type table has only 'unknown' for the label."""
+    from wenart import building as B
+    from wenart.ingest import label_rooms as LR
+
+    monkeypatch.setattr(B, "room_type_for", lambda text, *a, **k: "unknown")
+    b = _building(_box_walls(), [("DÜKKAN", (5.0, 5.0), {"area_m2": 118.0})])
+    assert len(LR.complete_labels(b)) == 1
+    assert (b["rooms"][0]["room_type"], b["rooms"][0]["room_use"]) == ("other", "shop")
