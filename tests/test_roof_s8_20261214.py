@@ -1378,3 +1378,13 @@ def test_a_tall_block_whose_unused_views_draw_a_slope_is_pitched_at_their_slope_
         w.update(parapet=True, height=0.15)                                          # one balcony stub: listed, never decides
     rec = CR.default_roof(plain)
     assert rec["decision"]["chosen"] == "storey_limit" and rec["parapet_height"]["value"] == 0.9
+
+
+def test_the_loaders_legacy_mark_is_no_stored_data_the_corpus_ignores_it():
+    """Pass 2, S3: the corpus compare read the loader's ``legacy`` mark as a change of synthetic-44's stored reading."""
+    from wenart.replay import corpus as C
+
+    building, _sheets = C.load("synthetic-44-frame-walls")
+    assert (building.get("roof") or {}).get("legacy") is True                       # marked by the loader
+    assert "legacy" not in (C.normalised(building).get("roof") or {})
+    assert C.digest(C.normalised(building)) == C.digest(C.normalised(C.read_gz(C.building_path("synthetic-44-frame-walls"))))

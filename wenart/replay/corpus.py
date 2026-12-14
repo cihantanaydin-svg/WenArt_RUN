@@ -60,6 +60,8 @@ def normalised(building: dict) -> dict:
     if project.get("id"):
         project["source_folder"] = f"projects/{project['id']}"
     out["project"] = project
+    if isinstance(out.get("roof"), dict) and "legacy" in out["roof"]:
+        out["roof"] = {k: v for k, v in out["roof"].items() if k != "legacy"}      # the loader's mark (``mark_legacy``) is no stored data
     return out
 
 
