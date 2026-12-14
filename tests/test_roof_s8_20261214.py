@@ -385,3 +385,92 @@ def test_the_overhang_limit_is_pinned_to_the_yaml():
 
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
     assert block["vault_overhang_max_m"] == R.VAULT_OVERHANG_MAX_M
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: B1, B2
+def _hit(verts, faces, a, b):
+    """True when the segment a-b crosses a face (quads split in triangles; Moller-Trumbore on the segment)."""
+    import numpy as np
+
+    d = np.array(b, float) - np.array(a, float)
+    for f in faces:
+        for tri in ((f[0], f[1], f[2]), (f[0], f[2], f[3])):
+            v0, v1, v2 = (np.array(verts[i], float) for i in tri)
+            e1, e2 = v1 - v0, v2 - v0
+            h = np.cross(d, e2)
+            det = float(e1 @ h)
+            if abs(det) < 1e-12:
+                continue
+            s = np.array(a, float) - v0
+            u = float(s @ h) / det
+            q = np.cross(s, e1)
+            v = float(d @ q) / det
+            t = float(e2 @ q) / det
+            if u >= 0 and v >= 0 and u + v <= 1 and 0 <= t <= 1:
+                return True
+    return False
+
+
+def _with_spaces(spaces):
+    b, roof = _vault_building()
+    b["site"] = {"outdoor_spaces": spaces}
+    return b, roof
+
+
+def _space(i, poly, **kw):
+    return dict({"id": i, "kind": "terrace", "level_id": "L1", "polygon": poly, "cover": None, "roof": None}, **kw)
+
+
+def test_the_vault_is_cut_by_the_open_terrace_of_its_storey():
+    from wenart.blender import roof as R
+
+    b0, roof0 = _vault_building()
+    whole = R.roof_model(roof0, b0)
+    assert R.covers(whole, 9.0, 2.0)                                             # without a terrace the roof is over every point
+    b, roof = _with_spaces([_space("os_a", [[6, -3], [12, -3], [12, 4], [6, 4]])])      # reaches the outline: a notch
+    m = R.roof_model(roof, b)
+    assert not R.covers(m, 9.0, 2.0) and R.covers(m, 3.0, 2.0) and R.covers(m, 9.0, 7.0)
+    assert [c["id"] for c in m["cutouts"]] == ["os_a"] and m["cutouts"][0]["share_under"] > 0.7
+    assert any(a["field"] == "roof_cutouts" for a in m["assumed"])
+    area = lambda mm: abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(mm["outline"], mm["outline"][1:] + mm["outline"][:1]))) / 2
+    assert area(m) < area(whole) - 20.0
+    b2, roof2 = _with_spaces([_space("os_h", [[6, 3], [9, 3], [9, 6], [6, 6]])])        # inside the outline: a hole
+    m2 = R.roof_model(roof2, b2)
+    assert not R.covers(m2, 7.5, 4.5) and R.covers(m2, 3.0, 4.5) and [o["id"] for o in m2["openings"]] == ["cut_os_h"]
+    # an area that carries a cover, a roof_only canopy and an area of another storey cut nothing
+    b3, roof3 = _with_spaces([_space("c", [[6, -3], [12, -3], [12, 4], [6, 4]], cover={"x": 1}),
+                              _space("r", [[6, -3], [12, -3], [12, 4], [6, 4]], roof_only=True),
+                              _space("o", [[6, -3], [12, -3], [12, 4], [6, 4]], level_id="L0")])
+    assert R.covers(R.roof_model(roof3, b3), 9.0, 2.0)
+
+
+def test_the_ends_of_the_vault_are_closed_by_a_wall_under_the_profile():
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()
+    m = R.roof_model(roof, b)
+    runs = m["end_walls"]
+    assert {r["kind"] for r in runs} == {"end"} and len(runs) == 2                   # the two gable ends, not the springing lines
+    assert all(r["max_h"] == pytest.approx(2.45, abs=0.1) for r in runs)
+    verts, faces = R.end_wall_solid(runs)
+    outline_ys = sorted(p[1] for p in m["outline"])
+    for y_end, y_from in ((outline_ys[0], outline_ys[0] - 3.0), (outline_ys[-1], outline_ys[-1] + 3.0)):
+        assert _hit(verts, faces, (8.5, y_from, 12.0), (8.5, y_end + (3.0 if y_from < y_end else -3.0), 12.0))
+    assert not _hit(verts, faces, (8.5, -3.0, 14.5), (8.5, 3.0, 14.5))              # over the apex nothing stands
+    assert min(v[2] for v in verts) == pytest.approx(10.8) and max(v[2] for v in verts) == pytest.approx(13.25, abs=0.02)
+    assert any(a["field"].startswith("end_wall:") for a in m["assumed"])
+    # the terrace's cut edge gets a wall too
+    b2, roof2 = _with_spaces([_space("os_a", [[6, -3], [12, -3], [12, 4], [6, 4]])])
+    m2 = R.roof_model(roof2, b2)
+    assert "cutout" in {r["kind"] for r in m2["end_walls"]}
+    v2, f2 = R.end_wall_solid(m2["end_walls"])
+    assert _hit(v2, f2, (9.0, 1.0, 12.0), (9.0, 6.0, 12.0))                          # a ray from the terrace into the roofed part
+
+
+def test_the_cutout_and_end_wall_thresholds_are_pinned_to_the_yaml():
+    import yaml
+    from wenart.blender import roof as R
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    for key, value in R.VAULT_BUILTIN.items():
+        assert block[key] == value, key

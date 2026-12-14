@@ -2798,7 +2798,9 @@ def main(argv: list[str]) -> int:
                     shell.look_material(library, fascia)]
             if fascia_note is not None:
                 assumed.append(fascia_note)
-            R.build_roof(roof, roof_col, mats, manifest_objects, assumed)
+            end_look = looks.get("facade") if isinstance(looks.get("facade"), dict) else None
+            R.build_roof(roof, roof_col, mats, manifest_objects, assumed,
+                         end_wall_material=shell.look_material(library, end_look) if end_look and roof.get("end_walls") else None)
             # 31 Oct 2026 (user on real04 run 20261030-181158-full: "the door the toilet not making sense at all"): the
             # dormers over the drawn doors and windows the roof left too low (wenart/blender/dormers.py; the roof above
             # is cut where they sit), one object each, kind roof, detail dormer

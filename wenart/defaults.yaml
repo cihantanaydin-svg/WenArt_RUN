@@ -279,6 +279,9 @@ roof:
   vault_overhang_max_m: 1.5        # the vault's eaves overhang from the chord and the walls' extent: used when at most this, else the default overhang
   vault_barrel_rise_share: 0.45    # a vault whose rise is at least this share of its chord is a barrel vault, else a segmental one
   vault_end_wall_t_m: 0.20         # the closed ends of a vault (in the facade's look) are this thick
+  vault_end_wall_min_h_m: 0.50     # review 1: an edge of the roof's outline whose underside stands this much over the storey's floor or less gets no end wall (the curve's springing)
+  vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
+  roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing seam metal sheet   # a vault's covering when no drawing names one (inferred)
   roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred
     tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay tile}       # the Turkish convention: a hipped tile roof at 30 %
