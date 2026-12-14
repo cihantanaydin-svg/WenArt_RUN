@@ -15125,12 +15125,25 @@ New thresholds: `vault_end_parallel_deg` 20, `vault_end_opening_margin_m` 0.30, 
 | m1 to m8 | slope join takes only `%` numbers; end pieces under 1 m and loose corners skipped (real13: 6 runs -> 1, the other 5 listed); one threshold decides a housing; the 0.5 m literal is gone (the ray replaced the circle); `building.save` refuses `legacy`; the pitched reason says the roof plan was read as words; project names out of test docstrings; the lessons file keeps its final newline | |
 New thresholds: `vault_end_wall_min_len_m` 1.0, `vault_end_wall_join_m` 0.25, `roof_view_min_storey_lines` 3, `roof_view_spacing_min_m` 2.0, `roof_view_spacing_max_m` 5.0, `roof_language_word_min` 2.
 
-**Gates (review pass 3).** S8 tests 86 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
+**Gates (review pass 3).** S8 tests 85 pass (corrected from 86); the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups pass, except UL330 in `test_lessons` (the base's); `score --gate` holds (synthetic 98.5, overall
-98.7); the fuzz gate holds (mean 93.74, 0 `needs_review`); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (known
+98.7); the fuzz gate holds (mean 93.74, 0 `needs_review`); the exterior group also fails the two m11 example builds (`test_example_build_has_the_m11_exterior`, `test_example_build_applies_the_agent_overrides`), the base's too; `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (known
 finding); pre-flight real13 with the Blender build `fix before a pod run` as before (0 critical, 22 major, 2 stairs open): one end-wall run
 (1.14 m; 5 pieces skipped and listed), and the pass-2 ray cast from both sides of every L4 door and window hits no `roof_end_walls` object. The
 reviewer's mutants 1, 2, 3 and 5 die (openings, railing, interior wall, prism axis); mutant 21 is redundant (no action).
+
+**Review pass 4 (14 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| B1 (blocking) | the pass-3 rules that dropped end pieces under 1 m and corners meeting no drawn wall removed the 3.99 m and 3.36 m pieces that closed real13's vault north end (the sweep found 10.0 of 17.5 m open there); the pass-3 note that called that corner an artefact was wrong | a piece is dropped only when a drawn wall of the roof storey stands behind it along its whole length, within `vault_end_cover_behind_m` 0.6 m, up to the underside; a piece across a span nothing covers stays whatever its length; a drawn wall closes the end only along its own length (the old circle closed 1.3 m of open end beyond a wall's end). real13: 6 runs again, nothing dropped but the piece a drawn wall covers; test: a generated vault whose roof storey closes only part of each end, a ray sweep every 0.5 m along and in height finds 0 m open |
+| S1 | a second language table | `titles.LANGUAGE_MARKERS` is gone; `drawing_languages` reads `site.LANGUAGE_WORDS` (en, de, fr, it room words added as data; `region_of` skips a language with no convention of its own); `roof_words_language_min` is the roof readers' threshold, `language_word_min` stays `region_of`'s; both pinned |
+| S2 | three rules without a test | the terrace-edge rule, the straight chain that stays, and the tie that keeps both languages each have a test that fails on its mutant |
+| m8 | real03's reason mixed its views | the note says "N building view(s)", names each block with its clause and lists a block that is no view |
+Deviations: 2ced2d2e (the `%` join) also carries an unrelated float cast in `dwg_blocks`. `WENART_REPLAY_READING=1` is process-wide while a replay step
+runs (any save in the process may then carry the loader's `legacy` mark); today the replay runs alone, a thread-local or a keyword on `save` would be tighter.
+**A choice for the user:** where the roof storey's facade is set back 1.5 m or more behind the outline, the end wall stays on the outline as a screen
+with slots at the openings' rays, in front of the facade (it closes the vault's gable end); a covered loggia (no end wall over that stretch) may look better.
+The terrace edges stay open under the vault (an open area's edge is closed by its railing, 1.1 m, while the underside is 1.5 to 2.3 m higher): look at it in the first render.
 
 **Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
