@@ -468,3 +468,61 @@ def test_the_exterior_sun_log_follows_an_accepted_turn_and_holds_its_contract(bo
     # no accepted turn: the log stays as it is
     before = dict(log)
     assert B.update_exterior_sun_log(log, {"turn": {"accepted": False}}, plans) == before
+
+
+# --------------------------------------------------------------------------
+# Review pass 1, item 5: the HDRI measurement is in the repository
+# --------------------------------------------------------------------------
+
+def _synthetic_sky(h=90, w=180, patch=None, grey=False):
+    """Row 0 straight down; a blue sky (B/R 5), the sun a bright pixel at 40 degrees up, azimuth 90; ``patch`` = (el0, el1, az0,
+    az1) in degrees: a grey-white cloud."""
+    import numpy as np
+
+    img = np.empty((h, w, 3))
+    img[:] = (0.2, 0.4, 1.0)
+    if grey:
+        img[:] = (0.8, 0.8, 0.8)
+    el = ((np.arange(h) + 0.5) / h - 0.5) * 180.0
+    az = ((np.arange(w) + 0.5) / w) * 360.0
+    if patch:
+        rows = (el >= patch[0]) & (el < patch[1])
+        cols = (az >= patch[2]) & (az < patch[3])
+        img[np.ix_(rows, cols)] = (0.8, 0.8, 0.8)
+    j = int(np.argmin(abs(el - 40.0)))
+    i = int(np.argmin(abs(az - 90.0)))
+    img[j, i] = (500.0, 450.0, 400.0)
+    return img
+
+
+def test_the_pure_sky_measurement_finds_the_sun_and_the_cloud_share_of_a_synthetic_sky():
+    clear = M.puresky_cloud_share(_synthetic_sky())
+    assert clear["cloud_share"] == 0.0 and abs(clear["sun_elevation_deg"] - 40.0) <= 1.0 and abs(clear["sun_azimuth_deg"] - 90.0) <= 2.0
+    # a grey patch over 30-60 degrees up, a quarter of the azimuths (far from the sun): (sin 60 - sin 30) / (sin 75 - sin 8) / 4
+    patch = M.puresky_cloud_share(_synthetic_sky(patch=(30.0, 60.0, 180.0, 270.0)))
+    expect = (math.sin(math.radians(60)) - math.sin(math.radians(30))) / (math.sin(math.radians(75)) - math.sin(math.radians(8))) / 4.0
+    assert patch["cloud_share"] == pytest.approx(expect, abs=0.02)
+    assert M.puresky_cloud_share(_synthetic_sky(grey=True))["cloud_share"] > 0.95            # an overcast dome
+    # the class the share gives (the thresholds of the yaml)
+    cap = M.EXTERIOR_SKY_LOOK["cloud_share_max"]
+    assert clear["cloud_share"] <= cap["clear"] < patch["cloud_share"] <= cap["few_clouds"]
+    # a patch at the sun does not count (the sun's own 20 degrees are left out)
+    near = M.puresky_cloud_share(_synthetic_sky(patch=(30.0, 50.0, 80.0, 100.0)))
+    assert near["cloud_share"] < 0.1
+
+
+def test_a_measured_sample_agrees_with_its_stored_row_when_the_file_is_there():
+    import importlib.util
+    import os
+
+    folder = os.environ.get("WENART_PURESKY_DIR", "")
+    hdr = Path(folder) / "kloofendal_48d_partly_cloudy_puresky.hdr" if folder else None
+    if hdr is None or not hdr.exists():
+        pytest.skip("no pure sky sample (set WENART_PURESKY_DIR to a folder of Poly Haven 1k *_puresky.hdr files)")
+    pytest.importorskip("cv2")
+    spec = importlib.util.spec_from_file_location("measure_puresky", Path(__file__).resolve().parent.parent / "scripts" / "measure_puresky.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    got = M.puresky_cloud_share(mod.read_hdr(hdr))
+    row = M.PURESKY_HDRIS["kloofendal_48d_partly_cloudy_puresky"]
+    assert got["sun_elevation_deg"] == pytest.approx(row["sun_deg"], abs=1.0) and got["cloud_share"] == pytest.approx(row["cloud_share"], abs=0.02)

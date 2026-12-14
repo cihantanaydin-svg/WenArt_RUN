@@ -1986,8 +1986,8 @@ EXTERIOR_CLOUDS = {"on": True, "mix": 1.0, "fade_deg": (0.5, 6.0), "band_deg": (
 #   broken         more than 0.40 under cloud: stormy or dull, never by default
 #   overcast / misty / sunset   the named moods' skies
 # ``cloud_share`` = the solid-angle share of the dome 8-75 degrees up, at least 20 degrees from the sun, whose pixels are
-# grey-white (blue / red under 1.3), measured on the 1k .hdr of each id on 14 Dec 2026 (the sheet in
-# docs/progress.md "Looks round L5"); ``sun_deg`` = the elevation of the brightest pixel (the 38d and 48d values are the
+# grey-white (blue / red under 1.3), measured on the 1k .hdr of each id on 14 Dec 2026 with ``puresky_cloud_share``
+# (``python scripts/measure_puresky.py <dir> --check`` prints the rows and compares them with this table); ``sun_deg`` = the elevation of the brightest pixel (the 38d and 48d values are the
 # asset names' and agree with it). ``sun_deg`` None: no daytime sun to match (sunset, overcast).
 PURESKY_HDRIS: dict[str, dict] = {
     "kloofendal_43d_clear_puresky": {"sky": "clear", "class": "clear", "time": "midday", "sun_deg": 43, "cloud_share": 0.0},
@@ -2011,8 +2011,10 @@ PURESKY_HDRIS: dict[str, dict] = {
                                     "cloud_share": 0.45},
 }
 PURESKY_SOURCE = ("Poly Haven API, 14 Dec 2026 (category 'pure skies'; /info and /files per id; CC0): sun_deg and "
-                  "cloud_share measured on the 1k .hdr of each id (brightest pixel; grey-white share of the dome 8-75 "
-                  "degrees up, 20 degrees from the sun); the 38d / 48d sun_deg are the asset names' (2 Nov 2026)")
+                  "cloud_share measured on the 1k .hdr of each id with ``puresky_cloud_share`` (brightest pixel; grey-white "
+                  "share of the dome 8-75 degrees up, 20 degrees from the sun); re-measure with "
+                  "``python scripts/measure_puresky.py <dir of .hdr files>``; the 38d / 48d sun_deg are the asset names' "
+                  "(2 Nov 2026)")
 SKY_CLASSES = ("clear", "few_clouds", "partly_cloudy", "broken", "overcast", "misty", "sunset")
 # Looks round L5: a copy of the ``exterior_sky:`` block of wenart/defaults.yaml (Blender's Python has no PyYAML;
 # tests/test_looks_L5_sunny_20261214.py pins the two).
@@ -2021,6 +2023,8 @@ EXTERIOR_SKY_LOOK = {
     "sun_elevation_tol_deg": 16.0,                  # the HDRI's sun stands within this of the lamp's elevation
     "sun_azimuth_tol_deg": 1.0,                     # the turned HDRI's sun stands within this of the lamp's azimuth
     "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
+    # how ``puresky_cloud_share`` measures a pure sky (scripts/measure_puresky.py prints the PURESKY_HDRIS rows with it)
+    "measure": {"band_deg": [8.0, 75.0], "sun_exclusion_deg": 20.0, "blue_red_max": 1.3},
     "fetch_elevation_range_deg": [10.0, 75.0],      # the fetch takes the sky of every lamp elevation in this range (an agent's sun, the build's step) ...
     "fetch_elevation_step_deg": 5.0,                # ... in steps of this
 }
@@ -2186,6 +2190,39 @@ def sky_band_luminance(elevation_deg: float) -> float:
         if e <= e1:
             return b0 + (e - e0) / (e1 - e0) * (b1 - b0)
     return rows[-1][1]
+
+
+def puresky_cloud_share(pixels, cfg: dict | None = None) -> dict:
+    """The sun and the cloud share of an equirectangular pure sky (pure numpy; looks round L5, review pass 1 item 5): the
+    measurement behind ``PURESKY_HDRIS``' ``sun_deg`` and ``cloud_share``. ``pixels``: H x W x 3 (or 4) linear floats in the
+    order of ``puresky_stats`` (row 0 straight down). The sun is the brightest pixel of the upper half; the share is the
+    solid-angle weighted (cos of the elevation) fraction of the pixels between ``measure.band_deg`` above the horizon and more
+    than ``measure.sun_exclusion_deg`` from the sun whose blue over red is under ``measure.blue_red_max`` (a clear sky is
+    blue: B/R well over 1.3; a cloud is grey-white: near 1). Returns ``{"sun_elevation_deg", "sun_azimuth_deg" (clockwise
+    from the image's centre column's direction), "cloud_share"}``."""
+    import numpy as np
+
+    m = dict(EXTERIOR_SKY_LOOK["measure"], **(cfg or {}))
+    b0, b1 = (float(v) for v in m["band_deg"])
+    a = np.asarray(pixels, dtype=np.float64)[..., :3]
+    h, w = a.shape[:2]
+    lum = a @ np.asarray(LUMA_WEIGHTS, dtype=np.float64)
+    elev = ((np.arange(h) + 0.5) / h - 0.5) * math.pi                      # row 0 = straight down
+    az = ((np.arange(w) + 0.5) / w) * 2.0 * math.pi
+    up = elev > 0.0
+    if not up.any():
+        raise ValueError("puresky_cloud_share: the image has no upper half")
+    j, i = np.unravel_index(int(np.argmax(np.where(up[:, None], lum, -np.inf))), lum.shape)
+    se, sa = float(elev[j]), float(az[i])
+    cosd = np.sin(elev)[:, None] * math.sin(se) + np.cos(elev)[:, None] * math.cos(se) * np.cos(az[None, :] - sa)
+    dist = np.degrees(np.arccos(np.clip(cosd, -1.0, 1.0)))
+    band = ((elev >= math.radians(b0)) & (elev <= math.radians(b1)))[:, None] & (dist > float(m["sun_exclusion_deg"]))
+    weight = np.cos(elev)[:, None] * np.ones((1, w))
+    br = a[..., 2] / np.maximum(a[..., 0], 1e-6)
+    denom = float((weight * band).sum())
+    cloud = float((weight * (band & (br < float(m["blue_red_max"])))).sum()) / denom if denom > 0.0 else 0.0
+    return {"sun_elevation_deg": round(math.degrees(se), 1), "sun_azimuth_deg": round(math.degrees(sa), 1),
+            "cloud_share": round(cloud, 2)}
 
 
 def puresky_stats(pixels, band_deg=None, clip_x_median: float | None = None) -> dict:
