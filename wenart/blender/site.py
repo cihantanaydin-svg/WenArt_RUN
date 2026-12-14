@@ -707,19 +707,15 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
     front of a window whose sill lies more than ``COURT["min_below"]`` under the ground, ``yes`` in front of every
     window at least ``COURT["yes_min_below"]`` below the ground (30 Oct 2026, UL158: a window at grade keeps its
     paved light well), ``no`` (the default here, the M10 build) never; a drawn light well always wins."""
+    from wenart.blender import complete as C
     from wenart.blender.shell import opening_centre_on_wall, opening_vertical
 
-    site = building.get("site") if isinstance(building.get("site"), dict) else {}
     # Milestone 12: the pipeline's copy of this rule (``source: assumed``, inferred) is no drawn light well.
-    drawn = {w.get("opening_id"): w for w in ((site.get("ground") or {}).get("light_wells") or [])
-             if isinstance(w, dict) and w.get("opening_id") and w.get("source", "drawn") == "drawn"}
+    drawn = _drawn_wells(building)
     wells, warnings = [], []
     ids = {lv["id"] for lv in levels}
     walls = {w["id"]: w for w in building.get("walls") or [] if w.get("level_id") in ids}
-    # the ground floor (levels.rules.ground_floor_of, the one rule: the street storey the levels model decided, else the
-    # level of order 0, else the lowest at or above -0.5 m)
-    from wenart.levels.rules import ground_floor_of
-    ground_floor_z = float((ground_floor_of(levels, building.get("level_inference")) or {"elevation": 0.0})["elevation"])
+    ground_floor_z = _ground_floor_z(building, levels)
     for o in building.get("openings") or []:
         lv = next((lv for lv in levels if lv["id"] == o.get("level_id")), None)
         wall = walls.get(o.get("wall_id"))
@@ -741,6 +737,9 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
             continue
         if bottom >= gz + LIGHT_WELL_CLEARANCE:
             continue
+        # round S10 (review pass 2, P2-6): a window whose sill ``raise_sills_to_ground`` put on the ground has no kerb at its foot to note, and no well
+        if o.get("sill_raised") and bottom >= gz - float(C.params()["window_ground_tol_m"]):
+            continue
         if o["id"] in drawn and len(drawn[o["id"]].get("polygon") or []) >= 3:
             d = drawn[o["id"]]
             depth = float(d.get("depth") or (gz - bottom + DEFAULTS["light_well_below_sill"]))
@@ -754,7 +753,7 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
         # a window of the ground floor or above needs the ground ``LIGHT_WELL_MIN_BELOW`` or more over its sill for a
         # light well; less is a kerb or regraded ground at the foot of the glazing (the elevation draws the ground line
         # crossing it). A basement window keeps its paved light well at grade (lesson UL158, user on real04)
-        if below < LIGHT_WELL_MIN_BELOW - 1e-9 and float(lv["elevation"]) >= ground_floor_z - 0.05:
+        if below < LIGHT_WELL_MIN_BELOW - 1e-9 and not under_ground_floor(lv, ground_floor_z):
             warnings.append(f"{o['id']}: the ground outside ({gz:.2f} m) lies only {below:.2f} m over its sill "
                             f"({bottom:.2f} m): a kerb or regraded ground at the foot of the glazing, no light well "
                             f"(under {LIGHT_WELL_MIN_BELOW:g} m)")
@@ -790,6 +789,96 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
     return merge_courts(wells), warnings
 
 
+GROUND_FLOOR_TOL_M = 0.05       # a storey whose floor lies this far under the ground floor's is "under the ground floor" (``under_ground_floor``)
+
+
+def under_ground_floor(lv: dict, ground_floor_z: float) -> bool:
+    """Whether storey ``lv`` lies under the ground floor (its floor under ``ground_floor_z`` by more than ``GROUND_FLOOR_TOL_M``): the one test of
+    ``raise_sills_to_ground`` (a basement window at grade is left to the light well, lesson UL158) and of ``light_wells`` (the kerb note and no
+    well only above it), which must agree or a window gets neither a raise nor a well."""
+    return float(lv["elevation"]) < float(ground_floor_z) - GROUND_FLOOR_TOL_M
+
+
+def _ground_floor_z(building: dict, levels: Sequence[dict]) -> float:
+    """The elevation of the ground floor (``levels.rules.ground_floor_of``, the one rule: the street storey the levels model decided, else the level
+    of order 0, else the lowest at or above -0.5 m)."""
+    from wenart.levels.rules import ground_floor_of
+    return float((ground_floor_of(levels, building.get("level_inference")) or {"elevation": 0.0})["elevation"])
+
+
+def _drawn_wells(building: dict) -> dict:
+    """The drawn light wells by window id (the pipeline's own copy of the rule, ``source`` assumed or inferred, is none)."""
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    return {w.get("opening_id"): w for w in ((site.get("ground") or {}).get("light_wells") or [])
+            if isinstance(w, dict) and w.get("opening_id") and w.get("source", "drawn") == "drawn"}
+
+
+def raise_sills_to_ground(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
+                          outlines: Optional[dict] = None) -> list[dict]:
+    """Round S10 (14 Dec 2026, review M5 and pass 2 P2-2): a window on an outer wall whose sill lies under the graded ground outside by more than
+    ``window_ground_tol_m`` and by less than ``LIGHT_WELL_MIN_BELOW`` (a light well is built past that) is a window at a kerb or a regraded ground:
+    its sill is the ground (the higher of the floor and the ground), its head stays where it was (the window gets lower, never taller), unless that
+    leaves it under ``window_ground_min_height_m`` (a vent keeps the light well's rule). Deeper ones stay with ``light_wells``; so does a window with
+    a drawn light well, and a window of a storey under the ground floor (lesson UL158: a basement window at grade keeps its paved light well), except a
+    shopfront pane, which runs from the floor and never has a well. In place, before the light wells of ``site_plan`` (the build's own ground, graded);
+    one record per window changed (``sill_raised`` on the window, ``level_inference.sills_raised``, and ``adjusted_by_ai`` by code, ``drawn_sill_height``
+    and ``drawn_height`` kept); pure otherwise."""
+    from wenart.blender import complete as C
+    from wenart.blender.shell import opening_centre_on_wall, opening_vertical
+    from wenart.drawn import keep_drawn
+    from wenart.ingest import rule_guards as RG
+
+    if not RG.active("s10_sill_ground", building):     # the key by its name: test_rule_guards lists the asked keys
+        return []
+    cp = C.params()
+    tol, min_h = float(cp["window_ground_tol_m"]), float(cp["window_ground_min_height_m"])
+    walls = {w["id"]: w for w in building.get("walls") or []}
+    drawn = _drawn_wells(building)
+    ground_floor_z = _ground_floor_z(building, levels)
+    out = []
+    for o in building.get("openings") or []:
+        if o.get("type") != "window" or o["id"] in drawn:
+            continue
+        lv = next((x for x in levels if x["id"] == o.get("level_id")), None)
+        wall = walls.get(o.get("wall_id"))
+        if lv is None or wall is None:
+            continue
+        if not o.get("shopfront") and under_ground_floor(lv, ground_floor_z):
+            continue
+        cx, cy, _ = opening_centre_on_wall(o, wall)
+        side = outward_side(wall, (outlines or {}).get(lv["id"]) or outline, (cx, cy))
+        if side is None:
+            continue
+        half_t = float(wall["thickness"]) / 2.0
+        gz = ground_z(terrain, cx + side[0] * (half_t + 0.3), cy + side[1] * (half_t + 0.3))
+        above = any(float(x["elevation"]) > float(lv["elevation"]) for x in levels)
+        bottom, top, _ = opening_vertical(o, lv, above)
+        if not (tol < gz - bottom < LIGHT_WELL_MIN_BELOW) or top - gz < min_h:
+            continue
+        sill, height = round(gz - float(lv["elevation"]), 3), round(top - gz, 3)
+        what = "its shopfront pane" if o.get("shopfront") else "the window"
+        reason = (f"{o['id']}: the ground outside its wall lies at {gz:.2f} m, {gz - bottom:.2f} m over {what}'s sill ({bottom:.2f} m; under "
+                  f"{LIGHT_WELL_MIN_BELOW:g} m is a kerb or regraded ground, no light well): the sill is the ground (the higher of the floor and the "
+                  f"ground), the head stays at {top:.2f} m")
+        rec = {"opening_id": o["id"], "level_id": lv["id"], "sill_was_m": round(bottom - float(lv["elevation"]), 3), "sill_m": sill,
+               "height_was_m": o.get("height"), "height_m": height, "ground_z": round(gz, 3), "reason": reason}
+        keep_drawn(o, "sill_height")
+        keep_drawn(o, "height")
+        o["sill_height"], o["height"] = sill, height
+        change = {"sill_height": [rec["sill_was_m"], sill], "height": [rec["height_was_m"], height]}
+        if isinstance(o.get("adjusted_by_ai"), dict):
+            o["adjusted_by_ai"].setdefault("changed", {}).update(change)
+            o["adjusted_by_ai"]["reason"] = f"{o['adjusted_by_ai'].get('reason') or ''}; {reason}".lstrip("; ")
+        else:
+            o["adjusted_by_ai"] = {"by": "code", "rule": RULE_SILL, "reason": reason, "changed": change}
+        o["sill_raised"] = rec
+        out.append(rec)
+    if out:
+        building.setdefault("level_inference", {}).setdefault("sills_raised", []).extend(out)
+    return out
+
+
+RULE_SILL = "s10_sill_ground"       # the switch of ``raise_sills_to_ground`` (``rule_guards.RULES``)
 LIGHT_WELL_MIN_BELOW = 0.45     # 26 Nov 2026 (R25): the ground this much over a sill makes a light well (less: a kerb)
 VENT_MAX_M2 = 0.36              # ... a window of this much glass or less is a vent: a small grated pit, never a court
 VENT_PIT = {"depth": 0.5, "side": 0.1}
@@ -8577,9 +8666,11 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
             if not roads.get("areas"):
                 street, streets = None, []
     court = (options or {}).get("front_court") or "no"
+    # round S10 (review M5, P2-2): a window's sill is never under the ground outside by less than a light well's depth (the build's own ground, with its grading), before any light well
+    sills = raise_sills_to_ground(building, levels, terrain, outline, outlines)
     wells, warnings = light_wells(building, levels, terrain, outline, outlines,
                                   front_court=court if options is not None else "no")
-    warnings = list(terrain["warnings"]) + warnings + set_back_levels(levels, outline, outlines or {}, terrain)
+    warnings = list(terrain["warnings"]) + [s["reason"] for s in sills] + warnings + set_back_levels(levels, outline, outlines or {}, terrain)
     assumed = list(terrain["assumed"])
     if forecourt is not None:
         assumed.append({"field": "forecourt", "value": forecourt["polygon"], "reason": forecourt["reason"]})

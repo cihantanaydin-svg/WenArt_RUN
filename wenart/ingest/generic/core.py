@@ -97,6 +97,7 @@ from wenart.ingest.generic import symbols as SY
 from wenart.ingest.generic import topology as TP
 from wenart.ingest.generic import walls as W
 from wenart.ingest import tag_grammar as TG
+from wenart.ingest import label_rooms as LRM
 from wenart.ingest.generic.model import GenericPage, Stroke, TextRun
 from wenart.ingest.generic.reading import UNANSWERED_KEY
 from wenart.ingest.model import DimensionItem, FurnitureItem, LevelExtraction, OpeningItem, TextItem, WallItem
@@ -6327,12 +6328,13 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                 continue
             q = Point(b.anchor)
             if not hull_now.contains(q):
-                ex.label_outside.append({"text": b.name, "at": [round(b.anchor[0] - ox, 4), round(b.anchor[1] - oy, 4)]})
+                ex.label_outside.append({"text": b.name, "at": [round(b.anchor[0] - ox, 4), round(b.anchor[1] - oy, 4)],
+                                         **LRM.label_fields(b)})
                 continue
             if hull_now.contains(q) and not any(f.contains(q) for f in faces_now):
                 ex.reading_places.append({"kind": "unplaced_label", "text": b.name,
                                           "at": [round(b.anchor[0] - ox, 4), round(b.anchor[1] - oy, 4)],
-                                          "note": "a room label inside the walls' hull but in no closed face"})
+                                          "note": "a room label inside the walls' hull but in no closed face", **LRM.label_fields(b)})
     for w in bwalls:
         _shift_wall(w, sh)
     # Fix round after P6b: the walls and gaps the openings rules corrected, in the building frame (never silent).

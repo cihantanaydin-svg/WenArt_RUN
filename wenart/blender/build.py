@@ -2534,7 +2534,7 @@ def main(argv: list[str]) -> int:
                                        "reason": skip["reason"],
                                        **({"same_as": skip["same_as"]} if skip.get("same_as") else {}),
                                        **({"twin_of": skip["twin_of"]} if skip.get("twin_of") else {})})
-    outside = {"sills": 0, "railings": 0, "frames_outside": 0}
+    outside = {"sills": 0, "railings": 0, "frames_outside": 0, "sills_left_out": 0}
 
     # pod P8 (11 Oct 2026): real03's build took 446 s, P5's 232 s, and the manifest could not say where: the time of
     # each phase (summed over the levels) goes to ``phase_seconds``

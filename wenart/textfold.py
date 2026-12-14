@@ -103,3 +103,30 @@ def is_void_label(label) -> bool:
     if any(re.search(rf"(?<![a-z]){w}(?!e)", text) for w in VOID_WORDS_TURKISH):   # not 'Galerie' (a mezzanine)
         return True
     return any(english_keyword_re(w).search(text) for w in VOID_WORDS)
+
+
+# --- 14 Dec 2026 (round S10; real13's 'D\U+00DCKKAN 127.00m\U+00B2' stood as written in the self-check's drawing panel): the
+# escapes of the CAD text formats, decoded once, here, before any word lookup (``wenart.cad_text`` applies it to a document)
+_UNICODE_ESCAPE = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
+_PERCENT_CODE = re.compile(r"%%(?:([cCdDpP%])|(\d{3})|([uUoOkK]))")
+_PERCENT_SYMBOL = {"c": "\u00d8", "d": "\u00b0", "p": "\u00b1", "%": "%"}   # %%c Ø, %%d °, %%p ±, %%% %
+
+
+def decode_cad_text(text):
+    """``text`` with the AutoCAD / DXF escapes decoded: ``\\U+XXXX`` (the unicode escape of an R2000 file: ``D\\U+00DCKKAN`` is
+    ``DÜKKAN``), ``%%c`` Ø, ``%%d`` °, ``%%p`` ±, ``%%%`` %, ``%%nnn`` (the character of that decimal code), and ``%%u`` ``%%o`` ``%%k``
+    (underline, overline, strike-through switches) taken out. Text with no escape is returned as it is (same object); a non-string
+    too. The MTEXT formatting codes (``\\P``, ``\\f..;``, braces) are left to ``plain_text`` of the reader; the multi-byte ``\\M+``
+    escape names a code page and is left as written (no code page is known here)."""
+    if not isinstance(text, str) or ("\\U+" not in text and "%%" not in text):
+        return text
+    out = _UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
+
+    def percent(m):
+        if m.group(1):
+            return _PERCENT_SYMBOL[m.group(1).lower()]
+        if m.group(2):
+            return chr(int(m.group(2)))
+        return ""
+
+    return _PERCENT_CODE.sub(percent, out)

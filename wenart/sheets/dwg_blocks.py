@@ -36,6 +36,13 @@ SECTION_WORDS = ("KESIT", "GORUNUS", "SECTION", "ELEVATION", "SCHNITT", "ANSICHT
 PREFILTER_RE = re.compile(rb"(?i)KOTU|ENTRANCE\s+LEVEL")
 
 
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def _fold(text) -> str:
     from wenart import building as B
     return " ".join(B.fold_ascii(str(text or "")).upper().split())
@@ -112,10 +119,10 @@ def read(path, plan_values: set) -> Optional[dict]:
     except OSError:
         return None
     try:
-        doc = ezdxf.readfile(str(p))
+        doc = _read_dxf(p, strict=True)[0]
     except Exception:  # noqa: BLE001 - a damaged file: the recover reader
         try:
-            doc, _aud = recover.readfile(str(p))
+            doc, _aud = _read_dxf(p)
         except Exception:  # noqa: BLE001
             return None
     used = _used(doc)

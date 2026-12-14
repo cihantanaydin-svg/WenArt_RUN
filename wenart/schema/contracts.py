@@ -350,6 +350,8 @@ def check_level(level, where: Optional[str] = None) -> list:
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
                     "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
+# round S10: the kinds the reading's own code completions make (``wenart.ingest.label_rooms``); the reasoning reader may not propose them (``COMPLETION_KINDS`` is its list)
+CODE_COMPLETION_KINDS = ("label_room", "shopfront")
 
 
 def check_completion(rec, where: str = "completions") -> list:
@@ -366,8 +368,8 @@ def check_completion(rec, where: str = "completions") -> list:
     for key in ("rule", "kind", "reason"):
         if not _text(rec.get(key)):
             out.append(f"{name}: {key} is {rec.get(key)!r}, not a text")
-    if _text(rec.get("kind")) and rec["kind"] not in COMPLETION_KINDS:
-        out.append(f"{name}: kind {rec['kind']!r} is none of {', '.join(COMPLETION_KINDS)}")
+    if _text(rec.get("kind")) and rec["kind"] not in COMPLETION_KINDS + CODE_COMPLETION_KINDS:
+        out.append(f"{name}: kind {rec['kind']!r} is none of {', '.join(COMPLETION_KINDS + CODE_COMPLETION_KINDS)}")
     if rec.get("label") != "inferred" or rec.get("inferred") is not True:
         out.append(f"{name}: a completion is labelled inferred (label {rec.get('label')!r}, inferred "
                    f"{rec.get('inferred')!r})")

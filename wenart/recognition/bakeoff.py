@@ -488,7 +488,8 @@ def write_summary(pages: Sequence[RasterPage], out_dir: Path) -> dict:
 def entity_counts(dxf_path: Path) -> tuple[dict[str, int], int]:
     """Model-space entity counts per ``type@layer`` plus the number of audit errors (ezdxf recover)."""
     from ezdxf import recover
-    doc, auditor = recover.readfile(str(dxf_path))
+    from wenart.cad_text import read_dxf as _read_dxf
+    doc, auditor = _read_dxf(dxf_path)
     counts = Counter(f"{e.dxftype()}@{e.dxf.layer}" for e in doc.modelspace())
     return dict(sorted(counts.items())), len(auditor.errors)
 

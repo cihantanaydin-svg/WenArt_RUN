@@ -549,7 +549,11 @@ def _core_rows(kind: str, area: float, polygon: Polygon, building: dict, room: d
                 GR.room_aliases().get("stair_cover", 1.0)) + 1e-9:
             rows.append(("entrance", False, ["shoe_cabinet", "console"]))
     elif kind == "other":
-        if area >= 6.0:
+        if area >= 6.0 and room.get("room_use") == "shop":
+            # 14 Dec 2026 (round S10; real13's DÜKKAN): a shop keeps the work group's counter, a cash desk between two shelving units where it
+            # fits (the group's own option, its own size rule), a plain counter otherwise: the same group and checks as every room's
+            rows.append(("work", False, ["desk_180_2_bookshelves", "desk_160_bookshelf", "desk"] if area >= 14.0 else ["desk"]))
+        elif area >= 6.0:
             rows.append(("work", False, ["desk"]))
     elif kind == "balcony":
         if area >= 2.5:                     # 30 Oct 2026 (UL130): plants in big pots, no table and chairs

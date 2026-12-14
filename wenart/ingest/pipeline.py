@@ -117,6 +117,7 @@ from wenart import building as B
 from wenart import geometry as G
 from wenart import units as U
 from wenart.ingest import debug_image as DI
+from wenart.ingest import label_rooms as LRM
 from wenart.ingest import rooms as R
 from wenart.ingest.classify import SAME_STEM_REASON, SHX_TEXT_REASON, PageRecord, classify_pages
 from wenart.ingest.dxf_extract import extract_dxf
@@ -799,7 +800,8 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
                                             f"not close ({master.where})", marked,
                       places=[{"kind": "unplaced_label", "text": t.text,
                                "at": [round(v, 4) for v in _to_building(ex, t.start)],
-                               "note": "a room label in no closed face: the walls around that room do not close"}
+                               "note": "a room label in no closed face: the walls around that room do not close",
+                               **LRM.label_fields(getattr(t, "block", None))}
                               for t in result.unplaced_labels])
     _mark_level(level, ex)
     if ex.label_outside:                               # RC6 reads the place of an outside label from here, not from the warning's text
@@ -2902,7 +2904,7 @@ def _labels_outside_building(ex: LevelExtraction) -> list[str]:
             continue
         points = (_to_building(ex, t.start), _to_building(ex, G.box_center(t.box)))
         if not any(outline.contains(Point(p)) for p in points):
-            out.append((t.text, [round(v, 4) for v in points[1]]))     # 5 Nov 2026 (review): with its place
+            out.append((t.text, [round(v, 4) for v in points[1]], LRM.label_fields(block)))     # 5 Nov 2026 (review): with its place (S10: and its area text)
     return out
 
 
@@ -3583,11 +3585,11 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
                 if outside:
                     extraction.review.append(
                         f"{record.file} {record.region_id}: outer walls do not close: room label(s) "
-                        f"{', '.join(repr(t) for t, _ in outside)} lie outside the walls read as the building")
+                        f"{', '.join(repr(t) for t, _, _ in outside)} lie outside the walls read as the building")
                     # 5 Nov 2026 (review): the places of those labels go with the level (RC7 numbers them)
                     extraction.reading_places.extend(
                         {"kind": "unplaced_label", "text": t, "at": at,
-                         "note": "a room label outside the walls read as the building"} for t, at in outside)
+                         "note": "a room label outside the walls read as the building", **extra} for t, at, extra in outside)
             if extraction.report.get("outline_closure"):
                 build.outline_closure[record.level_id] = extraction.report["outline_closure"]
             if extraction.report.get("cut_lines"):
@@ -3749,6 +3751,9 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     if pins:                                          # against the drawing before they come here (``wenart.reading_agent``)
         AGR.apply_building(building, pins, ((build.sheets or sheets or {}).get("agent_reading") or {}).get("outcomes"), build.warn,
                            decisions=getattr(build, "decisions", None))
+    # 14 Dec 2026 (round S10; real13's DÜKKAN 127 m2): a labelled floor area is a room, built from the walls round it once every wall is in (the
+    # walls the reasoning reader built on the glazing lines came after the rooms were made); the street front's glazing lines are shop windows
+    LRM.run(building, build.warn, decisions=getattr(build, "decisions", None))
     # 28 Nov 2026 (round 5b fix-up): the upper floors past the walls under them are judged by R16's one rule inside the
     # levels model (``outdoor_checks.upper_reach``), not here
     masters =[sorted(ws, key=lambda w: w.rank)[0] for ws in by_level.values()]

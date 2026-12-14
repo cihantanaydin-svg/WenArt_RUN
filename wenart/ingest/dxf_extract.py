@@ -48,7 +48,9 @@ SIZE_TOLERANCE_M = 0.01
 
 def read_dxf(path: str | Path):
     """``(doc, auditor)`` via ezdxf's recover mode (tolerant of slightly broken files)."""
-    return recover.readfile(str(path))
+    from wenart.cad_text import read_dxf as _read
+
+    return _read(path)
 
 
 SYNTHETIC_LAYERS = (blocks.LAYER_WALLS, blocks.LAYER_DOORS, blocks.LAYER_WINDOWS, blocks.LAYER_FURNITURE)

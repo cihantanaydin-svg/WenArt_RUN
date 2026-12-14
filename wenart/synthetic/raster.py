@@ -156,7 +156,8 @@ def preview_from_dxf(dxf_path: Path, out_jpg: Path, window=None) -> Path:
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
 
     # recover.readfile decodes the \U+XXXX escapes of an R2000 file (synthetic-07's Turkish texts); ezdxf.readfile does not.
-    doc = ezdxf.readfile(str(dxf_path)) if window is None else ezdxf.recover.readfile(str(dxf_path))[0]
+    from wenart.cad_text import read_dxf as _read_dxf
+    doc = _read_dxf(dxf_path, strict=window is None)[0]
     if window is None:
         fig = plt.figure(figsize=(12, 9))
     else:

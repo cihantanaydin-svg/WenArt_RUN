@@ -214,7 +214,9 @@ def _convert(dwg_path: Path, out_dir: Path) -> Conversion:
         tail = (result.stderr or result.stdout or "").strip()[-500:]
         raise ConversionError(f"{name} failed on {dwg_path.name} (exit {result.returncode}): {tail}; {DXF_ADVICE}")
     try:
-        doc, auditor = recover.readfile(str(dxf_path))
+        from wenart.cad_text import read_dxf
+
+        doc, auditor = read_dxf(dxf_path)
     except Exception as exc:  # noqa: BLE001 - ezdxf raises several types for broken files
         raise ConversionError(f"{name}: the DXF written for {dwg_path.name} is not readable by ezdxf: {exc}; "
                               f"{DXF_ADVICE}") from exc

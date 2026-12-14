@@ -273,6 +273,23 @@ complete:
   stair_door_width_m: 0.90         # ... the passage cut in the wall between a stair's floor and the main floor
   fallback_opening_width_m: 0.90   # every completion: the width of a drawn opening that records none (a door), when the clear gaps are measured
   fallback_wall_thickness_m: 0.20  # ... and the thickness of a drawn wall that records none
+  # round S10 (14 Dec 2026): a labelled floor area is a room; a run of glazing bays on the street front is a shopfront
+  window_ground_tol_m: 0.02        # s10_sill_ground: a window whose sill lies more than this, and less than a light well's depth (site.LIGHT_WELL_MIN_BELOW, not copied), under the graded ground outside is raised to the ground (``site.raise_sills_to_ground``)
+  window_ground_min_height_m: 0.4  # ... unless that leaves the window lower than this (a vent keeps the light well's rule)
+  label_room_min_m2: 3.0           # ... a face under this is no room of a label (a closet is a label inside a room's face)
+  label_room_max_m2: 800.0         # ... a face over this holds more than one room
+  label_room_overlap_max: 0.2      # ... the face may overlap the rooms of its level by at most this share of itself; the overlap is cut off
+  label_room_no_area_m2: [6.0, 300.0]  # ... the face range of a label with no area text and no range of its type (a shop's is the reader's room_shop_m2); the tolerances are the reader's room_area_text_tol and the self-check's AREA_TOL_SHARE / AREA_TOL_M2, not copies
+  shopfront_bays_min: 3            # s10_shopfront: a run of at least this many glazing lines end to end on a street front is a shopfront ...
+  shopfront_run_min_m: 6.0         # ... or a run this long (a few wide bays)
+  shopfront_wall_max_m: 0.12       # ... a glazing line is built as a wall this thin or thinner (a frame drawn as a line, not a masonry wall)
+  shopfront_join_m: 0.35           # ... two lines are one run when their ends lie within this (the pier between two bays is a few decimetres wide: room_face_gap_m)
+  shopfront_probe_m: 0.5           # ... the front has a room on one side and none on the other, probed this far off the line
+  shopfront_margin_m: 0.05         # ... each bay is the line less this at each end (the frame)
+  shopfront_sill_m: 0.0            # ... the glass starts at the floor
+  shopfront_height_max_m: 2.8      # ... and reaches the ceiling less shopfront_head_m, at most this high
+  shopfront_head_m: 0.3            # ... the lintel
+  shopfront_bay_min_m: 0.6         # ... a line shorter than this is a pier, not a bay
   stair_door_height_m: 2.10        # ... its height
   stair_door_search_m: 3.0         # ... the nearest wall position this far from the stair's end, no farther
   stair_door_step_m: 0.10          # ... positions tried along a wall at this pitch

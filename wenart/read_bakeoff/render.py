@@ -168,7 +168,8 @@ class DxfDoc:
 
         logging.getLogger("ezdxf").setLevel(logging.ERROR)       # a missing style is replaced, not worth a line per call
         self.path = Path(path)
-        self.doc = ezdxf.recover.readfile(str(self.path))[0]
+        from wenart.cad_text import read_dxf as _read_dxf
+        self.doc = _read_dxf(self.path)[0]
         self.msp = self.doc.modelspace()
         cache = B.Cache()
         self.index: list = []

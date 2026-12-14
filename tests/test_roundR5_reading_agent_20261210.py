@@ -494,7 +494,7 @@ def test_cause4d_the_entrance_role_takes_the_drawings_entrance_words_as_data_and
         assert RN.names_role(text, "porch"), text
     assert not RN.names_role("GİRİŞ SAÇAĞI", "porch") and RN.names_role("GİRİŞ SAÇAĞI", "canopy")
     assert not RN.names_role("Oturma Odası", "porch") and RN.names_role("ASMA BACA", "duct") and not RN.names_role("ŞAFT", "duct")
-    assert RN.ROLE_WORDS["tr"]["porch"] and RN.ROLE_EXCLUDES == {"porch": ("canopy",)}
+    assert RN.ROLE_WORDS["tr"]["porch"] and RN.ROLE_EXCLUDES["porch"] == ("canopy",)        # S10 added the excludes of its own roles (entrance, shop)
 
 
 def test_cause4e_a_finish_table_of_two_rows_under_a_title_is_a_table_the_threshold_is_the_rows_besides_the_label():
