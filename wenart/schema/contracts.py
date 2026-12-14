@@ -1919,12 +1919,16 @@ def check_structure_region(rec, where: str = "structure_region") -> list:
         out.append(f"{where}: mode {mode!r} is none of {', '.join(STRUCTURE_REGION_MODES)}")
     if mode == "whole_image" and not _text(rec.get("reason")):
         out.append(f"{where}: a whole_image record needs a reason (text), got {rec.get('reason')!r}")
-    for key in ("image_px", "region_px", "walls_px", "openings_px", "valid_px"):
+    for key in ("image_px", "region_px", "grown_px", "walls_px", "openings_px", "dropped_px", "valid_px",
+                "valid_in_region_px"):
         if not _num(rec.get(key)) or rec[key] < 0:
             out.append(f"{where}: {key} is not a count, got {rec.get(key)!r}")
     share = rec.get("region_share")
     if not _num(share) or not 0.0 <= share <= 1.0:
         out.append(f"{where}: region_share is not a share in 0..1, got {share!r}")
+    kept = rec.get("walls_kept_share")
+    if kept is not None and (not _num(kept) or not 0.0 <= kept <= 1.0):
+        out.append(f"{where}: walls_kept_share is not a share in 0..1 or null, got {kept!r}")
     if not isinstance(rec.get("kinds"), list) or not rec.get("kinds"):
         out.append(f"{where}: kinds is not a non-empty list")
     comp = rec.get("compared")

@@ -159,7 +159,7 @@ def write_debug_image(path, ref_rgb, test_rgb, missed, lines: list, depth_err, r
     checks = sorted({r["check"] for r in result.get("reasons") or []})
     title = f"gate: {decision}"
     if reg is not None:
-        title += f" [walls and openings {float(reg.mean()):.0%} of the view]"
+        title += f" [building shell {float(reg.mean()):.0%} of the view]"
     if n_reasons:
         title += f" ({n_reasons} reason{'s' if n_reasons > 1 else ''}: {', '.join(checks)})"
     _label(bar, title, (6, 19), (255, 120, 120) if decision == "reject" else (140, 255, 140), 0.55)

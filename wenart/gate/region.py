@@ -1,34 +1,41 @@
-"""The walls-and-openings region of a view (round P1, 14 Dec 2026; docs/roadmap_structure.md phase 3).
+"""The structure region of a view (round P1, 14 Dec 2026; docs/roadmap_structure.md phase 3).
 
 What: phase 3 turns the AI polish on strongly enough to look real, so the change gate no longer compares the whole image
-(sky, ground, vegetation, furniture and people are free to change). It compares the part of the view that is the
-building's structure: the walls and the openings (doors and windows). This module makes that region from the passes the
-render stage already writes (object index, depth, normal) and the scene manifest's index table; numpy and OpenCV only.
+(sky, ground, vegetation, furniture and people are free to change). It compares the building's shell as drawn: the walls,
+the openings (doors and windows), the roof planes and the soffits. The silhouette of the shell against the sky is a wall
+edge, so it is held. This module makes the region from the passes the render stage already writes (object index, depth,
+normal) and the scene manifest's index table; numpy and OpenCV only.
 
-How:
+Two regions, one planarity rule:
 
-- openings: the object regions of kind ``door`` and ``window`` (``wenart.views.regions``; frame, leaf and glass share one
-  index);
-- walls: ``struct:walls`` (index-0 pixels with a near-horizontal normal) kept where the surface is planar. Foliage, hedges and
-  cars have no pass index of their own either, so they land in ``struct:walls`` when their normal is horizontal; a leaf
-  card cluster has a different normal at every pixel, a wall (even with a bump map) has nearly the same normal in a
-  window. ``coherence`` = the length of the mean unit normal over a ``coherence_window_px`` window (1.0 = every normal the
-  same); a wall pixel needs ``coherence_min``. The wall mask is then closed (``close_px``: seams, bumps) and a patch under
-  ``min_component_frac`` of the view is dropped (a trunk, a post, a lamp);
-- ``kinds`` also allows ``ceiling`` and ``floor`` (the same planarity filter), off by default: the ground, a terrace and a
-  roof are free in phase 3;
-- the region is the union, grown by ``grow_px`` (an edge pixel is marked on the nearer side of a boundary, so the outline of
-  a wall or a window belongs to it).
+- the gate region (``BUILTIN``, kinds walls, openings, slanted, ceiling): what the gate compares;
+- the control region (``CONTROL_BUILTIN``, kinds walls, openings, slanted, floor, ceiling, objects): what the rung-1 geometry
+  control draws. It is the building, not the gate region: every planar index-0 surface in any orientation (walls, roof
+  planes, slab faces, parapets, the stone base, the ground line) and every object that is not furniture, decor or unknown.
+  Only the non-planar index-0 pixels (foliage) and those objects are left to the polish.
 
-Leaking the safe way: a tree trunk or a plot wall that passes the filter is checked like a wall (stricter than needed);
-a wall that fails it (a very rough facade) is free (the polish may change it). The A/B sheets of the pod job draw the
-region over the render, so a wrong region is seen. A view whose region is under ``min_share`` of the image has no
-structure to hold: ``restrict`` then returns the whole-image mode and the gate decides that view as before (said in the
-record, never silent).
+Kinds: ``walls`` (index-0, |nz| < 0.3), ``slanted`` (index-0, 0.3 <= |nz| <= 0.9: roof planes), ``floor`` (nz > 0.9: the
+ground, a terrace, a slab top; the gate leaves it free because a slab top cannot be told from the ground by the passes),
+``ceiling`` (nz < -0.9: soffits, slab undersides), ``openings`` (door and window objects), ``objects`` (every other object
+region not in ``drop_object_kinds``, control region only).
 
-``restrict(regs, valid, normal, params)`` is what ``wenart.gate.api.Gate.prepare`` calls: it returns the regions and the
-valid mask the rest of the gate runs on, the record that goes into the gate metrics as ``structure_region``, and the grown
-region mask for the debug image
+Planarity (``planar_depth``): the surface must be a plane over a ``planar_window_px`` window. Measured on the depth pass:
+inverse depth of a plane is affine in the pixel coordinates, so the residual of a local least-squares plane fit of 1/z, taken
+relative to the mean 1/z, is ~0 on a wall, a roof plane or the ground, whatever its tilt, and large on foliage (leaf cards at
+many depths), a hedge's edge, a depth step. The shading-normal pass is not used: the PBR normal maps of cladding and stone
+(materials.py ShaderNodeNormalMap) change it at every pixel of a wall that is geometrically flat (review of round P1, a
+bump-mapped base kept 2 % of its pixels under a normal-coherence rule); they do not touch depth. A window that holds a
+depth-0 (sky) pixel is not planar, so the shell loses a band of ``planar_window_px // 2`` px at its silhouette, which
+``grow_px`` gives back. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
+(a trunk, a post, a lamp).
+
+Leaking the safe way: a hedge face or a plot wall that is planar is checked like a wall (stricter than needed); a wall that
+is not planar (a very rough facade) is free. The kept share of ``struct:walls`` is recorded per view (``walls_kept_share``);
+under ``min_walls_kept`` the runner warns. A region under ``min_share`` of the view has no structure to hold:
+``restrict`` then returns the whole-image mode and the gate decides that view as before (said in the record).
+
+``restrict(...)`` is what ``wenart.gate.api.Gate.prepare`` calls; the polish runner calls ``control_mask`` for the geometry
+control. The record is the ``structure_region`` entry of the gate metrics
 (contract ``wenart.schema.contracts.check_structure_region``).
 """
 from __future__ import annotations
@@ -39,14 +46,22 @@ import numpy as np
 
 from wenart import views as V
 
-MODE_REGION = "walls_and_openings"
+MODE_REGION = "walls_and_openings"      # the mode name stays (stored records, contract); the kinds are in the record
 MODE_WHOLE = "whole_image"
 OPENING_KINDS = ("door", "window")
-KINDS = ("walls", "openings", "ceiling", "floor")
-# A copy of ``polish.yaml: phase3.region`` (``wenart.polish.config.PHASE3_BUILTIN``; a test pins the two equal).
-BUILTIN = {"kinds": ["walls", "openings"], "coherence_min": 0.9, "coherence_window_px": 7, "close_px": 5,
-           "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01}
-STRUCT_OF_KIND = {"walls": V.STRUCT_WALLS, "ceiling": V.STRUCT_CEILING, "floor": V.STRUCT_FLOOR}
+KINDS = ("walls", "openings", "slanted", "floor", "ceiling", "objects")
+SLANTED_NZ_MIN = V.WALL_NZ_ABS_MAX      # slanted: 0.3 <= |nz| <= 0.9 (between the wall and the floor / ceiling rules)
+SLANTED_NZ_MAX = V.FLOOR_NZ_MIN
+# Copies of ``polish.yaml: phase3.region`` and ``phase3.control_region`` (``wenart.polish.config.PHASE3_BUILTIN``; tests pin
+# the three equal).
+BUILTIN = {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
+           "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5}
+CONTROL_BUILTIN = {"kinds": ["walls", "openings", "slanted", "floor", "ceiling", "objects"],
+                   "drop_object_kinds": ["furniture", "decor", "unknown"]}
+STRUCT_OF_KIND = {"walls": V.STRUCT_WALLS, "ceiling": V.STRUCT_CEILING, "floor": V.STRUCT_FLOOR,
+                  "slanted": V.STRUCT_SLANTED}
+PARAM_KEYS = ("planar_window_px", "planar_residual_rel", "close_px", "min_component_frac", "grow_px", "min_share",
+              "min_walls_kept")
 
 
 def params_of(given: Optional[dict] = None) -> dict:
@@ -59,18 +74,45 @@ def params_of(given: Optional[dict] = None) -> dict:
     return out
 
 
-def normal_coherence(normal, window_px: int) -> np.ndarray:
-    """float32 H x W: the length of the mean unit normal over a ``window_px`` box (1.0 = every normal the same).
+def control_params_of(given: Optional[dict] = None, region: Optional[dict] = None) -> dict:
+    """The control region's parameters: ``CONTROL_BUILTIN`` under ``given`` (``phase3.control_region``), with the planarity,
+    closing and growing parameters of the gate region ``region`` (one rule for both)."""
+    out = {**params_of(region), **CONTROL_BUILTIN, **(given or {})}
+    out["kinds"] = list(out["kinds"])
+    out["drop_object_kinds"] = list(out["drop_object_kinds"])
+    bad = [k for k in out["kinds"] if k not in KINDS]
+    if bad:
+        raise ValueError(f"control region kinds {bad} are none of {', '.join(KINDS)}")
+    return out
 
-    Pixels with no normal (background) count as a zero vector, so the border of a surface falls under 1.0 on its own."""
+
+def planar_depth(depth_mm, window_px: int, residual_rel: float) -> np.ndarray:
+    """bool H x W: the pixels whose ``window_px`` window is one plane on the depth pass (see the module docstring).
+
+    The plane fit is a least-squares fit of the inverse depth u = 1 / z over the window (box filters of u, x, y and their
+    products, so it costs a handful of filters); a pixel is planar when its window has no depth-0 pixel and the residual
+    standard deviation is at most ``residual_rel`` of the mean inverse depth."""
     import cv2
-    nrm = np.asarray(V._float_normal(normal), dtype=np.float32)
-    length = np.linalg.norm(nrm, axis=2)
-    unit = nrm / np.where(length > 0, length, 1.0)[:, :, None]
-    unit[length <= 0] = 0.0
-    k = max(1, int(window_px))
-    mean = cv2.blur(np.ascontiguousarray(unit), (k, k), borderType=cv2.BORDER_REPLICATE)
-    return np.linalg.norm(mean, axis=2).astype(np.float32)
+    z = np.asarray(depth_mm, dtype=np.float64) / 1000.0
+    valid = z > 0
+    u = np.where(valid, 1.0 / np.where(valid, z, 1.0), 0.0)
+    h, w = z.shape
+    k = max(3, int(window_px) | 1)
+    xs = np.broadcast_to(np.arange(w, dtype=np.float64), (h, w))
+    ys = np.broadcast_to(np.arange(h, dtype=np.float64)[:, None], (h, w))
+
+    def box(a):
+        return cv2.blur(np.ascontiguousarray(a, dtype=np.float64), (k, k), borderType=cv2.BORDER_REFLECT_101)
+
+    full = box(valid.astype(np.float64)) > 1.0 - 1e-9
+    mu, mx, my = box(u), box(xs), box(ys)
+    vu = box(u * u) - mu * mu
+    vx = np.maximum(box(xs * xs) - mx * mx, 1e-9)
+    vy = np.maximum(box(ys * ys) - my * my, 1e-9)
+    cxu = box(xs * u) - mx * mu
+    cyu = box(ys * u) - my * mu
+    resid = np.sqrt(np.maximum(vu - cxu * cxu / vx - cyu * cyu / vy, 0.0))
+    return full & (mu > 0) & (resid <= float(residual_rel) * mu)
 
 
 def _close_and_filter(mask, close_px: int, min_px: int) -> np.ndarray:
@@ -85,52 +127,24 @@ def _close_and_filter(mask, close_px: int, min_px: int) -> np.ndarray:
     return keep[labels]
 
 
-def planar(mask, coherence, params: dict) -> np.ndarray:
-    """``mask`` where the surface is planar (coherence), closed, without the patches under the size limit."""
+def planar(mask, planar_ok, params: dict) -> np.ndarray:
+    """``mask`` where the surface is planar, closed, without the patches under the size limit."""
     h, w = np.asarray(mask).shape
-    sel = np.asarray(mask, dtype=bool) & (coherence >= float(params["coherence_min"]))
+    sel = np.asarray(mask, dtype=bool) & planar_ok
     return _close_and_filter(sel, int(params["close_px"]), int(round(float(params["min_component_frac"]) * h * w))) \
         & np.asarray(mask, dtype=bool)
 
 
-def structure_region(regs: V.Regions, normal, params: Optional[dict] = None) -> dict:
-    """The region of one view: ``{"mask", "grown", "parts": {kind: bool mask}, "object_ids", "px": {...}}``.
-
-    ``mask`` = the walls and openings as they are; ``grown`` = the mask grown by ``grow_px`` (what the gate keeps
-    valid pixels and reference edges in); ``object_ids`` = the opening object regions (door, window)."""
-    p = params_of(params)
-    shape = next(iter(regs.masks.values())).shape if regs.masks else np.asarray(regs.background).shape
-    parts: dict[str, np.ndarray] = {}
-    coherence = None
-    for kind in p["kinds"]:
-        if kind == "openings":
-            ids = [rid for rid in regs.object_ids() if regs.kinds.get(rid) in OPENING_KINDS]
-            m = np.zeros(shape, dtype=bool)
-            for rid in ids:
-                m |= regs.masks[rid]
-            parts[kind] = m
-        else:
-            base = regs.masks.get(STRUCT_OF_KIND[kind])
-            if base is None:
-                parts[kind] = np.zeros(shape, dtype=bool)
-                continue
-            if coherence is None:
-                coherence = normal_coherence(normal, int(p["coherence_window_px"]))
-            parts[kind] = planar(base, coherence, p)
-    opening_ids = [rid for rid in regs.object_ids() if regs.kinds.get(rid) in OPENING_KINDS] \
-        if "openings" in p["kinds"] else []
-    mask = np.zeros(shape, dtype=bool)
-    for m in parts.values():
-        mask |= m
-    grown = _grow(mask, int(p["grow_px"]))
-    px = {"image": int(mask.size), "region": int(mask.sum()), "grown": int(grown.sum()),
-          **{k: int(v.sum()) for k, v in parts.items()}}
-    dropped = 0
-    for kind in p["kinds"]:
-        if kind != "openings" and STRUCT_OF_KIND[kind] in regs.masks:
-            dropped += int(regs.masks[STRUCT_OF_KIND[kind]].sum()) - int(parts[kind].sum())
-    px["dropped"] = dropped
-    return {"mask": mask, "grown": grown, "parts": parts, "object_ids": opening_ids, "px": px, "params": p}
+def index0_surfaces(regs: V.Regions, index, normal) -> dict[str, np.ndarray]:
+    """``{"walls", "slanted", "floor", "ceiling"}``: the index-0 pixels of the view by the world normal (the first, third and
+    fourth are the ``struct:`` regions of ``views.regions``; ``slanted`` is made here)."""
+    nrm = V._float_normal(normal)
+    zero = (np.asarray(index) == 0) & ~regs.background & V.normal_hit(nrm)
+    nz = nrm[:, :, 2]
+    absz = np.abs(nz)
+    return {"walls": zero & (absz < V.WALL_NZ_ABS_MAX),
+            "slanted": zero & (absz >= SLANTED_NZ_MIN) & (absz <= SLANTED_NZ_MAX),
+            "floor": zero & (nz > V.FLOOR_NZ_MIN), "ceiling": zero & (nz < V.CEILING_NZ_MAX)}
 
 
 def _grow(mask, radius_px: int) -> np.ndarray:
@@ -139,27 +153,84 @@ def _grow(mask, radius_px: int) -> np.ndarray:
     return edges.grow(mask, radius_px)
 
 
-def restrict(regs: V.Regions, valid, normal, params: Optional[dict] = None) \
+def _opening_ids(regs: V.Regions) -> list[str]:
+    return [rid for rid in regs.object_ids() if regs.kinds.get(rid) in OPENING_KINDS]
+
+
+def _object_ids(regs: V.Regions, p: dict) -> list[str]:
+    drop = set(p.get("drop_object_kinds") or [])
+    return [rid for rid in regs.object_ids() if regs.kinds.get(rid) not in drop]
+
+
+def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[dict] = None) -> dict:
+    """The region of one view: ``{"mask", "grown", "parts": {kind: bool mask}, "object_ids", "px": {...}, "params"}``.
+
+    ``params``: a gate-region dict (``params_of``) or a control-region dict (``control_params_of``); ``kinds`` decides.
+    ``mask`` = the parts as they are; ``grown`` = the mask grown by ``grow_px`` (what the gate keeps valid pixels and
+    reference edges in); ``object_ids`` = the object regions the region takes whole (doors and windows; for ``objects`` every
+    object not dropped)."""
+    p = {**params_of(None), **(params or {})}
+    shape = np.asarray(regs.background).shape
+    surfaces = index0_surfaces(regs, index, normal)
+    ok = planar_depth(depth_mm, int(p["planar_window_px"]), float(p["planar_residual_rel"]))
+    parts: dict[str, np.ndarray] = {}
+    ids: list[str] = []
+    for kind in p["kinds"]:
+        if kind == "openings":
+            ids += [i for i in _opening_ids(regs) if i not in ids]
+            parts[kind] = np.zeros(shape, dtype=bool)
+            for rid in _opening_ids(regs):
+                parts[kind] |= regs.masks[rid]
+        elif kind == "objects":
+            got = _object_ids(regs, p)
+            ids += [i for i in got if i not in ids]
+            parts[kind] = np.zeros(shape, dtype=bool)
+            for rid in got:
+                parts[kind] |= regs.masks[rid]
+        else:
+            parts[kind] = planar(surfaces[kind], ok, p)
+    mask = np.zeros(shape, dtype=bool)
+    for m in parts.values():
+        mask |= m
+    grown = _grow(mask, int(p["grow_px"]))
+    px = {"image": int(mask.size), "region": int(mask.sum()), "grown": int(grown.sum()),
+          **{k: int(v.sum()) for k, v in parts.items()}}
+    px["dropped"] = sum(int(surfaces[k].sum()) - int(parts[k].sum()) for k in p["kinds"] if k in surfaces)
+    px["walls_total"] = int(surfaces["walls"].sum())
+    return {"mask": mask, "grown": grown, "parts": parts, "object_ids": ids, "px": px, "params": p}
+
+
+def control_mask(regs: V.Regions, index, depth_mm, normal, params: Optional[dict] = None,
+                 region: Optional[dict] = None) -> np.ndarray:
+    """The grown control-region mask (bool H x W) of a view: the building as the rung-1 geometry control draws it."""
+    return structure_region(regs, index, depth_mm, normal, control_params_of(params, region))["grown"]
+
+
+def restrict(regs: V.Regions, valid, index, depth_mm, normal, params: Optional[dict] = None) \
         -> tuple[V.Regions, np.ndarray, dict, Optional[np.ndarray]]:
     """``(regions, valid, record, grown)`` the gate runs on in phase 3 (``grown``: the grown region mask, None in the
     whole-image mode).
 
-    The regions keep ``struct:walls`` (cut to its planar part) and the opening objects; ``valid`` is cut to the grown region;
-    ``record`` is the ``structure_region`` entry of the gate metrics (mode, shares, what was dropped). A region under
-    ``min_share`` of the view returns the regions and ``valid`` unchanged with the whole-image mode and the reason."""
+    The regions keep the structure ids of the gate kinds (cut to their planar part) and the opening objects; ``valid`` is cut
+    to the grown region; ``record`` is the ``structure_region`` entry of the gate metrics (mode, shares, what was dropped).
+    A region under ``min_share`` of the view returns the regions and ``valid`` unchanged with the whole-image mode and the
+    reason."""
     p = params_of(params)
-    info = structure_region(regs, normal, p)
+    info = structure_region(regs, index, depth_mm, normal, p)
     px = info["px"]
     share = px["grown"] / float(px["image"] or 1)
     valid = np.asarray(valid, dtype=bool)
-    valid_px = int(valid.sum())
+    walls_kept = None
+    if "walls" in info["parts"] and px["walls_total"]:
+        walls_kept = round(px["walls"] / float(px["walls_total"]), 4)
     record = {"mode": MODE_REGION, "reason": None, "kinds": list(p["kinds"]), "image_px": px["image"],
               "region_px": px["region"], "grown_px": px["grown"], "region_share": round(share, 4),
               "walls_px": px.get("walls", 0), "openings_px": px.get("openings", 0),
-              "dropped_px": px["dropped"], "valid_px": valid_px,
+              "slanted_px": px.get("slanted", 0), "ceiling_px": px.get("ceiling", 0),
+              "dropped_px": px["dropped"], "valid_px": int(valid.sum()),
               "valid_in_region_px": int((valid & info["grown"]).sum()), "opening_ids": list(info["object_ids"]),
-              "params": {k: p[k] for k in ("coherence_min", "coherence_window_px", "close_px", "min_component_frac",
-                                           "grow_px", "min_share")}}
+              "walls_total_px": px["walls_total"], "walls_kept_share": walls_kept,
+              "params": {k: p[k] for k in PARAM_KEYS}}
     if share < float(p["min_share"]):
         record.update(mode=MODE_WHOLE, reason=f"region share {share:.4f} is under min_share {p['min_share']}: "
                                               f"the whole-image gate decides this view")
@@ -167,7 +238,7 @@ def restrict(regs: V.Regions, valid, normal, params: Optional[dict] = None) \
     keep: dict[str, np.ndarray] = {}
     kinds: dict[str, str] = {}
     for kind in p["kinds"]:
-        if kind == "openings":
+        if kind in ("openings", "objects"):
             continue
         rid = STRUCT_OF_KIND[kind]
         if info["parts"].get(kind) is not None and info["parts"][kind].any():

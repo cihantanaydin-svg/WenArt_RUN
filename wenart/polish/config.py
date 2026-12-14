@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -34,9 +35,12 @@ ATTEMPT_FIELDS = ("strength", "control", "scale", "size", "mode")
 PHASE3_BUILTIN = {
     "enabled": True,
     "min_forwards": 4,
-    "region": {"kinds": ["walls", "openings"], "coherence_min": 0.9, "coherence_window_px": 7, "close_px": 5,
-               "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01},
-    "gate": {"colour": {"global_max": None}},
+    "region": {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
+               "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5},
+    "control_region": {"kinds": ["walls", "openings", "slanted", "floor", "ceiling", "objects"],
+                       "drop_object_kinds": ["furniture", "decor", "unknown"]},
+    "gate": {},
+    "probe": {"enabled": True, "strength": 0.75},
     "prompt": {"context": True},
 }
 
@@ -74,7 +78,22 @@ def phase3_on(cfg: dict, override=None) -> bool:
         if word in ("off", "false", "0", "no"):
             return False
         raise ValueError(f"phase 3 switch must be on or off, got {value!r}")
+    if not (isinstance(cfg, dict) and cfg.get("ladder_phase3")):
+        # An older config file (only ``ladder``) has no phase-3 rungs: the Milestone 13 ladder and gate, said once.
+        warnings.warn("polish config has no ladder_phase3: phase 3 is off (the Milestone 13 ladder and gate)",
+                      stacklevel=2)
+        return False
     return bool(phase3_params(cfg).get("enabled"))
+
+
+def probe_attempt(cfg: dict) -> Optional[dict]:
+    """The presumed-bad probe of phase 3 (``phase3.probe``: strength, no control image), role ``presumed_bad``; None when
+    ``phase3.probe.enabled`` is false."""
+    probe = phase3_params(cfg).get("probe") or {}
+    if not probe.get("enabled"):
+        return None
+    return check_attempt({"role": "presumed_bad", "strength": probe["strength"], "control": None, "scale": None,
+                          "size": "native", "mode": "plain"}, "presumed_bad")
 
 
 def load_config(path: Optional[str | Path] = None) -> dict:

@@ -55,13 +55,14 @@ nothing else depends on the room. The calibration records its comparisons per vi
 per kind (``wenart.gate.calibrate.exterior_polish``).
 
 Round P1 (14 Dec 2026, docs/roadmap_structure.md phase 3): ``Gate.configure_structure(region_params, overlay)`` turns on the
-walls-and-openings mode (``wenart.gate.region``). ``prepare`` then keeps only the walls (their planar part) and the opening
-objects as regions and cuts the valid pixels and the reference edges to that region grown by a few pixels, so every check
+structure mode (``wenart.gate.region``). ``prepare`` then keeps only the building's shell as regions (the planar part of the
+walls, roof planes and soffits, and the opening objects) and cuts the valid pixels and the reference edges to that region grown by a few pixels, so every check
 (lost edges, added lines, depth, masks, colour, neutral walls, features) runs on the same code over the structure only; sky,
 ground, vegetation, furniture and people are free. The metrics then carry ``structure_region`` (mode, region share, what each
 check compared; contract ``contracts.check_structure_region``); a view whose region is under ``min_share`` of the image is
 decided by the whole-image gate as before (``mode: whole_image``, the reason in the record). The limits of that mode are the
-calibrated ones with the ``overlay`` of ``polish.yaml phase3.gate`` laid over them (``colour.global_max`` withdrawn);
+calibrated ones with the ``overlay`` of ``polish.yaml phase3.gate`` laid over them (none shipped: every calibrated limit holds,
+measured inside the region);
 ``thresholds_for(metrics)`` names the limits a stored record was decided with. Without ``configure_structure`` nothing
 changes: the same metrics, keys and decisions as before.
 
@@ -374,10 +375,14 @@ class Gate:
         region_info = region_mask = None
         if self.region_params is not None:
             from wenart.gate import region as RG
-            regs, valid, region_info, region_mask = RG.restrict(regs, valid, normal, self.region_params)
+            regs, valid, region_info, region_mask = RG.restrict(regs, valid, index, depth_mm, normal, self.region_params)
             if region_info["mode"] == RG.MODE_REGION:
-                warnings.append(f"phase 3: the gate compares the walls and openings only "
-                                f"({region_info['region_share']:.1%} of the view)")
+                warnings.append(f"phase 3: the gate compares the building's shell only (walls, openings, roof planes, "
+                                f"soffits; {region_info['region_share']:.1%} of the view)")
+                kept = region_info.get("walls_kept_share")
+                if kept is not None and kept < float(self.region_params["min_walls_kept"]):
+                    warnings.append(f"phase 3: only {kept:.0%} of the wall pixels are planar on the depth pass "
+                                    f"(min_walls_kept {self.region_params['min_walls_kept']}): the rest of the walls is free")
             else:
                 warnings.append(f"phase 3: {region_info['reason']}")
 
@@ -569,6 +574,9 @@ class Gate:
         if ref.region_info is not None:
             from wenart.gate import region as RG
             metrics["structure_region"] = {**ref.region_info, "compared": RG.compared(metrics, regs)}
+            from wenart.schema import contracts
+            contracts.enforce(contracts.check_structure_region(metrics["structure_region"]),
+                              f"{ref.view.camera}: gate structure_region")
         decision, reasons, notes = decide(metrics, self.thresholds_for(metrics))
         self.last_artifacts = dict(artifacts, test_sha256=image_sha256(test), gate_key=ref.gate_key)
         return {"decision": decision, "reasons": reasons, "notes": notes, "metrics": metrics,
