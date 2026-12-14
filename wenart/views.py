@@ -55,7 +55,10 @@ INDEX_MAX = 65535
 STRUCT_FLOOR = "struct:floor"
 STRUCT_CEILING = "struct:ceiling"
 STRUCT_WALLS = "struct:walls"
-STRUCTURE_KINDS = {STRUCT_FLOOR: "floor", STRUCT_CEILING: "ceiling", STRUCT_WALLS: "wall"}
+# Round P1 (phase 3): ``struct:slanted`` (index-0 surfaces with 0.3 <= |nz| <= 0.9: roof planes, ramps) is never made by
+# ``regions`` (M13 regions stay as they were); ``wenart.gate.region`` adds it to a restricted view, and it is a structure id.
+STRUCT_SLANTED = "struct:slanted"
+STRUCTURE_KINDS = {STRUCT_FLOOR: "floor", STRUCT_CEILING: "ceiling", STRUCT_WALLS: "wall", STRUCT_SLANTED: "slanted"}
 FLOOR_NZ_MIN = 0.9              # floor: nz > 0.9
 CEILING_NZ_MAX = -0.9           # ceiling: nz < -0.9
 WALL_NZ_ABS_MAX = 0.3           # walls: |nz| < 0.3

@@ -54,10 +54,22 @@ Milestone 10 (docs/milestone10.md §3.3 item 5): the same gate runs on the exter
 nothing else depends on the room. The calibration records its comparisons per view kind and the polish decides
 per kind (``wenart.gate.calibrate.exterior_polish``).
 
+Round P1 (14 Dec 2026, docs/roadmap_structure.md phase 3): ``Gate.configure_structure(region_params, overlay)`` turns on the
+structure mode (``wenart.gate.region``). ``prepare`` then keeps only the building's shell as regions (the planar part of the
+walls, roof planes and soffits, and the opening objects) and cuts the valid pixels and the reference edges to that region grown by a few pixels, so every check
+(lost edges, added lines, depth, masks, colour, neutral walls, features) runs on the same code over the structure only; sky,
+ground, vegetation, furniture and people are free. The metrics then carry ``structure_region`` (mode, region share, what each
+check compared; contract ``contracts.check_structure_region``); a view whose region is under ``min_share`` of the image is
+decided by the whole-image gate as before (``mode: whole_image``, the reason in the record). The limits of that mode are the
+calibrated ones with the ``overlay`` of ``polish.yaml phase3.gate`` laid over them (none shipped: every calibrated limit holds,
+measured inside the region);
+``thresholds_for(metrics)`` names the limits a stored record was decided with. Without ``configure_structure`` nothing
+changes: the same metrics, keys and decisions as before.
+
 ``gate_key`` = first 16 hex of sha256 over GATE_CODE_VERSION, the gate model
 repos/revisions, the reference image sha256 and the threshold entries that
 shape the metrics (radius, Canny, minimum region sizes; not the pass/fail
-limits, which ``decide`` re-applies).
+limits, which ``decide`` re-applies); the region parameters of phase 3 when they are on.
 """
 from __future__ import annotations
 
@@ -134,12 +146,18 @@ def image_sha256(rgb) -> str:
     return h.hexdigest()
 
 
-def make_gate_key(reference_sha256: str, model_info: dict, thresholds: dict) -> str:
-    """First 16 hex of sha256 over the gate code version, model revisions, reference sha and metric parameters."""
+def make_gate_key(reference_sha256: str, model_info: dict, thresholds: dict, region: Optional[dict] = None) -> str:
+    """First 16 hex of sha256 over the gate code version, model revisions, reference sha and metric parameters
+    (and the phase-3 region parameters when given: the whole-image key is the same as before round P1)."""
     payload = {"code": GATE_CODE_VERSION,
                "models": {k: {"repo": v.get("repo"), "revision": v.get("revision")}
                           for k, v in sorted((model_info or {}).items())},
                "reference": reference_sha256, "params": compute_params(thresholds)}
+    if region is not None:
+        from wenart.gate import region as RG
+        # The region parameters and the code that makes the region: a changed planarity rule with the same parameters is
+        # another region, so a stored phase-3 verdict is not reused for it.
+        payload["region"] = {**{k: region[k] for k in sorted(region)}, "code": RG.REGION_CODE_VERSION}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -186,6 +204,8 @@ class Reference:
     cache: dict = field(default_factory=dict)
     scene_manifest_path: Optional[str] = None
     warnings: list = field(default_factory=list)
+    region_info: Optional[dict] = None      # phase 3: the ``structure_region`` record of this view (None = whole image)
+    region_mask: Any = None                 # phase 3: the grown walls-and-openings mask (debug image, sheets)
 
     @property
     def size(self) -> tuple[int, int]:
@@ -227,6 +247,8 @@ class Gate:
         if thresholds is None or isinstance(thresholds, (str, Path)):
             thresholds = load_thresholds(thresholds)
         self.thresholds = thresholds
+        self.base_thresholds = thresholds       # the limits of the whole-image mode (phase 3 lays an overlay over them)
+        self.region_params: Optional[dict] = None
         self.models = models
         self.device = device
         # A caller that already loaded the scene manifest may set it here; else
@@ -245,6 +267,33 @@ class Gate:
             from wenart.gate.models import Models
             self.models = Models(device=self.device)
         return self.models
+
+    def configure_structure(self, region_params: Optional[dict], overlay: Optional[dict] = None) -> None:
+        """Phase 3 (round P1): compare the walls and openings only (``region_params`` = ``polish.yaml phase3.region``), with
+        ``overlay`` (``phase3.gate``: ``{check: {limit: value}}``, None withdraws a limit) laid over the calibrated limits.
+        ``None`` turns the mode off again. References prepared before are dropped (their regions and key differ)."""
+        from wenart.gate import region as RG
+        if region_params is None:
+            self.region_params = None
+            self.thresholds = self.base_thresholds
+        else:
+            self.region_params = RG.params_of(region_params)
+            merged = {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.base_thresholds.items()}
+            for check, limits in (overlay or {}).items():
+                merged[check] = {**(merged.get(check) or {}), **(limits or {})}
+            self.thresholds = merged
+        self._refs.clear()
+        self._settled = False
+
+    def thresholds_for(self, metrics: Optional[dict]) -> dict:
+        """The limits a comparison was (or is to be) decided with: the phase-3 ones for a metrics record in the
+        walls-and-openings mode, the calibrated whole-image ones for every other record (a view that fell back to the whole
+        image included)."""
+        from wenart.gate import region as RG
+        rec = (metrics or {}).get("structure_region")
+        if self.region_params is not None and isinstance(rec, dict) and rec.get("mode") == RG.MODE_REGION:
+            return self.thresholds
+        return self.base_thresholds
 
     def release_gpu(self) -> bool:
         """Move the gate's models off the GPU for the rest of the run (``Models.release_gpu``).
@@ -326,6 +375,19 @@ class Gate:
         table = V.index_table(scene) if scene else {}
         regs = V.regions(index, depth_mm, normal, table)
         valid = ~regs.background & ~regs.panes
+        region_info = region_mask = None
+        if self.region_params is not None:
+            from wenart.gate import region as RG
+            regs, valid, region_info, region_mask = RG.restrict(regs, valid, index, depth_mm, normal, self.region_params)
+            if region_info["mode"] == RG.MODE_REGION:
+                warnings.append(f"phase 3: the gate compares the building's shell only (walls, openings, roof planes, "
+                                f"soffits; {region_info['region_share']:.1%} of the view)")
+                kept = region_info.get("walls_kept_share")
+                if kept is not None and kept < float(self.region_params["min_walls_kept"]):
+                    warnings.append(f"phase 3: only {kept:.0%} of the wall pixels are planar on the depth pass "
+                                    f"(min_walls_kept {self.region_params['min_walls_kept']}): the rest of the walls is free")
+            else:
+                warnings.append(f"phase 3: {region_info['reason']}")
 
         eth = self._th("edges")
         canny_cfg = eth.get("canny") or {}
@@ -350,11 +412,12 @@ class Gate:
                                                                                          view.room_id)) if scene else {}
 
         ref = Reference(view=view, rgb=rgb, sha256=sha,
-                        gate_key=make_gate_key(sha, self.model_info(), self.thresholds),
+                        gate_key=make_gate_key(sha, self.model_info(), self.thresholds, self.region_params),
                         regions=regs, edges=ref_edges, lab_means=lab_means, model_outputs={}, valid=valid,
                         geometry=geometry, match_dist=match_dist, ref_angle=ref_angle, layout=lay, lab=lab,
                         edge_index=edge_idx, albedo=albedo, valid_pixels=valid_pixels,
-                        scene_manifest_path=scene_path, warnings=warnings)
+                        scene_manifest_path=scene_path, warnings=warnings, region_info=region_info,
+                        region_mask=region_mask)
         self._refs[key] = ref
         while len(self._refs) > REFERENCE_CACHE:
             self._refs.popitem(last=False)
@@ -511,7 +574,13 @@ class Gate:
         metrics["regions"] = {rid: {"kind": regs.kinds[rid], "pixels": int(regs.pixels[rid])} for rid in all_ids}
         metrics["seconds"] = seconds
         metrics["size"] = [width, height]
-        decision, reasons, notes = decide(metrics, self.thresholds)
+        if ref.region_info is not None:
+            from wenart.gate import region as RG
+            metrics["structure_region"] = {**ref.region_info, "compared": RG.compared(metrics, regs)}
+            from wenart.schema import contracts
+            contracts.enforce(contracts.check_structure_region(metrics["structure_region"]),
+                              f"{ref.view.camera}: gate structure_region")
+        decision, reasons, notes = decide(metrics, self.thresholds_for(metrics))
         self.last_artifacts = dict(artifacts, test_sha256=image_sha256(test), gate_key=ref.gate_key)
         return {"decision": decision, "reasons": reasons, "notes": notes, "metrics": metrics,
                 "gate_key": ref.gate_key}
@@ -538,9 +607,11 @@ class Gate:
             dist = edges.distance_to(edges.canny(test, sigma, low * factor, high * factor))
             _m, found = self._added_lines(ref, test_canny)
             art = {"missed": ref.edges & (dist > float(eth.get("radius_px", 3))), "lines": found, "depth_err": None}
+        overlay = Path(path).with_name(Path(path).stem + "_overlay.jpg") if ref.region_info is not None else None
         return debug.write_debug_image(path, ref.rgb, test, art.get("missed"), art.get("lines") or [],
                                        art.get("depth_err"), ref.regions, result,
-                                       depth_scale=float(self._th("depth").get("region_max", 0.05)) * 2.0)
+                                       depth_scale=float(self._th("depth").get("region_max", 0.05)) * 2.0,
+                                       region=ref.region_mask, overlay_path=overlay)
 
 
 def _check_map(arr, ref: Reference, what: str) -> None:

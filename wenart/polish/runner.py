@@ -69,6 +69,7 @@ import os
 import re
 import shutil
 import time
+import warnings as warnings_module
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,6 +78,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from wenart import views as V
+from wenart.gate import region as RG
 from wenart.polish import config as PC
 from wenart.polish import controls as CT
 from wenart.polish import prompt as PR
@@ -84,6 +86,7 @@ from wenart.polish import rooms as RM
 from wenart.polish import schedule as S
 from wenart.polish import sizing as SZ
 from wenart.polish.panes import restore_panes
+from wenart.schema import contracts
 
 SCHEMA_VERSION = "0.1"
 MANIFEST_NAME = "polish_manifest.json"
@@ -96,7 +99,8 @@ OUT_SUBDIR = {"run": "polish", "sweep": "polish/sweep", "smoke": "polish/smoke"}
 FALLBACK_IGNORE_AREA_FRAC = 0.002
 BACKEND_STATS = ("memory_mode", "peak_vram_gib", "peak_reserved_gib", "load_seconds", "encode_seconds",
                  "seconds_per_forward", "forwards", "oom_retries")
-GATE_METRIC_TABLES = ("regions", "seconds")     # entries of the gate metrics that are not checks
+GATE_METRIC_TABLES = ("regions", "seconds", "structure_region")     # entries of the gate metrics that are not checks
+EXTERIOR_VIEWS = "exterior"                      # ``--views exterior``: the exterior cameras only (run)
 ATTEMPT_PNG_LEVEL = 1                            # zlib level and strategy of the attempt PNGs (write_attempt_png)
 ATTEMPT_PNG_STRATEGY = zlib.Z_RLE
 
@@ -371,6 +375,7 @@ class ViewJob:
     notes: list = field(default_factory=list)
     kind: str = "interior"                                 # "exterior" for a camera of kind exterior (Milestone 10)
     held: bool = False                                     # kept Cycles before any attempt (the exterior gate)
+    probe: Optional[dict] = None                           # phase 3: the presumed-bad probe's outcome (exterior views)
     _arrays: Optional[dict] = None
 
     def arrays(self) -> dict:
@@ -396,7 +401,8 @@ class PolishRun:
 
     def __init__(self, project_out, kind: str = "run", *, views=None, out_dir=None, force: bool = False,
                  deadline: Optional[float] = None, grid_name: Optional[str] = None, cfg: Optional[dict] = None,
-                 device: str = "cuda", deps: Optional[Deps] = None, previews: Optional[str] = None) -> None:
+                 device: str = "cuda", deps: Optional[Deps] = None, previews: Optional[str] = None,
+                 phase3: Optional[bool] = None, all_rungs: bool = False) -> None:
         if kind not in OUT_SUBDIR:
             raise PolishError(f"unknown kind {kind!r}")
         if previews not in (None, "final", "all", "none"):
@@ -413,15 +419,36 @@ class PolishRun:
         self.cfg = cfg if cfg is not None else PC.load_config()
         self.steps = int(self.cfg.get("steps") or 8)
         self.seed = int(self.cfg.get("seed") or 0)
+        # Round P1: phase 3 (docs/roadmap_structure.md) is the run's ladder 0.75 / 0.625 / 0.5 with the building-shell
+        # gate; ``polish.phase3.enabled``, the environment or ``phase3=`` switch it. A sweep or smoke uses the shell gate
+        # only when asked (``phase3=True`` or the grid named ``phase3``), so the phase-3 grid can be measured; their other
+        # grids keep the whole-image gate.
+        self.warnings: list[str] = []
+        self.grid_name = grid_name
+        try:
+            with warnings_module.catch_warnings(record=True) as caught:
+                warnings_module.simplefilter("always")
+                if kind == "run":
+                    on = PC.phase3_on(self.cfg, phase3)
+                else:
+                    on = (grid_name == "phase3") if phase3 is None else bool(phase3)
+            self.warnings += [str(w.message) for w in caught]
+        except ValueError as exc:
+            raise PolishError(f"phase 3 switch: {exc}") from exc
+        self.phase3 = bool(on)
+        self.phase3_params = PC.phase3_params(self.cfg)
+        self.all_rungs = bool(all_rungs and kind == "run")     # no early stop: every rung is made and gated (A/B)
+        self.probe = PC.probe_attempt(self.cfg) if (self.phase3 and kind == "run") else None
+        self._regions: dict = {}
+        self._control_masks: dict = {}
         try:
             if kind == "run":
-                self.attempts = PC.ladder(self.cfg)
+                self.attempts = PC.ladder(self.cfg, self.phase3)
             else:
                 self.attempts = PC.grid(self.cfg, grid_name or kind)
         except (ValueError, KeyError) as exc:
             raise PolishError(f"attempt list: {exc}") from exc
         self.views_arg = views
-        self.warnings: list[str] = []
         self.jobs: list[ViewJob] = []
         self.rooms: dict = {}
         self.exterior_gate: Optional[dict] = None      # the per-kind decision of the exterior views (run only)
@@ -487,7 +514,7 @@ class PolishRun:
         if isinstance(arg, str):
             arg = arg.strip()
         if self.kind == "run":
-            return None if arg in (None, "", "all") else arg
+            return None if arg in (None, "", "all", EXTERIOR_VIEWS) else arg
         if arg in (None, "", "auto"):
             n = AUTO_VIEWS[self.kind]
             try:
@@ -512,6 +539,11 @@ class PolishRun:
         if not views:
             raise PolishError(f"no usable (M5) views in {render_dir}")
         self.jobs = [ViewJob(view=v) for v in views.values()]
+        if self.kind == "run" and isinstance(self.views_arg, str) and self.views_arg.strip() == EXTERIOR_VIEWS:
+            # Round P1: ``--views exterior`` = the cameras of kind exterior (the polish A/B of the structure profile).
+            self.jobs = [j for j in self.jobs if is_exterior_camera(self.scene, j.view.camera, j.view.room_id)]
+            if not self.jobs:
+                raise PolishError(f"--views {EXTERIOR_VIEWS}: no exterior camera among the usable views of {render_dir}")
 
     def _expected(self, view: V.View) -> Optional[dict]:
         try:
@@ -530,7 +562,8 @@ class PolishRun:
             job.kind = "exterior"
             job.expected_source = "exterior_looks"
             job.prompt_info = PR.build_exterior_prompt(self.style_profile, (self.scene or {}).get("exterior_looks"),
-                                                       (camera or {}).get("lens_mm"), (camera or {}).get("view"))
+                                                       (camera or {}).get("lens_mm"), (camera or {}).get("view"),
+                                                       phase3=self.phase3)
             job.prompt = job.prompt_info["prompt"]
             for w in job.prompt_info["warnings"]:
                 self._warn(f"{view.camera}: {w}")
@@ -545,7 +578,7 @@ class PolishRun:
             room_type = _room_types(self.building).get(view.room_id)
             job.expected_source = "index_pass"
         job.prompt_info = PR.build_prompt(self.style_profile, room_type, furniture,
-                                          (camera or {}).get("lens_mm"))
+                                          (camera or {}).get("lens_mm"), phase3=self.phase3)
         job.prompt = job.prompt_info["prompt"]
         for w in job.prompt_info["warnings"]:
             self._warn(f"{view.camera}: {w}")
@@ -555,12 +588,42 @@ class PolishRun:
         for kind in sorted({a["control"] for a in self.attempts if a["control"]}):
             self._control(job, kind)
 
+    def _view_regions(self, job: ViewJob) -> dict:
+        """``{"record", "control"}`` of the view (phase 3, once per camera): the gate's ``structure_region`` record
+        (``wenart.gate.region.restrict``, the same computation the gate does in ``prepare``) and the grown control-region
+        mask (the building, see ``region.control_mask``). The record is checked against its contract and a fallback or a
+        low kept share of the walls is a run warning."""
+        cam = job.view.camera
+        if cam not in self._regions:
+            a = job.arrays()
+            regs = V.regions(a["index"], a["depth_mm"], a["normal"], self.table)
+            valid = ~regs.background & ~regs.panes
+            gate_params = RG.params_of(self.phase3_params["region"])
+            _r, _v, record, _g = RG.restrict(regs, valid, a["index"], a["depth_mm"], a["normal"], gate_params)
+            control = RG.control_mask(regs, a["index"], a["depth_mm"], a["normal"],
+                                      self.phase3_params.get("control_region"), gate_params)
+            for problem in contracts.check_structure_region(record, f"{cam}: structure_region"):
+                self._warn(problem)
+            if record["mode"] == RG.MODE_WHOLE:
+                self._warn(f"{cam}: {record['reason']}")
+            elif record.get("walls_kept_share") is not None and record["walls_kept_share"] < gate_params["min_walls_kept"]:
+                self._warn(f"{cam}: only {record['walls_kept_share']:.0%} of the wall pixels are planar on the depth pass "
+                           f"(min_walls_kept {gate_params['min_walls_kept']}): the rest of the walls is free")
+            self._regions[cam] = {"record": record, "control": control}
+        return self._regions[cam]
+
+    def _region_mask(self, job: ViewJob) -> Optional[np.ndarray]:
+        """The grown control-region mask of the view (phase 3), None without phase 3. The geometry control is cut to it:
+        the building's planar surfaces and its objects stay, foliage, furniture and decor are left to the polish."""
+        return self._view_regions(job)["control"] if self.phase3 else None
+
     def _control(self, job: ViewJob, kind: str) -> dict:
         """``{"file", "sha256", "array"}`` of one control image (computed and written when missing)."""
         c = job.controls.get(kind)
         if c is None or c.get("array") is None:
             arr = job.arrays()
-            img = CT.make_control(kind, arr["rgb"], arr["index"], arr["depth_mm"], arr["normal"])
+            img = CT.make_control(kind, arr["rgb"], arr["index"], arr["depth_mm"], arr["normal"],
+                                  region=self._region_mask(job) if kind == "geometry" else None)
             path, sha = CT.write_control(img, self.out_dir / CT.control_filename(job.view.camera, kind))
             c = job.controls[kind] = {"file": path.name, "sha256": sha, "array": img}
         return c
@@ -619,6 +682,13 @@ class PolishRun:
             if hasattr(self.gate, "scene_manifest"):
                 # The real Gate would read the same scene manifest again from the render folder.
                 self.gate.scene_manifest = self.scene
+            if self.phase3:
+                configure = getattr(self.gate, "configure_structure", None)
+                if callable(configure):
+                    configure(self.phase3_params["region"], (self.phase3_params.get("gate") or {}))
+                else:
+                    self._warn("phase 3: the gate cannot restrict to the building's shell (no configure_structure); "
+                               "the whole-image gate decides")
             if self.deps.debug_writer is None and self.deps.find_debug_writer:
                 self.deps.debug_writer = find_gate_debug_writer(self.gate)
         return self.gate
@@ -658,7 +728,9 @@ class PolishRun:
         """Fill ``rec["gate"]`` (stored metrics re-decided, or a new comparison); returns an error text or None."""
         gate = self._ensure_gate()
         if stored and stored.get("gate_key") == job.ref.gate_key and gate_metrics_complete(stored.get("metrics")):
-            decision, reasons, notes = self.deps.decide(stored["metrics"], gate.thresholds)
+            thresholds_for = getattr(gate, "thresholds_for", None)
+            limits = thresholds_for(stored["metrics"]) if callable(thresholds_for) else gate.thresholds
+            decision, reasons, notes = self.deps.decide(stored["metrics"], limits)
             rec["gate"] = {"decision": decision, "reasons": reasons, "notes": notes,
                            "metrics": stored["metrics"], "gate_key": stored["gate_key"]}
             rec["gate_reused"] = True
@@ -694,6 +766,9 @@ class PolishRun:
         try:
             writer(ref=job.ref, test_rgb=test_rgb, result=result, path=path)
             rec["debug_jpg"] = path.name
+            overlay = path.with_name(path.stem + "_overlay.jpg")
+            if overlay.is_file():
+                rec["overlay_jpg"] = overlay.name
         except Exception as exc:  # noqa: BLE001 - a debug image never fails the attempt
             self._warn(f"{job.view.camera} a{rec['k']}: gate debug image failed ({type(exc).__name__}: {exc})")
 
@@ -726,11 +801,13 @@ class PolishRun:
         if old["png"] != name:
             shutil.copyfile(src, self.out_dir / name)
         for key in ("seconds", "diffusion_seconds", "cpu_seconds", "sigma0", "pipeline", "panes_restored", "wall_lab",
-                    "debug_jpg", "size_plan"):
+                    "debug_jpg", "overlay_jpg", "size_plan"):
             if key in old:
                 rec[key] = old[key]
         if rec.get("debug_jpg") and not (self.out_dir / rec["debug_jpg"]).is_file():
             rec["debug_jpg"] = None
+        if rec.get("overlay_jpg") and not (self.out_dir / rec["overlay_jpg"]).is_file():
+            rec.pop("overlay_jpg", None)
         rec.update(png=name, sha256=old["sha256"], reused=True)
         return old
 
@@ -798,8 +875,45 @@ class PolishRun:
 
     # -- views -------------------------------------------------------------
 
+    def _run_probe(self, job: ViewJob) -> None:
+        """Phase 3: the presumed-bad polish (``phase3.probe``) of an exterior view, gated. The shell gate must reject it: a
+        polish with no control image is free to redraw the structure. ``job.probe`` records ``{"k", "decision",
+        "discriminates"}``; ``discriminates`` is False when the gate accepted it (the gate holds nothing there), None when
+        the probe could not be judged (an error, the deadline)."""
+        k = len(self.attempts) + 1
+        rec = self.run_attempt(job, k, self.probe)
+        if rec is None:
+            job.complete = False
+            self.incomplete = True
+            return
+        job.by_k[k] = rec
+        decision = (rec.get("gate") or {}).get("decision")
+        job.probe = {"k": k, "decision": decision, "error": rec.get("error"),
+                     "discriminates": None if decision is None else decision != "accept"}
+        self.write_manifest()
+
     def _process(self, job: ViewJob) -> None:
+        if self.phase3:
+            self._view_regions(job)
+        if self.probe is not None and job.kind == "exterior":
+            self._run_probe(job)
+        not_discriminating = bool(job.probe and job.probe["discriminates"] is False)
+        if not_discriminating:
+            job.notes.append("phase3_gate_not_discriminating: the presumed-bad polish (strength "
+                             f"{self.probe['strength']}, no control) was accepted by the shell gate, so the gate holds "
+                             "nothing on this view; it keeps the Cycles render")
+            self._warn(f"{job.view.camera}: phase3_gate_not_discriminating (the presumed-bad probe was accepted)")
+        not_judged = bool(job.probe and job.probe["discriminates"] is None)
+        if not_judged:
+            why = job.probe.get("error") or "no gate decision"
+            job.notes.append("phase3_probe_not_judged: the presumed-bad polish could not be judged by the shell gate "
+                             f"({why}), so nothing shows that the gate discriminates on this view"
+                             + ("" if self.all_rungs else "; it keeps the Cycles render"))
+            self._warn(f"{job.view.camera}: phase3_probe_not_judged ({why})")
+        held_by_probe = (not_discriminating or not_judged) and not self.all_rungs
         for k, attempt in enumerate(self.attempts, 1):
+            if held_by_probe:
+                break
             rec = self.run_attempt(job, k, attempt)
             if rec is None:
                 job.complete = False
@@ -808,12 +922,14 @@ class PolishRun:
             job.attempts.append(rec)
             job.by_k[k] = rec
             self.write_manifest()
-            if self.kind == "run" and accepted(rec):
+            if self.kind == "run" and accepted(rec) and not self.all_rungs:
                 break
             if rec.get("error") and job.ref_error:
                 break
         if self.kind == "run":
             job.final, job.final_attempt, job.reason = ladder_outcome(job.attempts, job.complete)
+            if not_discriminating or held_by_probe:
+                job.final, job.final_attempt, job.reason = "cycles", None, "gate"
 
     def _exterior_rule(self) -> None:
         """The per-kind gate decision of the exterior views (docs/milestone10.md §3.3 item 5).
@@ -833,23 +949,54 @@ class PolishRun:
             decision = {"decision": "not_validated", "polish_allowed": False,
                         "reasons": [f"the exterior validation could not be read ({type(exc).__name__}: {exc})"]}
         allowed = bool(decision.get("polish_allowed"))
-        record = {"decision": decision.get("decision"), "polish_allowed": allowed,
+        legacy = None
+        phase3_held: dict = {}
+        if self.phase3 and not allowed:
+            # Round P1: the old calibration measured the whole-image gate; the shell gate decides the exterior views of
+            # phase 3, but only those whose region is a real region. A view whose region is under min_share falls back to
+            # the whole-image gate, which the calibration says is not validated on exteriors: it keeps the old hold.
+            legacy = {"decision": decision.get("decision"), "polish_allowed": allowed,
+                      "reasons": list(decision.get("reasons") or [])}
+            for job in jobs:
+                try:
+                    mode = self._view_regions(job)["record"]["mode"]
+                except Exception as exc:  # noqa: BLE001 - an unreadable pass keeps the hold
+                    mode = f"unreadable ({type(exc).__name__}: {exc})"
+                if mode != RG.MODE_REGION:
+                    phase3_held[job.view.camera] = (
+                        "phase 3: region under min_share, the whole-image gate is not validated on exteriors"
+                        if mode == RG.MODE_WHOLE else f"phase 3: the view's passes could not be read, {mode}")
+                job.release()
+            decision = {**decision, "decision": "phase3_structure_gate",
+                        "reasons": ["phase 3: the building-shell gate decides the exterior views with a region"]}
+            allowed = len(phase3_held) < len(jobs)
+        record = {"decision": decision.get("decision"), "polish_allowed": allowed, "legacy": legacy,
                   "reasons": list(decision.get("reasons") or []),
                   "benign_accept": decision.get("benign_accept"), "negative_reject": decision.get("negative_reject"),
                   "n_benign": decision.get("n_benign"), "n_negative": decision.get("n_negative"),
                   "source": decision.get("source"), "from_base_project": decision.get("from_base_project"),
-                  "views": [j.view.camera for j in jobs], "held": [] if allowed else [j.view.camera for j in jobs]}
+                  "views": [j.view.camera for j in jobs], "held": [], "held_reasons": phase3_held}
+        if not self.phase3 or legacy is None:
+            record["held"] = [] if allowed else [j.view.camera for j in jobs]
+        else:
+            record["held"] = [j.view.camera for j in jobs if j.view.camera in phase3_held]
         self.exterior_gate = record
-        if allowed:
+        held_jobs = [j for j in jobs if j.view.camera in record["held"]]
+        if not held_jobs:
             self.log(f"exterior gate {record['decision']}: {len(jobs)} exterior views may be polished")
             return
-        why = "; ".join(str(r) for r in record["reasons"][:3]) or "no reason recorded"
-        for job in jobs:
+        if legacy is not None:
+            whys = {j.view.camera: phase3_held[j.view.camera] for j in held_jobs}
+        else:
+            why = "; ".join(str(r) for r in record["reasons"][:3]) or "no reason recorded"
+            whys = {j.view.camera: f"exterior gate {record['decision']}: the exterior views keep the Cycles render ({why})"
+                    for j in held_jobs}
+        for job in held_jobs:
             job.held = True
             job.final, job.final_attempt, job.reason = "cycles", None, "gate"
             job.source_sha256 = job.source_sha256 or sha256_file(job.view.png)
-            job.notes.append(f"exterior gate {record['decision']}: the exterior views keep the Cycles render ({why})")
-        self._warn(f"exterior gate {record['decision']}: {len(jobs)} exterior views keep the Cycles render")
+            job.notes.append(whys[job.view.camera])
+        self._warn(f"exterior gate {record['decision']}: {len(held_jobs)} exterior views keep the Cycles render")
         self.write_manifest()
 
     def _room_rule(self) -> None:
@@ -933,9 +1080,24 @@ class PolishRun:
         }
         if job.ref_error:
             entry["error"] = job.ref_error
+        if self.phase3:
+            reg = self._regions.get(job.view.camera)
+            entry["structure_region"] = reg["record"] if reg else None
+            entry["phase3_probe"] = job.probe
         if self.kind != "run":
             entry["accepted"] = [r["k"] for r in attempts if accepted(r)]
         return entry
+
+    def phase3_record(self) -> dict:
+        """The manifest's ``phase3`` entry: the switch, the ladder it chose, the region and gate settings (round P1)."""
+        label = ("ladder_phase3" if self.phase3 else "ladder_m13") if self.kind == "run" else f"grid:{self.grid_name or self.kind}"
+        rec = {"on": self.phase3, "ladder": label, "all_rungs": self.all_rungs}
+        if self.phase3:
+            rec.update(region=self.phase3_params["region"], gate=self.phase3_params.get("gate"),
+                       min_forwards=self.phase3_params.get("min_forwards"),
+                       control_region=self.phase3_params.get("control_region"), probe=self.probe,
+                       forwards=[len(S.sigma_tail(self.steps, a["strength"])) for a in self.attempts])
+        return rec
 
     def manifest(self) -> dict:
         stats = {}
@@ -962,7 +1124,7 @@ class PolishRun:
             "stats_source": stats_source,
             "seconds": round(time.time() - self.started, 1),
             "deadline": self.deadline, "polish_allowed": getattr(self, "polish_allowed", True),
-            "attempt_list": self.attempts,
+            "attempt_list": self.attempts, "phase3": self.phase3_record(),
             "views": [self._view_entry(j) for j in self.jobs],
             "rooms": self.rooms, "exterior_gate": self.exterior_gate, "warnings": list(self.warnings),
         }

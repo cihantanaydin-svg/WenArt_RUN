@@ -28,6 +28,21 @@
 # CHECK_PREF_KINDS (override the image kinds of `vision_check run` / `preference`), POLISH_THREADS
 # (CPU threads per process; default: the pod's cgroup CPU quota, see below).
 #
+# Polish A/B (round P1, 14 Dec 2026, phase 3 of docs/roadmap_structure.md; final mode, phase 'polish' alone): it polishes
+# the renders that are already on the volume (no look phase, no Blender), so the structure pod's exterior renders are
+# reused as they are. Env: POLISH_VIEWS (default all; `exterior` = the exterior cameras, or camera names), POLISH_ALL_RUNGS=1
+# (every rung of the ladder is made and gated; the final is still the first accepted rung), POLISH_PHASE3=on|off (default
+# polish.yaml phase3.enabled), POLISH_PREVIEWS=final|all|none, POLISH_OUT=<name> (the run writes outputs/<p>/<name>/ and its
+# results go to polish/<p>/<name>/; a name of letters, digits and _ only, so the A/B never touches polish/), POLISH_SHEETS=1
+# (default 1 when POLISH_OUT is set: `wenart.polish sheets` writes <cam>_ab_preview.jpg = Cycles | polished | gate overlay).
+# Example, real13 and real19 exteriors, phases 'polish' only (setup downloads the polish and gate models):
+# 12 exterior views x (the presumed-bad probe + 3 rungs, every rung made) = 48 generations, each with its gate comparison:
+# the allowance of 3.3 min a generation (the 120 min of 36 attempts) is 160 min, worst case about $6.7 at $2.5/h, so the
+# line needs --over-5-ok and the user's OK for an action over $5 (the expected time is far below the allowance).
+#   scripts/gpu_run.py run --job scripts/jobs/polish.sh --gpu 'RTX PRO 6000' --disk 150 --grace 600 --max-minutes 160 --over-5-ok \
+#     --env POLISH_MODE=final --env POLISH_PHASES=polish --env POLISH_PROJECTS='real13 real19' \
+#     --env POLISH_VIEWS=exterior --env POLISH_ALL_RUNGS=1 --env POLISH_PREVIEWS=all --env POLISH_OUT=polish_ab
+#
 # CPU threads: os.cpu_count() and /proc/meminfo show the host (run 0b: 112 CPUs, 251 GiB) while the
 # pod runs under a cgroup CPU quota; numpy/OpenBLAS, OpenCV and torch each started 112 threads and
 # the gate's CPU work ran 10-50x slower. The job exports OMP_NUM_THREADS, OPENBLAS_NUM_THREADS,
@@ -124,6 +139,19 @@ FORCE_RENDER_ARG=()
 if [ "${FORCE_RENDER:-0}" = "1" ]; then FORCE_RENDER_ARG=(--force); fi
 FORCE_POLISH_ARG=()
 if [ "${FORCE_POLISH:-0}" = "1" ]; then FORCE_POLISH_ARG=(--force); fi
+# Polish A/B options (final mode only; see the header). POLISH_RUN_ARGS go after the run's own flags.
+POLISH_OUT="${POLISH_OUT:-}"
+case "$POLISH_OUT" in
+  *[!A-Za-z0-9_]*) echo "polish: POLISH_OUT '$POLISH_OUT' must be letters, digits and _ only" >&2; exit 2 ;;
+esac
+POLISH_RUN_ARGS=()
+if [ "$MODE" = "final" ]; then
+  if [ -n "${POLISH_VIEWS:-}" ]; then POLISH_RUN_ARGS+=(--views "$POLISH_VIEWS"); fi
+  if [ "${POLISH_ALL_RUNGS:-0}" = "1" ]; then POLISH_RUN_ARGS+=(--all-rungs); fi
+  if [ -n "${POLISH_PHASE3:-}" ]; then POLISH_RUN_ARGS+=(--phase3 "$POLISH_PHASE3"); fi
+  if [ -n "${POLISH_PREVIEWS:-}" ]; then POLISH_RUN_ARGS+=(--previews "$POLISH_PREVIEWS"); fi
+fi
+POLISH_SHEETS="${POLISH_SHEETS:-$([ -n "$POLISH_OUT" ] && echo 1 || echo 0)}"
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 log() { echo "[$(ts)] polish: $*"; }
@@ -197,7 +225,7 @@ copy_files() {
   mapfile -d '' files < <(find "$src" -maxdepth 1 -type f \( \
       \( \( -name '*.json' -o -name '*.md' \) -size -8000k \) -o \
       \( \( -name '*_preview.jpg' -o -name '*_gate.jpg' -o -name '*_check.jpg' -o -name '*_plan.jpg' \
-         -o -name 'contact_*.jpg' \) -size -301k \) \) "${newer[@]}" -print0 2>/dev/null) || true
+         -o -name 'contact_*.jpg' -o -name '*_overlay.jpg' \) -size -301k \) \) "${newer[@]}" -print0 2>/dev/null) || true
   if [ "${#files[@]}" -gt 0 ]; then
     mkdir -p "$dst" 2>/dev/null || return 0
     if cp -f -t "$dst/" "${files[@]}" 2>/dev/null; then COPIED=$(( COPIED + ${#files[@]} )); fi
@@ -241,6 +269,7 @@ copy_results() {
     copy_files "$src/polish" "$RESULTS/polish/$p"
     copy_files "$src/polish/sweep" "$RESULTS/polish/$p/sweep"
     copy_files "$src/polish/smoke" "$RESULTS/polish/$p/smoke"
+    if [ -n "$POLISH_OUT" ]; then copy_files "$src/$POLISH_OUT" "$RESULTS/polish/$p/$POLISH_OUT"; fi
     copy_files "$src/gate" "$RESULTS/gate/$p"
     copy_files "$src/check" "$RESULTS/check/$p"
     copy_files "$src/final" "$RESULTS/final/$p"
@@ -548,9 +577,18 @@ phase_polish() {
   fi
   if stage_failed setup-polish; then log "warning: setup-polish failed (see setup_polish.json); trying the polish anyway"; fi
   for p in "${ACTIVE[@]}"; do
+    local -a out_args=()
+    if [ "$MODE" = "final" ] && [ -n "$POLISH_OUT" ]; then out_args=(--out "outputs/$p/$POLISH_OUT"); fi
     heavy "polish-$p" env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-      "$POLISH_PY" -m wenart.polish "${args[@]}" --project-out "outputs/$p" "${FORCE_POLISH_ARG[@]}"
-    if [ "$MODE" = "final" ] && in_list "polish-$p" "${DONE[@]}" "${FAILED[@]}"; then POLISHED+=("$p"); fi
+      "$POLISH_PY" -m wenart.polish "${args[@]}" --project-out "outputs/$p" "${FORCE_POLISH_ARG[@]}" \
+      "${POLISH_RUN_ARGS[@]}" "${out_args[@]}"
+    # An A/B run into its own folder is not the project's polish: the report and the GPU tests do not take it.
+    if [ "$MODE" = "final" ] && [ -z "$POLISH_OUT" ] && in_list "polish-$p" "${DONE[@]}" "${FAILED[@]}"; then
+      POLISHED+=("$p")
+    fi
+    if [ "$MODE" = "final" ] && [ "$POLISH_SHEETS" = "1" ] && in_list "polish-$p" "${DONE[@]}" "${FAILED[@]}"; then
+      run_stage "sheets-$p" "$POLISH_PY" -m wenart.polish sheets "outputs/$p/${POLISH_OUT:-polish}/polish_manifest.json"
+    fi
   done
 }
 

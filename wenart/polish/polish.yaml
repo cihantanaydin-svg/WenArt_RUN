@@ -26,11 +26,74 @@ seed: 0          # seed of attempt k = seed + k (§3.6)
 steps: 8         # default sigmas: get_default_z_image_sigmas(8) (§3.2)
 size: native     # native = 1920x1080 reflect-padded to 1920x1088; or WxH (multiples of 16) (§3.3)
 
-# Ordered attempts, each gated at once; the first accepted one is the view's
-# candidate (§3.6). Set from run 1a's sweep (results/final/<p>/sweep_report.md).
-# mode: plain = ZImageControlNetPipeline; anchor = ZImageControlNetInpaintPipeline
-# with an all-black mask (sweep only).
-ladder:   # set from run 1a's sweep (2 Oct 2026): each rung passed the calibrated gate on all 8 sweep views
+# Phase 3 of docs/roadmap_structure.md (user "go ahead" of 8 Dec 2026, round P1 of 14 Dec 2026): the polish is the lever
+# that makes the render look real, and the gate holds the building's shell as drawn. `phase3.enabled` is the switch (not
+# `on`: YAML 1.1 reads a bare `on` key as True; env WENART_POLISH_PHASE3=on|off and `--phase3 on|off` of the CLI override
+# it); off = `ladder_m13` and the whole-image gate. The constants of the phase live in `phase3` below and in
+# `wenart.polish.config.PHASE3_BUILTIN` (a test pins the two).
+phase3:
+  enabled: true
+  # A rung that leaves fewer forwards than this is refused at load (8 steps, strength 0.5 = 4 forwards: the Turbo
+  # model's own last four steps; below that the picture is not finished).
+  min_forwards: 4
+  # What the gate compares (wenart/gate/region.py). Coordinator's reading of the user's "walls and openings only"
+  # (14 Dec 2026, for the user to overrule): the building's shell as drawn, i.e. walls, openings (doors, windows), roof
+  # planes (slanted) and soffits / slab undersides (ceiling); the silhouette of the shell against the sky is a wall edge.
+  # Sky, ground (floor kind: a slab top cannot be told from the ground by the passes), vegetation, context and furniture
+  # are free. Kinds: walls, openings, slanted, floor, ceiling, objects.
+  region:
+    kinds: [walls, openings, slanted, ceiling]
+    planar_window_px: 7         # a pixel is planar when the best of its four one-sided half windows (7 x 4) is one plane on the
+                                # depth pass (inverse depth, local fit): a surface 4 px thick (a cornice) keeps its rows
+                                # band_px (derived, not a key) = planar_window_px // 2 + planar_window_px - 1 = 9: a pixel planar only in a half window is
+                                # kept within band_px of a full-window core (7 x 7 plane), else a crown of leaf cards would stay
+    planar_residual_rel: 0.003  # residual std of the fit, relative to the mean inverse depth (foliage is > 0.03, a wall ~0)
+    close_px: 5                 # holes of this size in a kept surface are closed (a seam, a post)
+    min_component_frac: 0.002   # a patch smaller than this share of the view is no surface (a trunk, a lamp)
+    grow_px: 4                  # the region grown by this: the outline pixels belong to it; at least planar_window_px // 2 + 1
+    min_share: 0.01             # a region under this share of the view: the whole-image gate decides that view (noted)
+    min_walls_kept: 0.5         # warn when less of a view's wall pixels is planar (the rest of the walls is then free)
+    band_depth_rel: 0.20        # a half-window pixel near a core is kept only within this share of the core's depth range (a tree in front of a facade keeps no rim)
+  # What the rung-1 geometry control draws: the building, not the gate region. Every planar index-0 surface in any
+  # orientation (walls, roof planes, slab faces, parapets, the stone base, the ground line) and every object that is not
+  # in drop_object_kinds; only foliage (non-planar index-0 pixels), furniture, decor and unknown objects are left free.
+  # Same planarity rule as `region`.
+  control_region:
+    kinds: [walls, openings, slanted, floor, ceiling, objects]
+    drop_object_kinds: [furniture, decor, unknown]
+    min_component_frac: 0.0002   # smaller than the gate's 0.002: a slab front 8 x 400 px of a 1920 x 1080 view stays
+  # Limits laid over wenart/gate/thresholds.yaml in phase 3 (a number replaces a limit, null withdraws it). None shipped:
+  # every calibrated limit holds, measured inside the region (so a changed sky or ground never enters colour.global). A
+  # looser limit needs the user's OK, written here as `user_ok: <date>` beside it.
+  gate: {}
+  # A presumed-bad polish (strength 0.75, no control image: it is free to redraw the structure) is made once per exterior
+  # view before the ladder; the walls gate must reject it, else it does not discriminate and the view keeps Cycles
+  # (`phase3_gate_not_discriminating`). Until a phase-3 calibration exists the polished exteriors are A/B material.
+  # Cost: the probe is one more generation per exterior view (strength 0.75, 6 forwards: the cost of rung 1) plus one gate
+  # comparison, so +33 % on an A/B with every rung made (4 generations a view instead of 3) and about x2 on a run whose rung 1
+  # is accepted (2 instead of 1). The scheduler counts it (stages.EST_PROBE_PER_VIEW_S, 45 s a view: docs/milestone5.md line 739). Interior views make no probe.
+  probe: {enabled: true, strength: 0.75}
+  # Prompts (wenart/polish/prompt.py): the context words and the negative list. Z-Image-Turbo runs without guidance
+  # (guidance_scale 0.0), so a negative prompt has no effect: the list is recorded in the manifest and its opposite is said
+  # in the positive words.
+  prompt:
+    context: true
+
+# Ordered attempts, each gated at once; the first accepted one is the view's candidate (§3.6).
+# mode: plain = ZImageControlNetPipeline; anchor = ZImageControlNetInpaintPipeline with an all-black mask (sweep only).
+# ladder_phase3 (round P1): strengths that change the look. strength is in step units: with 8 steps 0.75 runs the last 6
+# forwards (t_start 2, sigmas 0.75 .. 0.125, shifted first sigma 0.9), 0.625 runs the last 5 (t_start 3, shifted 0.833;
+# the strength 0.6 would run the same: int(8 - 4.8) = 3, so the manifest says 0.625) and 0.5 the last 4 (shifted 0.75); the
+# tail ends on the Turbo schedule's own last sigma (0.125, shifted 0.3), so no rung stops in the middle of the model's
+# schedule. The control holds the structure: geometry (the building's edges, `phase3.control_region`,
+# wenart/polish/controls.py) at scale 1.0, then depth at 0.95 and 0.9.
+ladder_phase3:
+  - {strength: 0.75, control: geometry, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.625, control: depth, scale: 0.95, size: native, mode: plain}
+  - {strength: 0.5, control: depth, scale: 0.9, size: native, mode: plain}
+# ladder_m13: the ladder of run 1a's sweep (2 Oct 2026), set so that the old whole-image gate passes on all 8 sweep views;
+# used when phase3.enabled is false.
+ladder_m13:
   - {strength: 0.375, control: geometry, scale: 0.8, size: native, mode: plain}
   - {strength: 0.25, control: canny, scale: 0.8, size: native, mode: plain}
   - {strength: 0.125, control: depth, scale: 0.8, size: native, mode: plain}
@@ -51,6 +114,15 @@ grids:
     - {role: grid, strength: 0.375, control: depth, scale: 0.8, size: native, mode: anchor}
     # Reported only (gate calibration, §4.3): no control -> ZImageImg2ImgPipeline.from_pipe.
     - {role: presumed_bad, strength: 0.75, control: null, scale: null, size: native, mode: plain}
+  # Round P1: the phase-3 strengths on both controls, for `python -m wenart.polish sweep --grid phase3` (every setting on
+  # every view, each gated, no early stop).
+  phase3:
+    - {role: grid, strength: 0.9, control: geometry, scale: 1.0, size: native, mode: plain}
+    - {role: grid, strength: 0.75, control: geometry, scale: 1.0, size: native, mode: plain}
+    - {role: grid, strength: 0.75, control: depth, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.625, control: geometry, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.625, control: depth, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.5, control: depth, scale: 0.9, size: native, mode: plain}
   # Run 0: 4 settings per view, timings (§3.6, §8.3).
   smoke:
     - {role: grid, strength: 0.25, control: depth, scale: 0.8, size: native, mode: plain}

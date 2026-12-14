@@ -16,6 +16,10 @@ itself). Three types, all uint8 RGB at the render size:
   black. These edges come from the index/depth/normal passes, so texture never
   adds an edge.
 
+Round P1 (phase 3): with a ``region`` (the control region of ``wenart.gate.region``: the building, every planar index-0 surface and the
+openings) the ``geometry`` control keeps only the edges inside it, so the polish is free to redraw what is outside
+(foliage, furniture, decor, sky) while the building's lines are held; ``depth`` and ``canny`` ignore it.
+
 ``write_control`` writes ``<cam>_control_<type>.png`` once per view at the
 render size (rewritten only when the pixels change, so its sha256, part of
 every attempt key, stays stable); each attempt pads or resizes it with the
@@ -64,23 +68,27 @@ def canny_control(rgb) -> np.ndarray:
     return _rgb(cv2.Canny(gray, CANNY_LOW, CANNY_HIGH))
 
 
-def geometry_control(index, depth_mm, normal) -> np.ndarray:
-    """``views.geometry_edges`` dilated to 2 px, white on black, RGB."""
+def geometry_control(index, depth_mm, normal, region=None) -> np.ndarray:
+    """``views.geometry_edges`` dilated to 2 px, white on black, RGB; inside ``region`` only when one is given."""
     import cv2
-    edges = V.geometry_edges(index, depth_mm, normal).astype(np.uint8)
+    edges = V.geometry_edges(index, depth_mm, normal)
+    if region is not None:
+        edges = edges & np.asarray(region, dtype=bool)
+    edges = edges.astype(np.uint8)
     kernel = np.ones((GEOMETRY_WIDTH_PX, GEOMETRY_WIDTH_PX), dtype=np.uint8)
     wide = cv2.dilate(edges, kernel)
     return _rgb(np.where(wide > 0, 255, 0).astype(np.uint8))
 
 
-def make_control(kind: str, rgb=None, index=None, depth_mm=None, normal=None) -> np.ndarray:
-    """The control image of type ``kind`` (``depth``/``canny``/``geometry``) at the render size."""
+def make_control(kind: str, rgb=None, index=None, depth_mm=None, normal=None, region=None) -> np.ndarray:
+    """The control image of type ``kind`` (``depth``/``canny``/``geometry``) at the render size (``region``: see the
+    module docstring; used by ``geometry`` only)."""
     if kind == "depth":
         return depth_control(depth_mm)
     if kind == "canny":
         return canny_control(rgb)
     if kind == "geometry":
-        return geometry_control(index, depth_mm, normal)
+        return geometry_control(index, depth_mm, normal, region)
     raise ValueError(f"unknown control type {kind!r} (expected one of {', '.join(CONTROL_TYPES)})")
 
 

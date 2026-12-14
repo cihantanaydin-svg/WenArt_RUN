@@ -20,6 +20,7 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
 import test_polish_run as T
 from wenart import views as V
 from wenart.blender import exterior as BE
@@ -30,6 +31,13 @@ from wenart.polish import prompt as PR
 from wenart.polish.runner import is_exterior_camera, run_polish
 from wenart.polish.schema import validate_manifest
 from wenart.style import vocabulary as VOC
+
+
+@pytest.fixture(autouse=True)
+def _milestone_13_gate(monkeypatch):
+    """These are the Milestone 10 exterior hold and prompts; phase 3 (tests/test_polish_phase3.py) lifts the hold."""
+    from wenart.polish import config as PC
+    monkeypatch.setenv(PC.PHASE3_ENV, "off")
 
 LOOKS = {"facade": {"material": "render", "colour": "greige", "source": "fallback", "assumed": True},
          "roof": {"material": "concrete_tiles", "colour": "anthracite", "source": "fallback", "assumed": True},

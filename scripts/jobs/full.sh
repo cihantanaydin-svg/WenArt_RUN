@@ -26,7 +26,12 @@
 #   AB_PHASE            all (default) | render | judge
 #   RUN_FORCE           stages whose fingerprint is ignored, comma separated (e.g. photos,layout)
 #   RUN_POLISH          off (default since 29 Oct 2026: CLAUDE.md "AI polish stays off in Milestone 13"; the 28 Oct
-#                       runs forgot the flag and spent 8-13 min on it) | on: gate and polish (WENART_POLISH)
+#                       runs forgot the flag and spent 8-13 min on it) | on: gate and polish (WENART_POLISH).
+#                       Round P1 (14 Dec 2026): with RUN_PROFILE=structure and polish phase 3 on (polish.yaml
+#                       phase3.enabled, the default) `on` polishes the exterior renders of the structure pod with the
+#                       walls-and-openings gate (no control renders, so no gate calibration: stage gate is skipped,
+#                       and no check, no detect). For the polish alone on renders already on the volume (A/B of
+#                       the looks) use scripts/jobs/polish.sh, see its header.
 #   RUN_VEGETATION_SETUP=0  Milestone 13: skip scripts/pod_setup_vegetation.sh (Sapling extension, tree models, leaf
 #                       atlases; default: run it, idempotent, about a minute)
 #   DRIVE_UPLOAD=1      set by gpu_run.py --drive-upload: the 3D files of RUN_PROJECTS to Google Drive (RCLONE_CONF)

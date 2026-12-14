@@ -512,7 +512,13 @@ elif mod == "wenart.vision_check":
 elif mod == "wenart.style.photos":
     write(opt("--out"))
 elif mod == "wenart.polish":
+    if sub == "sheets":
+        write(Path(argv[3]).parent / "cam_a_ab_preview.jpg", size=3000)
+        sys.exit(0)
     d = out / "polish" / ({"run": "", "sweep": "sweep", "smoke": "smoke"}[sub])
+    if sub == "run" and "--out" in sys.argv:
+        d = Path(opt("--out"))
+        write(d / "cam_a_a1_gate_overlay.jpg", size=3000)
     write(d / "polish_manifest.json")
     write(d / "polish_report.md", "# Polish\n")
     write(d / "cam_a_a1_preview.jpg", size=3000)
@@ -1115,9 +1121,59 @@ def test_run_2_is_split_into_pods_that_each_fit():
     assert "POLISH_PROJECTS" in rows["2a"]                     # one project per pod
     header = _text(JOB).split("set -Eeuo pipefail")[0]
     lines = header.splitlines()
-    commands = [" ".join(lines[i:i + 2]) for i, ln in enumerate(lines) if "gpu_run.py run" in ln]
+    commands = []
+    for i, ln in enumerate(lines):
+        if "gpu_run.py run" in ln:
+            j = i
+            while lines[j].rstrip().endswith("\\") and j + 1 < len(lines):      # a command with its continuation lines
+                j += 1
+            commands.append(" ".join(lines[i:j + 1]))
+    commands = [c for c in commands if "POLISH_OUT=" not in c]        # the round P1 A/B example (own test below)
     phases = [re.search(r"POLISH_PHASES='([^']*)'", c).group(1) for c in commands]
     assert "look polish" in phases and "check report tests" in phases, phases
     assert "look polish check report tests" not in phases
     for c in commands:
         assert "--gpu 'RTX PRO 4500'" in c and "--disk 130" in c and "L4" not in c
+
+
+def test_polish_ab_options_reach_the_runner_and_the_results_keep_to_their_folder(tmp_path):
+    """Round P1: POLISH_VIEWS / ALL_RUNGS / PHASE3 / PREVIEWS / OUT, the sheets stage, the copy of the A/B folder."""
+    box = Sandbox(tmp_path)
+    proc = box.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_PROJECTS="synthetic-03",
+                   POLISH_VIEWS="exterior", POLISH_ALL_RUNGS="1", POLISH_PREVIEWS="all", POLISH_OUT="polish_ab")
+    assert proc.returncode == 0, box.output
+    calls = box.calls()
+    (run,) = _find(calls, "wenart.polish", "run", "synthetic-03")
+    argv = run["argv"]
+    assert run["role"] == "POLISH_PY" and "--force" not in argv
+    assert _arg(run, "--views") == "exterior" and "--all-rungs" in argv and _arg(run, "--previews") == "all"
+    assert _arg(run, "--out") == "outputs/synthetic-03/polish_ab" and "--phase3" not in argv
+    (sheets,) = _find(calls, "wenart.polish", "sheets", "synthetic-03")
+    assert sheets["argv"][3] == "outputs/synthetic-03/polish_ab/polish_manifest.json"
+    ab = box.results / "polish" / "synthetic-03" / "polish_ab"
+    assert (ab / "polish_manifest.json").is_file() and (ab / "cam_a_ab_preview.jpg").is_file()
+    assert (ab / "cam_a_a1_gate_overlay.jpg").is_file()                      # the region overlay is copied
+    assert not (box.results / "polish" / "synthetic-03" / "polish_manifest.json").exists()
+    assert "gpu-tests-polish" not in " ".join(box.commands())              # not the project's own polish run
+
+    plain = Sandbox(tmp_path / "plain")
+    assert plain.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_PROJECTS="synthetic-03",
+                     POLISH_PHASE3="off").returncode == 0, plain.output
+    (run2,) = _find(plain.calls(), "wenart.polish", "run", "synthetic-03")
+    assert _arg(run2, "--phase3") == "off" and "--all-rungs" not in run2["argv"] and "--out" not in run2["argv"]
+    assert not _find(plain.calls(), "wenart.polish", "sheets")
+
+    bad = Sandbox(tmp_path / "bad")
+    assert bad.run(POLISH_PHASES="polish", POLISH_OUT="../x").returncode == 2
+    assert "letters, digits" in bad.output
+
+
+def test_the_documented_polish_ab_job_line_is_accepted_by_the_runner():
+    text = _text(JOB)
+    line = re.search(r"#   scripts/gpu_run\.py run --job scripts/jobs/polish\.sh --gpu 'RTX PRO 6000'.*?POLISH_OUT=polish_ab",
+                     text, re.S)
+    assert line, "the A/B job line is not in the header of polish.sh"
+    flat = re.sub(r"\\\n#\s*", " ", line.group(0))
+    for item in ("--env POLISH_PHASES=polish", "--env POLISH_VIEWS=exterior", "--env POLISH_ALL_RUNGS=1",
+                 "--env POLISH_PROJECTS='real13 real19'", "--max-minutes 160", "--over-5-ok"):
+        assert item in flat, item

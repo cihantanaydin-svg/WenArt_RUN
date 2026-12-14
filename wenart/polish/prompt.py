@@ -38,6 +38,17 @@ FURNITURE_MATERIALS, LIGHTING moods, STYLE_FAMILIES) and every room and
 furniture type of the building schema; tests check that, so a new slug
 without words fails a test instead of reaching a prompt as a raw slug.
 
+Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md; ``phase3=True``, off by default here, on in the runner by
+``polish.phase3``): the polish is strong enough to change the look, so the prompt says what a real photograph of the place
+shows. Exterior: the style's facade scheme by name (``exterior_looks.facade.scheme`` of the scene manifest: the base cladding
+on the lower storeys, the accent cladding), then the context a real site has (a street in front with pavement and kerb,
+neighbouring buildings of the same scale, a few parked cars, one or two people, trees and real grass, a real sky with
+clouds, sun by the mood). Interior: the room type's words and real daylight through the windows. Both end on realism words
+(natural colours, weathered real materials with fine texture). The negative list (``NEGATIVE_WORDS``) is recorded in the
+prompt record with ``negative_applied: false``: Z-Image-Turbo runs with guidance 0.0, where a negative prompt does nothing,
+so what the list forbids is said in the positive words instead. Every word comes from the tables of this module and
+``wenart.style.vocabulary``; no project word.
+
 Milestone 10 (docs/milestone10.md §4; track F): the wall and floor words
 carry the profile's colour phrase where the slot has one ("warm greige
 smooth painted walls"; a slug never carries a colour, §1.6b row 14); a
@@ -331,11 +342,20 @@ DECOR_WORDS: dict[str, str] = {
 # common area of a building with several dwellings, a shared hall or a fire stair, with its own lobby finishes).
 # ``{room}`` is the room type's words.
 SUBTYPE_WORDS: dict[str, str] = {"child": "child's bedroom", "common": "communal {room} of an apartment building",
-                                  "light_well": "open-air light well"}   # 6 Nov 2026 (UL334): never furnished
+                                  "light_well": "open-air light well",   # 6 Nov 2026 (UL334): never furnished
+                                  "air_shaft": "open-air air shaft"}     # 21 Nov 2026: an open-air void like a light well
 # The room types a subtype applies to (a subtype not listed applies to every room type).
 SUBTYPE_ROOM_TYPES: dict[str, tuple] = {"child": ("bedroom",)}
 
 PROMPT_TAIL = "light through the windows, soft natural shadows, realistic materials and textures, sharp focus"
+# Round P1 (phase 3): the tails with real daylight and the realism words (what the negative list forbids, said in the positive).
+PHASE3_REALISM = "natural colours, realistic materials with fine surface texture and slight wear, sharp focus"
+PHASE3_TAIL = f"real daylight falling through the windows, soft natural shadows, {PHASE3_REALISM}"
+PHASE3_LAMPS_TAIL = ("light with the lamps switched on and the last real daylight outside the windows, soft natural "
+                     f"shadows, {PHASE3_REALISM}")
+# What a render looks like and a photograph does not (the user's words of 13 Dec 2026: flat, plastic, cartoon, an empty
+# plane). Recorded per view; Turbo takes no negative prompt (guidance 0.0), see the module docstring.
+NEGATIVE_WORDS = ("cartoon", "flat shading", "plastic look", "CGI render", "empty flat plane", "uniform untextured surfaces")
 
 
 def _words(table: dict, key, what: str, warnings: list) -> Optional[str]:
@@ -485,13 +505,15 @@ def lens_words(lens_mm) -> Optional[str]:
 
 def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[str],
                  lens_mm: Optional[float] = None, room_subtype: Optional[str] = None,
-                 decor: Optional[list[str]] = None) -> dict:
+                 decor: Optional[list[str]] = None, phase3: bool = False) -> dict:
     """The prompt of one view and the words it was made from; ``lens_mm``: the view camera's own lens;
     Milestone 10: ``room_subtype`` (``child``) and ``decor`` (decor types of the view, deduplicated, at most
     ``MAX_DECOR``).
 
     Returns ``{"prompt", "room_type", "room_words", "family", "walls", "walls_colour", "accent", "floor",
-    "floor_colour", "mood", "lamps_on", "furniture": [types], "decor": [types], "lens_mm", "warnings": [...]}``.
+    "floor_colour", "mood", "lamps_on", "furniture": [types], "decor": [types], "lens_mm", "warnings": [...]}``;
+    ``phase3`` (round P1): the real-daylight tail with the realism words, and ``"phase3": True``, ``"negative"``
+    (``NEGATIVE_WORDS``) and ``"negative_applied": False`` in the record.
     """
     warnings: list[str] = []
     profile = style_profile or {}
@@ -542,12 +564,18 @@ def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[
     lens = lens_words(lens_mm)
     if lens is None:
         warnings.append("no camera lens for the view; prompt names no lens")
-    tail = LAMPS_TAIL if lamps_on(mood) else PROMPT_TAIL
+    if phase3:
+        tail = PHASE3_LAMPS_TAIL if lamps_on(mood) else PHASE3_TAIL
+    else:
+        tail = LAMPS_TAIL if lamps_on(mood) else PROMPT_TAIL
     sentences.append(f"{mood_words} {tail}" + (f", {lens}." if lens else "."))
-    return {"prompt": " ".join(sentences), "room_type": room_type, "room_words": room, "family": family,
-            "walls": surf["walls"], "walls_colour": surf["walls_colour"], "accent": accent, "floor": surf["floor"],
-            "floor_colour": surf["floor_colour"], "mood": mood, "lamps_on": lamps_on(mood), "furniture": furniture,
-            "decor": decor_types, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
+    out = {"prompt": " ".join(sentences), "room_type": room_type, "room_words": room, "family": family,
+           "walls": surf["walls"], "walls_colour": surf["walls_colour"], "accent": accent, "floor": surf["floor"],
+           "floor_colour": surf["floor_colour"], "mood": mood, "lamps_on": lamps_on(mood), "furniture": furniture,
+           "decor": decor_types, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
+    if phase3:
+        out.update(phase3=True, negative=list(NEGATIVE_WORDS), negative_applied=False)
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -631,6 +659,17 @@ EXTERIOR_MOOD_WORDS: dict[str, str] = {
     "interior evening": "Dusk light with warm lamps lit behind the windows",
 }
 EXTERIOR_TAIL = "soft natural shadows, realistic materials and textures, sharp focus"
+# Round P1 (phase 3): the tail of a real photograph, and the context of a real site (see the module docstring).
+PHASE3_EXTERIOR_TAIL = f"soft natural shadows, a real photograph, {PHASE3_REALISM}"
+PHASE3_CONTEXT = ("a real street in front of the plot with pavement and kerb, neighbouring buildings of the same scale, "
+                  "a few parked cars, one or two people on the pavement, mature trees and real grass")
+PHASE3_NIGHT_MOODS = ("night", "blue hour", "interior evening")     # no sun, no clouds, no people in the light
+# Sun and sky for the phase-3 exterior prompt, by the style's lighting mood: a clear-day mood gets the late-afternoon sun
+# of the render's sun (35 degrees up) and a real sky with clouds; the other moods keep their own words.
+PHASE3_SUN_MOODS = ("warm daylight", "cool daylight", "bright noon", None)
+PHASE3_SUN_WORDS = "Warm late-afternoon sunlight under a real sky with soft clouds"
+PHASE3_SKY_SUFFIX = {"overcast": " and a real sky of layered clouds", "cloudy soft": " and a real sky of layered clouds",
+                     "golden evening": " and a real sky with soft clouds"}
 # Camera views of the scene manifest (``view``): how the picture is taken.
 EXTERIOR_VIEW_WORDS: dict[str, str] = {
     "corner": "from a corner of the plot at eye level, two facades in view",
@@ -705,15 +744,40 @@ def exterior_look_words(looks: Optional[dict], warnings: list) -> dict:
     return out
 
 
+def facade_scheme_words(exterior_looks: Optional[dict], warnings: list) -> Optional[str]:
+    """The style's facade scheme by name ("stacked ledgestone walls on the base storeys and timber clad walls as accents"),
+    from ``exterior_looks.facade.scheme`` of the scene manifest (``base``, ``accent`` slugs of the scheme the build used);
+    None when the facade came from the documents (no scheme) or the scheme names no cladding. A cladding that is the facade's
+    own material is not said twice."""
+    facade = (exterior_looks or {}).get("facade")
+    scheme = facade.get("scheme") if isinstance(facade, dict) else None
+    if not isinstance(scheme, dict):
+        return None
+    own = exterior_material_words(facade.get("material"), None) if facade.get("material") else None
+    parts = []
+    for key, where in (("base", "on the base storeys"), ("accent", "as accents")):
+        slug = scheme.get(key)
+        words = exterior_material_words(slug, None, warnings) if slug else None
+        if words and words != own:
+            parts.append(f"{words} walls {where}")
+    return " and ".join(parts) if parts else None
+
+
+def phase3_sun_words(mood) -> Optional[str]:
+    """The light sentence start of the phase-3 exterior prompt for a clear-day mood (None: use the mood's own words)."""
+    return PHASE3_SUN_WORDS if mood in PHASE3_SUN_MOODS else None
+
+
 def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], lens_mm: Optional[float] = None,
-                          view: Optional[str] = None) -> dict:
+                          view: Optional[str] = None, phase3: bool = False) -> dict:
     """The prompt of one exterior view and the words it was made from.
 
     ``exterior_looks``: the scene manifest's block (``{slot: {material, colour, ...}}``); ``view``: the camera's
     ``view`` (corner / aerial / elevation, else a neutral phrase); ``lens_mm``: the camera's own lens.
 
     Returns ``{"prompt", "view_kind": "exterior", "view", "family", "mood", "looks": {slot: words}, "lens_mm",
-    "warnings": [...]}``."""
+    "warnings": [...]}``; ``phase3`` (round P1): the facade scheme by name (``scheme``), the site context (``context``), the
+    real-photograph tail, and ``"phase3": True``, ``"negative"`` and ``"negative_applied": False``."""
     warnings: list[str] = []
     profile = style_profile or {}
     family = style_family(profile)
@@ -734,16 +798,32 @@ def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], l
     first += f", seen {view_words or EXTERIOR_DEFAULT_VIEW}."
     sentences = [first]
     building = [words[s] for s in ("facade", "roof", "window_frame") if s in words]
+    scheme = facade_scheme_words(exterior_looks, warnings) if phase3 else None
     if building:
+        if scheme:
+            building[0] = f"{building[0]} ({scheme})" if "facade" in words else building[0]
         second = ", ".join(building)
         sentences.append(second[:1].upper() + second[1:] + ".")
     ground = [words[s] for s in ("door", "paving", "garden") if s in words]
     if ground:
         third = ", ".join(ground)
         sentences.append(third[:1].upper() + third[1:] + ".")
+    context = None
+    if phase3 and mood not in PHASE3_NIGHT_MOODS:
+        context = PHASE3_CONTEXT
+        sentences.append(context[:1].upper() + context[1:] + ".")
     lens = lens_words(lens_mm)
     if lens is None:
         warnings.append("no camera lens for the view; prompt names no lens")
-    sentences.append(f"{mood_words}, {EXTERIOR_TAIL}" + (f", {lens}." if lens else "."))
-    return {"prompt": " ".join(sentences), "view_kind": "exterior", "view": view, "family": family, "mood": mood,
-            "looks": words, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
+    if phase3:
+        light = phase3_sun_words(mood) or mood_words
+        if mood in PHASE3_SKY_SUFFIX:
+            light += PHASE3_SKY_SUFFIX[mood]
+        sentences.append(f"{light}, {PHASE3_EXTERIOR_TAIL}" + (f", {lens}." if lens else "."))
+    else:
+        sentences.append(f"{mood_words}, {EXTERIOR_TAIL}" + (f", {lens}." if lens else "."))
+    out = {"prompt": " ".join(sentences), "view_kind": "exterior", "view": view, "family": family, "mood": mood,
+           "looks": words, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
+    if phase3:
+        out.update(phase3=True, scheme=scheme, context=context, negative=list(NEGATIVE_WORDS), negative_applied=False)
+    return out

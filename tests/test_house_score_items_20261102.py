@@ -250,3 +250,54 @@ def test_the_structure_profile_renders_the_exterior_views_only(tmp_path):
     assert calls == ["build", ("render", ["ext_1", "ext_2"]), ("skip", "export", "structure profile"),
                      ("skip", "controls", "structure profile")]
     assert "structure" in open(RM.__file__).read()
+
+
+def test_the_structure_profile_polishes_the_exterior_renders_in_phase_3_without_the_gate_calibration(tmp_path, monkeypatch):
+    """Round P1 (14 Dec 2026): RUN_POLISH=on with the structure profile runs the polish of phase 3 on the exterior renders
+    (no control renders, so no gate calibration), no detect; off, or without a render, it skips as before."""
+    from types import SimpleNamespace
+    from wenart.run import scheduler as SC
+    monkeypatch.delenv("WENART_POLISH_PHASE3", raising=False)
+    monkeypatch.delenv("WENART_POLISH", raising=False)
+
+    def orch(render_status="ok", polish_on=True):
+        o = SC.Orchestrator.__new__(SC.Orchestrator)
+        o.opts = SC.RunOptions(profile="structure")
+        calls = []
+        o.polish_on = lambda p: polish_on
+        o.status_of = lambda p, s: render_status
+        o.skip = lambda p, stage, reason: calls.append(("skip", stage, reason))
+        o.stage_gate = lambda p: calls.append("gate")
+        o.stage_polish = lambda p: calls.append("polish")
+        o.stage_detect = lambda p: calls.append("detect")
+        return o, calls
+
+    pr = SimpleNamespace(active=True, base=None, name="p", gate_decision=None, parts={})
+    o, calls = orch()
+    o.phase6_project(pr)
+    assert calls == [("skip", "gate", "structure profile"), "polish", ("skip", "detect", "structure profile")]
+    o, calls = orch(render_status="skipped")
+    o.phase6_project(pr)
+    assert calls == [("skip", "gate", "structure profile"),
+                     ("skip", "polish", "structure profile: no exterior view in the scene"),
+                     ("skip", "detect", "structure profile")]
+    # a render that failed is not "no exterior view in the scene": the polish record says what happened
+    o, calls = orch(render_status="failed")
+    o.finish = lambda p, stage, status, note=None, **kw: calls.append(("finish", stage, status, note))
+    o.phase6_project(pr)
+    assert ("finish", "polish", "skipped", "render failed: nothing to polish") in calls
+    assert ("skip", "polish", "structure profile: no exterior view in the scene") not in calls
+    # a bad switch value is logged, not swallowed
+    monkeypatch.setenv("WENART_POLISH_PHASE3", "maybe")
+    o, calls = orch()
+    lines = []
+    o.out = lines.append
+    assert o.phase3_polish() is False and any("maybe" in ln and "phase 3 polish switch" in ln for ln in lines)
+    monkeypatch.delenv("WENART_POLISH_PHASE3")
+    o, calls = orch(polish_on=False)
+    o.phase6_project(pr)
+    assert calls == [("skip", "gate", "polish off"), ("skip", "polish", "polish off"), ("skip", "detect", "polish off")]
+    monkeypatch.setenv("WENART_POLISH_PHASE3", "off")        # phase 3 off: the calibrated gate as before
+    o, calls = orch()
+    o.phase6_project(pr)
+    assert calls[0] == "gate"

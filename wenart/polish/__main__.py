@@ -4,6 +4,7 @@
     python -m wenart.polish sweep --project-out outputs/<p> [--views auto|cam,...] [--grid sweep|<file>] ...
     python -m wenart.polish smoke --project-out outputs/<p> [--views auto|cam,...] [--grid smoke|<file>] ...
     python -m wenart.polish report <polish_manifest.json> [--out polish_report.md]
+    python -m wenart.polish sheets <polish_manifest.json> [--out DIR]      # A/B sheets: Cycles | polished | gate overlay
 
 ``run`` writes into ``outputs/<p>/polish/`` (``<cam>_a<k>.png``,
 ``<cam>_control_<type>.png``, ``<cam>_a<k>_preview.jpg`` of the final
@@ -18,6 +19,11 @@ starts and the manifest says ``"incomplete": true`` (exit 0).
 Exit codes: 0 done (also when the deadline cut the run short), 1 when an
 attempt or a gate reference failed (the view keeps the Cycles render and the
 manifest says why), 2 for bad inputs (no M5 views, unknown camera or grid).
+
+Round P1 (phase 3 of docs/roadmap_structure.md): ``run`` uses the phase-3 ladder 0.75 / 0.6 / 0.5 and the walls-and-openings
+gate by default (``polish.yaml phase3.enabled``); ``--phase3 off`` (or ``WENART_POLISH_PHASE3=off``) gives the Milestone 13
+ladder and the whole-image gate back. ``--all-rungs`` makes and gates every rung of the ladder (no early stop; the final
+image is still the first accepted rung), for the polish A/B; ``sheets`` writes ``<cam>_ab_preview.jpg`` per view.
 """
 from __future__ import annotations
 
@@ -78,7 +84,9 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--project-out", required=True, help="outputs/<project> (scene/, renders/ inside)")
         p.add_argument("--views", default=views_default,
-                       help=f"cameras: {'all' if name == 'run' else 'auto'} or a comma list (default {views_default})")
+                       help=f"cameras: {'all' if name == 'run' else 'auto'}"
+                            + (", exterior (the exterior cameras)" if name == "run" else "")
+                            + f" or a comma list (default {views_default})")
         p.add_argument("--out", default=None, help="output folder (default outputs/<p>/polish"
                        + ("" if name == "run" else f"/{name}") + ")")
         p.add_argument("--force", action="store_true", help="ignore the previous manifest (no reuse)")
@@ -89,13 +97,29 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
         p.add_argument("--previews", choices=("final", "all", "none"), default=None,
                        help="preview JPEGs: final attempts (run default), all attempts at 960 px "
                             "(sweep/smoke default) or none")
+        p.add_argument("--phase3", choices=("on", "off"), default=None,
+                       help="phase-3 ladder and building-shell gate (default: polish.yaml phase3.enabled and "
+                            "$WENART_POLISH_PHASE3 for run; for sweep and smoke the grid decides: grid phase3 is on)")
+        if name == "run":
+            p.add_argument("--all-rungs", action="store_true",
+                           help="make and gate every rung of the ladder (no early stop), for the polish A/B")
         if name != "run":
             p.add_argument("--grid", default=name,
                            help=f"grid name of polish.yaml or a YAML/JSON file (default {name})")
     rp = sub.add_parser("report", help="rewrite polish_report.md from a manifest")
     rp.add_argument("manifest", help="polish_manifest.json")
     rp.add_argument("--out", default=None, help="report path (default: polish_report.md next to the manifest)")
+    sp = sub.add_parser("sheets", help="A/B sheets of a run: Cycles | polished | gate overlay, one JPEG per view")
+    sp.add_argument("manifest", help="polish_manifest.json of a run")
+    sp.add_argument("--out", default=None, help="folder for <cam>_ab_preview.jpg (default: next to the manifest)")
     args = parser.parse_args(argv)
+
+    if args.command == "sheets":
+        from wenart.polish.sheets import write_sheets
+        mpath = Path(args.manifest)
+        written = write_sheets(mpath, Path(args.out) if args.out else mpath.parent)
+        print(f"sheets -> {len(written)} written: " + ", ".join(p.name for p in written))
+        return 0
 
     if args.command == "report":
         from wenart.polish.report import write_report
@@ -115,7 +139,9 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
         cfg = load_config(args.config)
         m = run_polish(args.project_out, args.command, views=args.views, out_dir=args.out, force=args.force,
                        deadline=deadline, grid_name=getattr(args, "grid", None), cfg=cfg, device=args.device,
-                       deps=deps, previews=args.previews)
+                       deps=deps, previews=args.previews,
+                       phase3=None if args.phase3 is None else args.phase3 == "on",
+                       **({"all_rungs": args.all_rungs} if args.command == "run" else {}))
     except PolishError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2

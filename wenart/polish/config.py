@@ -15,16 +15,88 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import warnings
 from pathlib import Path
 from typing import Optional
 
 POLISH_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = POLISH_DIR / "polish.yaml"
 POLISH_CODE_VERSION = "m5.1"            # part of every attempt key; bump when the polish maths change
+PHASE3_ENV = "WENART_POLISH_PHASE3"     # on | off: overrides polish.yaml phase3.enabled (the CLI's --phase3 sets it)
 CONTROL_TYPES = ("depth", "canny", "geometry")
 MODES = ("plain", "anchor")
 ROLES = ("ladder", "grid", "presumed_bad")
 ATTEMPT_FIELDS = ("strength", "control", "scale", "size", "mode")
+
+
+# Round P1 (14 Dec 2026, docs/roadmap_structure.md phase 3): the constants of the phase, a copy of the ``phase3:`` block of
+# polish.yaml (the modules that run without PyYAML read this; tests/test_polish_phase3.py pins the two equal).
+PHASE3_BUILTIN = {
+    "enabled": True,
+    "min_forwards": 4,
+    # band_px (derived, not a key) = planar_window_px // 2 + planar_window_px - 1 = 9: a half-window-only pixel is kept within band_px of a core
+    "region": {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
+               "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5,
+               "band_depth_rel": 0.20},
+    "control_region": {"kinds": ["walls", "openings", "slanted", "floor", "ceiling", "objects"],
+                       "drop_object_kinds": ["furniture", "decor", "unknown"],
+                       "min_component_frac": 0.0002},
+    "gate": {},
+    "probe": {"enabled": True, "strength": 0.75},
+    "prompt": {"context": True},
+}
+
+
+def _merged(base: dict, over: Optional[dict]) -> dict:
+    """``over`` laid over ``base`` (dicts merge key by key, anything else replaces; a None value is kept: it
+    withdraws a limit)."""
+    out = {k: (_merged(v, None) if isinstance(v, dict) else (list(v) if isinstance(v, list) else v))
+           for k, v in base.items()}
+    for key, value in (over or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merged(out[key], value)
+        else:
+            out[key] = _merged(value, None) if isinstance(value, dict) else (list(value) if isinstance(value, list)
+                                                                           else value)
+    return out
+
+
+def phase3_params(cfg: dict) -> dict:
+    """The phase-3 block: ``PHASE3_BUILTIN`` under the config's ``phase3`` (the config wins)."""
+    return _merged(PHASE3_BUILTIN, cfg.get("phase3") if isinstance(cfg, dict) else None)
+
+
+def phase3_on(cfg: dict, override=None) -> bool:
+    """The phase-3 switch: ``override`` (True/False, or "on"/"off"), else the environment ``WENART_POLISH_PHASE3``
+    (on/off), else the config's ``phase3.enabled`` (default on from round P1, the user's decision of 8 Dec 2026)."""
+    for value in (override, os.environ.get(PHASE3_ENV)):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if isinstance(value, bool):
+            return value
+        word = str(value).strip().lower()
+        if word in ("on", "true", "1", "yes"):
+            return True
+        if word in ("off", "false", "0", "no"):
+            return False
+        raise ValueError(f"phase 3 switch must be on or off, got {value!r}")
+    if not (isinstance(cfg, dict) and cfg.get("ladder_phase3")):
+        # An older config file (only ``ladder``) has no phase-3 rungs: the Milestone 13 ladder and gate, said once.
+        warnings.warn("polish config has no ladder_phase3: phase 3 is off (the Milestone 13 ladder and gate)",
+                      stacklevel=2)
+        return False
+    return bool(phase3_params(cfg).get("enabled"))
+
+
+def probe_attempt(cfg: dict) -> Optional[dict]:
+    """The presumed-bad probe of phase 3 (``phase3.probe``: strength, no control image), role ``presumed_bad``; None when
+    ``phase3.probe.enabled`` is false."""
+    probe = phase3_params(cfg).get("probe") or {}
+    if not probe.get("enabled"):
+        return None
+    return check_attempt({"role": "presumed_bad", "strength": probe["strength"], "control": None, "scale": None,
+                          "size": "native", "mode": "plain"}, "presumed_bad")
 
 
 def load_config(path: Optional[str | Path] = None) -> dict:
@@ -85,9 +157,38 @@ def attempts_from(entries, default_role: str) -> list[dict]:
     return [check_attempt(e, default_role) for e in entries]
 
 
-def ladder(cfg: dict) -> list[dict]:
-    """The run ladder (``polish.yaml: ladder``), role ``ladder``."""
-    return attempts_from(cfg["ladder"], "ladder")
+def ladder_entries(cfg: dict, phase3: Optional[bool] = None) -> list:
+    """The raw ladder entries: ``ladder_phase3`` when phase 3 is on, else ``ladder_m13`` (an older config file with only
+    ``ladder`` keeps that one for both)."""
+    on = phase3_on(cfg) if phase3 is None else bool(phase3)
+    key = "ladder_phase3" if on else "ladder_m13"
+    entries = cfg.get(key)
+    if entries is None:
+        entries = cfg.get("ladder")
+    if entries is None:
+        raise KeyError(key)
+    return entries
+
+
+def ladder(cfg: dict, phase3: Optional[bool] = None) -> list[dict]:
+    """The run ladder (``polish.yaml: ladder_phase3`` or ``ladder_m13`` by the phase-3 switch), role ``ladder``.
+
+    Phase 3 refuses a rung that leaves fewer than ``phase3.min_forwards`` forwards (``check_forwards``)."""
+    on = phase3_on(cfg) if phase3 is None else bool(phase3)
+    attempts = attempts_from(ladder_entries(cfg, on), "ladder")
+    if on:
+        check_forwards(attempts, int(cfg.get("steps") or 8), int(phase3_params(cfg).get("min_forwards") or 1))
+    return attempts
+
+
+def check_forwards(attempts: list, steps: int, min_forwards: int) -> None:
+    """ValueError when a rung leaves fewer than ``min_forwards`` denoising steps (``schedule.t_start`` arithmetic)."""
+    from wenart.polish import schedule as S
+    for a in attempts:
+        n = len(S.sigma_tail(steps, a["strength"]))
+        if n < min_forwards:
+            raise ValueError(f"rung strength {a['strength']} with {steps} steps leaves {n} forwards, "
+                             f"phase3.min_forwards is {min_forwards}")
 
 
 def grid(cfg: dict, name_or_path: str) -> list[dict]:
