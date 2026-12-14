@@ -47,6 +47,9 @@ import numpy as np
 
 from wenart import views as V
 
+# Version of the code that makes the region (planarity rule, kinds, closing, growing): in the gate key of a phase-3 reference.
+# Raise it with every change of how a region is computed; a change of a parameter is already in the key.
+REGION_CODE_VERSION = "2"           # 1: normal-coherence planarity (pass 0); 2: depth plane fit, one-sided half windows
 MODE_REGION = "walls_and_openings"      # the mode name stays (stored records, contract); the kinds are in the record
 MODE_WHOLE = "whole_image"
 OPENING_KINDS = ("door", "window")

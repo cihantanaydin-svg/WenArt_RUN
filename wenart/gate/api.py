@@ -154,7 +154,10 @@ def make_gate_key(reference_sha256: str, model_info: dict, thresholds: dict, reg
                           for k, v in sorted((model_info or {}).items())},
                "reference": reference_sha256, "params": compute_params(thresholds)}
     if region is not None:
-        payload["region"] = {k: region[k] for k in sorted(region)}
+        from wenart.gate import region as RG
+        # The region parameters and the code that makes the region: a changed planarity rule with the same parameters is
+        # another region, so a stored phase-3 verdict is not reused for it.
+        payload["region"] = {**{k: region[k] for k in sorted(region)}, "code": RG.REGION_CODE_VERSION}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 

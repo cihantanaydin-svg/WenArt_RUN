@@ -439,6 +439,18 @@ def test_the_per_pixel_colour_mean_is_not_withdrawn_and_the_wall_colour_keeps_it
     assert any(r["check"] in ("colour", "neutral") for r in res["reasons"])
 
 
+def test_the_gate_key_holds_the_region_code_version(room, monkeypatch):
+    key = room["ref"].gate_key
+    info = {"depth": {"repo": "r", "revision": "1"}}
+    th = room["phase3"].base_thresholds
+    region = dict(RG.BUILTIN)
+    a = api.make_gate_key("abc", info, th, region)
+    monkeypatch.setattr(RG, "REGION_CODE_VERSION", "other")
+    assert api.make_gate_key("abc", info, th, region) != a                   # a new region code: no stored verdict is reused
+    assert api.make_gate_key("abc", info, th) == api.make_gate_key("abc", info, th, None)   # the whole-image key is unchanged
+    assert key != room["ref_whole"].gate_key
+
+
 def test_thresholds_for_follows_the_mode_of_the_record(room):
     gate = room["phase3"]
     assert gate.thresholds_for({"structure_region": {"mode": RG.MODE_REGION}}) is gate.thresholds
