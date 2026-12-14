@@ -7117,7 +7117,7 @@ AERIAL = {
     "edge_margin_m": 60.0,          # the ground (flat: HORIZON_M or more) extends this far beyond the far ring's outer row
     "max_reach_m": 1500.0,          # the ground's reach never exceeds this (a larger ground leaves the backdrop ring too little room: see backdrop_reach_m)
     "clip_end_m": 3000.0,           # the exterior cameras' clip end (exterior.CLIP_END; a test pins the two)
-    "clip_margin_m": 100.0,         # the backdrop's outer rim stands at least this far inside the clip end, seen from a camera on the far side
+    "clip_margin_m": 100.0,         # the backdrop's outer rim stands at least this far inside the clip end, along a view's axis, seen from a camera on the far side (along the diagonals of the square rim it stands further out, as before)
     "backdrop_reach_m": 1800.0,     # the rising backdrop ring is this wide beyond the ground (the most; backdrop_reach_m shrinks it where the clip end needs)
     "backdrop_min_m": 600.0,        # ... and never narrower than this
     "camera_allowance_m": 100.0,    # how far from the building's centre an exterior camera stands, where the context says nothing
@@ -7379,8 +7379,10 @@ def far_ring_spec(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[d
 def backdrop_reach_m(outer_rect: Sequence[Sequence[float]], clear_m: Optional[float] = None, aerial: Optional[dict] = None) -> float:
     """How wide the rising backdrop ring is beyond ``outer_rect`` (the rectangle where the ground or its skirt ends; pure; looks
     round L5, review pass 1 item 14): ``backdrop_reach_m`` (1800 m) where its outer rim stays ``clip_margin_m`` inside the exterior
-    cameras' clip end as seen from a camera ``clear_m`` from the centre on the far side (the rim along a view's axis is at half
-    the rectangle + the ring + ``clear_m``), narrower where the ground is wide (a reach of 1185-1500 m: 1800 m more put the rim
+    cameras' clip end ALONG A VIEW'S AXIS, as seen from a camera ``clear_m`` from the centre on the far side (the rim there is at
+    half the rectangle + the ring + ``clear_m``; the rim is a square, so along the diagonals, the corner views, it stands about
+    sqrt(2) further out, 3.9-4.1 km as it did before: the 25 m rise is then cut at the clip end behind the haze, about 0.06
+    degrees lower; no formula change without a render), narrower where the ground is wide (a reach of 1185-1500 m: 1800 m more put the rim
     past the clip), never under ``backdrop_min_m``."""
     a = dict(AERIAL, **(aerial or {}))
     x0, y0 = min(p[0] for p in outer_rect), min(p[1] for p in outer_rect)

@@ -629,7 +629,8 @@ def test_a_measured_sample_agrees_with_its_stored_row_when_the_file_is_there():
 
 
 def test_the_backdrop_rim_stays_inside_the_clip_end_whatever_the_ground_reach():
-    """Review pass 1, item 14: 1800 m of backdrop beyond a ground of 1185-1500 m put its outer rim past ``exterior.CLIP_END``."""
+    """Review pass 1, item 14: 1800 m of backdrop beyond a ground of 1185-1500 m put its outer rim past ``exterior.CLIP_END`` along a
+    view's axis (pass 2: along the diagonals the square rim stands further out, as it did before; not claimed here)."""
     assert S.AERIAL["clip_end_m"] == E.CLIP_END
     for clear in (30.0, 66.0, 150.0, 240.0, 400.0):
         reach = S.horizon_reach_m(clear)
