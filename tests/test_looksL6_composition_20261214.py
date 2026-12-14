@@ -13,6 +13,8 @@ place is clean; an entrance view refuses such a place too. Pure Python, no Blend
 from pathlib import Path
 from types import SimpleNamespace
 
+import math
+
 import numpy as np
 import pytest
 import yaml
@@ -55,6 +57,8 @@ def test_the_thresholds_are_the_defaults_block_and_named():
     c = E.COMPOSITION
     assert c["neighbour_frame_share_max"] == 0.15 and c["foreground_depth_ratio_min"] == 0.6
     assert c["foreground_min_share"] == 0.03 and c["foreground_hide_max"] == 0.05
+    assert c["move_budget"] == 16 and c["frontal_move_deg_max"] == 10.0 and c["move_keep_m"] == 4.0
+    assert c["ring_budget"] == 108 and c["ring_far_m"] == 12.0 and 0.0 in c["ring_angles_deg"]
     assert c["fence_lower_band_clear_m"] == 10.0 and c["move_along_m"][0] == 3.0
     assert E.LABELS["neighbour_fence"] == 8 and "neighbour_fence" in E.SHADOW_SKIP      # a fence casts no shadow, as before
 
@@ -217,3 +221,88 @@ def test_a_view_lost_to_the_composition_rule_says_so_and_the_sun_log_status_is_r
     rec = {"sun": {"azimuth_deg": 225.0, "elevation_deg": 35.0, "direction": [0.0, 0.0, 1.0]}, "candidates": log["candidates"],
            "kept": {k: v for k, v in log["kept"].items()}, "thresholds": log.get("thresholds") or {}}
     assert not [x for x in C.check_exterior_sun(rec) if "status" in x or "outcome" in x]
+
+
+def test_a_frontal_or_elevation_view_moves_along_the_facade_only_while_it_still_looks_square_at_it():
+    """Review 1 of round L6: a 12 m lateral move at 35 m turned a drawn elevation into an oblique view of 19 degrees and
+    still called it the elevation view."""
+    pos, aim = (5.0, -35.0, 1.6), (5.0, 0.0, 6.0)
+    corner = E._composition_moves(pos, aim, {"side": -1})
+    frontal = E._composition_moves(pos, aim, {"side": -1}, view="frontal")
+    elevation = E._composition_moves(pos, aim, {"side": -1}, view="elevation")
+    cap = E.COMPOSITION["frontal_move_deg_max"]
+    for moves in (frontal, elevation):
+        for (p, how) in moves:
+            if "along the facade" in how:
+                off = math.degrees(math.atan2(abs(p[0] - 5.0), 35.0))
+                assert off <= cap + 1e-9, (how, off)
+        assert [h for _p, h in moves if "in towards" in h] == [h for _p, h in corner if "in towards" in h]
+    assert len([1 for _p, h in corner if "along the facade" in h]) == 8
+    assert len([1 for _p, h in frontal if "along the facade" in h]) == 2 * 2      # 3 m (4.9 degrees) and 6 m (9.7) in range, 9 m (14.4) and 12 m (18.9) out, both sides
+    assert max(abs(p[0] - 5.0) for p, h in frontal if "along" in h) <= 35.0 * math.tan(math.radians(cap)) + 1e-9
+    short = E._composition_moves(pos, (5.0, -8.0, 6.0), {"side": 1})                  # 27 m to go: in-moves stop 4 m short
+    assert all("in towards" not in h or p[1] < -8.0 - 4.0 + 1e-9 for p, h in short)
+
+
+def test_a_try_spends_at_most_the_move_budget_and_the_composition_check_comes_before_the_view_check(monkeypatch):
+    m = _model()
+    calls = {"comp": 0, "view": 0}
+    real_view = E.view_check
+
+    def comp(model, pos, *a, **k):
+        calls["comp"] += 1
+        return {"ok": False, "why": "stub", "problems": ["stub"], "share": 0.5, "house_share": 0.5, "fence_share": 0.0,
+                "building_distance_m": 20.0, "nearest_centre_m": 5.0, "fence_lower_share": 0.0, "fence_lower_m": None,
+                "score": 1.0, "side": 1, "near_rays": 50, "near_share": 0.09, "hidden_share": 0.3}
+
+    def view(*a, **k):
+        calls["view"] += 1
+        return real_view(*a, **k)
+
+    monkeypatch.setattr(E, "composition_check", comp)
+    monkeypatch.setattr(E, "view_check", view)
+    cands = [((5.0, -26.0, 1.6), "26 m"), ((5.0, -24.0, 1.6), "24 m")]
+    out = E._try(m, BUILDING, [], "ext_1", "corner", cands, AIM, lens_mm=26.0)
+    assert out["dropped"] and calls["view"] <= len(cands) + E.COMPOSITION["move_budget"]
+    moved_places = calls["comp"] - len(cands)
+    assert 0 < moved_places <= E.COMPOSITION["move_budget"]
+    first_pass_views = calls["view"]
+    # the moved places were refused by the one-cast check, so no three-cast view check ran for them
+    assert first_pass_views == len(cands)
+    calls.update(comp=0, view=0)
+    out = E._try(m, BUILDING, [], "ext_1", "corner", cands, AIM, lens_mm=26.0, moves=False)
+    assert out["dropped"] and calls["comp"] == len(cands)                      # moves=False: no moved place at all
+
+
+def test_a_corner_slot_left_empty_searches_its_own_ring_up_to_the_far_pavement(monkeypatch):
+    """Review 1 of round L6: the blind steps along and in conflicted with the fence rule and never reached the far side;
+    a slot whose places the rule refused searches its own ring: the view's nearest and farthest distance and ``ring_far_m``
+    beyond, turned round the corner by ``ring_angles_deg``."""
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    real = E.composition_check
+    corners = [(0, 0), (20, 0), (20, 12), (0, 12)]
+
+    def near_pavement_is_crowded(model, pos, *a, **k):
+        r = real(model, pos, *a, **k)
+        if min(math.hypot(pos[0] - x, pos[1] - y) for x, y in corners) < 30.0:
+            r = dict(r, ok=False, why="stub: neighbours along the near pavement", score=1.0, side=1)
+        return r
+
+    monkeypatch.setattr(E, "composition_check", near_pavement_is_crowded)
+    monkeypatch.setattr(E, "eye_distances", lambda d0, dc=None: [(22.0, False)])
+    log: dict = {}
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log=log)
+    ringed = [p for p in plans if p.get("ring")]
+    assert ringed
+    for p in ringed:
+        assert p["ring"]["distance_m"] == pytest.approx(22.0 + E.COMPOSITION["ring_far_m"]) and p["composition"]["ok"]
+        assert p["warning"].startswith("moved: the place first chosen was refused by the composition rule (stub:")
+        assert "slot's own ring" in p["lens_rule"] and "the slot's own ring" in p["placement"]
+        assert p["sun"]["status"] == "sunlit" and p["sun"]["decision"].startswith("moved round the corner (")
+        assert p["ring"]["places_tried"] <= E.COMPOSITION["ring_budget"]
+    monkeypatch.setitem(E.COMPOSITION, "ring_budget", 0)                       # no budget, no ring: the slots stay dropped
+    plans0, dropped0 = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert not [p for p in plans0 if p.get("ring")] and len([d for d in dropped0 if d.get("view") == "corner"]) >= len(ringed)

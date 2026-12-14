@@ -1174,8 +1174,11 @@ def share_only(check: dict) -> bool:
 COMPOSITION = {
     "enabled": True, "neighbour_frame_share_max": 0.15, "foreground_depth_ratio_min": 0.6, "centre_band_share": 0.4,
     "fence_lower_band_share": 0.3, "fence_lower_band_clear_m": 10.0, "fence_lower_band_min_share": 0.2,
-    "foreground_min_share": 0.03, "foreground_hide_max": 0.05, "refused_log_max": 12,
+    "foreground_min_share": 0.03, "foreground_hide_max": 0.05, "refused_log_max": 12, "refused_probe_max": 3,
     "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
+    "move_keep_m": 4.0, "move_budget": 16, "frontal_move_deg_max": 10.0,
+    "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 75.0, -75.0],
+    "ring_far_m": 12.0, "ring_budget": 108,
 }
 
 
@@ -1252,10 +1255,13 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
             "score": round(float(score), 4), "side": side}
 
 
-def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None) -> list[tuple[tuple, str]]:
+def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None, view: Optional[str] = None) -> list[tuple[tuple, str]]:
     """The places a refused eye-level camera may move to (pure; looks round L6): ``[(position, how)]`` along the facade
     (the horizontal line square to the line of sight; the side away from the offending neighbours first) by each
-    ``move_along_m`` and in towards the aim by each ``move_in_m``, in the order of the steps."""
+    ``move_along_m`` and in towards the aim by each ``move_in_m`` (that stops ``move_keep_m`` short of it), in the order of
+    the steps. Review 1: a frontal or drawn-elevation ``view`` moves along the facade only while it looks at most
+    ``frontal_move_deg_max`` degrees off the line it was on (it stays the frontal or the elevation view); a corner slot
+    searches its own ring instead (``plan_exterior``)."""
     c = dict(COMPOSITION, **(cfg or {}))
     p = np.asarray(pos, dtype=np.float64)
     d = np.asarray(aim, dtype=np.float64) - p
@@ -1268,12 +1274,14 @@ def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None) -> list
     away = 1.0 if comp.get("side", 0) > 0 else -1.0       # the neighbours are on the right: step left first
     moves: list = []
     for step in c["move_along_m"]:
+        if view in ("frontal", "elevation") and math.degrees(math.atan2(float(step), dist)) > float(c["frontal_move_deg_max"]) + 1e-9:
+            continue                                      # it would no longer look square at its facade
         for sign in (away, -away):
             q = p + lateral * sign * float(step)
             moves.append(((float(q[0]), float(q[1]), float(p[2])), f"moved {float(step):g} m along the facade "
                                                                   f"({'left' if sign > 0 else 'right'}) off the neighbours"))
     for step in c["move_in_m"]:
-        if step < dist - 4.0:
+        if step < dist - float(c["move_keep_m"]):
             q = p + d * float(step)
             moves.append(((float(q[0]), float(q[1]), float(p[2])), f"moved {float(step):g} m in towards the building, "
                                                                   f"back into our own plot, away from the neighbours"))
@@ -1282,7 +1290,7 @@ def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None) -> list
 
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
          lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
-         lens_min: Optional[float] = None) -> dict:
+         lens_min: Optional[float] = None, moves: bool = True, cheap_first: bool = False) -> dict:
     """The first candidate position that is free and sees the building; the plan or the drop record (the
     camera record with ``dropped: true`` and ``dropped_reason``). ``lens_mm`` (Milestone 11): a fixed lens for a
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
@@ -1291,18 +1299,35 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     share among those that failed on the share alone (``share_only``) is the plan, with ``SHARE_KEPT_WARNING``.
     Looks round L6: a level (eye-level) candidate must also pass ``composition_check`` (the comment above
     ``COMPOSITION``): refused with the reason, the next one taken; when all are refused the first places move
-    (``_composition_moves``); the plan records ``composition``."""
+    (``_composition_moves``, at most ``move_budget`` moved places, each tested by the one-cast composition check before the
+    three-cast view check; ``moves=False``: none, a corner slot searches its own ring in ``plan_exterior``); the plan
+    records ``composition``. ``cheap_first``: every place gets the one-cast composition check before the view check."""
     extra = dict({"sides": [], "region_id": None, "variant": None}, **(extra or {}))
     pts = building_points(model)
     reasons = []
     best = None                 # (share, k, pos, how, lens, shift_y, target, warn, fill, check) of a share-only fail
     short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
     comp_on = bool(level_cam and COMPOSITION["enabled"])
+    spent = [0]                 # moved places evaluated (``move_budget``)
     refused_comp: list = []     # (score, k, pos, how, lens, shift_y, target, warn, fill, check, comp) of a composition fail
     comp_log: list = []         # every place the composition rule refused (the dropped plan's ``composition_refused``)
 
+    def refuse_comp(k, pos, how, comp, lens, shift_y, target, warn, fill, check, moved):
+        reasons.append(f"{how}: {comp['why']}")
+        if len(comp_log) < int(COMPOSITION["refused_log_max"]):
+            comp_log.append({"how": how, "why": comp["why"], "share": comp["share"],
+                             "nearest_centre_m": comp["nearest_centre_m"], "hidden_share": comp["hidden_share"],
+                             "position": [round(float(v), 3) for v in pos], "target": [float(v) for v in target],
+                             "lens_mm": float(lens), "shift_y": float(shift_y)})
+        if not moved:
+            refused_comp.append((comp["score"], k, pos, how, lens, shift_y, target, warn, fill, check, comp))
+
     def step(k, pos, how, moved=False):
         nonlocal best, short
+        if moved:
+            if spent[0] >= int(COMPOSITION["move_budget"]):
+                return None
+            spent[0] += 1
         inside = model.inside(pos)
         if inside:
             reasons.append(f"{how}: inside the {inside}")
@@ -1332,24 +1357,22 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
                     short = short or (k, pos, how, aim, lens)
                 reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
                 return None
+        comp = None
+        if comp_on and (moved or cheap_first):     # a moved place (or ``cheap_first``, the ring's): the one-cast composition check first, the three-cast view check second
+            comp = composition_check(model, pos, target, lens, shift_y, aim)
+            if not comp["ok"]:
+                refuse_comp(k, pos, how, comp, lens, shift_y, target, warn, fill, None, moved)
+                return None
         check = view_check(model, pos, target, lens, shift_y, aim)
         if not check["ok"]:
             reasons.append(f"{how}: {check['why']}")
             if share_only(check) and (best is None or check["building_share"] > best[0]):
                 best = (check["building_share"], k, pos, how, lens, shift_y, target, warn, fill, check)
             return None
-        comp = None
-        if comp_on:
+        if comp_on and comp is None:
             comp = composition_check(model, pos, target, lens, shift_y, aim)
             if not comp["ok"]:
-                reasons.append(f"{how}: {comp['why']}")
-                if len(comp_log) < int(COMPOSITION["refused_log_max"]):
-                    comp_log.append({"how": how, "why": comp["why"], "share": comp["share"],
-                                     "nearest_centre_m": comp["nearest_centre_m"], "hidden_share": comp["hidden_share"],
-                                     "position": [round(float(v), 3) for v in pos], "target": [float(v) for v in target],
-                                     "lens_mm": float(lens), "shift_y": float(shift_y)})
-                if not moved:
-                    refused_comp.append((comp["score"], k, pos, how, lens, shift_y, target, warn, fill, check, comp))
+                refuse_comp(k, pos, how, comp, lens, shift_y, target, warn, fill, check, moved)
                 return None
         moved_note = [f"moved: {reasons[-1]}"] if reasons and not moved else []
         warning = "; ".join([w for w in ([warn] + moved_note) if w]) or None
@@ -1365,8 +1388,8 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             return plan
     if refused_comp:                  # every place that was free and saw the building broke the composition rule
         why_first = refused_comp[0][10]["why"]
-        for _score, k, pos0, how0, *_rest, comp0 in refused_comp[:int(COMPOSITION["move_from_places"])]:
-            for pos, how in _composition_moves(pos0, aim, comp0):
+        for _score, k, pos0, how0, *_rest, comp0 in (refused_comp[:int(COMPOSITION["move_from_places"])] if moves else []):
+            for pos, how in _composition_moves(pos0, aim, comp0, view=view):
                 plan = step(k, pos, f"{how0}, {how}", moved=True)
                 if plan is not None:
                     plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"{how}: the place first chosen was "
@@ -1754,11 +1777,12 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             n1, n2 = n2, n1
         return (n2, n1) if ori == "B" else (n1, n2)
 
-    def corner_try(k, ori, ang_deg, lens):
+    def corner_setup(k, ori, ang_deg, lens):
         # Milestone 11 E14: the camera stands CORNER_ANGLE_DEG off the facade it faces (``ori`` "A": the facade more
         # aligned with the main facade, so the main facade at the two front corners and the back facade at the two back
         # ones; "B": the other facade of the corner, looks round L2), at the distance where the building fills about
-        # FILL_TARGET of the frame through ``lens`` (straight verticals: level, lens shift).
+        # FILL_TARGET of the frame through ``lens`` (straight verticals: level, lens shift). Returns the places, the aim,
+        # the plan's extra record, the view line ``d`` and the distances of its places.
         corner = corners[k]
         n1, n2 = corner_normals(k, ori)
         ang = math.radians(ang_deg)
@@ -1767,15 +1791,21 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         d0, _rec = fill_distance(model, corner, d, aim, pts_all, lens)
         d_close = fill_distance(model, corner, d, aim, pts_all, lens, fill_target=low["fill_target"])[0] if low else None
         facing = S.side_of(n1, north, north_known)
-        cands = []
+        cands, dists = [], []
         for dist, close in eye_distances(d0, d_close):
             p = (corner[0] + d[0] * dist, corner[1] + d[1] * dist)
+            dists.append(dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m from the building corner, "
                                                          f"{ang_deg:g} degrees off the {facing} facade"
                                                          f"{eye_note if close else ''}"))
-        return _try(model, building, levels, f"ext_{k + 1}", "corner", cands, aim, lens_mm=lens,
-                    extra={"corner": k + 1, "sides": sides_at(corner), "variant": variant, "faces": facing,
-                           "main_facade": main["axis"], "orientation": ori, "angle_deg": ang_deg, **eye_extra})
+        extra = {"corner": k + 1, "sides": sides_at(corner), "variant": variant, "faces": facing,
+                 "main_facade": main["axis"], "orientation": ori, "angle_deg": ang_deg, **eye_extra}
+        return cands, aim, extra, d, dists, facing
+
+    def corner_try(k, ori, ang_deg, lens):
+        cands, aim, extra, _d, _dists, _facing = corner_setup(k, ori, ang_deg, lens)
+        # a refused slot searches its own ring afterwards (``ring_plan``), not blind steps: moves=False
+        return _try(model, building, levels, f"ext_{k + 1}", "corner", cands, aim, lens_mm=lens, extra=extra, moves=False)
 
     def corner_plan(k, ori, ang_deg):
         """Corner ``k``'s view with ``ori`` (A: as before, B: the other facade) ``ang_deg`` off its facade, at
@@ -1839,7 +1869,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         if sun_dir is None:
             return out
         for (j, o, a), p in sorted(plans_by_key.items()):
-            for r in p.get("composition_refused") or []:
+            for r in (p.get("composition_refused") or [])[:int(COMPOSITION["refused_probe_max"])]:
+                if len(out) >= int(COMPOSITION["refused_log_max"]):
+                    return out
                 rec = sun_view_record(model, {"position": r["position"], "target": r["target"], "lens_mm": r["lens_mm"],
                                               "shift_y": r["shift_y"]}, sun)
                 if rec["status"] == "sunlit":
@@ -1847,6 +1879,63 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                 "share": r["share"], "nearest_centre_m": r["nearest_centre_m"],
                                 "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
         return out
+
+    def ring_plan(k, taken):
+        """``(plan, key)`` of slot ``k`` from its own ring, or None (looks round L6, review 1): the slot's own corner, the
+        default facade then its other one, at the view's nearest, middle and farthest distance and ``ring_far_m`` beyond (the far
+        pavement of a street), turned round the corner by ``ring_angles_deg`` (the nearest to the view's line first), the one-cast composition
+        check before the view check, at most ``ring_budget`` places; the first place that passes both, is sunlit and looks
+        along a line no kept view looks along is the slot's view. Only for a slot whose candidates the composition rule
+        refused (the places it refused say why in the plan's warning)."""
+        c = COMPOSITION
+        own = [p for (j, _o, _a), p in cache.items() if j == k and p.get("composition_refused")]
+        if not own:
+            return None
+        why_first = own[0]["composition_refused"][0]["why"]
+        spent = 0
+        for lens in lens_order:
+            for ori in ("A", "B"):
+                if sun_dir is not None and facing_sun(k, ori) <= 0.0:
+                    continue                              # its facade turns away from the sun: no place can be sunlit
+                cands, aim, extra, d, dists, facing = corner_setup(k, ori, a0, lens)
+                corner = corners[k]
+                places = []
+                ring_d = sorted({dists[0], dists[len(dists) // 2], dists[-1], dists[-1] + float(c["ring_far_m"])})   # near, middle, far, far pavement
+                for off in c["ring_angles_deg"]:
+                    ca, sa = math.cos(math.radians(off)), math.sin(math.radians(off))
+                    dd = (d[0] * ca - d[1] * sa, d[0] * sa + d[1] * ca)
+                    for dist in ring_d:
+                        if abs(off) < 1e-9 and any(abs(dist - x) < 1e-9 for x in dists):
+                            continue                      # the candidates themselves were refused already
+                        q = (corner[0] + dd[0] * dist, corner[1] + dd[1] * dist)
+                        places.append(((abs(off), dist), (q[0], q[1], _eye(model, q[0], q[1])),
+                                       f"{dist:.1f} m from the building corner, {off:+g} degrees round the corner from the "
+                                       f"{a0:g} degrees off the {facing} facade view (the slot's own ring)", off, dist))
+                places.sort(key=lambda t: t[0])
+                for _key, pos, how, off, dist in places:
+                    if spent >= int(c["ring_budget"]):
+                        return None
+                    if sun_dir is not None:               # no cast for a place that looks into the sun
+                        off_sun = sun_offset_deg(pos, aim, sun_dir)
+                        if off_sun is not None and off_sun <= SUN_MIN_OFFSET_DEG + 1e-9:
+                            continue
+                    spent += 1
+                    plan = _try(model, building, levels, f"ext_{k + 1}", "corner", [(pos, how)], aim, lens_mm=lens,
+                                extra=extra, moves=False, cheap_first=True)
+                    if plan.get("dropped"):
+                        continue
+                    plan = with_sun(plan)
+                    if sun_dir is not None and plan["sun"]["status"] != "sunlit":
+                        continue
+                    if sun_dir is not None and not apart(plan, taken):
+                        continue
+                    plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"moved: the place first chosen was refused "
+                                                            f"by the composition rule ({why_first})") if w)
+                    plan["composition"] = dict(plan.get("composition") or {}, moved=how)
+                    plan["ring"] = {"offset_deg": off, "distance_m": round(float(dist), 2), "places_tried": spent}
+                    plan["lens_rule"] = f"{lens:g} mm: the slot's own ring (the places of the view's line were refused)"
+                    return plan, (k, ori, a0, "ring")
+        return None
 
     chosen: dict = {}
     why_default = {}
@@ -1899,6 +1988,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                 chosen[k] = (shaded[0], (shaded[0]["corner"] - 1, shaded[0]["orientation"], shaded[0]["angle_deg"]))
                 budget -= 1
                 shaded_used += 1
+    for k in range(4):         # a slot left empty whose places the composition rule refused: its own ring
+        if k not in chosen and COMPOSITION["enabled"]:
+            ring = ring_plan(k, [c[0] for c in chosen.values()] + fixed_views)
+            if ring is not None:
+                chosen[k] = ring
     used_keys = {jo: k for k, (_p, jo) in chosen.items()}
     refused_sunlit = composition_refusals(cache) if len(chosen) < 4 else []
     for k in range(4):
@@ -1919,7 +2013,10 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         plan = slot_of(p, k)
         if sun_dir is not None:
             rec = dict(plan["sun"])
-            if jo == (k, "A", a0):
+            if len(jo) == 4:
+                rec["decision"] = (f"moved round the corner ({plan['placement']}): the places of its own view were refused by "
+                                   f"the composition rule; {sun_outcome_text(rec['status'], rec)}")
+            elif jo == (k, "A", a0):
                 rec["decision"] = sun_outcome_text("sunlit", rec) if rec["status"] == "sunlit" else \
                     f"kept shaded (it shows the {plan.get('faces')} facade no sunlit view shows): {sun_outcome_text(rec['status'], rec)}"
             else:

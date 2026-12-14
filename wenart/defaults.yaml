@@ -511,9 +511,19 @@ exterior_composition:
   foreground_min_share: 0.03        # the near rays must be this share of the frame ...
   foreground_hide_max: 0.05          # ... AND hide more than this share of the building's rays
   refused_log_max: 12                # places a dropped plan lists as refused by this rule
+  refused_probe_max: 3                # refused places per candidate whose sun is measured for the slot's reason
   move_along_m: [3.0, 6.0, 9.0, 12.0]
   move_in_m: [2.0, 4.0, 6.0]
   move_from_places: 2
+  move_keep_m: 4.0                   # a move in towards the building stops this far short of it
+  move_budget: 16                    # moved places one _try evaluates at most (a policy view: the frontal and the drawn elevations)
+  frontal_move_deg_max: 10.0         # a frontal or elevation view moves along the facade only while it looks at most this far off the facade's normal
+  # the slot's own ring (a corner slot with no clean place; review 1 of round L6): places round the corner at the view's nearest, middle and
+  # farthest distance and ring_far_m beyond it (the far pavement of a street), turned off the view's line by these angles, the
+  # nearest to the line first; lens outer, facade inner
+  ring_angles_deg: [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 75.0, -75.0]
+  ring_far_m: 12.0
+  ring_budget: 108                   # places the ring of one slot evaluates at most
 
 # Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
 # note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
