@@ -246,6 +246,8 @@ def room_kind(building: dict, room: dict) -> str:
     kind its drawn anchors name (``room_aliases.content``: drawn sofas make a living room); else its ``room_type``
     (``other`` for a room nobody can read)."""
     rtype = room.get("room_type") or "unknown"
+    if rtype == "terrace":
+        return "balcony"                           # 13 Dec 2026 (S2 review): a terrace has the outdoor program of a balcony
     if rtype in TEMPLATE_KINDS and rtype not in ALIAS_KINDS:
         return rtype
     if room.get("room_use") == "dressing":
@@ -754,7 +756,7 @@ def room_program(building: dict, room_id: str, brief: Optional[dict] = None, cho
         return out
     # 28 Nov 2026 (round 5a fix-up, ENTRANCES-12 / GENERAL-10): an open porch (R08) is open air: never an indoor
     # hall's or office's furniture
-    if own_type in schemas.NOT_FURNISHED_ROOM_TYPES or own_type in ("prayer", "stair", "shaft", "storage", "porch"):
+    if own_type in schemas.NOT_FURNISHED_ROOM_TYPES or own_type in ("prayer", "stair", "shaft", "storage", "porch", "void"):
         # 26 Oct 2026: a storage room read as a dressing room (its label, its bedroom door) is furnished as one
         if not (own_type == "storage" and room_kind(building, room) == "dressing"):
             out["reason"] = f"{own_type} room: no furniture groups"

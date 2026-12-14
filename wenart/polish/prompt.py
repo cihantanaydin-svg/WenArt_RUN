@@ -72,6 +72,8 @@ ROOM_WORDS: dict[str, str] = {
     "garage": "garage",               # 4 Nov 2026 (UL320): GARAJ, carport
     "technical": "technical plant room",   # 4 Nov 2026 (UL321): boiler or heating room
     "porch": "covered entrance porch",     # 27 Nov 2026 (R08): an open porch under the slab above
+    "terrace": "open roof terrace",        # 13 Dec 2026 (S2 review): open_ring's band under the open sky
+    "void": "open space under the eaves",  # 13 Dec 2026 (S2 review): open_ring's band under a closed roof, no floor
     "other": "room",
     "unknown": "room",
 }

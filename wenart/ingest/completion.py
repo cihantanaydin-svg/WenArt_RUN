@@ -264,7 +264,10 @@ class Level:
         from wenart.reading_check.crossdoc import level_outline, level_parts
 
         self.lid = lid
-        self.rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon"))]
+        # 13 Dec 2026 (S2 review pass 3): a room typed ``void`` is no floor (``open_ring``'s eaves void, ``slab_no_types``): the
+        # walls round it face what the reading saw before it was typed, not a room (``kind_at``: outside)
+        self.rooms = [r for r in building.get("rooms") or [] if r.get("level_id") == lid and _poly(r.get("polygon"))
+                      and str(r.get("room_type") or "") != "void"]
         self.polys = {r["id"]: _poly(r["polygon"]) for r in self.rooms}
         self.walls = {w["id"]: w for w in building.get("walls") or []
                       if w.get("level_id") == lid and w.get("start") and w.get("end")}
@@ -282,6 +285,11 @@ class Level:
         air += [self.polys[r["id"]] for r in self.rooms if str(r.get("room_type") or "") in OPEN_AIR]
         self.open_air = air
         self._air = [(p.bounds, prep(p.buffer(1e-6))) for p in air]
+        # an eaves void (``open_ring``) is open to the outside under the roof: what lies in it is ``outside`` (the walls round it
+        # are exterior, a window may open onto it), as it was before the band was read as a room
+        voids = [_poly(r.get("polygon")) for r in building.get("rooms") or [] if r.get("level_id") == lid
+                 and str(r.get("room_type") or "") == "void" and _poly(r.get("polygon"))]
+        self._voids = [(p.bounds, prep(p.buffer(1e-6))) for p in voids if p is not None]
         self._rooms = [(self.polys[r["id"]].bounds, prep(self.polys[r["id"]].buffer(1e-6)), r) for r in self.rooms]
         filled = unary_union(parts) if len(parts) > 1 else self.outline
         self._inside = prep(filled.buffer(-1e-6)) if filled is not None else None
@@ -307,6 +315,9 @@ class Level:
             if r["id"] == own:
                 return "own"
             return "light_well" if r["id"] in self.wells else "room"
+        for (x0, y0, x1, y1), pp in self._voids:
+            if x0 - 1e-6 <= x <= x1 + 1e-6 and y0 - 1e-6 <= y <= y1 + 1e-6 and pp.contains(pt):
+                return "outside"
         if self._inside is None:
             return None
         return "void" if self._inside.contains(pt) else "outside"

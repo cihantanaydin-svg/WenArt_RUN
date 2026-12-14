@@ -1393,6 +1393,20 @@ def _outer_gaps(ex, where: str, walls2: list, openings: list, blocks: list, leve
     from wenart.ingest.generic import wide_gaps as WG
 
     cands = WG.bridges(walls2)
+    from wenart.ingest import rule_guards as RG
+    if cands and RG.active("angled_wall"):
+        # 13 Dec 2026 (S2 review, real17's porch): a gap with a drawn door set back in it is the mouth of the space the door
+        # opens from (a porch, a vestibule), not an opening to bridge with an inferred wall
+        # (review pass 2, C1: the filter applies to walls on the plan's axes too; it is the other half of the openings
+        # reader's ``recess_cut`` and has no switch of its own: the rule ``angled_wall`` (R35) switches both, so a misfire
+        # hunt that turns it off gets the bridged gap back)
+        doors = [(tuple(o.center), float(o.width)) for o in openings if o.kind == "door" and not o.virtual]
+        mouths = [b for b in cands
+                  if O.door_behind_span(b["start"], b["end"], float(walls2[b["wall"]].thickness), doors)]
+        if mouths:
+            ex.notes.append(f"{where}: {len(mouths)} wide gap(s) left open: a drawn door stands set back in each (the mouth "
+                            f"of a porch or a vestibule): " + ", ".join(f"{b['width']:.2f} m" for b in mouths))
+            cands = [b for b in cands if b not in mouths]
     # 3 Nov 2026: the glazed runs (``joinery_bridges``) are left to the facade closure that follows (``facade``): its
     # walls follow the frames and carry the windows and doors drawn on them, where a run's bridge was a hole
     cands = _sound_bridges(ex, where, walls2, cands, strokes or [], labels=blocks)
@@ -2849,6 +2863,10 @@ DOOR_TAG_WINDOW_WIDTH_M = 0.25   # 6 Nov 2026: a door-layer door tag takes a dra
 DOOR_TAG_SAME_M = 0.05           # 12 Nov 2026: a door this close to the tag's width is the tag's door (used up) ...
 DOOR_TAG_DOOR_W_M = 0.30         # ... a drawn door within this of it may take its size (a leaf drawn without frames,
 #                                  openings.DOOR_FRAME_M + 5 cm); a door further off is another door, never resized
+DOOR_TAG_LEAF_OF_WIDER_M = 1.0   # 13 Dec 2026 (S2 review, real17's '150/210' double door): a drawn door narrower than its tag by
+#                                  more than DOOR_TAG_DOOR_W_M and at most this may be the larger leaf of the tag's unequal
+#                                  double door (tag_binding.SECOND_LEAF_MAX_M): it keeps the tag against a gap that lies
+#                                  further off; the binding stage widens it when a second leaf is drawn
 DOOR_TAG_GAP_SHARE = 2.0         # a gap wider than this many tag widths holds more than one such door: not the tag's
 DOOR_TAG_COINCIDENT_M = 0.05     # doors this close (centres) are one spot: it takes one tag at most
 DOOR_TAG_SIDE_M = 0.30           # an opening is in an outer wall when a point this far past its face lies outside
@@ -3156,6 +3174,7 @@ def _door_tags(ex, where: str, walls2: list, openings: list, texts_m: list, unit
     by_id = {st.id: st for st in strokes or ()}
     pairs = []
     pair_w: dict = {}
+    partial: set = set()
     for ti, (t, tg, over, plain) in enumerate(tags):
         c = Point((t.box[0] + t.box[2]) / 2.0, (t.box[1] + t.box[3]) / 2.0)
         for j, o in enumerate(openings):
@@ -3176,8 +3195,12 @@ def _door_tags(ex, where: str, walls2: list, openings: list, texts_m: list, unit
                 # and 1.67 m sliding doors, could no longer take their tags): a door narrower than the tag by more than
                 # DOOR_TAG_DOOR_W_M is another door (real10's 0.43 m shaft boxes); a wider one only when it was read
                 # from leaf lines without a swing (its width is the leaves', not the jambs')
-                if w < width - DOOR_TAG_DOOR_W_M or (w > width + DOOR_TAG_DOOR_W_M and not _leaf_line_door(o)):
+                if w > width + DOOR_TAG_DOOR_W_M and not _leaf_line_door(o):
                     continue                                   # another door, not this tag's
+                if w < width - DOOR_TAG_DOOR_W_M:
+                    if width - w > DOOR_TAG_LEAF_OF_WIDER_M:
+                        continue                               # another door, not this tag's
+                    partial.add((ti, j))                       # maybe the larger leaf of its double door (see below)
             elif gap:
                 if w > DOOR_TAG_GAP_SHARE * width:
                     continue                                   # it holds more than one such door
@@ -3199,6 +3222,17 @@ def _door_tags(ex, where: str, walls2: list, openings: list, texts_m: list, unit
                 rank = 0 if o.kind == "door" else (1 if gap else 2)
                 leaf = _leaf_distance(c, o, by_id) if o.kind == "door" and by_id else float("inf")
                 pairs.append([leaf <= DOOR_TAG_LEAF_M, leaf, d, rank, round(abs(w - width), 4), ti, j])
+    # 13 Dec 2026 (S2 review): a drawn door that may be the larger leaf of the tag's double door keeps the tag against
+    # every gap or window further off, when no door of the tag's own width is in reach (a gap read over a porch's mouth
+    # beside the door set back in it took the '150/210' of the door); it never beats a door of the tag's width
+    full = {pr[5] for pr in pairs if (pr[5], pr[6]) not in partial and openings[pr[6]].kind == "door"}
+    near_partial = {}
+    for pr in pairs:
+        if (pr[5], pr[6]) in partial and pr[5] not in full:
+            near_partial[pr[5]] = min(near_partial.get(pr[5], float("inf")), pr[2])
+    pairs = [pr for pr in pairs if ((pr[5], pr[6]) not in partial or pr[5] not in full)
+             and ((pr[5], pr[6]) in partial or pr[5] not in near_partial
+                  or pr[2] <= near_partial[pr[5]] + DOOR_TAG_TIE_M)]
     # review B2 CB-6: 'equally near' is within DOOR_TAG_TIE_M of the tag's nearest pair, not a rounding bucket
     best: dict = {}
     for pr in pairs:
@@ -3232,6 +3266,8 @@ def _door_tags(ex, where: str, walls2: list, openings: list, texts_m: list, unit
         used_tags.add(ti)
         taken.add(j)
         spots.append((tuple(o.center), t.text.strip()))
+        if (ti, j) in partial:
+            continue                                           # the larger leaf of its double door: used up, size left
         if o.kind == "door" and abs(float(o.width) - width) <= DOOR_TAG_SAME_M + 1e-6:
             continue                                           # the tag's own door: used up
         ev = dict(t.evidence[0]) if t.evidence else {}

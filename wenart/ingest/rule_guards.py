@@ -91,7 +91,9 @@ RULES = {
                                         "footprint with its core (stairs, lifts), no window, no outside door"),
     # 20 Nov 2026 (real20's 16-degree street facade read as axis stubs; the user: "focus on real structural problems")
     "angled_wall": (("R35",), "a wall drawn at an angle off the plan's axes stays at its angle: its face pair is one "
-                              "wall at that angle, and the gaps of its line are read in its own frame"),
+                              "wall at that angle, and the gaps of its line are read in its own frame; the same switch stops "
+                              "the recess cut and the filter that leaves the mouth of a porch with a door set back in "
+                              "it unbridged"),
     # 3 Dec 2026 (round G3, W2 angled walls: the bench census, 886 errors in 38 of 107 buildings)
     "angled_frames": (("R35",), "the wall material along each drawn direction off the plan's frame (0.6 m "
                                      "of faces) is decomposed in that direction's own frame, as the plan's frame is: "
@@ -121,6 +123,9 @@ RULES = {
                                     "with angled_door_gaps)"),
     "angled_door_hits": (("R35",), "an angled frame's free end cast along its line meets walls of other directions "
                                    "too, for a door with a drawn swing only (with angled_door_gaps)"),
+    # 13 Dec 2026 (round S2, review pass 2: the ring of real17's attic)
+    "open_ring": (("S2-RING",), "an unnamed band round the top storey's rooms (no disc of 1.5 m fits, nothing typed in it, no drawn "
+                            "window or door in its outer edge) is the storey's terrace, no indoor room"),
     "angled_facades": (("R35",), "the frame lines of a glazed facade may run along every wall direction the plan "
                                       "holds (a wing or a bay drawn at an angle), not only the plan's dominant one, and "
                                       "a link along such a direction is straight"),

@@ -181,7 +181,7 @@ ALLOWED_TYPES: dict[str, tuple[str, ...]] = {
 FURNISHABLE_ROOM_TYPES: tuple[str, ...] = tuple(ALLOWED_TYPES)
 # Room types the AI never furnishes even when the documents leave them empty (docs/milestone7.md §0:
 # a pooja / prayer room is never furnished by AI and gets no decor).
-NOT_FURNISHED_ROOM_TYPES: tuple[str, ...] = ("prayer", "stair", "shaft")   # real03: stair rooms and shafts stay empty
+NOT_FURNISHED_ROOM_TYPES: tuple[str, ...] = ("prayer", "stair", "shaft", "void")   # void: open_ring's eaves void, no floor   # real03: stair rooms and shafts stay empty
 
 # Room type -> the piece its type calls for (GPU test: a bedroom gets a bed, a living room a sofa).
 ANCHOR_TYPES: dict[str, tuple[str, ...]] = {

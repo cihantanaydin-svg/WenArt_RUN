@@ -52,6 +52,8 @@ FOOTPRINT_CLOSE_M = 0.30           # the indoor rooms closed over walls up to tw
 STAND_GAP_M = 0.05                 # an upper wall within half the thicker wall + this of the line stands on it ...
 STAND_OVERLAP_M = 0.30             # ... over at least this length (or STAND_SHARE of the wall)
 STAND_SHARE = 0.30
+ROOF_COVER_MIN = 0.5               # a space this share of which lies under a closed pitched roof (no roof opening over it) ...
+ROOF_CLEAR_M = 0.30                # ... has no guard on a wall the roof's underside meets below the guard's top plus this
 OUTDOOR_TYPES = ("balcony", "terrace", "roof_terrace", "loggia")
 OUTDOOR_KINDS = ("balcony", "terrace", "roof_terrace", "loggia")
 UNTYPED = ("", "none", "unknown", "other")
@@ -98,6 +100,59 @@ def _axis(w: dict):
     if length < 1e-9:
         return None
     return (float(ax), float(ay)), ((bx - ax) / length, (by - ay) / length), length
+
+
+def roof_model_of(b: dict, warn=None, where: str = "edge_guards") -> Optional[dict]:
+    """The building's roof model (``roof.roof_model``), None without a roof or when it cannot be derived (pure apart from
+    the log). A roof the model cannot read is not silent (S2 review pass 4: it would give a terrace and guards under a
+    closed roof): the error goes to ``level_inference.roof_model_errors`` and to ``warn``."""
+    roof = b.get("roof") if isinstance(b.get("roof"), dict) else None
+    if roof is None:
+        return None
+    try:
+        from wenart.blender import roof as R
+        return R.roof_model(roof, b)
+    except Exception as e:  # noqa: BLE001 - logged below: the roof cannot be measured, so nothing is decided from it
+        msg = f"{type(e).__name__}: {e}"
+        li = b.setdefault("level_inference", {})
+        if isinstance(li, dict):
+            li.setdefault("roof_model_errors", []).append({"where": where, "error": msg})
+        if warn is not None:
+            warn(f"{where}: the roof model could not be derived ({msg}): no decision here rests on the roof")
+        return None
+
+
+def roof_cover(b: dict, lid: str, poly: Polygon, model: Optional[dict] = None) -> Optional[float]:
+    """The share of ``poly`` that lies under the roof of level ``lid`` (inside the roof model's outline and in none of its
+    openings; pure), or None when no pitched roof is over that level (no roof, a flat roof, another level, a model that cannot be derived).
+    13 Dec 2026 (S2 review pass 3): the one place a closed roof over a top-storey space is measured, for the guards
+    (below) and for ``open_ring`` (a band under a closed roof is an eaves void, not a terrace)."""
+    if poly is None or poly.area <= 0:
+        return None
+    model = model if model is not None else roof_model_of(b)
+    if not model or model.get("over_level_id") != lid or len(model.get("outline") or []) < 3 \
+            or model.get("type") in ("flat", None):
+        return None          # a flat roof is the floor of the space on it (a roof terrace), no roof over it
+    covered = Polygon([(float(x), float(y)) for x, y, *_ in model["outline"]]).buffer(0)
+    for o in model.get("openings") or []:
+        hole = _poly(o.get("polygon"))
+        if hole is not None:
+            covered = covered.difference(hole)
+    return round(poly.intersection(covered).area / poly.area, 3)
+
+
+def roof_low(model: dict, w: dict, floor_z: float) -> Optional[float]:
+    """The lowest underside of the roof over wall ``w`` above ``floor_z`` (sampled every ``SAMPLE_M``; pure), None without a model."""
+    ax = _axis(w)
+    if ax is None or not model:
+        return None
+    from wenart.blender import roof as R
+    (x0, y0), (ux, uy), length = ax
+    k = max(2, int(length / SAMPLE_M))
+    try:
+        return min(R.underside_z(model, x0 + ux * length * i / k, y0 + uy * length * i / k) for i in range(k + 1)) - floor_z
+    except Exception:  # noqa: BLE001 - no surface over a point: no roof there
+        return None
 
 
 def stands_on(upper: dict, w: dict) -> bool:
@@ -187,6 +242,7 @@ def apply(build) -> list[dict]:
     # walls are no carriers of anything either (``roof_edge``)
     roof_spaces = {str(o["room_id"]) for o in roof.get("openings") or [] if isinstance(o, dict) and o.get("room_id")}
     roof_edge: set = set()
+    model = roof_model_of(b, build.warn, "edge_guards")
     out, kept = [], []
     for i, lv in enumerate(levels):
         lid = lv["id"]
@@ -199,6 +255,11 @@ def apply(build) -> list[dict]:
                     for p in [_poly(s.get("polygon"))] if p is not None]
         if not outdoor:
             continue
+        closed_roof = {}               # spaces under a closed roof: no roof opening over them (the roof runs over them)
+        for sid, p in outdoor:
+            share = roof_cover(b, lid, p, model) if sid not in roof_spaces and model else None
+            if share is not None and share >= ROOF_COVER_MIN:
+                closed_roof[sid] = share
         indoor = [p for r in rooms if not outdoor_room(r) for p in [_poly(r.get("polygon"))] if p is not None]
         footprint = None
         if indoor:
@@ -230,6 +291,14 @@ def apply(build) -> list[dict]:
                 kept.append({"wall": w["id"], "level_id": lid, "space": side["space"],
                              "reason": "the edge of a roof terrace cut into the roof: its parapet is the roof's "
                                        "(roof.parapet_cuts)"})
+                continue
+            low = roof_low(model, w, float(lv.get("elevation") or 0.0)) if side["space"] in closed_roof else None
+            if low is not None and low <= GUARD_TOP_M + ROOF_CLEAR_M:
+                kept.append({"wall": w["id"], "level_id": lid, "space": side["space"],
+                             "reason": f"{side['space']} lies {closed_roof[side['space']]:.0%} under the closed roof (no roof "
+                                       f"opening over it) and the roof's underside meets this wall {low:.2f} m over the floor, "
+                                       f"below a guard ({GUARD_TOP_M:.2f} m + {ROOF_CLEAR_M:.2f} m): it stays a full wall, cut by "
+                                       f"the roof (knee wall, gable end), no guard"})
                 continue
             carrier = next((u["id"] for u in upper_walls if stands_on(u, w)), None)
             if carrier is not None:

@@ -631,3 +631,38 @@ looks:
   exterior_ground_target: 0.9      # the target the ground cap judges the lawn against (the interior EXPOSURE_TARGET)
   ground_bank_nz_min: 0.5          # a green lawn facing up more than sideways (nz above this) is ground: a bank, not only a flat lawn
   exterior_wall_min_blocks: 20     # the sunlit wall is judged only on a facade view with at least this many metering blocks (of 40 x 22: 2.3 % of the frame), else the median
+
+
+# Structure round S2 (13 Dec 2026): a wall drawn a little off the plan's axes is built on its drawn angle. The thresholds of
+# wenart/ingest/generic/walls.py (ANGLED_*) and openings.py (ANGLED_SMALL_BIN_DEG); tests/test_structure_s2_20261213.py pins
+# the copies. One test for every wall kind: above angled_deg a wall is always angled, below min_off_deg never, between them
+# when an axis rectangle over its length would drift by more than drift_share of its thickness.
+angled_walls:
+  angled_deg: 3.0              # a wall this far off the plan's axes is always built at its drawn angle
+  min_off_deg: 0.5             # a wall less than this far off is snapped to the axis
+  drift_share: 0.5             # between the two: angled when length * sin(off) exceeds this share of its thickness
+  join_angle_deg: 0.5          # pieces of one drawn line: directions within this ...
+  join_off_m: 0.02             # ... centre lines within this of each other ...
+  join_overlap_m: 0.02         # a wall within angled_deg of the axes meeting another such wall runs on this far into its face (not to the centre line)
+  join_gap_m: 0.60             # ... and overlapping or at most this far apart along the line (a crossing wall) are one wall
+  small_bin_deg: 0.25          # the openings reader's frames within angled_deg of the plan's own are this fine
+  join_touch_m: 0.05           # walls of one drawn line that touch or stop this near each other are one wall
+  line_gap_m: 3.0              # one drawn line is decided as a whole across gaps up to this (the openings reader's gap_max_m)
+  recess_door_setback_m: 0.10  # a bare gap of a near-axis wall with a drawn door set back behind it by more than this ...
+  recess_door_slack_m: 0.30    # ... and the gap wider than that door by this much is the mouth of a recess: the wall is cut there
+  join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner
+
+# Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
+# (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).
+open_ring:
+  half_width_max_m: 1.5        # a band: no disc of this radius fits in it
+  fill_max: 0.5                # a band fills at most this share of its convex hull
+  wraps_min: 1                 # ... and runs round at least this many other rooms of the storey
+  opening_near_m: 0.35         # a drawn opening this near the band's edge is on it
+  wrap_share: 0.5              # a room is inside the hull when this share of it is
+  outer_share_min: 0.3         # the band's outer edge (no other room beside it, on the storey's outline) is at least this share of its perimeter
+  outline_close_m: 0.3         # the storey's outline: the rooms closed over walls up to twice this thick
+  roof_cover_min: 0.5          # a closed roof over at least this share of the band (and of a space, edge_guards): an eaves void, no guards; else a terrace
+  roof_clear_m: 0.3            # edge_guards: a space under a closed pitched roof has no guard on a wall the roof's underside meets below the guard's top + this
+  band_face_min: 0.8           # open_ring: a wall between the band and a room is exterior when the band is its face over this share of its length
+  room_side_min_m: 0.5         # open_ring: a wall with an indoor room on one side and a terrace or balcony on the other over this length is never flagged exterior

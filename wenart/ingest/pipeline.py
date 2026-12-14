@@ -3727,6 +3727,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
         building.setdefault("level_inference", {})["kitchen_context"] = kit
         build.warn(f"fixed equipment: {len(kit)} kitchen piece(s) out of a kitchen read again (R18): "
                    + "; ".join(x["reason"] for x in kit[:3]))
+    from wenart.ingest import open_ring as ORG   # 13 Dec 2026 (round S2, review pass 2): a band round the top storey's rooms
+    ORG.apply(building, build.warn)                # no text names is its terrace, before the completion reads the rooms' faces
     from wenart.ingest import completion as CP   # 6 Nov 2026 (real21, UL331): the storeys and windows a drawing leaves out
     CP.complete(build, sheets, by_level, _to_building)
     from wenart.ingest import edge_guards as EGD   # 26 Nov 2026 (audit rule R04): balcony edges are guards, not walls
