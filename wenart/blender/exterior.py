@@ -1255,6 +1255,15 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
             "score": round(float(score), 4), "side": side}
 
 
+def ring_distances(dists: Sequence[float], cfg: Optional[dict] = None) -> list[float]:
+    """The distances a slot's ring uses (pure; review 2 of round L6): the nearest, the middle and the farthest of the view's
+    own distances (``dists`` is the order ``eye_distances`` tries them in, not sorted) and ``ring_far_m`` beyond the
+    farthest (the far pavement of a street), sorted."""
+    c = dict(COMPOSITION, **(cfg or {}))
+    sd = sorted(float(x) for x in dists)
+    return sorted({sd[0], sd[len(sd) // 2], sd[-1], sd[-1] + float(c["ring_far_m"])})
+
+
 def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None, view: Optional[str] = None) -> list[tuple[tuple, str]]:
     """The places a refused eye-level camera may move to (pure; looks round L6): ``[(position, how)]`` along the facade
     (the horizontal line square to the line of sight; the side away from the offending neighbours first) by each
@@ -1921,7 +1930,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                 cands, aim, extra, d, dists, facing = corner_setup(k, ori, a0, lens)
                 corner = corners[k]
                 places = []
-                ring_d = sorted({dists[0], dists[len(dists) // 2], dists[-1], dists[-1] + float(c["ring_far_m"])})   # near, middle, far, far pavement
+                ring_d = ring_distances(dists)
                 for off in c["ring_angles_deg"]:
                     ca, sa = math.cos(math.radians(off)), math.sin(math.radians(off))
                     dd = (d[0] * ca - d[1] * sa, d[0] * sa + d[1] * ca)

@@ -381,3 +381,12 @@ def test_the_ring_never_takes_a_place_that_does_not_fit_the_frame(monkeypatch):
     monkeypatch.setattr(E, "frame_fixed", never_fits)
     plans, _dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
     assert not [p for p in plans if p.get("ring")]
+
+
+def test_the_ring_distances_are_the_sorted_nearest_middle_farthest_and_the_far_pavement():
+    """Review 2 of round L6 (N2): ``eye_distances`` is not sorted ([d0, d0+2, d0+4, d0-1.5, ...]), so ``dists[len // 2]`` was
+    d0 - 1.5, not the middle: real13 tried 29.0 and 30.5 m and never 34.5 m."""
+    unsorted = [30.5, 32.5, 34.5, 29.0, 36.5, 39.5, 42.5]           # real13's corner 2 (d0 30.5)
+    assert E.ring_distances(unsorted) == [29.0, 34.5, 42.5, 54.5]
+    assert E.ring_distances([20.0]) == [20.0, 32.0]
+    assert E.ring_distances(unsorted, {"ring_far_m": 6.0}) == [29.0, 34.5, 42.5, 48.5]
