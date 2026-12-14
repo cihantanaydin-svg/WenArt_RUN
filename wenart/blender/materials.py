@@ -1842,7 +1842,8 @@ def exterior_world(lighting: dict, sun_disc: bool = False, sun_elevation_deg: fl
 
     mood = str(lighting.get("mood", "")).lower()
     mood_strength = MOOD_STRENGTH.get(mood, _MOOD_HDRI_STRENGTH.get(mood, 1.0))
-    elevation = float(lighting.get("sun_elevation_deg", 35.0) if sun_elevation_deg is None else sun_elevation_deg)
+    elevation = float(lighting.get("sun_elevation_deg", EXTERIOR_SKY_LOOK["default_elevation_deg"])
+                      if sun_elevation_deg is None else sun_elevation_deg)
     azimuth = float(lighting.get("sun_azimuth_deg", 210.0) if sun_azimuth_deg is None else sun_azimuth_deg)
     # the lamp's mood factor (the style's sun_strength over 3 W/m²), the one formula of lighting.sun_strength_wm2
     _, mood_factor = sun_strength_wm2(lighting, {"sun_wm2": 1.0})
@@ -2029,6 +2030,11 @@ EXTERIOR_SKY_LOOK = {
     # the band cannot be told from the band's other end). 16 lies in [13, 20). The offset of every pick is kept
     # (``exterior_light.sky.sun_offset_deg``, ``exterior_sky_clouds`` record) and listed in the report.
     "sun_elevation_tol_deg": 16.0,
+    "default_elevation_deg": 35.0,                  # the lamp's elevation where a style names none (the pipeline's default sun, ``lighting``)
+    # A mood's sky classes in the order tried (a sunny day: white lit clouds on blue first, none second; bright noon prefers clear);
+    # a daylight mood not named here takes ``default_classes``
+    "classes_by_mood": {"warm daylight": ["few_clouds", "clear"], "cool daylight": ["few_clouds", "clear"],
+                        "bright noon": ["clear", "few_clouds"]},
     "sun_azimuth_tol_deg": 1.0,                     # the turned HDRI's sun stands within this of the lamp's azimuth
     "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
     # how ``puresky_cloud_share`` measures a pure sky (scripts/measure_puresky.py prints the PURESKY_HDRIS rows with it)
@@ -2039,10 +2045,7 @@ EXTERIOR_SKY_LOOK = {
 # A mood's sky classes. The daylight moods take the default (a sunny day: ``few_clouds`` first, then ``clear``; bright
 # noon prefers clear); the sunless, overcast and sunset moods keep their own sky (``EXTERIOR_CLOUD_SKIES``): the brief
 # named that mood, so that is the one place an overcast or sunset layer may show.
-EXTERIOR_SKY_CLASSES_BY_MOOD: dict[str, tuple[str, ...]] = {
-    "warm daylight": ("few_clouds", "clear"), "cool daylight": ("few_clouds", "clear"),
-    "bright noon": ("clear", "few_clouds"),
-}
+EXTERIOR_SKY_CLASSES_BY_MOOD: dict[str, tuple[str, ...]] = {m: tuple(c) for m, c in EXTERIOR_SKY_LOOK["classes_by_mood"].items()}
 # Moods that name a sky of their own: a golden evening a partly cloudy sunset, the overcast moods an overcast sky (their
 # own interior HDRIs, already pure skies). A sunless mood (night, blue hour, interior evening, any sun at or under the
 # horizon) keeps the physical sky.
@@ -2051,7 +2054,6 @@ EXTERIOR_CLOUD_SKIES: dict[str, str] = {
     "overcast": "overcast_soil_puresky",
     "cloudy soft": "kloofendal_overcast_puresky",
 }
-EXTERIOR_CLOUD_DEFAULT = "kloofendal_48d_partly_cloudy_puresky"   # the last resort of a daytime mood with no sun elevation
 EXTERIOR_CLOUD_SUNLESS = ("night", "blue hour", "interior evening")
 # The physical sky's mean luminance (Background Strength 1, no disc) between 2 and 30 degrees above the horizon, all
 # azimuths, solid-angle weighted, per sun elevation: (elevation_deg, mean). Measured on bpy 5.2.2 (2 Nov 2026, CPU
@@ -2175,7 +2177,7 @@ def exterior_cloud_sky(lighting: dict) -> dict:
                     reason=f"the {mood} mood's own pure sky, {own} ({info['sky']}, {info['time']}; Poly Haven pure sky, CC0)")
     classes = EXTERIOR_SKY_CLASSES_BY_MOOD.get(mood) or tuple(EXTERIOR_SKY_LOOK["default_classes"])
     named = mood in EXTERIOR_SKY_CLASSES_BY_MOOD
-    got = pick_pure_sky(classes, 35.0 if elevation is None else float(elevation))
+    got = pick_pure_sky(classes, EXTERIOR_SKY_LOOK["default_elevation_deg"] if elevation is None else float(elevation))
     if got["hdri"] is None:
         return dict(base, classes=list(classes), reason=f"{got['missing']}: the physical sky with the sun disc")
     info = PURESKY_HDRIS[got["hdri"]]

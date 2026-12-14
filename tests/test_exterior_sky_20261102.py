@@ -67,7 +67,7 @@ def test_each_mood_gets_a_pure_sky_and_a_sunless_mood_keeps_the_physical_sky():
         assert (pick[mood] is None) == (float(entry["sun_elevation_deg"]) <= 0.0), mood
     assert pick["night"] is None and pick["blue hour"] is None and pick["interior evening"] is None
     # only pure skies (no ground: the reason HDRIs were kept out of the exterior views), each one verified
-    for hdri in set(M.EXTERIOR_CLOUD_SKIES.values()) | {M.EXTERIOR_CLOUD_DEFAULT}:
+    for hdri in set(M.EXTERIOR_CLOUD_SKIES.values()) | {M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})["hdri"]}:
         assert hdri.endswith("_puresky") and hdri in M.PURESKY_HDRIS
     assert {M.PURESKY_HDRIS[M.EXTERIOR_CLOUD_SKIES[m]]["sky"] for m in ("overcast", "cloudy soft")} == {"overcast"}
     assert M.PURESKY_HDRIS[pick["warm daylight"]]["sky"] == "few clouds"
@@ -274,7 +274,7 @@ def test_the_cloud_layer_is_wired_on_camera_rays_only_in_bpy(tmp_path):
     data = json.loads(result.read_text(encoding="utf-8"))
     for name, d in data.items():
         assert d["used"] is True, (name, d["reason"])
-        assert d["prop_before"] == M.EXTERIOR_SKY_PHYSICAL and d["prop"] == d["sky"] == M.EXTERIOR_CLOUD_DEFAULT
+        assert d["prop_before"] == M.EXTERIOR_SKY_PHYSICAL and d["prop"] == d["sky"] == M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})["hdri"]
         assert d["camera_colour"] == ["ShaderNodeVectorMath", "MULTIPLY_ADD", M.CLOUD_NODE_PREFIX + "colour"]
         assert d["mix"] == "ShaderNodeMixShader" and d["factor"] == ["ShaderNodeLightPath", "Is Camera Ray"]
         assert d["camera_on_1"] == "wenart_sky_camera" and d["env"] == 1

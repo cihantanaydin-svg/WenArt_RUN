@@ -40,6 +40,7 @@ BUILTIN = {
     "turn_step_deg": 5.0,               # the sun is turned in steps of this ...
     "turn_max_deg": 90.0,               # ... at most this far from where it stood where the north is not drawn (the sun is inferred: it may go the whole way into the band)
     "turn_max_deg_north_drawn": 30.0,   # ... and this far where a north is drawn (the weight rule of round L2: the drawn frame keeps most of its weight)
+    "camera_side_min_offset_deg": 90.0,  # the sun is on the camera's side of the facades when it is this far off the view's direction
 }
 ELEVATION_DEG = tuple(BUILTIN["elevation_deg"])
 MODELLING_DEG = tuple(BUILTIN["modelling_deg"])
@@ -49,7 +50,7 @@ WALL_NZ_MAX = BUILTIN["wall_nz_max"]
 TURN_STEP_DEG = BUILTIN["turn_step_deg"]
 TURN_MAX_DEG = BUILTIN["turn_max_deg"]
 TURN_MAX_DEG_NORTH_DRAWN = BUILTIN["turn_max_deg_north_drawn"]
-CAMERA_SIDE_MIN_OFFSET_DEG = 90.0      # the sun is on the camera's side of the facades when it is this far off the view's direction
+CAMERA_SIDE_MIN_OFFSET_DEG = BUILTIN["camera_side_min_offset_deg"]      # the sun is on the camera's side of the facades when it is this far off the view's direction
 
 
 def angle_diff_deg(a: float, b: float) -> float:

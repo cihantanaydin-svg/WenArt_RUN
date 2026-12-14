@@ -372,6 +372,11 @@ exterior_sun:
 exterior_sky:
   default_classes: [few_clouds, clear]   # a daytime mood without a sky of its own: white lit clouds on blue, or none; never a grey, broken or overcast layer (the overcast moods, named in the brief, keep theirs)
   sun_elevation_tol_deg: 16.0            # the HDRI's sun stands within this of the lamp's elevation, else the physical sky with its sun disc is used and the finding names the missing sky. Derived, not fitted: the window [13, 20) of the comment in materials.EXTERIOR_SKY_LOOK (the preferred class's nearest sun to the default lamp .. the sunny band's width); a test pins it
+  default_elevation_deg: 35.0            # the lamp's elevation where a style names none (the pipeline's default sun)
+  classes_by_mood:                       # a mood's sky classes in the order tried (a sunny day: white lit clouds on blue first, none second; bright noon prefers clear); a daylight mood not named here takes default_classes
+    warm daylight: [few_clouds, clear]
+    cool daylight: [few_clouds, clear]
+    bright noon: [clear, few_clouds]
   sun_azimuth_tol_deg: 1.0               # the turned HDRI's sun stands within this of the lamp's azimuth (one sun, one set of shadows), else the physical sky
   cloud_share_max: {clear: 0.05, few_clouds: 0.20, partly_cloudy: 0.40}   # a sky's class from its measured cloud share (grey-white share of the dome); above the last: broken
   measure: {band_deg: [8.0, 75.0], sun_exclusion_deg: 20.0, blue_red_max: 1.3}   # how puresky_cloud_share measures a pure sky: the share of the dome in the band, away from the sun, whose B/R is under the last (grey-white) = the cloud share
@@ -389,6 +394,7 @@ sunny:
   turn_step_deg: 5.0               # where no view models a facade and no north is drawn, the sun is turned in steps of this ...
   turn_max_deg: 90.0               # ... at most this far where the north is not drawn (the sun is inferred: it may go the whole way into the band), never into a view, and only when every sunlit view stays sunlit
   turn_max_deg_north_drawn: 30.0   # ... and at most this far where a north is drawn (the weight rule of round L2); an agent's azimuth is never turned
+  camera_side_min_offset_deg: 90.0 # the sun is on the camera's side of the facades (a view can be modelled by it) when it is this far off the view's direction
 
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
 # INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the

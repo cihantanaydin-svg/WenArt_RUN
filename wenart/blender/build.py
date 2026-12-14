@@ -3896,10 +3896,12 @@ def exterior_sun_of(style: dict, building: dict) -> dict:
     from wenart.blender import lighting as LI
     from wenart.blender import site as S
 
+    from wenart.blender import materials as M
+
     light = (style or {}).get("lighting") or {}
     north, _src = S.north_deg(building)
     return {"azimuth_deg": LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north),
-            "elevation_deg": float(light.get("sun_elevation_deg", 35.0))}
+            "elevation_deg": float(light.get("sun_elevation_deg", M.EXTERIOR_SKY_LOOK["default_elevation_deg"]))}
 
 
 def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tuple[dict, dict | None]:
@@ -3969,13 +3971,14 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
     view's modelling record with its ``status`` and ``sunlit_share``}. The style's compass azimuth follows a turn."""
     from wenart.blender import exterior as E
     from wenart.blender import lighting as LI
+    from wenart.blender import materials as M
     from wenart.blender import site as S
     from wenart.blender import sunny as SU
 
     north, source = S.north_deg(building)
     drawn = not source.startswith("assumed")
     light = (style or {}).get("lighting") or {}
-    elevation = float(light.get("sun_elevation_deg", 35.0))
+    elevation = float(light.get("sun_elevation_deg", M.EXTERIOR_SKY_LOOK["default_elevation_deg"]))
     az = LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north)
     views = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in plans
              if p.get("position") is not None and p.get("target") is not None}

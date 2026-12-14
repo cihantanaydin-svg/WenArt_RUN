@@ -652,10 +652,24 @@ def test_the_elevation_tolerance_lies_in_the_window_its_two_named_ends_give():
     from wenart.blender import sunny
 
     tol = M.EXTERIOR_SKY_LOOK["sun_elevation_tol_deg"]
-    lamp = 35.0                                     # the lamp where a style names no elevation
+    lamp = M.EXTERIOR_SKY_LOOK["default_elevation_deg"]
     first = M.EXTERIOR_SKY_CLASSES_BY_MOOD["warm daylight"][0]
     suns = [e["sun_deg"] for e in M.PURESKY_HDRIS.values() if e["class"] == first and e["sun_deg"] is not None]
     low = min(abs(s - lamp) for s in suns)
     high = sunny.ELEVATION_DEG[1] - sunny.ELEVATION_DEG[0]
     assert low <= tol < high, (low, tol, high)
     assert M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": lamp})["class"] == first
+
+
+def test_the_class_order_and_the_default_elevation_are_named_thresholds_pinned_to_the_yaml():
+    """Review pass 1 item 12: the class order of a mood, the lamp's default elevation and the camera-side offset are in the yaml and
+    the builtin copy; the dead EXTERIOR_CLOUD_DEFAULT is gone."""
+    from wenart.blender import sunny as SU
+
+    assert DEFAULTS["exterior_sky"]["classes_by_mood"] == M.EXTERIOR_SKY_LOOK["classes_by_mood"]
+    assert M.EXTERIOR_SKY_CLASSES_BY_MOOD["bright noon"] == ("clear", "few_clouds")
+    assert DEFAULTS["exterior_sky"]["default_elevation_deg"] == M.EXTERIOR_SKY_LOOK["default_elevation_deg"] == 35.0
+    assert DEFAULTS["sunny"]["camera_side_min_offset_deg"] == SU.BUILTIN["camera_side_min_offset_deg"] == SU.CAMERA_SIDE_MIN_OFFSET_DEG
+    assert not hasattr(M, "EXTERIOR_CLOUD_DEFAULT")
+    # no elevation given: the default one picks the sky
+    assert M.exterior_cloud_sky({"mood": "warm daylight"})["sun_deg"] == M.pick_pure_sky(("few_clouds", "clear"), 35.0)["sun_deg"]
