@@ -306,3 +306,30 @@ def test_a_corner_slot_left_empty_searches_its_own_ring_up_to_the_far_pavement(m
     monkeypatch.setitem(E.COMPOSITION, "ring_budget", 0)                       # no budget, no ring: the slots stay dropped
     plans0, dropped0 = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
     assert not [p for p in plans0 if p.get("ring")] and len([d for d in dropped0 if d.get("view") == "corner"]) >= len(ringed)
+
+
+def test_an_entrance_place_that_shows_the_door_beats_a_clean_one_that_does_not(monkeypatch):
+    """Review 1 of round L6: a composition-clean place without the door won over a place that broke only the composition
+    rule, whose door was never measured. The door is the view's subject: the order is door + composition, door only,
+    composition only."""
+    monkeypatch.setattr(E, "facade_points", lambda model: np.zeros((1, 3)))
+    monkeypatch.setattr(E, "entrance_frame", lambda pos, aim, pts, lens: {
+        "lens_mm": lens, "shift_y": 0.0, "target": [aim[0], aim[1], pos[2]], "warning": None, "fill": None, "fits": None})
+    monkeypatch.setattr(E, "view_check", lambda model, pos, *a: dict(ok=True, why=None, building_share=0.5, blocked=0.0,
+                                                                       aim_visible=True))
+    monkeypatch.setattr(E, "sky_share", lambda model, pos, tgt, lens, s=0.0: 0.2)
+    bad = {"ok": False, "why": "the neighbouring houses and fences fill 40% of the frame (> 15%)", "score": 1.7}
+    monkeypatch.setattr(E, "composition_check", lambda model, pos, *a: dict(bad) if pos[0] == 8.0 else
+                        {"ok": True, "why": None, "score": 0.0})
+    model = SimpleNamespace(inside=lambda pos: None)
+    cands = [((8.0, -8.0, 1.6), "8.0 m"), ((10.0, -10.0, 1.6), "10.0 m")]
+    door_at_8 = lambda model, b, lv, pos, tgt, lens, s: ["d1"] if pos[0] == 8.0 else ["w1"]          # noqa: E731
+    monkeypatch.setattr(E, "visible_openings", door_at_8)
+    plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
+    assert plan["position"] == [8.0, -8.0, 1.6] and plan["composition"]["kept"] is True
+    assert "kept although the composition is not clean" in plan["warning"] and "shows the door d1" in plan["warning"]
+    # when the refused place does not show the door either, the clean place without it stays the first free place
+    monkeypatch.setattr(E, "visible_openings", lambda model, b, lv, pos, tgt, lens, s: ["w1"])
+    plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
+    assert plan["position"] == [10.0, -10.0, 1.6] and "kept although" not in plan["warning"]
+    assert "d1" in plan["warning"]

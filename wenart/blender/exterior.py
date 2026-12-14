@@ -1442,6 +1442,7 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
     lens = EYE_LENS_MM
     reasons, first = [], None
     comp_first = None                 # looks round L6: the least bad place that broke the composition rule alone
+    comp_door = None                  # ... of those, the least bad one that shows its door and enough sky (review 1)
     for k, (pos, how) in enumerate(candidates):
         inside = model.inside(pos)
         if inside:
@@ -1460,9 +1461,15 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
             comp = composition_check(model, pos, target, lens, shift_y, aim) if COMPOSITION["enabled"] else None
             if comp is not None and not comp["ok"]:          # looks round L6: a neighbour may frame the door, not fill the view
                 reasons.append(f"{how}{tag}: {comp['why']}")
+                sky_c = sky_share(model, pos, target, lens, shift_y)
+                door_why = entrance_shot_problem(door, visible_openings(model, building, levels, pos, target, lens,
+                                                                        shift_y), sky_c)
+                entry = (comp["score"], k, pos, how, shift_y, rec["warning"] if not tag else note, target, check, comp,
+                         sky_c)
                 if comp_first is None or comp["score"] < comp_first[0]:
-                    comp_first = (comp["score"], k, pos, how, shift_y, rec["warning"] if not tag else note, target, check,
-                                  comp)
+                    comp_first = entry
+                if door_why is None and (comp_door is None or comp["score"] < comp_door[0]):
+                    comp_door = entry
                 continue
             sky = sky_share(model, pos, target, lens, shift_y)
             why = entrance_shot_problem(door, visible_openings(model, building, levels, pos, target, lens, shift_y),
@@ -1480,6 +1487,17 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
             if comp is not None:
                 plan["composition"] = comp
             return plan
+    # review 1 of round L6: a place that shows the door but breaks the composition rule beats one that is clean but shows no
+    # door (the door is the view's subject); then the first free place as before; then the least bad composition
+    if comp_door is not None:
+        _score, k, pos, how, shift_y, note, target, check, comp, sky = comp_door
+        warning = "; ".join(w for w in (note, f"kept although the composition is not clean ({comp['why']}): no other "
+                                              f"place shows the door {door} with a clean composition") if w)
+        plan = _plan_of(model, building, levels, name, "entrance", k, pos, how, lens, shift_y, target, warning, None,
+                        check, extra)
+        plan["sky_share"] = sky
+        plan["composition"] = dict(comp, kept=True)
+        return plan
     if first is not None:
         k, pos, how, shift_y, note, target, check, sky, why = first
         warning = "; ".join(w for w in (note, ENTRANCE_KEPT_WARNING.format(door=door, why=why)) if w)
@@ -1488,12 +1506,12 @@ def _try_entrance(model, building, levels, name, candidates, aim, door: Optional
         plan["sky_share"] = sky
         return plan
     if comp_first is not None:
-        _score, k, pos, how, shift_y, note, target, check, comp = comp_first
+        _score, k, pos, how, shift_y, note, target, check, comp, sky = comp_first
         warning = "; ".join(w for w in (note, f"kept although the composition is not clean ({comp['why']}): no other "
                                               f"place shows the door") if w)
         plan = _plan_of(model, building, levels, name, "entrance", k, pos, how, lens, shift_y, target, warning, None,
                         check, extra)
-        plan["sky_share"] = sky_share(model, pos, target, lens, shift_y)
+        plan["sky_share"] = sky
         plan["composition"] = dict(comp, kept=True)
         return plan
     return {"name": name, "kind": KIND, "view": "entrance", "room_id": None, "level_id": None,
