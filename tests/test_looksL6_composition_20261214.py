@@ -520,3 +520,16 @@ def test_a_lost_slot_quotes_only_the_refused_places_whose_nearest_corner_is_its_
     assert ext4["composition_refused"] and all(nearest(r["position"]) == 3 for r in ext4["composition_refused"])
     assert ext4["dropped_reason"].startswith("no sunlit view clean of the neighbours: ")
 
+
+def test_a_refused_place_that_looks_along_a_kept_views_line_is_not_quoted(monkeypatch):
+    """Review 3 of round L6 (P1): the ``apart`` rule of ``composition_refusals``: a place that looks within the apart angle of a
+    view that was kept would not have given the slot a new view, so it is not what the slot lost."""
+    b, m, plan, L2, cs, nearest = _refusing_near_corner(monkeypatch, 3)
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert [p for p in plans if p["view"] == "frontal"]                      # a kept view exists
+    assert [d for d in dropped if d.get("composition_refused")]              # and, apart from it, places are quoted
+    real = E._view_angle_deg
+    monkeypatch.setattr(E, "_view_angle_deg", lambda a, c: 0.0)               # every place looks along the kept views' lines
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert not [d for d in dropped if d.get("composition_refused")]
+    assert real is not E._view_angle_deg
