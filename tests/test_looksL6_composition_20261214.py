@@ -453,3 +453,27 @@ def test_a_place_between_a_refused_and_a_shaded_neighbour_is_found_by_bisection(
     b2, m2, plan2, _l2 = _band_world(monkeypatch, lo=300.0, hi=400.0)           # the whole quarter is refused
     plans2, _d2 = E.plan_exterior(m2, b2, b2["levels"], plan2["plot"], variant="base", sun=L2._sun(225.0), log={})
     assert not [q for q in plans2 if q.get("ring")]
+
+
+def test_a_place_refused_by_the_quick_composition_check_is_never_kept_without_the_view_check(monkeypatch):
+    """Review 2 of round L6 (N6): with ``cheap_first`` a refused place had no view check yet; ``keep_best_share`` could keep it
+    unchecked. Now it gets the view check before it is kept, and a place the view check refuses is dropped."""
+    low = _model((-300, -12.0, 300, -11.9, 0, 1.8, "neighbour_fence"))
+    cands = [((5.0, -22.0, 1.6), "22 m")]
+    seen = []
+    real = E.view_check
+
+    def spy(*a, **k):
+        r = real(*a, **k)
+        seen.append(r["ok"])
+        return r
+
+    monkeypatch.setattr(E, "view_check", spy)
+    kept = E._try(low, BUILDING, [], "ext_6", "frontal", cands, AIM, lens_mm=26.0, keep_best_share=True, moves=False,
+                  cheap_first=True)
+    assert not kept.get("dropped") and kept["composition"]["kept"] is True and seen == [True]
+    monkeypatch.setattr(E, "view_check", lambda *a, **k: {"ok": False, "why": "stub: the building is hidden",
+                                                          "building_share": 0.0})
+    dropped = E._try(low, BUILDING, [], "ext_6", "frontal", cands, AIM, lens_mm=26.0, keep_best_share=True, moves=False,
+                     cheap_first=True)
+    assert dropped["dropped"] and "stub: the building is hidden" in dropped["dropped_reason"]

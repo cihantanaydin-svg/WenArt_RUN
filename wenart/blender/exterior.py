@@ -1409,13 +1409,21 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
                     plan["composition"]["moved"] = how
                     return plan
         if keep_best_share:
-            score, k, pos, how, lens, shift_y, target, warn, fill, check, comp = min(refused_comp, key=lambda r: r[0])
-            warning = "; ".join(w for w in (warn, f"kept although the composition is not clean ({comp['why']}): no place "
-                                                  f"along the facade or in towards the building is better") if w)
-            plan = _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
-                            check, extra)
-            plan["composition"] = dict(comp, kept=True)
-            return plan
+            # review 2 of round L6 (N6): a place refused by the one-cast check first (``cheap_first``) has no view check yet;
+            # it gets it here, and a place the view check refuses is never kept
+            for score, k, pos, how, lens, shift_y, target, warn, fill, check, comp in sorted(refused_comp, key=lambda r: r[0]):
+                if check is None:
+                    check = view_check(model, pos, target, lens, shift_y, aim)
+                    if not check["ok"]:
+                        reasons.append(f"{how}: {check['why']}")
+                        continue
+                assert check is not None and check["ok"], "a kept place has passed the view check"
+                warning = "; ".join(w for w in (warn, f"kept although the composition is not clean ({comp['why']}): no place "
+                                                      f"along the facade or in towards the building is better") if w)
+                plan = _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
+                                check, extra)
+                plan["composition"] = dict(comp, kept=True)
+                return plan
     if short is not None and lens_min is not None:
         k, pos, how, aim_, need = short
         lens, shift_y, target, warn = frame(pos, aim_, pts, level=level_cam)
