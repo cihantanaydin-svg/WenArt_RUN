@@ -1895,7 +1895,107 @@ def check_exterior_sun(rec) -> list:
     notes = rec.get("notes")
     if notes is not None and not (isinstance(notes, list) and all(_text(t) for t in notes)):
         out.append("exterior_sun: notes is not a list of texts")
-    for key in ("elapsed_s", "candidates_planned"):
+    for key in ("elapsed_s", "candidates_planned", "sun_before_turn"):
         if rec.get(key) is not None and not _num(rec[key]):
             out.append(f"exterior_sun: {key} is not a number")
+    # looks round L5: after a turn of the sun ``views_after_turn`` = {camera name: {offset_deg, sunlit_share, status}}
+    after = rec.get("views_after_turn")
+    if after is not None:
+        if not isinstance(after, dict):
+            out.append("exterior_sun: views_after_turn is not {camera name: record}")
+        else:
+            for name, v in after.items():
+                if not (isinstance(v, dict) and _num(v.get("offset_deg")) and _num(v.get("sunlit_share"))
+                        and v.get("status") in SUN_VIEW_STATUSES):
+                    out.append(f"exterior_sun views_after_turn/{name}: offset_deg and sunlit_share need numbers, status one of "
+                               f"{', '.join(SUN_VIEW_STATUSES)}")
+    return out
+
+
+# --------------------------------------------------------------------------
+# Looks round L5 (14 Dec 2026): the exterior light (sky class, sun, haze), written by build.main, read by render.py
+# --------------------------------------------------------------------------
+
+def _is_bool(v) -> bool:
+    return isinstance(v, bool)
+
+
+def _check_modelling_views(views, where: str) -> list:
+    out = []
+    if not isinstance(views, dict):
+        return [f"{where}: views is not {{camera name: modelling record}}"]
+    for name, v in views.items():
+        if not (isinstance(v, dict) and _is_bool(v.get("ok")) and _num(v.get("modelled_share"))
+                and _is_bool(v.get("camera_side")) and isinstance(v.get("facades"), list)):
+            out.append(f"{where} views/{name}: needs ok and camera_side as booleans, modelled_share as a number and facades as a list")
+    return out
+
+
+def check_exterior_light(rec) -> list:
+    """``whole_building["exterior_light"]`` of the scene manifest (looks round L5; written by ``build.main`` from
+    ``build.apply_sun_elevation`` and ``build.apply_sun_modelling``, the source of the per-view ``exterior_light`` of the render
+    manifest; not the scene manifest's ``exterior_looks``, the facade claddings): ``inferred`` True when set; ``elevation``
+    (``sunny.sun_elevation``: ``elevation_deg`` number, ``changed`` boolean, ``reason`` text); ``sun`` (``azimuth_deg`` and
+    ``elevation_deg`` numbers); ``turn`` (``turned`` and ``accepted`` booleans, ``from_deg`` and ``max_turn_deg`` numbers, ``reason``
+    text, ``refused`` a list); ``north_drawn`` and ``agent_sun`` booleans; ``views`` ({camera name: ``ok``, ``camera_side``,
+    ``modelled_share``, ``facades``}); ``ok_views`` a list of texts. An empty record (no sun, no exterior view) holds."""
+    if rec in (None, {}):
+        return []
+    if not isinstance(rec, dict):
+        return [f"exterior_light: is {type(rec).__name__}, not a record"]
+    out = []
+    el = rec.get("elevation")
+    if el is not None and not (isinstance(el, dict) and _num(el.get("elevation_deg")) and _is_bool(el.get("changed"))
+                               and _text(el.get("reason"))):
+        out.append("exterior_light: elevation needs elevation_deg (number), changed (boolean) and reason (text)")
+    if "sun" in rec:
+        sun = rec["sun"]
+        if not (isinstance(sun, dict) and _num(sun.get("azimuth_deg")) and _num(sun.get("elevation_deg"))):
+            out.append("exterior_light: sun needs azimuth_deg and elevation_deg as numbers")
+        turn = rec.get("turn")
+        if not (isinstance(turn, dict) and _is_bool(turn.get("turned")) and _is_bool(turn.get("accepted"))
+                and _num(turn.get("from_deg")) and _num(turn.get("max_turn_deg")) and _text(turn.get("reason"))
+                and isinstance(turn.get("refused"), list)):
+            out.append("exterior_light: turn needs turned and accepted (booleans), from_deg and max_turn_deg (numbers), "
+                       "reason (text) and refused (a list)")
+        for key in ("north_drawn", "agent_sun"):
+            if not _is_bool(rec.get(key)):
+                out.append(f"exterior_light: {key} is not a boolean")
+        out += _check_modelling_views(rec.get("views"), "exterior_light")
+        if not (isinstance(rec.get("ok_views"), list) and all(_text(n) for n in rec["ok_views"])):
+            out.append("exterior_light: ok_views is not a list of camera names")
+    if rec.get("inferred") is not None and rec["inferred"] is not True:
+        out.append("exterior_light: inferred must be True (the sun and the sky are inferred)")
+    return out
+
+
+def check_exterior_light_record(rec) -> list:
+    """The build's per-scene record of the exterior light, stored as the scene property ``wenart_exterior_light`` (JSON) and read
+    by ``render.exterior_light_for`` into the ``exterior_light`` of every exterior view of the render manifest (looks round L5):
+    ``sky`` (``hdri`` the wanted pure sky or None, ``shown`` the sky the camera sees, ``class`` text or None, ``used`` boolean,
+    ``reason`` text), ``sun`` (``inferred`` True, ``azimuth_deg``/``elevation_deg`` numbers when a sun is set, ``turn`` a record or
+    None), ``views`` ({camera name: modelling record}), ``haze`` (``density_per_m`` > 0, ``reach_m`` > 0 and
+    ``transmittance_over_reach`` between 0 and 1) and ``inferred`` True."""
+    if not isinstance(rec, dict):
+        return [f"exterior_light record: is {type(rec).__name__}, not a record"]
+    out = []
+    sky = rec.get("sky")
+    if not (isinstance(sky, dict) and _text(sky.get("shown")) and _is_bool(sky.get("used")) and _text(sky.get("reason"))
+            and (sky.get("hdri") is None or _text(sky["hdri"])) and (sky.get("class") is None or _text(sky["class"]))):
+        out.append("exterior_light record: sky needs shown and reason (texts), used (boolean), hdri and class (text or None)")
+    sun = rec.get("sun")
+    if not isinstance(sun, dict) or sun.get("inferred") is not True:
+        out.append("exterior_light record: sun is not an inferred record")
+    else:
+        for key in ("azimuth_deg", "elevation_deg"):
+            if sun.get(key) is not None and not _num(sun[key]):
+                out.append(f"exterior_light record: sun.{key} is not a number")
+    out += _check_modelling_views(rec.get("views"), "exterior_light record")
+    haze = rec.get("haze")
+    if not (isinstance(haze, dict) and _num(haze.get("density_per_m")) and haze["density_per_m"] > 0
+            and _num(haze.get("reach_m")) and haze["reach_m"] > 0 and _num(haze.get("transmittance_over_reach"))
+            and 0 < haze["transmittance_over_reach"] < 1):
+        out.append("exterior_light record: haze needs density_per_m and reach_m above 0 and transmittance_over_reach between 0 and 1")
+    if rec.get("inferred") is not True:
+        out.append("exterior_light record: inferred must be True")
     return out

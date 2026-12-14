@@ -271,7 +271,7 @@ def test_project_white_balance_helpers(tmp_path):
     # fix round after P5 (22 Oct 2026): the sky edge's shell hits and the view's daylight tint -> m13.4 (P5 rendered
     # m13.3); fix round after P6a (22 Oct 2026): the sky pull's median floor and the wall-metered tint -> m13.5 (P6a
     # rendered m13.4)
-    assert R.RENDER_CODE_VERSION == "m13.8"           # 30 Oct 2026: the rig light on the walls (wall_rig_mix)
+    assert R.RENDER_CODE_VERSION == "m13.9"           # 30 Oct 2026: the rig light on the walls (wall_rig_mix)
     # The sun lamp hides under the exterior world with a sun disc for every ray only (the P1 world); round 3:
     # with the disc for camera rays only the lamp stays, it is the one direct sun outdoors.
     props = {"wenart_world_exterior": "wenart_world_exterior", "wenart_world_exterior_sun_disc": True}
@@ -281,7 +281,8 @@ def test_project_white_balance_helpers(tmp_path):
     assert not R.sun_hidden_for({}, "exterior")
     # 2 Nov 2026 (pin changed on purpose): the sky the exterior camera sees (the cloud layer's HDRI id or "physical")
     assert set(R.WORLD_PROPS) == {"wenart_world_exterior", "wenart_world_interior", "wenart_world_exterior_sun_disc",
-                                  "wenart_world_exterior_disc_camera_only", "wenart_world_exterior_sky"}
+                                  "wenart_world_exterior_disc_camera_only", "wenart_world_exterior_sky",
+                                  "wenart_exterior_light"}           # 14 Dec 2026 (looks round L5): the exterior look's record
 
 
 # --------------------------------------------------------------------------

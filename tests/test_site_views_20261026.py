@@ -289,7 +289,7 @@ def test_real06_horizon_context_rings_stay_outside_the_plot_the_near_ground_and_
         assert not (nx0 <= x <= nx1 and ny0 <= y <= ny1)                         # beyond the near ground
         assert max(abs(x - cx), abs(y - cy)) >= clear - 3.0 - 8.0               # the jitter of the rows
         assert t["species"] in species and t["z"] == -0.5
-        lo, hi = S.HORIZON_CONTEXT["rings"][0 if t["ring"] == "near" else 1]["height_m"]
+        lo, hi = [r for r in ctx["rings"] if r["name"] == t["ring"]][0]["height_m"]     # the far ring is sized (L5)
         assert lo <= t["height"] <= hi and 0 < t["crown_h"] <= t["height"]
         eye = -0.5 + 1.75
         elevation = math.degrees(math.atan2(t["z"] + t["height"] - eye, math.hypot(x - cx, y - cy)))

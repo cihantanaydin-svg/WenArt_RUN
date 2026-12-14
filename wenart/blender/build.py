@@ -555,9 +555,9 @@ def referenced_asset_ids(building: dict, style: dict) -> list[str]:
     # redone)
     try:
         from wenart.blender import materials as M
-        cloud = M.exterior_cloud_sky(style.get("lighting") or {}).get("hdri")
-        if cloud:
-            ids.add(str(cloud))
+        # looks round L5 (review pass 2): every sky the build may pick for this lamp or an agent's / the elevation step's
+        # (``exterior_sky_candidates``), so the fingerprint follows the sky the build shows
+        ids.update(str(h) for h in M.exterior_sky_candidates(style.get("lighting") or {}))
     except (ImportError, AttributeError, KeyError, TypeError, ValueError):
         pass
     items = list(building.get("furniture") or []) + list(building.get("decor") or [])
@@ -2404,6 +2404,15 @@ def main(argv: list[str]) -> int:
         if sun_rule:
             assumed.append({"object": "sun", "field": "azimuth_deg", "value": sun_rule["azimuth_deg"],
                             "reason": sun_rule["reason"]})
+    sunny_log: dict = {}
+    if whole:
+        # looks round L5: the sun stands 30-50 degrees up where the brief named no mood (a sun that models a facade)
+        style, elev_rec = apply_sun_elevation(style, sun_applied)
+        if elev_rec is not None:
+            sunny_log["elevation"] = elev_rec
+            if elev_rec["changed"]:
+                assumed.append({"object": "sun", "field": "elevation_deg", "value": elev_rec["elevation_deg"],
+                                "reason": elev_rec["reason"]})
     # 29 Oct 2026 (lessons UL116, UL117, UL120, UL122, UL125): the doors' sizes by role and family, the see-through
     # wardrobes and walk-in dressing rooms, then every door's leaf (open by default), before any geometry is made
     doors = doors_as_designed(building, style, replay["plans"])
@@ -2958,6 +2967,21 @@ def main(argv: list[str]) -> int:
             for line in dedupe_camera_names(ext_plans, {p["name"] for p in camera_plans}):
                 print(f"camera name: {line}")
                 warnings.append(line)
+            if ext_plans:
+                # looks round L5: how the sun stands on the facades each view shows; turned where none is modelled
+                style, sunny_rec = apply_sun_modelling(model, ext_plans, style, building, sun_applied)
+                sunny_log.update({k: v for k, v in sunny_rec.items()})
+                if sunny_rec["turn"]["accepted"]:
+                    if whole_info.get("exterior_sun"):
+                        from wenart.schema import contracts as K
+                        K.enforce(K.check_exterior_sun(update_exterior_sun_log(whole_info["exterior_sun"], sunny_rec, ext_plans)),
+                                  "exterior_sun after the sun's turn")
+                    assumed.append({"object": "sun", "field": "azimuth_deg", "value": sunny_rec["sun"]["azimuth_deg"],
+                                    "reason": sunny_rec["turn"]["reason"]})
+                if not sunny_rec["ok_views"]:
+                    warnings.append(f"exterior light: {sunny_rec['turn']['reason']}")
+                print(f"EXTERIOR_SUN_MODELLING {len(sunny_rec['ok_views'])} of {len(sunny_rec['views'])} view(s) show a "
+                      f"facade the sun models; turn: {sunny_rec['turn']['reason']}", flush=True)
             created = E.create_cameras(ext_plans, ext_col, manifest_objects)
             check_camera_objects(created, ext_plans)
             for p, ob in zip(ext_plans, created):      # each camera's source, as for the interior cameras
@@ -2969,6 +2993,9 @@ def main(argv: list[str]) -> int:
                 if p.get("warning"):
                     warnings.append(f"{p['name']}: {p['warning']}")
         cameras_dropped.extend(dropped)
+        from wenart.schema import contracts as K
+        K.enforce(K.check_exterior_light(sunny_log), "exterior_light")     # looks round L5: checked where it is written (review pass 2)
+        whole_info["exterior_light"] = sunny_log           # looks round L5: the sun on the seen facades (inferred)
         whole_info["exterior_cameras"] = {"planned": [p["name"] for p in camera_plans if p.get("kind") == E.KIND],
                                           "dropped": [d["name"] for d in dropped], "reason": views["exterior_reason"],
                                           "from": views["exterior_from"]}
@@ -3007,6 +3034,12 @@ def main(argv: list[str]) -> int:
         clouds = light_info["world_exterior"]["clouds"]
         if sky_choice.get("hdri") and not clouds["used"] and not args.no_textures:
             warnings.append(f"exterior sky: {clouds['reason']}")
+    if whole and light_info.get("world_exterior"):
+        # looks round L5: the exterior look's decisions, read back by render.py into each exterior view's manifest entry
+        from wenart.schema import contracts as K
+        look_rec = exterior_light_record(sunny_log, light_info.get("world_exterior"))
+        K.enforce(K.check_exterior_light_record(look_rec), "wenart_exterior_light")
+        scene["wenart_exterior_light"] = json.dumps(look_rec, default=str)
     bpy.context.view_layer.update()
     add_box3d(manifest_objects, warnings)
     # fix round after P5 (22 Oct 2026): a searched interior camera whose lens touches a built box (decor, the rig's
@@ -3864,10 +3897,12 @@ def exterior_sun_of(style: dict, building: dict) -> dict:
     from wenart.blender import lighting as LI
     from wenart.blender import site as S
 
+    from wenart.blender import materials as M
+
     light = (style or {}).get("lighting") or {}
     north, _src = S.north_deg(building)
     return {"azimuth_deg": LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north),
-            "elevation_deg": float(light.get("sun_elevation_deg", 35.0))}
+            "elevation_deg": float(light.get("sun_elevation_deg", M.EXTERIOR_SKY_LOOK["default_elevation_deg"]))}
 
 
 def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tuple[dict, dict | None]:
@@ -3889,6 +3924,155 @@ def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tupl
         "azimuth_deg": az, "reason": f"no north arrow: the sun {E.SUN_TO_MAIN_FACADE_DEG:g} degrees off the main "
                                      f"({main['axis']}) facade, so the views of it show light and shadows "
                                      f"(docs/milestone11.md §4.1 X7; was {(style.get('lighting') or {}).get('sun_azimuth_deg')})"}
+
+
+def mood_is_default(style: dict) -> bool:
+    """True when the brief named no lighting mood (pure; looks round L5): the style profile's typed
+    ``lighting.mood_source`` (``family`` or ``default``; ``profile.build_profile``). A style without it (stored before
+    round L5, a test's) counts as named: its mood stays as it is."""
+    return str(((style or {}).get("lighting") or {}).get("mood_source") or "brief") in ("family", "default")
+
+
+def apply_sun_elevation(style: dict, sun_applied: Optional[dict] = None) -> tuple[dict, dict | None]:
+    """``(style, record)`` (pure; looks round L5): a style whose brief named no mood has its sun elevation moved into the
+    band that models a facade (``sunny.sun_elevation``, 30-50 degrees). Kept as it is (the record says why): an agent's sun
+    (``sun_applied`` carries ``elevation_deg``: the agent's weight), a mood the brief named, a mood with a sky of its own
+    (``materials.EXTERIOR_CLOUD_SKIES``: the golden evening a style family brings stands low on purpose, and its sunset sky
+    is chosen for that sun) and a sunless style (record None). ``record`` is the ``sunny.sun_elevation`` record with
+    ``mood_named``."""
+    from wenart.blender import materials as M
+    from wenart.blender import sunny as SU
+
+    light = (style or {}).get("lighting") or {}
+    el = light.get("sun_elevation_deg")
+    if el is None or float(el) <= 0.0 or float(light.get("sun_strength", 1.0) or 0.0) <= 0.0:
+        return style, None
+    named = not mood_is_default(style)
+    rec = dict(SU.sun_elevation(float(el), named), mood_named=named)
+    keep = None
+    if "elevation_deg" in (sun_applied or {}):
+        keep = "the agent's sun elevation keeps its weight (logged only)"
+    elif str(light.get("mood") or "").strip().lower() in M.EXTERIOR_CLOUD_SKIES:
+        keep = (f"the {light.get('mood')} mood has a sky of its own, chosen for its sun: the elevation stays")
+    if keep and rec["changed"]:
+        rec = dict(rec, elevation_deg=rec["from_deg"], changed=False, in_band=False, reason=keep)
+    if not rec["changed"]:
+        return style, rec
+    return dict(style, lighting=dict(light, sun_elevation_deg=rec["elevation_deg"])), rec
+
+
+def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
+                        sun_applied: Optional[dict] = None) -> tuple[dict, dict]:
+    """``(style, record)`` (looks round L5): how the sun stands on the facades each exterior view shows
+    (``sunny.view_facades`` / ``modelling_record``) and, where no view of the set shows a facade the sun models, the sun turned
+    the least angle that does (``sunny.turn_sun``: up to ``turn_max_deg`` where no north is drawn; a drawn north keeps the sun,
+    ``turn_max_deg_north_drawn`` is 0, and the reason names it); the turn is kept only when every view
+    that was sunlit stays sunlit (``exterior.sun_view_record``, the L2 check). An agent's azimuth (``sun_applied`` carries
+    ``azimuth_deg``) keeps its weight like a drawn north: logged only (review pass 1, item 2). The record (``inferred``): ``north_drawn``,
+    ``sun`` (building-frame azimuth, elevation), ``turn`` (``turn_sun``'s reason, ``accepted``), ``views`` {name: the
+    view's modelling record with its ``status`` and ``sunlit_share``}. The style's compass azimuth follows a turn."""
+    from wenart.blender import exterior as E
+    from wenart.blender import lighting as LI
+    from wenart.blender import materials as M
+    from wenart.blender import site as S
+    from wenart.blender import sunny as SU
+
+    north, source = S.north_deg(building)
+    drawn = not source.startswith("assumed")
+    light = (style or {}).get("lighting") or {}
+    elevation = float(light.get("sun_elevation_deg", M.EXTERIOR_SKY_LOOK["default_elevation_deg"]))
+    az = LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north)
+    views = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in plans
+             if p.get("position") is not None and p.get("target") is not None}
+    agent = "azimuth_deg" in (sun_applied or {})
+    plan_of = {p["name"]: p for p in plans}
+    checks_of: dict = {}
+
+    def sunlit_guard(candidate_az: float) -> Optional[str]:
+        """None when every view that was sunlit stays sunlit under the candidate sun (the L2 ``sun_view_record``), else why not."""
+        new_sun = {"azimuth_deg": candidate_az, "elevation_deg": elevation}
+        checks = {n: E.sun_view_record(model, plan_of[n], new_sun) for n in views}
+        worse = [n for n, r in checks.items() if (plan_of[n].get("sun") or {}).get("status") == "sunlit"
+                 and r["status"] != "sunlit"]
+        if worse:
+            return f"{', '.join(worse)} would no longer be sunlit"
+        checks_of[round(candidate_az, 3)] = checks
+        return None
+
+    res = SU.turn_sun(views, az, drawn, min_offset_deg=E.SUN_MIN_OFFSET_DEG,
+                      locked_by="the agent's sun azimuth" if agent else None, accept=sunlit_guard)
+    accepted = bool(res["turned"])
+    final_az = float(res["azimuth_deg"]) if accepted else az
+    records = res["views"]
+    if accepted:
+        checks = checks_of[round(final_az, 3)]
+        for p in plans:
+            if p["name"] in checks:
+                p["sun"] = dict(p.get("sun") or {}, **{k: checks[p["name"]][k] for k in
+                                                      ("azimuth_deg", "offset_deg", "sunlit_share", "status")})
+        style = dict(style, lighting=dict(light, sun_azimuth_deg=round((final_az + north) % 360.0, 3)))
+    lit = {p["name"]: p.get("sun") or {} for p in plans}
+    out_views = {n: dict(r, status=lit.get(n, {}).get("status"), sunlit_share=lit.get(n, {}).get("sunlit_share"))
+                 for n, r in records.items()}
+    return style, {"inferred": True, "north_drawn": drawn, "north_source": source, "agent_sun": agent,
+                   "sun": {"azimuth_deg": round(final_az, 3), "elevation_deg": elevation},
+                   "turn": {"turned": accepted, "accepted": accepted, "from_deg": res["from_deg"], "reason": res["reason"],
+                            "max_turn_deg": res["max_turn_deg"], "refused": res["refused"]},
+                   "views": out_views, "ok_views": [n for n, r in out_views.items() if r["ok"]],
+                   "bands": {"elevation_deg": list(SU.ELEVATION_DEG), "modelling_deg": list(SU.MODELLING_DEG)}}
+
+
+def update_exterior_sun_log(log: dict, sunny_rec: dict, plans: list[dict]) -> dict:
+    """The L2 ``exterior_sun`` log after an accepted turn of the sun (pure; looks round L5, review pass 1 item 4): the log was
+    written from ``plan_exterior`` under the sun the set was chosen with; a turn moves the sun, so its ``sun`` (azimuth and
+    ``direction``) follows, ``sun_before_turn`` keeps the old azimuth, ``views_after_turn`` holds each kept view's offset,
+    sunlit share and status under the new sun, and a note says so (the inspector prints the sun and the notes). A turn that
+    was not accepted leaves the log as it is. Returns the log."""
+    from wenart.blender import exterior as E
+
+    turn = (sunny_rec or {}).get("turn") or {}
+    if not log or not turn.get("accepted"):
+        return log
+    sun = dict(log.get("sun") or {})
+    new_az = float((sunny_rec.get("sun") or {}).get("azimuth_deg"))
+    before = sun.get("azimuth_deg")
+    vec = E.sun_vector({"azimuth_deg": new_az, "elevation_deg": sun.get("elevation_deg")})
+    log["sun"] = dict(sun, azimuth_deg=round(new_az, 3), direction=[round(float(c), 4) for c in vec])
+    log["sun_before_turn"] = before
+    kept = set(log.get("kept") or {})
+    log["views_after_turn"] = {p["name"]: {k: (p.get("sun") or {}).get(k) for k in ("offset_deg", "sunlit_share", "status")}
+                               for p in plans if p["name"] in kept and p.get("sun")}
+    log.setdefault("notes", []).append(f"looks round L5: the sun turned from {before} to {new_az:g} degrees ({turn.get('reason')}); "
+                                       f"the candidates above were judged under the sun of {before}, views_after_turn holds the "
+                                       f"kept views under the new sun")
+    return log
+
+
+def exterior_light_record(sunny_log: dict, world: Optional[dict]) -> dict:
+    """What the exterior look of a build decided (pure; looks round L5), for the render manifest's per-view
+    ``exterior_light`` (``render.exterior_light_for``): ``{"sky": {hdri, shown, class, classes, sun_deg, sun_offset_deg, used, reason,
+    azimuth_error_deg}, "sun": {azimuth_deg, elevation_deg, turn, north_drawn}, "views": {name: modelling record}, "haze":
+    {density_per_m, reach_m, transmittance_over_reach}, "inferred": True}``. Every part is inferred (the documents draw
+    no sky, no sun disc and no haze)."""
+    from wenart.blender import site as S
+
+    world = world or {}
+    clouds = world.get("clouds") or {}
+    # the choice's own fields are in ``clouds`` (``materials.exterior_sky_clouds`` keeps them there): ``hdri`` is the sky the
+    # choice wanted (also when it is refused or its file is missing), ``shown`` the one the camera sees ("physical" then)
+    sky = {"hdri": clouds.get("hdri"), "shown": world.get("exterior_sky") or "physical", "class": clouds.get("class"),
+           "classes": clouds.get("classes"), "sun_deg": clouds.get("sun_deg"), "sun_offset_deg": clouds.get("sun_offset_deg"),
+           "used": bool(clouds.get("used")), "reason": clouds.get("reason") or "no sky decision recorded",
+           "azimuth_error_deg": clouds.get("azimuth_error_deg")}
+    sun = dict(sunny_log.get("sun") or {})
+    if sunny_log.get("elevation"):
+        sun.setdefault("elevation_deg", sunny_log["elevation"].get("elevation_deg"))
+        sun["elevation_step"] = sunny_log["elevation"].get("reason")
+    sun.update(turn=sunny_log.get("turn"), north_drawn=sunny_log.get("north_drawn"), inferred=True)
+    return {"sky": sky, "sun": sun, "views": dict(sunny_log.get("views") or {}),
+            "haze": {"density_per_m": S.HAZE["density"], "reach_m": S.HAZE["reach_m"],
+                     "transmittance_over_reach": S.AERIAL["reach_transmittance"]},
+            "inferred": True}
 
 
 def unverified_items(building: dict) -> list[dict]:

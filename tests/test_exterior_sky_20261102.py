@@ -58,23 +58,25 @@ def _neighbours():
 
 def test_each_mood_gets_a_pure_sky_and_a_sunless_mood_keeps_the_physical_sky():
     pick = {mood: M.exterior_cloud_sky(dict(entry, mood=mood))["hdri"] for mood, entry in V.LIGHTING.items()}
-    assert pick["warm daylight"] == "kloofendal_38d_partly_cloudy_puresky"
-    assert pick["cool daylight"] == pick["bright noon"] == "kloofendal_48d_partly_cloudy_puresky"
+    # looks round L5 (14 Dec 2026): a daylight mood's sky is chosen by class (few clouds / clear), not the grey 38d layer
+    assert pick["warm daylight"] == pick["cool daylight"] == "kloofendal_48d_partly_cloudy_puresky"
+    assert M.PURESKY_HDRIS[pick["bright noon"]]["class"] == "clear"
     assert pick["golden evening"] == "qwantani_sunset_puresky"
     assert pick["overcast"] == "overcast_soil_puresky" and pick["cloudy soft"] == "kloofendal_overcast_puresky"
     for mood, entry in V.LIGHTING.items():                   # every vocabulary mood: a sun above the horizon or none
         assert (pick[mood] is None) == (float(entry["sun_elevation_deg"]) <= 0.0), mood
     assert pick["night"] is None and pick["blue hour"] is None and pick["interior evening"] is None
     # only pure skies (no ground: the reason HDRIs were kept out of the exterior views), each one verified
-    for hdri in set(M.EXTERIOR_CLOUD_SKIES.values()) | {M.EXTERIOR_CLOUD_DEFAULT}:
+    for hdri in set(M.EXTERIOR_CLOUD_SKIES.values()) | {M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})["hdri"]}:
         assert hdri.endswith("_puresky") and hdri in M.PURESKY_HDRIS
     assert {M.PURESKY_HDRIS[M.EXTERIOR_CLOUD_SKIES[m]]["sky"] for m in ("overcast", "cloudy soft")} == {"overcast"}
-    assert M.PURESKY_HDRIS[pick["warm daylight"]]["sky"] == "partly cloudy"
+    assert M.PURESKY_HDRIS[pick["warm daylight"]]["sky"] == "few clouds"
     # the overcast moods reuse their own interior HDRI (already a pure sky)
     assert pick["overcast"] == V.LIGHTING["overcast"]["hdri"]
     assert pick["cloudy soft"] == V.LIGHTING["cloudy soft"]["hdri"]
-    # an unknown daytime mood takes the default, a lighting without mood or with the sun down none
-    assert M.exterior_cloud_sky({"mood": "studio sun", "sun_elevation_deg": 40})["hdri"] == M.EXTERIOR_CLOUD_DEFAULT
+    # an unknown daytime mood takes the default classes, a lighting without mood or with the sun down none
+    assert M.PURESKY_HDRIS[M.exterior_cloud_sky({"mood": "studio sun", "sun_elevation_deg": 40})["hdri"]]["class"] \
+        in M.EXTERIOR_SKY_LOOK["default_classes"]
     assert M.exterior_cloud_sky({})["hdri"] is None
     assert M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": -2})["hdri"] is None
     assert "Poly Haven" in M.exterior_cloud_sky({"mood": "warm daylight"})["reason"]
@@ -82,8 +84,12 @@ def test_each_mood_gets_a_pure_sky_and_a_sunless_mood_keeps_the_physical_sky():
 
 def test_the_pod_fetches_the_pure_sky_with_the_style(tmp_path, monkeypatch):
     profile = {"lighting": {"hdri": "kloppenheim_06", "mood": "warm daylight", "sun_elevation_deg": 35}}
-    assert fetch.hdri_plan(profile) == [("polyhaven", "kloppenheim_06", "style"),
-                                        ("polyhaven", "kloofendal_38d_partly_cloudy_puresky", fetch.SKY_LABEL)]
+    plan = fetch.hdri_plan(profile)
+    assert plan[:2] == [("polyhaven", "kloppenheim_06", "style"),
+                        ("polyhaven", "kloofendal_48d_partly_cloudy_puresky", fetch.SKY_LABEL)]
+    # looks round L5 (review pass 1, item 2): and the skies of the lamp elevations the build can reach (a default mood's step
+    # into the band, an agent's sun): every id once, the pure skies only, a handful of files
+    assert len({r[1] for r in plan}) == len(plan) <= 10 and all(r[2] == fetch.SKY_LABEL for r in plan[1:])
     # an overcast style's own HDRI is its pure sky: fetched once
     over = {"lighting": {"hdri": "overcast_soil_puresky", "mood": "overcast", "sun_elevation_deg": 45}}
     assert fetch.hdri_plan(over) == [("polyhaven", "overcast_soil_puresky", "style")]
@@ -96,21 +102,22 @@ def test_the_pod_fetches_the_pure_sky_with_the_style(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "fetch_hdri", lambda aid, out, size="2k", source="polyhaven", licence=None:
                         calls.append((aid, size)) or {"file": f"hdris/{aid}_{size}.hdr"})
     result = fetch.fetch_for_style(profile, tmp_path, size="2k", log=lambda *_: None)
-    assert calls == [("kloppenheim_06", "2k"), ("kloofendal_38d_partly_cloudy_puresky", "2k")]
-    assert set(result["hdris"]) == {"kloppenheim_06", "kloofendal_38d_partly_cloudy_puresky"} and not result["failed"]
+    assert calls[:2] == [("kloppenheim_06", "2k"), ("kloofendal_48d_partly_cloudy_puresky", "2k")]
+    assert {c[0] for c in calls} == set(result["hdris"]) and not result["failed"]       # + the skies of the other lamp elevations (L5)
     # the build fingerprint follows it: a build cached before the file reached the volume is redone
-    assert "kloofendal_38d_partly_cloudy_puresky" in B.referenced_asset_ids({}, profile)
+    assert "kloofendal_48d_partly_cloudy_puresky" in B.referenced_asset_ids({}, profile)
 
 
 def test_a_missing_pure_sky_keeps_the_physical_sky_and_the_build_warns(monkeypatch):
     style = {"lighting": {"mood": "warm daylight", "sun_elevation_deg": 35}}
     choice, path = B.exterior_sky_file({}, "/nowhere", style)
-    assert choice["hdri"] == "kloofendal_38d_partly_cloudy_puresky" and path is None
+    assert choice["hdri"] == "kloofendal_48d_partly_cloudy_puresky" and path is None
     scene = {}
     rec = {"name": M.EXTERIOR_WORLD, "sun_elevation_deg": 35.0, "sun_azimuth_deg": 210.0, "sun_disc": True}
     out = M.exterior_sky_clouds(scene, rec, None, choice)
     assert out["exterior_sky"] == M.EXTERIOR_SKY_PHYSICAL and out["clouds"]["used"] is False
     assert "not available" in out["clouds"]["reason"] and "physical sky" in out["clouds"]["reason"]
+    assert choice["hdri"] in out["clouds"]["reason"] and "few_clouds" in out["clouds"]["reason"]   # L5: names the missing HDRI
     assert out["clouds"]["hdri"] == choice["hdri"] and "clouds" not in rec           # the input record is untouched
     assert M.exterior_sky_clouds(scene, rec, "/nowhere/x.hdr", choice)["clouds"]["used"] is False
     # a sunless mood: no choice, no warning reason beyond the choice's own
@@ -267,7 +274,7 @@ def test_the_cloud_layer_is_wired_on_camera_rays_only_in_bpy(tmp_path):
     data = json.loads(result.read_text(encoding="utf-8"))
     for name, d in data.items():
         assert d["used"] is True, (name, d["reason"])
-        assert d["prop_before"] == M.EXTERIOR_SKY_PHYSICAL and d["prop"] == d["sky"] == M.EXTERIOR_CLOUD_DEFAULT
+        assert d["prop_before"] == M.EXTERIOR_SKY_PHYSICAL and d["prop"] == d["sky"] == M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})["hdri"]
         assert d["camera_colour"] == ["ShaderNodeVectorMath", "MULTIPLY_ADD", M.CLOUD_NODE_PREFIX + "colour"]
         assert d["mix"] == "ShaderNodeMixShader" and d["factor"] == ["ShaderNodeLightPath", "Is Camera Ray"]
         assert d["camera_on_1"] == "wenart_sky_camera" and d["env"] == 1
