@@ -300,3 +300,41 @@ def test_a_roof_surface_on_another_floor_is_no_cover_and_the_record_names_only_w
     assert len(made) == 1                                       # the surface of another floor covers nothing here
     row = b["level_inference"]["storey_cover"]["built"][0]
     assert "the storey above (L1)" in row["covered_by"] and not any("rs9" in x or "os_far" in x for x in row["covered_by"])
+
+
+# ------------------------------------------------------------------------------------ round M4: a void is no floor
+def test_a_void_room_of_the_storey_above_is_no_cover_the_part_under_it_gets_its_slab():
+    # review of struct-S2 (pass 5, S1): the upper storey's eaves void must not read as a floor over the lower storey
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+
+    for kind, covered in (("living", False), ("terrace", False), ("void", True)):
+        b = house(lower=(0, 0, 12, 6), upper=(0, 0, 10, 6), extra_rooms=[room("r_strip", "L1", rect(10, 0, 12, 6), kind)])
+        made, _ = run(b)
+        s = slab_of(b, "L1")
+        cov = unary_union([Polygon(s["outline"])] + [Polygon(x) for x in s.get("extra_outlines") or []])
+        strip = Polygon(rect(10, 0, 12, 6))
+        assert cov.intersection(strip).area / strip.area > 0.95, kind          # every kind ends with a slab under the strip
+        if covered:
+            assert len(made) == 1 and made[0]["rule"] == "m3_storey_cover", kind  # the void: this rule made it
+            assert b["level_inference"]["storey_cover"]["built"][0]["area_m2"] == pytest.approx(12.4, abs=0.8)
+        else:
+            assert all(m["rule"] != "m3_storey_cover" for m in made), kind        # a floor room: the floor rule's slab
+
+
+def test_a_light_well_that_runs_through_both_storeys_stays_open_and_gets_no_cover():
+    for upper_kind, lower_kind in (("void", "light_well"), ("light_well", "light_well"), ("air_shaft", "shaft")):
+        b = house(lower=(0, 0, 12, 6), upper=(0, 0, 10, 6),
+                  extra_rooms=[room("w1", "L1", rect(10, 0, 12, 6), upper_kind), room("w0", "L0", rect(10, 0, 12, 6), lower_kind)])
+        made, _ = run(b)
+        assert all(m["rule"] != "m3_storey_cover" for m in made), (upper_kind, lower_kind)
+        assert [r for r in (b.get("level_inference") or {}).get("storey_cover", {}).get("built", [])] == []
+
+
+def test_a_void_inside_the_slab_of_the_storey_above_changes_nothing():
+    # real17: the void of L4 lies over L3's floor and under sl_L4 (the slab from L4's walls): nothing is built
+    b = house(lower=(0, 0, 10, 6), upper=(0, 0, 10, 6), extra_rooms=[room("v", "L1", rect(2, 0, 6, 6), "void")])
+    before = copy.deepcopy(b["slabs"])
+    made, _ = run(b)
+    assert all(m["rule"] != "m3_storey_cover" for m in made)
+    assert [s for s in b["slabs"] if s["above_level_id"] == "L1"][0]["outline"] == before[1]["outline"]
