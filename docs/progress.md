@@ -15040,12 +15040,24 @@ pinned by tests): `roof_curve_segments` 12, `roof_profile_tol_m` 0.30, `curve_ra
 `attic_tol_m` 0.30, `attic_roof_width_share` 0.5, `roof_default_parapet_share` 0.5, `roof_parapet_height_max_m` 1.5,
 `roof_default_max_storeys` 4, `language_word_min` 2, `roof_default_by_region`; brief key `roof_default: auto`.
 
-**Two defaults the user has not approved yet** (decide before they ship as they are): (a) where nothing draws a roof (no roof plan, no
-section, no elevation, no block definition, no parapet), the roof is a hipped roof at 30 % pitch with a 0.5 m overhang, clay tiles for
-the room words of the region `tr` and concrete tiles otherwise, labelled `inferred` with the rule and the reason (before: a flat lid); a drawn
-pitch overrides the 30 %. (b) `roof_default_max_storeys` 4: a block of more than 4 storeys above ground gets no pitched default but a
-flat roof with a parapet (inferred); the number is a judgement, with the parapet share 0.5 as the drawn evidence. real01 stays flat
-(user decision of 10 Oct 2026).
+**Defaults the user has not approved yet** (decide before they ship as they are):
+| | Default | Where |
+|---|---|---|
+| (a) | where nothing draws a roof (no roof plan, section, elevation, block definition or parapet): a hipped roof at 30 % with a 0.5 m overhang, clay tiles for the `tr` room words and concrete tiles otherwise, `inferred` with the rule and the reason (before: a flat lid); a drawn pitch overrides the 30 % | `roof_default_by_region` |
+| (b) | a block of more than 4 storeys above ground gets a flat roof with a parapet instead (`roof_default_max_storeys` 4, a judgement; the parapet share 0.5 is the drawn evidence) | `roof_default_max_storeys` |
+| (c) | a flat default roof is built with a 0.9 m parapet (inferred) where no drawn parapet or view rim of up to 1.5 m gives its height | `roof_default_parapet_m` |
+| (d) | a roof plan title or a ridge mark read anywhere forces a pitched roof whatever the number of storeys (a flat roof has a roof plan too, and its slope texts are falls of 1 to 3 %: today the slope read is not looked at) | `complete/roofs.default_roof` (`drawn_pitched`) |
+| (e) | the unused section and elevation views (a building view: at least 3 storey lines a storey height apart) decide a low house's roof, before the storey limit: a flat top line with a rim makes it flat, sloped lines pitched, at lower confidence 0.4 | `dwg_blocks.roof_read` |
+real01 stays flat (user decision of 10 Oct 2026).
+
+**Where the vault's end walls stand.** On the line of the roof outline's edge moved in by the overhang (the storey-below line when the
+vault spans it), not on the roof storey's facade line, and only where the drawings leave the end open: where a drawn wall of the roof
+storey stands along the edge within the overhang and its thickness it closes the end (and is raised to the underside when it is a
+drawn exterior wall of at least 1.8 m that stands lower); no end wall piece crosses the outward ray of a drawn door or window of the
+storey (from its centre along its wall's normal to the outline, its half width and 0.30 m to each side), however far the facade is set back;
+none on the edge of an open area; pieces under 1.0 m and a corner of pieces none of whose ends meets a drawn wall (within 0.25 m and its
+thickness) are skipped and listed (`end_wall_skipped:*`). Where the facade stands behind the outline the end wall stays on the outline
+(it closes the gable end in front of the loggia); it is not moved onto the facade line.
 
 **Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/roof_hint.py` (new), `wenart/sheets/exterior.py` (`vault_decision`,
 `facade_axis`, `attic_over_roof`), `wenart/sheets/titles.py` (`ROOF_WORDS`), `wenart/sheets/to_building.py`,
@@ -15086,7 +15098,7 @@ The failures that remain are the base's (UL330 and the next-lesson-id test, four
 **Review pass 2 (14 Dec 2026): what changed, by cause.**
 | Item | Cause | Fix (general rule) |
 |---|---|---|
-| B1 | the vault's end walls bricked up drawn openings (real13's L4 openings) | the end wall stands on the roof storey's facade line and is built only where no drawn wall of that storey stands under the profile; a drawn wall there that is lower than the underside is raised to it (`kind: raised`, drawn height kept, openings kept; a railing is not raised); no end wall within a drawn opening's width/2 + `vault_end_opening_margin_m` + 0.5 m; a cut-out within overhang + `vault_notch_margin_m` of the outline is a notch (cut before the overhang is grown), not a hole |
+| B1 | the vault's end walls bricked up drawn openings (real13's L4 openings) | (pass 2 wording, see "Where the vault's end walls stand": the outline's edge moved in by the overhang) the end wall is built only where no drawn wall of that storey stands under the profile; a drawn wall there that is lower than the underside is raised to it (`kind: raised`, drawn height kept, openings kept; a railing is not raised); no end wall on a drawn opening's outward ray (pass 3); a cut-out within overhang + `vault_notch_margin_m` of the outline is a notch (cut before the overhang is grown), not a hole |
 | B2 | real11's roof plan (ridge mark + "EĞİMİ" and "%%% 35" as two stacked texts) read as flat | a roof plan title or a ridge mark forces pitched whatever the storey count; the slope word and the neighbouring `%` number are joined within `roof_slope_join_heights` text heights; the DXF escape `%%%` is folded to `%` by `titles.unescape_dxf` (struct-S10 has the shared decoder `wenart/cad_text.py`, not on this branch: at the merge `unescape_dxf` must call it); real11 reads 35 % |
 | S1 | RC6 read the built scene from the wrong place | `reading_check.scene_manifest(out_dir)` reads `scene/scene_manifest.json`; the built roof top is compared with the drawn ridge |
 | S2 | `footprint_m` was None on real projects, so the chord-share rule never ran | computed from the storey outlines (shapely, point lists or dicts) |
@@ -15101,6 +15113,17 @@ New thresholds: `vault_end_parallel_deg` 20, `vault_end_opening_margin_m` 0.30, 
 `roof_block_regular_share` 0.5, `roof_block_rim_share` 0.15, `roof_block_spacing_tol` 0.15, `roof_block_rim_max_storeys` 0.9,
 `roof_block_slope_min_deg` 3, `roof_block_slope_max_deg` 70, `roof_block_slope_len_share` 0.05, `roof_block_max_segments` 400000,
 `roof_block_scale_marks` 3, `roof_default_parapet_m` 0.9, `roof_cover_overhang_fallback_m` 0.5.
+
+**Review pass 3 (14 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| S1 | a top storey set back 1.5 m or more got end walls in front of its windows (the circle round an opening did not reach) | the opening's outward ray replaces the circle; tests at 0.6, 1.5 and 3 m |
+| S2 | the German ridge word `FIRST` made every English "FIRST FLOOR PLAN" a ridge mark, now forcing a pitched roof | roof words are read in the drawing's language (`titles.drawing_languages`, marker words, `language_word_min` 2); `FIRST` takes no floor word after it |
+| S3 | a section-line tag block was read as a building view and made a two-storey house flat | a view needs `roof_view_min_storey_lines` 3 storey lines, and where the scale is known 2.0 to 5.0 m apart |
+| S4 | four end-wall rules had vacuous tests | a railing under the high part, an interior wall at the facade, the raised prism on the drawn axis within 1 cm, an opening on an open stretch: each mutant dies |
+| S5 | the defaults list was incomplete | the table above |
+| m1 to m8 | slope join takes only `%` numbers; end pieces under 1 m and loose corners skipped (real13: 6 runs -> 1, the other 5 listed); one threshold decides a housing; the 0.5 m literal is gone (the ray replaced the circle); `building.save` refuses `legacy`; the pitched reason says the roof plan was read as words; project names out of test docstrings; the lessons file keeps its final newline | |
+New thresholds: `vault_end_wall_min_len_m` 1.0, `vault_end_wall_join_m` 0.25, `roof_view_min_storey_lines` 3, `roof_view_spacing_min_m` 2.0, `roof_view_spacing_max_m` 5.0, `roof_language_word_min` 2.
 
 **Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests

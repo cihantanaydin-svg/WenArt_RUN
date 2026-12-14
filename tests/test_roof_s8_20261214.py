@@ -488,7 +488,7 @@ def test_the_ends_of_the_vault_are_closed_by_a_wall_under_the_profile_where_no_w
 
 
 def test_a_drawn_wall_of_the_storey_closes_the_end_and_no_end_wall_stands_in_front_of_it_or_its_openings():
-    """Pass 2, B1 (real13's top storey: the end walls stood 0.1 to 0.5 m in front of drawn windows and terrace doors)."""
+    """Pass 2, B1 (a top storey whose end walls stood 0.1 to 0.5 m in front of drawn windows and terrace doors)."""
     from wenart.blender import roof as R
 
     b, roof = _vault_building()                                      # the top storey's own walls stand at the ends (y = 0 and 10)
@@ -674,7 +674,7 @@ def test_the_covering_names_of_the_defaults_are_finishes_of_the_table():
 
 # ---------------------------------------------------------------------------------------------------- review 1: S2, S9b
 def test_four_balcony_parapet_stubs_never_make_a_flat_roof_whichever_reading_finds_them():
-    """real20 and real21 are one drawing: a reading with four 0.15 m parapet stubs and one without give the same roof: the default roof
+    """One drawing read twice: a reading with four 0.15 m parapet stubs and one without give the same roof: the default roof
     of a low building (hipped, labelled inferred; with a storey limit of four or more storeys it would be flat in both)."""
     from wenart.blender.complete import roofs as CR
 
@@ -1266,7 +1266,7 @@ def _elevation(rim=None, slope=None, storeys=6, spacing=320.0, width=2300.0):
 
 
 def test_the_roof_line_of_a_view_reads_flat_with_a_parapet_and_the_scale_from_its_level_marks(tmp_path):
-    """Pass 2, S4: real03's unused elevation draws a flat top line 2.2 m over its last storey line and no roof word."""
+    """Pass 2, S4: an unused elevation draws a flat top line 2.2 m over its last storey line and no roof word."""
     from wenart.sheets import dwg_blocks as DB
 
     got = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=90.0)}, ["D BLOK_ZK"]))
@@ -1324,7 +1324,7 @@ def test_a_tall_block_whose_views_draw_a_flat_top_line_decides_by_block_definiti
 
 
 def test_a_flat_default_roof_is_built_with_a_parapet_drawn_stubs_height_or_the_named_default():
-    """Pass 2, S5: 'flat with a parapet' builds the parapet (real03 and real20 had parapet 0)."""
+    """Pass 2, S5: 'flat with a parapet' builds the parapet (a tall block's flat default had parapet 0)."""
     import yaml
     from wenart.blender import complete as CO, roof as R
     from wenart.blender.complete import roofs as CR
