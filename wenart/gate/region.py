@@ -27,7 +27,12 @@ many depths), a hedge's edge, a depth step. The shading-normal pass is not used:
 (materials.py ShaderNodeNormalMap) change it at every pixel of a wall that is geometrically flat (review of round P1, a
 bump-mapped base kept 2 % of its pixels under a normal-coherence rule); they do not touch depth. A half window that holds a
 depth-0 (sky) pixel is not planar, so a surface keeps every row at least ``planar_window_px // 2 + 1`` px thick and ``grow_px``
-(at least that band, ``params_of`` refuses less) gives back the rest of its silhouette. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
+(at least that band, ``params_of`` refuses less) gives back the rest of its silhouette.
+
+A pixel that is planar only in a half window is kept only within ``band_px`` of a "core" patch: pixels whose whole
+``planar_window_px`` x ``planar_window_px`` window is one plane, in a patch that passes ``min_component_frac`` (review of round
+P1, pass 3). A cornice, a coping or a slab edge lies next to its wall (the core), so it stays; a leaf card (4 to 12 px, a plane
+on itself, touching cards at other depths) has no core and a crown of them is free, as foliage is. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
 (a trunk, a post, a lamp).
 
 Leaking the safe way: a hedge face or a plot wall that is planar is checked like a wall (stricter than needed); a wall that
@@ -49,7 +54,7 @@ from wenart import views as V
 
 # Version of the code that makes the region (planarity rule, kinds, closing, growing): in the gate key of a phase-3 reference.
 # Raise it with every change of how a region is computed; a change of a parameter is already in the key.
-REGION_CODE_VERSION = "2"           # 1: normal-coherence planarity (pass 0); 2: depth plane fit, one-sided half windows
+REGION_CODE_VERSION = "3"           # 1: normal-coherence planarity; 2: depth plane fit, half windows; 3: half-window pixels near a core
 MODE_REGION = "walls_and_openings"      # the mode name stays (stored records, contract); the kinds are in the record
 MODE_WHOLE = "whole_image"
 OPENING_KINDS = ("door", "window")
@@ -102,8 +107,9 @@ def control_params_of(given: Optional[dict] = None, region: Optional[dict] = Non
     return out
 
 
-def planar_depth(depth_mm, window_px: int, residual_rel: float) -> np.ndarray:
-    """bool H x W: the pixels that lie on one plane of the depth pass (see the module docstring).
+def planar_depth(depth_mm, window_px: int, residual_rel: float, full: bool = False) -> np.ndarray:
+    """bool H x W: the pixels that lie on one plane of the depth pass (see the module docstring); with ``full`` only those
+    whose whole centred ``window_px`` x ``window_px`` window is one plane (the rule of review pass 2, the "core").
 
     Edge-preserving plane fit (review of round P1, pass 2): a pixel is planar when the best of its four one-sided half
     windows (``window_px`` x ``window_px // 2 + 1``: left, right, up, down) is one plane. A surface at least
@@ -139,6 +145,8 @@ def planar_depth(depth_mm, window_px: int, residual_rel: float) -> np.ndarray:
         return full & (mu > 0) & (resid <= float(residual_rel) * mu)
 
     c = k // 2
+    if full:
+        return plane_in(k, k, c, c)
     out = plane_in(half, k, half - 1, c)                   # left: columns x-3 .. x
     out |= plane_in(half, k, 0, c)                         # right: x .. x+3
     out |= plane_in(k, half, c, half - 1)                  # up: rows y-3 .. y
@@ -158,12 +166,32 @@ def _close_and_filter(mask, close_px: int, min_px: int) -> np.ndarray:
     return keep[labels]
 
 
-def planar(mask, planar_ok, params: dict) -> np.ndarray:
-    """``mask`` where the surface is planar, closed, without the patches under the size limit."""
+def band_px(window_px: int) -> int:
+    """How far a thin surface may lie from a full-window planar surface and still be kept: a surface of the thinnest
+    thickness the half windows read (``window_px // 2 + 1`` px) up to one that has no full window itself
+    (``window_px - 1`` px) lies at most ``window_px // 2 + 1 + window_px // 2 + 1`` px from the core of its neighbour."""
+    return 2 * (int(window_px) // 2 + 1)
+
+
+def planar(mask, planar_ok, params: dict, core=None) -> np.ndarray:
+    """``mask`` where the surface is planar, closed, without the patches under the size limit.
+
+    ``planar_ok`` is the half-window rule (a thin surface is planar on itself); ``core`` is the full-window rule. With
+    ``core`` a half-window-only pixel is kept only within ``band_px`` of a core patch that passes the size limit (review of
+    round P1, pass 3): a cornice, a coping or a slab edge lies next to its wall, while the fragments of a crown of leaf
+    cards (4 to 12 px, each a plane on itself, no full window anywhere) have no core and are free."""
     h, w = np.asarray(mask).shape
-    sel = np.asarray(mask, dtype=bool) & planar_ok
-    return _close_and_filter(sel, int(params["close_px"]), int(round(float(params["min_component_frac"]) * h * w))) \
-        & np.asarray(mask, dtype=bool)
+    surface = np.asarray(mask, dtype=bool)
+    min_px = int(round(float(params["min_component_frac"]) * h * w))
+    close = int(params["close_px"])
+    sel = surface & planar_ok
+    if core is not None:
+        import cv2
+        base = _close_and_filter(surface & core, close, min_px)
+        reach = cv2.dilate(base.astype(np.uint8), np.ones((2 * band_px(int(params["planar_window_px"])) + 1,) * 2,
+                                                         np.uint8)) > 0
+        sel = surface & core | (sel & reach)
+    return _close_and_filter(sel, close, min_px) & surface
 
 
 def index0_surfaces(regs: V.Regions, index, normal) -> dict[str, np.ndarray]:
@@ -204,6 +232,7 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
     shape = np.asarray(regs.background).shape
     surfaces = index0_surfaces(regs, index, normal)
     ok = planar_depth(depth_mm, int(p["planar_window_px"]), float(p["planar_residual_rel"]))
+    core = planar_depth(depth_mm, int(p["planar_window_px"]), float(p["planar_residual_rel"]), full=True)
     parts: dict[str, np.ndarray] = {}
     ids: list[str] = []
     for kind in p["kinds"]:
@@ -219,7 +248,7 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
             for rid in got:
                 parts[kind] |= regs.masks[rid]
         else:
-            parts[kind] = planar(surfaces[kind], ok, p)
+            parts[kind] = planar(surfaces[kind], ok, p, core)
     mask = np.zeros(shape, dtype=bool)
     for m in parts.values():
         mask |= m

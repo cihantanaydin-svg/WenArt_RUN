@@ -162,6 +162,48 @@ def test_a_thin_cornice_against_the_sky_stays_in_both_regions_and_a_raised_one_i
     assert gate.compare(ref, texture(data["rgb"], 6))["decision"] == "accept"
 
 
+def _card_crown(h=900, w=1600, count=7200, lo=4, hi=12, seed=11):
+    """A wall at 12 m behind a crown of planar leaf cards of ``lo``..``hi`` px (vegetation.py: cards of 0.07 to 0.22 m), each
+    at its own depth (6 to 8 m) and orientation; returns the passes, the crown mask and its inner part (12 px in)."""
+    rng = np.random.default_rng(seed)
+    index = np.zeros((h, w), np.uint16)
+    depth = np.full((h, w), 12.0)
+    normal = np.zeros((h, w, 3))
+    normal[:] = [0, -1, 0]
+    crown = np.zeros((h, w), bool)
+    y0, y1, x0, x1 = h // 4, 3 * h // 4, w // 3, 2 * w // 3
+    for _ in range(count):
+        cy, cx = int(rng.integers(y0, y1)), int(rng.integers(x0, x1))
+        hh, ww = (int(v) for v in rng.integers(lo, hi + 1, 2))
+        ys, xs = np.mgrid[0:hh, 0:ww]
+        gx, gy = rng.normal(0, 0.01, 2)
+        depth[cy:cy + hh, cx:cx + ww] = rng.uniform(6.0, 8.0) + gx * xs + gy * ys     # one plane per card
+        tilt = rng.normal(0, 1, 3)
+        tilt[2] *= 0.25
+        normal[cy:cy + hh, cx:cx + ww] = tilt / np.linalg.norm(tilt)
+        crown[cy:cy + hh, cx:cx + ww] = True
+    inner = crown.copy()
+    inner[:y0 + 12] = inner[y1 - 12:] = False
+    inner[:, :x0 + 12] = inner[:, x1 - 12:] = False
+    dmm = V.encode_depth_mm(depth)
+    return index, dmm, V.encode_normal(normal, np.ones((h, w), bool)), inner
+
+
+@pytest.mark.parametrize("sizes", [(4, 12), (2, 6), (6, 16)])
+def test_a_crown_of_planar_leaf_cards_is_free_in_the_gate_region_and_the_control(sizes):
+    """Review of round P1, pass 3: every fragment of a leaf card is a plane on itself, and the half windows read it as one;
+    cards at other depths touch, so a size filter on the plain mask kept the crown (30 to 90 % of it in the gate region and
+    the control at 1920 x 1080). The foliage is left free: at most 10 % of the crown stays in either."""
+    index, dmm, n8, inner = _card_crown(lo=sizes[0], hi=sizes[1])
+    regs = V.regions(index, dmm, n8, {})
+    gate = RG.structure_region(regs, index, dmm, n8, RG.params_of(None))["grown"]
+    control = RG.control_mask(regs, index, dmm, n8)
+    assert inner.sum() > 40000
+    assert gate[inner].mean() <= 0.10, gate[inner].mean()
+    assert control[inner].mean() <= 0.10, control[inner].mean()
+    assert control[:60].mean() > 0.95 and gate[:60].mean() > 0.95            # the wall around it is held
+
+
 def test_the_growth_must_cover_the_band_the_plane_fit_leaves():
     with pytest.raises(ValueError, match="grow_px"):
         RG.params_of({"grow_px": 3})
