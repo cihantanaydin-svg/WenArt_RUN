@@ -49,7 +49,8 @@ def mesh(kind, name, loc, scale, mat, index):
 # the wall albedo of the pipeline's off-white render (materials.render: 0.392 x tint 2.5 = 0.91) and a green lawn
 lawn = mesh("plane", "lawn", (0, 0, 0), (120, 120, 1), material("lawn", (0.10, 0.22, 0.05)), 1)
 lawn["wenart_kind"] = "terrain"                       # the build's terrain: the render reserves its pass index (R.reserve_terrain_index)
-mesh("cube", "box", (0, 0, 2.0), (6, 6, 4), material("wall", (0.91, 0.91, 0.91)), 2)
+box = mesh("cube", "box", (0, 0, 2.0), (6, 6, 4), material("wall", (0.91, 0.91, 0.91)), 0)
+box["wenart_kind"] = "wall"                           # the build's own walls (index 0): the metering pre-render gives them R.BUILDING_METER_INDEX (looks round L5)
 
 # the sun as lighting.build_lighting makes it
 sun = bpy.data.lights.new("sun", "SUN")
@@ -186,6 +187,7 @@ result = {"candidates": record.get("candidates"), "tried": record.get("tried"), 
 # (flat only) cap; one metering of the scene gives its inputs
 R.select_world(scene, cam)
 m = R.meter_camera(scene, cam, WORK, RES, set(), set())
+result["meter"] = {"facade_scope": m.get("facade_scope"), "metered": m.get("metered")}
 old_ev = R.exterior_exposure(m["incident_p50"], m["ground_p50"], R.EXPOSURE_TARGET, look.view_limits())[0]
 
 cases = (("before", previous["whitepoint"], old_ev),       # the stored white point and the old exposure (the facade median, target 0.9)

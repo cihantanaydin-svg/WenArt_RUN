@@ -7143,6 +7143,11 @@ HAZE_PASS_INDEX = 32767
 # too for a scene built before). Trees, hedges, cars and plot walls keep index 0, so the metering finds a lawn bank by this
 # index and not by "no index"; like the haze's it stays out of the render's helper maps and tables.
 TERRAIN_PASS_INDEX = 32766
+# Looks round L5 (review pass 1, item 9): the index the metering pre-render gives the own building's walls (``BUILDING_METER_KINDS``)
+# for the length of that pre-render only (``render.meter_camera`` sets and restores it), so the sunlit-wall quantile reads the own
+# facade and never a fence, a plot wall or a neighbouring house (which keep index 0). It is never in a saved map or table.
+BUILDING_METER_INDEX = 32765
+BUILDING_METER_KINDS = ("wall", "facade", "facade_detail")
 
 
 def check_running_pass_indices(pass_indices: dict) -> None:
@@ -7150,9 +7155,9 @@ def check_running_pass_indices(pass_indices: dict) -> None:
     under ``TERRAIN_PASS_INDEX`` (and so under ``HAZE_PASS_INDEX``): a running index that reached a reserved one would be read as
     the terrain (a lawn bank) or the haze. Raises ``ValueError`` naming the first offender."""
     for key, value in pass_indices.items():
-        if int(value) >= TERRAIN_PASS_INDEX:
-            raise ValueError(f"pass index {int(value)} of {key} reaches the reserved terrain index {TERRAIN_PASS_INDEX} "
-                             f"(haze {HAZE_PASS_INDEX}): the build's running indices must stay below it")
+        if int(value) >= BUILDING_METER_INDEX:
+            raise ValueError(f"pass index {int(value)} of {key} reaches the reserved metering index {BUILDING_METER_INDEX} "
+                             f"(terrain {TERRAIN_PASS_INDEX}, haze {HAZE_PASS_INDEX}): the build's running indices must stay below it")
 
 
 def haze_box(near: Sequence[Sequence[float]], z_range: tuple[float, float], cfg: Optional[dict] = None

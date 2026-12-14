@@ -1098,7 +1098,7 @@ FACADE_MIN_SHARE = 0.02           # ... when that leaves at least this share of 
 
 def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int = METER_BLOCKS_ACROSS,
                 min_coverage: float = METER_BLOCK_COVERAGE, min_albedo: float = METER_MIN_ALBEDO,
-                normal_z=None, haze_indices=(), wall_normal_z=None, terrain_indices=None) -> dict:
+                normal_z=None, haze_indices=(), wall_normal_z=None, terrain_indices=None, building_indices=()) -> dict:
     """Incident-light statistics of a metering render.
 
     ``light`` = Diffuse Direct + Indirect (H x W x 3, colour-free), ``albedo``
@@ -1148,6 +1148,14 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
     if normal_z is not None:
         nz = np.nan_to_num(np.asarray(normal_z, dtype=np.float64), nan=1.0)
         facade = mask & (np.abs(nz) < FACADE_NZ_MAX)
+        # looks round L5 (review pass 1, item 9): the facade is the own building's walls (``building_indices``: the index the
+        # metering pre-render gave them), never a fence, a plot wall or a neighbouring house's wall; where the own walls fill
+        # too little of the frame the view meters every vertical surface as before (``facade_scope`` says which)
+        scope = "vertical surfaces"
+        if building_indices:
+            own = facade & np.isin(idx, sorted(int(v) for v in building_indices))
+            if own.size and float(own.mean()) >= FACADE_MIN_SHARE:
+                facade, scope = own, "own building"
         if facade.size and float(facade.mean()) >= FACADE_MIN_SHARE:
             mask, metered = facade, "facade"
         # fix round after P4b: the sunlit ground in front of the haze shell (the ground cap of exterior_exposure).
@@ -1172,7 +1180,7 @@ def meter_stats(light, albedo, index, depth, window_indices, blocks_across: int 
     stats = {"incident_p50": None, "illuminant": None, "interior_frac": round(float(mask.mean()), 4) if mask.size else 0.0,
              "blocks": 0, "blocks_used": 0, "block_px": b}
     if normal_z is not None:
-        stats.update(metered=metered, ground_p50=None, ground_blocks_used=0, incident_hi=None, incident_hi_blocks=0,
+        stats.update(metered=metered, facade_scope=scope if metered == "facade" else None, ground_p50=None, ground_blocks_used=0, incident_hi=None, incident_hi_blocks=0,
                      ground_basis=None)
 
     def block_median(sel, q: float = 0.5):
@@ -3397,6 +3405,7 @@ class Look:
                                                    "interior_frac")}
             if "metered" in meter:               # Milestone 10: an exterior view meters its facades
                 rec["meter"]["metered"] = meter["metered"]
+                rec["meter"]["facade_scope"] = meter.get("facade_scope")     # looks round L5: the own building or every vertical surface
                 rec["meter"]["ground_blocks_used"] = meter.get("ground_blocks_used", 0)    # fix round after P4b
             rec["incident_p50"] = None if meter["incident_p50"] is None else round(meter["incident_p50"], 6)
         if self.exposure_mode == "auto":
@@ -3759,6 +3768,14 @@ def camera_height(cam) -> float | None:
     return float(mw.translation[2])
 
 
+def _own_building_objects(scene) -> list:
+    """The objects of the own building's walls that carry no pass index (pure bpy read; looks round L5): kinds
+    ``site.BUILDING_METER_KINDS`` with index 0. Fences, plot walls and neighbouring houses are other kinds."""
+    from wenart.blender.site import BUILDING_METER_KINDS
+
+    return [o for o in scene.objects if o.get("wenart_kind") in BUILDING_METER_KINDS and o.pass_index == 0]
+
+
 def meter_camera(scene, cam, out_dir: Path, res: tuple[int, int], windows: set[int], haze=(),
                  walls: bool = False) -> dict:
     """Metering pre-render of ``cam`` (1/8 resolution, 16 samples, no denoiser,
@@ -3776,7 +3793,13 @@ def meter_camera(scene, cam, out_dir: Path, res: tuple[int, int], windows: set[i
     h = max(METER_MIN_RES[1], res[1] // METER_RES_DIV)
     tmp = out_dir / f".meter_{cam.name}.exr"
     t0 = time.time()
+    exterior = cam.get("wenart_camera_kind") == "exterior"
+    own_walls = _own_building_objects(scene) if exterior else []
+    from wenart.blender.site import BUILDING_METER_INDEX
+
     try:
+        for o in own_walls:                  # looks round L5: the own building's walls carry a metering index for this pass only
+            o.pass_index = BUILDING_METER_INDEX
         scene.camera = cam
         r.resolution_x, r.resolution_y = w, h
         c.samples, c.use_denoising, c.use_adaptive_sampling = METER_SAMPLES, False, False
@@ -3787,6 +3810,8 @@ def meter_camera(scene, cam, out_dir: Path, res: tuple[int, int], windows: set[i
         bpy.ops.render.render(write_still=True)
         channels = read_exr(tmp)
     finally:
+        for o in own_walls:
+            o.pass_index = 0
         _light_passes(scene, False)
         r.resolution_x, r.resolution_y, c.samples, c.use_denoising, c.use_adaptive_sampling, r.filepath = saved
         if tmp.exists():
@@ -3806,7 +3831,7 @@ def meter_camera(scene, cam, out_dir: Path, res: tuple[int, int], windows: set[i
         if walls:                                          # fix round after P6a: the light on the walls
             wall_z = None if normal is None else normal[..., 2]
     stats = meter_stats(direct + indirect, albedo, index, depth, windows, normal_z=normal_z, haze_indices=haze,
-                        wall_normal_z=wall_z)
+                        wall_normal_z=wall_z, building_indices=(BUILDING_METER_INDEX,) if own_walls else ())
     stats.update(resolution=[w, h], samples=METER_SAMPLES, seconds=round(time.time() - t0, 3))
     return stats
 
