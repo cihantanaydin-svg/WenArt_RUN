@@ -121,18 +121,29 @@ def _open_air(building: dict, lid: str) -> list:
     return out
 
 
-def _roof_cover(building: dict, lid: str):
-    """The outline of the building's roof when it is a roof over level ``lid`` and not a flat one (S8, 14 Dec 2026:
-    the floor under a vault is covered by the vault, its open terraces are the roof's cut-outs and not in the
-    outline), else None."""
+def _roof_cover(building: dict, lid: str, shapes: Optional[dict] = None):
+    """The cover of a roof over level ``lid`` that is not a flat one (S8, 14 Dec 2026: the floor under a vault is covered
+    by the vault; its open terraces are the roof's cut-outs and not in the outline): the drawn or built outline, else (the
+    building JSON holds none, the build derives it) the outlines of the storeys the roof stands on (``footprint_levels``,
+    else its own level) grown by its overhang. None for no roof, a flat one, or a roof over another storey."""
     from shapely.geometry import Polygon
+    from shapely.ops import unary_union
 
     roof = building.get("roof") or {}
-    pts = roof.get("outline") or []
-    if not pts or len(pts) < 3 or roof.get("over_level_id") != lid or str(roof.get("type") or "flat") == "flat":
+    if roof.get("over_level_id") != lid or str(roof.get("type") or "flat") == "flat":
         return None
-    poly = Polygon([tuple(p[:2]) for p in pts])
-    return poly if poly.is_valid else poly.buffer(0)
+    pts = roof.get("outline") or []
+    if len(pts) >= 3:
+        poly = Polygon([tuple(p[:2]) for p in pts])
+        return poly if poly.is_valid else poly.buffer(0)
+    shapes = outlines(building) if shapes is None else shapes
+    parts = [shapes.get(x) for x in (roof.get("footprint_levels") or [lid])]
+    parts = [g for g in parts if g is not None]
+    if not parts:
+        return None
+    ov = roof.get("overhang")
+    ov = ov.get("value") if isinstance(ov, dict) else ov
+    return unary_union(parts).buffer(max(float(ov), 0.0) if isinstance(ov, (int, float)) else 0.5)
 
 
 def doors_into_air(building: dict, shapes: Optional[dict] = None) -> list:
@@ -203,7 +214,7 @@ def slabs_beyond_walls(building: dict, shapes: Optional[dict] = None) -> list:
         exposed = own.union(under).difference(own)
         if air:
             exposed = exposed.difference(unary_union(air))
-        cover = _roof_cover(building, lv["id"])
+        cover = _roof_cover(building, lv["id"], shapes)
         if cover is not None:
             exposed = exposed.difference(cover)              # a built roof (vault, pitched) is a cover, not the sky
         notch = exposed.intersection(hull)

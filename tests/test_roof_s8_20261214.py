@@ -919,3 +919,13 @@ def test_a_reading_stored_before_the_round_states_its_roof_inference_as_an_evide
     assert any("rule and a reason" in p for p in K.check_roof_decision({"type": "flat", "inferred": True}))
     bare = {"type": "flat", "inferred": True, "evidence": [{"method": "vector", "rule": "title_keyword"}]}
     assert any("rule and a reason" in p for p in K.check_roof_decision(bare))   # a drawn evidence is no inference
+
+
+def test_rc17_roof_without_a_stored_outline_covers_by_the_storeys_it_stands_on():
+    from wenart.reading_check import structure as ST
+    from tests.test_structure_rules_20261120 import _tower
+    b = _tower(notch=True)
+    b["roof"] = {"type": "vault", "over_level_id": "L2", "overhang": {"value": 0.5}, "footprint_levels": ["L2", "L1"]}
+    assert ST.slabs_beyond_walls(b) == []                                      # the building JSON holds no outline
+    b["roof"]["footprint_levels"] = ["L2"]
+    assert len(ST.slabs_beyond_walls(b)) == 1                                  # the notch is outside that storey's walls
