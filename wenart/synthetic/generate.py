@@ -62,6 +62,7 @@ import yaml
 
 from wenart import building as B
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.style.photos import PHOTO_DIR
 from wenart.synthetic import blocks
 from shapely.geometry import Point as ShapelyPoint, Polygon
@@ -492,7 +493,7 @@ def build_cad_truth(project: CadProject, record: PageRecord, *, document: str, f
         building["warnings"].append(f"level title missing: assumed L0 {ASSUMED_LEVEL_LABEL}")
 
     # Walls (exterior = touching the outer face).
-    outer = Polygon(canonical_ring(unary_union(wall_polys).exterior.coords))
+    outer = Polygon(canonical_ring(RB.largest_polygon(unary_union(wall_polys)).exterior.coords))   # D2: a union of walls that do not touch is several polygons
     hatch = record.entities[ids["walls"][0]]
     for wall, wid, poly in zip(plan.walls, ids["walls"], wall_polys):
         assert wall.exterior == (poly.exterior.distance(outer.exterior) < 1e-6 and
