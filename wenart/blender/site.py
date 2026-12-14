@@ -8241,11 +8241,24 @@ def neighbour_slot_looks(h: dict) -> dict:
             "door": h.get("door") or h["window"], "chimney": h.get("chimney_look") or h["facade"]}
 
 
+def neighbour_hidden_rays(houses: Sequence[dict]) -> list:
+    """The ray kinds the neighbouring houses' object is hidden from (pure; review 2 of round L6, N5): the union, in order, of
+    the ``hidden_rays`` every house record carries (the list of the cfg ``neighbour_houses`` was given, so a test or an
+    override that passes its own list is the one applied); the module's ``NEIGHBOUR_HOUSES["hidden_rays"]`` when no house
+    carries one."""
+    out: list = []
+    for h in houses:
+        for r in h.get("hidden_rays") or []:
+            if r not in out:
+                out.append(r)
+    return out or list(NEIGHBOUR_HOUSES["hidden_rays"])
+
+
 def build_neighbour_houses(houses: Sequence[dict], collection, make_material, entry, glass=None) -> dict:
     """The neighbouring houses of ``neighbour_houses`` (bpy; 2 Nov 2026, the comment above ``NEIGHBOUR_HOUSES``): one
     mesh object ``neighbour_houses`` (kind ``site_decor``, ``site_part`` ``neighbour_house``) of every house's
     ``neighbour_house_parts``, one material per look (``neighbour_house_looks`` through ``make_material``), hidden from
-    ``hidden_rays`` of ``NEIGHBOUR_HOUSES`` (the haze volume only: the houses cast shadows and take diffuse light; the far
+    ``neighbour_hidden_rays`` (the houses' own ``hidden_rays``, by default those of ``NEIGHBOUR_HOUSES``: the haze volume only: the houses cast shadows and take diffuse light; the far
     horizon trees keep ``CONTEXT_HIDDEN_RAYS``). Looks round L6: ``glass`` (the build's glass
     material, as ``build_site`` gets it) is the material of the panes; without it the panes take the window look (a dark
     pane, as before). Returns the site record ``{"built", "houses", "faces", "hidden_rays", "looks", "inferred", "context",
@@ -8286,7 +8299,7 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
                                     wenart_id=NEIGHBOUR_HOUSES_NAME, kind="site_decor", status="assumed",
                                     materials=mats, face_material_indices=slots)
         hidden = []
-        for attr in NEIGHBOUR_HOUSES["hidden_rays"]:
+        for attr in neighbour_hidden_rays(houses):
             if hasattr(ob, attr):
                 setattr(ob, attr, False)
                 hidden.append(attr)

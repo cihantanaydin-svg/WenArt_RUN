@@ -321,3 +321,34 @@ def test_the_plinth_is_four_strips_outside_the_walls_and_no_face_lies_in_the_doo
     door = [op for op in S.neighbour_house_openings(h) if op["kind"] == "door"][0]
     floors = [face for face, slot in zip(f, slots) if all(abs(v[i][2] - door["z0"]) < 1e-9 for i in face) and slot == "facade"]
     assert floors == []                                 # the door's reveal floor is the plinth look, nothing coplanar of another look
+
+
+def test_the_object_is_hidden_from_the_rays_the_house_records_carry_not_from_a_second_list(monkeypatch):
+    """Review 2 of round L6 (N5): ``build_neighbour_houses`` hid ``NEIGHBOUR_HOUSES["hidden_rays"]`` while each house record
+    carried the list of the cfg it was made with; the record and the object could differ. Now the object is hidden from the
+    union of the records' lists (the module's list when no house carries one), and the build record lists what was hidden."""
+    import sys
+    import types
+
+    cfg = dict(S.NEIGHBOUR_HOUSES, hidden_rays=["visible_volume_scatter", "visible_glossy"])
+    houses = S.neighbour_houses(_neighbours(), FLAT, keep_out=[PLOT, OURS], own_storeys=4, cfg=cfg)["houses"]
+    assert houses and all(h["hidden_rays"] == ["visible_volume_scatter", "visible_glossy"] for h in houses)
+    assert S.neighbour_hidden_rays(houses) == ["visible_volume_scatter", "visible_glossy"]
+    assert S.neighbour_hidden_rays([dict(houses[0], hidden_rays=["visible_glossy"]), dict(houses[0])]) == \
+        ["visible_glossy", "visible_volume_scatter"]
+    assert S.neighbour_hidden_rays([{"id": "x"}]) == list(S.NEIGHBOUR_HOUSES["hidden_rays"])
+
+    class Ob(dict):
+        visible_volume_scatter = True
+        visible_glossy = True
+        visible_shadow = True
+        name = S.NEIGHBOUR_HOUSES_NAME
+
+    stub = types.SimpleNamespace(new_mesh_object=lambda *a, **k: Ob())
+    monkeypatch.setitem(sys.modules, "wenart.blender.common", stub)
+    import wenart.blender as pkg
+    monkeypatch.setattr(pkg, "common", stub, raising=False)
+    looks = S.neighbour_house_looks(houses)
+    rec = S.build_neighbour_houses(houses, None, lambda look: look, lambda *a, **k: None, glass=object())
+    assert rec["built"], rec.get("error")
+    assert rec["hidden_rays"] == ["visible_volume_scatter", "visible_glossy"] and looks
