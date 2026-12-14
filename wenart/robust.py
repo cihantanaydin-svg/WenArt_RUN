@@ -249,7 +249,7 @@ def _classify(parts: list, keep: Optional[Callable], sliver_m2: Optional[float],
                   f"{detail}; {note})")
     return {"kind": kind, "level": level, "suspect": level == "split", "parts_m2": areas,
             "dropped_m2": round(dropped_gone if kept else dropped, 4), "dropped_share": round(share, 4),
-            "dropped_parts": sizes, "kept_m2": round(best.area, 4), "kept_rings": [_ring(g) for g in kept],
+            "dropped_parts": sizes, "dropped_rings": [_ring(g) for g in seen], "kept_m2": round(best.area, 4), "kept_rings": [_ring(g) for g in kept],
             "kept_parts_m2": [round(g.area, 4) for g in kept], "reason": reason}
 
 
@@ -288,6 +288,8 @@ def _merge(a: Optional[dict], b: Optional[dict]) -> Optional[dict]:
     out["dropped_m2"] = round(a["dropped_m2"] + b["dropped_m2"], 4)
     out["kept_rings"] = list(a.get("kept_rings") or []) + list(b.get("kept_rings") or [])
     out["kept_parts_m2"] = list(a.get("kept_parts_m2") or []) + list(b.get("kept_parts_m2") or [])
+    out["dropped_parts"] = list(a.get("dropped_parts") or []) + list(b.get("dropped_parts") or [])
+    out["dropped_rings"] = list(a.get("dropped_rings") or []) + list(b.get("dropped_rings") or [])
     out["suspect"] = bool(out["kept_rings"])
     out["level"] = "split" if out["suspect"] else ("part" if out["dropped_m2"] >= outline_params()["outline_drop_sliver_m2"] else "sliver")
     out["reason"] = f"{a['reason']}; then {b['reason']}"
@@ -418,12 +420,14 @@ def _second_room(building: dict, room: dict, ring: list, area: float, record: di
 
 
 LINK_LISTS = ("furniture", "decor", "symbols", "furniture_texts", "chimney_texts", "zone_labels", "level_marks",
-              "needs_review", "decor_dropped")        # the lists whose records name a room (``room_id``) and stand at a place
+              "needs_review", "decor_dropped", "walls")        # the lists whose records name a room and stand at a place
+LINK_FIELD = {"walls": "guard_of"}                    # the field that names the room: ``room_id``, but a guard wall's ``guard_of``
 DOOR_REACH_M = 0.3                                    # a door belongs to the part its centre lies in or touches within this
+RULE_MOVED = "d2_outline_split_move"
 
 
 def _place(rec: dict):
-    """The point a record stands at (a piece's footprint centre, a centre, a text's place) or None."""
+    """The point a record stands at (a piece's footprint centre, a centre, a text's place, a wall's middle) or None."""
     for src in (rec.get("footprint"), rec):
         if not isinstance(src, dict):
             continue
@@ -431,10 +435,13 @@ def _place(rec: dict):
             v = src.get(key)
             if isinstance(v, (list, tuple)) and len(v) >= 2 and all(isinstance(x, (int, float)) for x in v[:2]):
                 return float(v[0]), float(v[1])
+    a, b = rec.get("start"), rec.get("end")
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)) and len(a) >= 2 and len(b) >= 2:
+        try:
+            return (float(a[0]) + float(b[0])) / 2.0, (float(a[1]) + float(b[1])) / 2.0
+        except (TypeError, ValueError):
+            return None
     return None
-
-
-RULE_MOVED = "d2_outline_split_move"
 
 
 def _label_moved(rec: dict, field: str, old: str, new_id: str) -> None:
@@ -456,35 +463,44 @@ def _label_moved(rec: dict, field: str, old: str, new_id: str) -> None:
         label["changed"].setdefault(field, old)
 
 
+def _door_in(op: dict, part, main):
+    """Does the door open into ``part`` (its centre in or within ``DOOR_REACH_M`` of it, nearer it than ``main``)?"""
+    from shapely.geometry import Point
+
+    if not op.get("center"):
+        return False
+    pt = Point(float(op["center"][0]), float(op["center"][1]))
+    dp, dm = part.distance(pt), main.distance(pt)
+    return dp <= DOOR_REACH_M and dp + 1e-9 < dm
+
+
 def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
-    """What a split moves with the part (round D2, review pass 2): the records of the lists in ``LINK_LISTS`` whose place
-    lies in the part (not in the room that stays) get the new room's id (``drawn_room_id`` kept: ``keep_drawn``), the doors
-    whose centre lies in or touches the part (and is nearer it than the room that stays) open into the new room
-    (``swing_side``), each moved record is labelled ``adjusted_by_ai`` with the reason (``_label_moved``), and ``has_documented_furniture`` of both rooms is computed from the furniture each now holds."""
+    """What a split moves with the part (round D2, review passes 2 and 3): the records of the lists in ``LINK_LISTS`` whose
+    place lies in the part (not in the room that stays) get the new room's id (``room_id``; a guard wall's ``guard_of``) and
+    their own ``adjusted_by_ai`` label with the reason (the drawn value kept: ``keep_drawn``), the doors whose centre lies
+    in or touches the part (and is nearer it than the room that stays) open into the new room (``swing_side``, labelled
+    the same), and ``has_documented_furniture`` of both rooms is computed from the furniture each now holds."""
     from shapely.geometry import Point
 
     from wenart.drawn import keep_drawn
 
     moved: dict = {}
     for key in LINK_LISTS:
+        field = LINK_FIELD.get(key, "room_id")
         for rec in building.get(key) or []:
-            if not isinstance(rec, dict) or rec.get("room_id") != room["id"]:
+            if not isinstance(rec, dict) or rec.get(field) != room["id"]:
                 continue
             at = _place(rec)
             if at is None:
                 continue
             pt = Point(at)
             if part.contains(pt) and not main.contains(pt):
-                keep_drawn(rec, "room_id", room["id"])
-                rec["room_id"] = new["id"]
-                _label_moved(rec, "room_id", room["id"], new["id"])
+                keep_drawn(rec, field, room["id"])
+                rec[field] = new["id"]
+                _label_moved(rec, field, room["id"], new["id"])
                 moved.setdefault(key, []).append(rec.get("id"))
     for op in building.get("openings") or []:
-        if not isinstance(op, dict) or op.get("swing_side") != room["id"] or not op.get("center"):
-            continue
-        pt = Point(float(op["center"][0]), float(op["center"][1]))
-        dp, dm = part.distance(pt), main.distance(pt)
-        if dp <= DOOR_REACH_M and dp + 1e-9 < dm:
+        if isinstance(op, dict) and op.get("swing_side") == room["id"] and _door_in(op, part, main):
             keep_drawn(op, "swing_side", room["id"])
             op["swing_side"] = new["id"]
             _label_moved(op, "swing_side", room["id"], new["id"])
@@ -494,6 +510,41 @@ def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
     if room.get("has_documented_furniture") and not any(f.get("room_id") == room["id"] for f in furn):
         room["has_documented_furniture"] = False
     return moved
+
+
+def _in_dropped_part(building: dict, room: dict, main, rings: list) -> dict:
+    """The records of the room that stand in a part that was dropped (and not in the room that stays): they keep the room
+    (nothing is moved to a part that is no room) and are listed, so the reduction does not leave them silent
+    (``{list: [ids]}``; a door by its centre, the others by their place)."""
+    from shapely.geometry import Point, Polygon
+
+    parts = [Polygon(r) for r in rings if len(r) >= 3]
+    found: dict = {}
+    for part in parts:
+        if part.is_empty:
+            continue
+        for key in LINK_LISTS:
+            field = LINK_FIELD.get(key, "room_id")
+            for rec in building.get(key) or []:
+                if not isinstance(rec, dict) or rec.get(field) != room["id"]:
+                    continue
+                at = _place(rec)
+                if at is not None and part.contains(Point(at)) and not main.contains(Point(at)):
+                    found.setdefault(key, []).append(rec.get("id"))
+        for op in building.get("openings") or []:
+            if isinstance(op, dict) and op.get("swing_side") == room["id"] and _door_in(op, part, main):
+                found.setdefault("openings", []).append(op.get("id"))
+    return {k: list(dict.fromkeys(v)) for k, v in found.items()}
+
+
+def stranded_text(record: dict) -> str:
+    """The records of a reduction that stand in a part that was dropped, as text for the report and the reading check's
+    finding ("" when none): ``furniture f1, f2; openings d3``."""
+    found = record.get("in_dropped_part") if isinstance(record, dict) else None
+    if not found:
+        return ""
+    return "records standing in the dropped part (they keep the room, outside its outline): " + "; ".join(
+        f"{k} {', '.join(str(i) for i in ids)}" for k, ids in found.items())
 
 
 def reduce_room(building: dict, room: dict, geom, where: str, keep: Optional[Callable] = None,
@@ -535,6 +586,10 @@ def reduce_room(building: dict, room: dict, geom, where: str, keep: Optional[Cal
         building["outline_reductions"].append(dict(rec, room_id=new["id"], level_id=new.get("level_id"), where=where,
                                                     part_of=room.get("id")))
         _log_reduction(new["id"], rec, where, building)
+    stranded = _in_dropped_part(building, room, Polygon(ring), rec.get("dropped_rings") or [])
+    if stranded:
+        entry["in_dropped_part"] = stranded
+        room["outline_reduced"]["in_dropped_part"] = stranded
     if added:
         entry["second_rooms"] = added
         room["outline_reduced"]["second_rooms"] = added

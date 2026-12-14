@@ -3382,6 +3382,7 @@ def _reading_section(b: dict, build: Optional[ProjectBuild] = None) -> list[str]
     """Milestone 12 (track R, docs/milestone12.md §4.1): what the reading step did: the symbols moved out of the
     furniture (by kind, each with its reason and crop), the pieces left for a person (needs review), the misread fixed
     equipment it adjusted, the open-kitchen zones and the counts of its context rules."""
+    from wenart import robust as RB
     symbols = b.get("symbols") or []
     review = b.get("needs_review") or []
     adjusted = [f for f in b["furniture"] if (f.get("adjusted_by_ai") or {}).get("rule") == "reading.fixed_equipment"]
@@ -3432,7 +3433,7 @@ def _reading_section(b: dict, build: Optional[ProjectBuild] = None) -> list[str]
             lines.append(f"| {x.get('room_id') or '-'} | {x.get('level_id') or '-'} | {x.get('where') or '-'} | "
                          f"{x.get('level') or '-'} | {x.get('dropped_m2', 0):.4f} | {100 * (x.get('dropped_share') or 0):.1f} % | "
                          f"{', '.join(x.get('second_rooms') or []) or ('(this is the part)' if x.get('part_of') else '-')} | "
-                         f"{_cell(x.get('reason') or '')} |")
+                         f"{_cell((x.get('reason') or '') + ('; ' + RB.stranded_text(x) if x.get('in_dropped_part') else ''))} |")
     if zones:
         lines += ["", "Open-kitchen zones:", "", "| Room | Zone | Pieces |", "|---|---|---|"]
         for rid, z in zones:

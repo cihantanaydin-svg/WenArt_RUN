@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Optional
 
 from wenart.levels.rules import BUILTIN_PARAMS as _LEVEL_RULES      # round R7 (cause 4): the wall-partner numbers have one source
+from wenart import robust as _RB                                        # round D2 (14 Dec 2026): the reduction records
 
 STACK_TOL_M = 0.05
 STACK_CRITICAL_M = 0.30
@@ -142,7 +143,8 @@ def outline_reduction_findings(building: dict) -> list:
                                 f"room {x.get('room_id')} was read as one outline of several parts "
                                 f"({', '.join(f'{a:.2f}' for a in x.get('parts_m2') or [])} m2): the largest part stays the "
                                 f"room, the other part(s) are kept as {second or 'a second room'} labelled inferred "
-                                f"({x.get('where')}); two rooms read as one? (a reading to review)",
+                                f"({x.get('where')}); two rooms read as one? (a reading to review)"
+                                + (f"; {_RB.stranded_text(x)}" if x.get("in_dropped_part") else ""),
                                 claim="outline_split",         # what the finding is (its kind: packet identity, ``reading_agent.draft``)
                                 element_ids=[x.get("room_id")] + list(x.get("second_rooms") or [])))
         elif x.get("level") == "part":
@@ -151,7 +153,8 @@ def outline_reduction_findings(building: dict) -> list:
                                 f"room {x.get('room_id')}: a part of {x.get('dropped_m2', 0):.2f} m2 "
                                 f"({100 * (x.get('dropped_share') or 0):.1f} % of its outline"
                                 f"{'; ' + sizes if sizes else ''}) was dropped to keep one polygon, it is no room "
-                                f"({x.get('where')})", claim="outline_part_dropped", element_ids=[x.get("room_id")]))
+                                f"({x.get('where')})" + (f"; {_RB.stranded_text(x)}" if x.get("in_dropped_part") else ""),
+                                claim="outline_part_dropped", element_ids=[x.get("room_id")]))
     return out
 
 
