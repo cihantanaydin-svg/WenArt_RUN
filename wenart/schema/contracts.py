@@ -1899,3 +1899,40 @@ def check_exterior_sun(rec) -> list:
         if rec.get(key) is not None and not _num(rec[key]):
             out.append(f"exterior_sun: {key} is not a number")
     return out
+
+
+# ---------------------------------------------------------------------------------------------------- polish gate region
+STRUCTURE_REGION_MODES = ("walls_and_openings", "whole_image")
+
+
+def check_structure_region(rec, where: str = "structure_region") -> list:
+    """The ``structure_region`` entry of a gate comparison's metrics (round P1, 14 Dec 2026, phase 3: the gate compares the
+    walls and openings only; ``wenart.gate.region.restrict`` writes it, ``Gate.compare`` adds ``compared``). Consumers:
+    ``Gate.thresholds_for`` (``mode`` picks the limits a stored record is decided with), ``wenart.polish.runner`` (the
+    manifest and the report name the region share and what was compared), ``wenart.polish.sheets`` (the A/B sheet's caption).
+    A ``whole_image`` record needs the ``reason`` (the fallback is never silent)."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    mode = rec.get("mode")
+    if mode not in STRUCTURE_REGION_MODES:
+        out.append(f"{where}: mode {mode!r} is none of {', '.join(STRUCTURE_REGION_MODES)}")
+    if mode == "whole_image" and not _text(rec.get("reason")):
+        out.append(f"{where}: a whole_image record needs a reason (text), got {rec.get('reason')!r}")
+    for key in ("image_px", "region_px", "walls_px", "openings_px", "valid_px"):
+        if not _num(rec.get(key)) or rec[key] < 0:
+            out.append(f"{where}: {key} is not a count, got {rec.get(key)!r}")
+    share = rec.get("region_share")
+    if not _num(share) or not 0.0 <= share <= 1.0:
+        out.append(f"{where}: region_share is not a share in 0..1, got {share!r}")
+    if not isinstance(rec.get("kinds"), list) or not rec.get("kinds"):
+        out.append(f"{where}: kinds is not a non-empty list")
+    comp = rec.get("compared")
+    if comp is not None:
+        if not isinstance(comp, dict):
+            out.append(f"{where}: compared is not a record")
+        else:
+            for check in ("edges", "added_lines", "depth", "masks", "colour", "neutral", "features"):
+                if not isinstance(comp.get(check), list):
+                    out.append(f"{where}: compared.{check} is not a list of region ids")
+    return out
