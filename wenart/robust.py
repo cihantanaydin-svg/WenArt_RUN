@@ -381,6 +381,61 @@ def _second_room(building: dict, room: dict, ring: list, area: float, record: di
     return new
 
 
+LINK_LISTS = ("furniture", "decor", "symbols", "furniture_texts", "chimney_texts", "zone_labels", "level_marks",
+              "needs_review", "decor_dropped")        # the lists whose records name a room (``room_id``) and stand at a place
+DOOR_REACH_M = 0.3                                    # a door belongs to the part its centre lies in or touches within this
+
+
+def _place(rec: dict):
+    """The point a record stands at (a piece's footprint centre, a centre, a text's place) or None."""
+    for src in (rec.get("footprint"), rec):
+        if not isinstance(src, dict):
+            continue
+        for key in ("center", "at", "pos", "position", "anchor"):
+            v = src.get(key)
+            if isinstance(v, (list, tuple)) and len(v) >= 2 and all(isinstance(x, (int, float)) for x in v[:2]):
+                return float(v[0]), float(v[1])
+    return None
+
+
+def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
+    """What a split moves with the part (round D2, review pass 2): the records of the lists in ``LINK_LISTS`` whose place
+    lies in the part (not in the room that stays) get the new room's id (``drawn_room_id`` kept: ``keep_drawn``), the doors
+    whose centre lies in or touches the part (and is nearer it than the room that stays) open into the new room
+    (``swing_side``), and ``has_documented_furniture`` of both rooms is computed from the furniture each now holds."""
+    from shapely.geometry import Point
+
+    from wenart.drawn import keep_drawn
+
+    moved: dict = {}
+    for key in LINK_LISTS:
+        for rec in building.get(key) or []:
+            if not isinstance(rec, dict) or rec.get("room_id") != room["id"]:
+                continue
+            at = _place(rec)
+            if at is None:
+                continue
+            pt = Point(at)
+            if part.contains(pt) and not main.contains(pt):
+                keep_drawn(rec, "room_id", room["id"])
+                rec["room_id"] = new["id"]
+                moved.setdefault(key, []).append(rec.get("id"))
+    for op in building.get("openings") or []:
+        if not isinstance(op, dict) or op.get("swing_side") != room["id"] or not op.get("center"):
+            continue
+        pt = Point(float(op["center"][0]), float(op["center"][1]))
+        dp, dm = part.distance(pt), main.distance(pt)
+        if dp <= DOOR_REACH_M and dp + 1e-9 < dm:
+            keep_drawn(op, "swing_side", room["id"])
+            op["swing_side"] = new["id"]
+            moved.setdefault("openings", []).append(op.get("id"))
+    furn = building.get("furniture") or []
+    new["has_documented_furniture"] = any(f.get("room_id") == new["id"] for f in furn)
+    if room.get("has_documented_furniture") and not any(f.get("room_id") == room["id"] for f in furn):
+        room["has_documented_furniture"] = False
+    return moved
+
+
 def reduce_room(building: dict, room: dict, geom, where: str, keep: Optional[Callable] = None,
                 digits: int = 4) -> Optional[dict]:
     """The one reduction of a room to one valid polygon: ``geom`` (the room's new outline, a Polygon, a MultiPolygon or
@@ -413,6 +468,10 @@ def reduce_room(building: dict, room: dict, geom, where: str, keep: Optional[Cal
         new = _second_room(building, room, part_ring, part_area, rec, where)
         building.setdefault("rooms", []).append(new)
         added.append(new["id"])
+        moved = _move_links(building, room, new, Polygon(ring), Polygon(part_ring))
+        if moved:
+            entry.setdefault("moved", {})[new["id"]] = moved
+            new["outline_reduced"]["moved_here"] = moved
         building["outline_reductions"].append(dict(rec, room_id=new["id"], level_id=new.get("level_id"), where=where,
                                                     part_of=room.get("id")))
         _log_reduction(new["id"], rec, where, building)
