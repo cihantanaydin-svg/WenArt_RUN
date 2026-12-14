@@ -31,6 +31,7 @@ off the error is raised as before).
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable, Optional
 
 GRID_M = 1e-6                    # the snap grid in building metres (a micrometre: far below any drawn size)
@@ -98,7 +99,8 @@ def run_stage(stage: str, fn: Callable, record: dict, warnings: list, default=No
 # --------------------------------------------------------------------------
 
 # The thresholds are defaults.yaml ``room_outline:`` (a copy is BUILTIN here, Blender has no PyYAML;
-# tests/test_d2_review1a_20261214.py pins the two). ``drop_suspect_share``: a dropped part larger than this share of the
+# tests/test_d2_review1a_20261214.py pins the two; ``outline_params()`` reads the BUILTIN, then the yaml block where PyYAML and
+# the file are there, the pattern of ``ingest.storey_labels.params``; the module constants below are the BUILTIN values). ``drop_suspect_share``: a dropped part larger than this share of the
 # whole outline may be a second room read as one; ``outline_part_min_m2`` (= ``ingest.ground_floor.ROOM_MIN_M2``, pinned)
 # and ``outline_part_min_width_m`` (a passable width: twice the largest inscribed disc): a part is a room only when it has
 # both (one rule, ``keep_part``, for the ground-floor cut and the reading's net; lesson UL850: the share is the second
@@ -109,10 +111,42 @@ def run_stage(stage: str, fn: Callable, record: dict, warnings: list, default=No
 OUTLINE = {"drop_suspect_share": 0.10, "outline_drop_sliver_m2": 0.05, "outline_part_min_m2": 1.0,
            "outline_part_min_width_m": 0.9}
 OUTLINE_NOISE_M2 = 1e-6
+DEFAULTS_PATH = Path(__file__).resolve().parent / "defaults.yaml"
 OUTLINE_DROP_SUSPECT = OUTLINE["drop_suspect_share"]
 OUTLINE_DROP_SLIVER_M2 = OUTLINE["outline_drop_sliver_m2"]
 OUTLINE_PART_MIN_M2 = OUTLINE["outline_part_min_m2"]
 OUTLINE_PART_MIN_WIDTH_M = OUTLINE["outline_part_min_width_m"]
+
+
+def _yaml_block(path: str, mtime: int, _cache: dict = {}) -> dict:
+    key = (path, mtime)
+    if key not in _cache:
+        _cache.clear()
+        try:
+            import yaml
+
+            with open(path, encoding="utf-8") as fh:
+                data = yaml.safe_load(fh) or {}
+            _cache[key] = dict(data.get("room_outline") or {})
+        except Exception:                    # no PyYAML (Blender), no file, a broken file: the BUILTIN stays
+            _cache[key] = {}
+    return _cache[key]
+
+
+def outline_params() -> dict:
+    """The thresholds of the room-outline reduction: ``OUTLINE`` (BUILTIN) over defaults.yaml's ``room_outline:`` block where
+    PyYAML and the file are there (Blender has no PyYAML: the BUILTIN stays). Read again when the file changes."""
+    out = dict(OUTLINE)
+    try:
+        block = _yaml_block(str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns)
+    except OSError:
+        return out
+    for k, v in block.items():
+        if k in out and isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = float(v)
+    return out
+
+
 RULE_REDUCED = "d2_outline_largest_part"
 RULE_SPLIT = "d2_outline_split"
 
@@ -170,9 +204,10 @@ def keep_part(share: Optional[float] = None) -> Callable:
     ``OUTLINE_PART_MIN_M2`` and ``OUTLINE_PART_MIN_WIDTH_M`` (``part_width``) and, when ``share`` is not 0, is larger than
     ``share`` (default ``OUTLINE_DROP_SUSPECT``) of the whole outline. The cut passes ``share=0``: a footprint line
     through a room leaves rooms, whatever their share."""
-    share = OUTLINE_DROP_SUSPECT if share is None else share
-    return lambda part, total: (part.area >= OUTLINE_PART_MIN_M2 and part.area > share * total
-                                and part_width(part) >= OUTLINE_PART_MIN_WIDTH_M)
+    P = outline_params()
+    share = P["drop_suspect_share"] if share is None else share
+    return lambda part, total: (part.area >= P["outline_part_min_m2"] and part.area > share * total
+                                and part_width(part) >= P["outline_part_min_width_m"])
 
 
 def _ring(part, digits: int = 4) -> list:
@@ -181,7 +216,8 @@ def _ring(part, digits: int = 4) -> list:
 
 def _classify(parts: list, keep: Optional[Callable], sliver_m2: Optional[float], kind: str) -> dict:
     """The record of a reduction to ``parts[0]`` (parts sorted largest first)."""
-    sliver_m2 = OUTLINE_DROP_SLIVER_M2 if sliver_m2 is None else sliver_m2
+    P = outline_params()
+    sliver_m2 = P["outline_drop_sliver_m2"] if sliver_m2 is None else sliver_m2
     keep = keep or keep_part()
     best, rest = parts[0], parts[1:]
     dropped = sum(g.area for g in rest)
@@ -196,7 +232,7 @@ def _classify(parts: list, keep: Optional[Callable], sliver_m2: Optional[float],
     seen = [g for g in gone if g.area >= sliver_m2]
     sizes = [{"area_m2": round(g.area, 4), "width_m": round(part_width(g), 3)} for g in seen]
     detail = "; ".join(f"{x['area_m2']:.2f} m2, {x['width_m']:.2f} m wide" for x in sizes)
-    note = (f"a room part needs {OUTLINE_PART_MIN_M2:g} m2 and {OUTLINE_PART_MIN_WIDTH_M:g} m of width"
+    note = (f"a room part needs {P['outline_part_min_m2']:g} m2 and {P['outline_part_min_width_m']:g} m of width"
             if seen else "")
     if kept:
         level = "split"
@@ -253,7 +289,7 @@ def _merge(a: Optional[dict], b: Optional[dict]) -> Optional[dict]:
     out["kept_rings"] = list(a.get("kept_rings") or []) + list(b.get("kept_rings") or [])
     out["kept_parts_m2"] = list(a.get("kept_parts_m2") or []) + list(b.get("kept_parts_m2") or [])
     out["suspect"] = bool(out["kept_rings"])
-    out["level"] = "split" if out["suspect"] else ("part" if out["dropped_m2"] >= OUTLINE_DROP_SLIVER_M2 else "sliver")
+    out["level"] = "split" if out["suspect"] else ("part" if out["dropped_m2"] >= outline_params()["outline_drop_sliver_m2"] else "sliver")
     out["reason"] = f"{a['reason']}; then {b['reason']}"
     return out
 

@@ -397,7 +397,7 @@ site_note:
   sheet_same_m: 0.5
   reach_m: 15.0
 
-# Round D2 (14 Dec 2026, review passes 1 and 2; a copy is BUILTIN as ``OUTLINE`` in wenart/robust.py; tests/test_d2_review1a_20261214.py
+# Round D2 (14 Dec 2026, review passes 1-3; read by ``robust.outline_params()`` over the BUILTIN ``OUTLINE`` in wenart/robust.py; tests/test_d2_review1a_20261214.py
 # pins the two): a room outline that is not one valid polygon (a self-crossing ring, several parts) is reduced to its largest part.
 # ONE keep rule, ``robust.keep_part``, for the ground-floor cut and the reading's net: a part becomes a room (kept as a second room
 # labelled inferred, a major finding of the reading check) only when it has ``outline_part_min_m2`` (= ``ROOM_MIN_M2`` of
