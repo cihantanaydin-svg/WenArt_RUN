@@ -4435,8 +4435,11 @@ def build_outside_details(building: dict, level: dict, collection, library, look
                 if entry.get("name") == f"{o['id']}_frame":
                     entry["material_outside"] = outside_frame.name
                     entry["outside_source"] = frame_look.get("reason")
-        if runs_from_floor(o, level, above):                  # review pass 2, P2-3: no ledge at the foot of a pane that runs from the floor
+        why = runs_from_floor(o, level, above)
+        if why:                                               # review pass 2, P2-3: no ledge at the foot of a pane that runs from the floor
             counts["sills_left_out"] += 1
+            assumed.append({"object": o["id"], "field": "sill_left_out", "value": None, "reason": f"no outside sill ledge: {why}",   # pass 3, P3-3: one entry, with its reason
+                            "parent": o["id"], "kind": "outside_sill_left_out"})
             continue
         frame_entry = next((e for e in manifest_objects if e.get("name") == f"{o['id']}_frame"), None)
         depth = ((frame_entry or {}).get("window") or {}).get("frame_depth")     # Milestone 10 window_parts

@@ -703,16 +703,46 @@ def test_a_pane_that_runs_from_the_floor_has_no_outside_ledge():
     assert SH.runs_from_floor({"type": "window", "id": "e", "sill_height": 0.3, "height": 1.2}, lv, False) is None
 
 
-def test_a_ledge_that_is_kept_is_labelled_inferred_with_its_reason():
-    """P2-3: the ledge is not drawn: its manifest entry says ``inferred`` (method and flag) with an evidence entry; the manifest's status words stay as they are."""
-    import pathlib
-    import re
+def test_the_outside_details_name_every_window_left_without_a_ledge_and_label_the_ledges_kept(monkeypatch):
+    """P2-3 / P3-3 (no Blender: ``build_outside_details`` runs with a stub for the mesh objects): a window that runs from the floor gets one ``assumed`` entry
+    with the reason ``runs_from_floor`` gives (and the count); a ledge that is kept is ``inferred`` in the manifest with its evidence."""
+    from types import SimpleNamespace
 
-    src = (pathlib.Path(__file__).resolve().parents[1] / "wenart" / "blender" / "shell.py").read_text(encoding="utf-8")
-    body = src[src.index("def build_outside_details("):src.index("rail_mat = look_material")]
-    assert "runs_from_floor(o, level, above)" in body and 'counts["sills_left_out"] += 1' in body                   # Blender-free pin: the build itself runs in Blender
-    entry = body[body.index('"name": ob.name, "wenart_id": o["id"], "kind": "window"'):body.index('"has_geometry": True')]
-    assert '"inferred": True' in entry and '"method": "inferred"' in entry and re.search(r'"evidence": \[\{"file": "wenart.blender.shell", "method": "inferred"', entry)
+    from wenart.blender import common
+    from wenart.blender import shell as SH
+
+    made = []
+
+    def new_mesh_object(name, verts, faces, **kw):
+        made.append(name)
+        return SimpleNamespace(name=name, pass_index=0)
+
+    monkeypatch.setattr(common, "new_mesh_object", new_mesh_object)
+    monkeypatch.setattr(SH, "look_material", lambda library, look: SimpleNamespace(name="stone"))
+    library = SimpleNamespace(textured=lambda m: False, guard_glass=lambda: SimpleNamespace(name="glass"))
+    walls = [{"id": "w1", "level_id": "L0", "start": [0.0, 0.0], "end": [12.0, 0.0], "thickness": 0.2, "height": 2.8},
+             {"id": "w2", "level_id": "L0", "start": [12.0, 0.0], "end": [12.0, 10.0], "thickness": 0.2, "height": 2.8},
+             {"id": "w3", "level_id": "L0", "start": [12.0, 10.0], "end": [0.0, 10.0], "thickness": 0.2, "height": 2.8},
+             {"id": "w4", "level_id": "L0", "start": [0.0, 10.0], "end": [0.0, 0.0], "thickness": 0.2, "height": 2.8}]
+    level = {"id": "L0", "elevation": 0.0, "ceiling_height": 2.8}
+
+    def win(oid, x, **kw):
+        return dict({"id": oid, "type": "window", "level_id": "L0", "wall_id": "w1", "center": [x, 0.0], "width": 1.2, "sill_height": 0.9, "height": 1.2}, **kw)
+
+    openings = [win("a", 1.5), win("b", 3.5, sill_height=0.0, height=2.2), win("c", 5.5, shopfront=True, sill_height=0.0, height=2.5),
+                win("d", 7.5, sill_height=0.16, height=1.8, sill_raised={"ground_z": 0.16}), win("e", 9.5)]
+    building = {"levels": [level], "walls": walls, "openings": openings, "rooms": []}
+    manifest, assumed = [], []
+    counts = SH.build_outside_details(building, level, None, library, {"sill": {}, "railing": {}}, [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)],
+                                      {}, manifest, assumed)
+    assert counts["sills"] == 2 and counts["sills_left_out"] == 3 and made == ["a_sill", "e_sill"]
+    left = {a["parent"]: a for a in assumed if a["kind"] == "outside_sill_left_out"}
+    assert sorted(left) == ["b", "c", "d"] and all(a["object"] == a["parent"] and a["reason"] and "value" in a for a in left.values())
+    assert "runs from the floor" in left["b"]["reason"] and "shopfront" in left["c"]["reason"] and "the ground outside" in left["d"]["reason"]
+    kept = [m for m in manifest if m["name"].endswith("_sill")]
+    assert [m["parent"] for m in kept] == ["a", "e"]
+    assert all(m["inferred"] is True and m["method"] == "inferred" and m["status"] == "assumed" and m["evidence"][0]["method"] == "inferred"
+               and m["evidence"][0]["rule"] == "outside_sill" and m["evidence"][0]["note"] for m in kept)
 
 
 def test_the_fixed_pane_gets_no_handle_and_no_inside_sill():
