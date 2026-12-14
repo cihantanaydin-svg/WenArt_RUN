@@ -283,8 +283,13 @@ roof:
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing seam metal sheet   # a vault's covering when no drawing names one (inferred)
+  curve_apex_snap_m: 0.05          # review 1: the profile's top point is the printed apex mark when it lies within this of it
+  facade_axis_tol_deg: 10.0        # review 1: an elevation's facade is along an axis of the building when its normal is within this of it
+  vault_north_default_deg: 0.0     # review 1: no north drawn: the compass bearing of the plan's +Y (up = north), assumed and listed
+  vault_chord_note_tol_m: 0.05     # review 1: the footprint and the vault's chord differ by more than this: noted (the vault runs on or is cut)
+  language_word_min: 2             # review 1: a language is the drawing's when this many of its room words are in the labels (region of the default roof)
   roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred
-    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay tile}       # the Turkish convention: a hipped tile roof at 30 %
+    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay tile}       # the convention of the language table's code tr (blender/site.LANGUAGE_WORDS): a hipped tile roof at 30 %
     default: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: roof tile}  # a region with no convention of its own
 
 complete:

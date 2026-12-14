@@ -1675,20 +1675,24 @@ def ridge_lines(roof: dict, heights: dict, reference_outline, building_outline=N
 def facade_axis(region, north_deg: Optional[float]) -> Optional[str]:
     """The horizontal axis of an elevation's facade in building coordinates: ``x`` when its facade looks along y, ``y``
     when it looks along x, from the side its title names and the north (None when either is unknown or the facade is
-    skewed by more than ``FACADE_AXIS_TOL_DEG``)."""
+    skewed by more than ``roof.facade_axis_tol_deg``)."""
     side = side_of(region.title["text"] if getattr(region, "title", None) else None)
     n = normal_deg(side, north_deg)
     if n is None:
         return None
     n = n % 180.0
-    if min(n, 180.0 - n) <= FACADE_AXIS_TOL_DEG:
+    tol = _roof_curve_params()["facade_axis_tol_deg"]
+    if min(n, 180.0 - n) <= tol:
         return "y"
-    if abs(n - 90.0) <= FACADE_AXIS_TOL_DEG:
+    if abs(n - 90.0) <= tol:
         return "x"
     return None
 
 
-FACADE_AXIS_TOL_DEG = 10.0
+def _roof_curve_params() -> dict:
+    from wenart.sheets import roof_curve as RC
+
+    return RC.params()
 
 
 def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: list, elevations: list,
@@ -1702,6 +1706,11 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     (listed); else the vault is the roof."""
     from wenart.sheets import roof_curve as RC
 
+    north_assumed = north_deg is None
+    if north_assumed:
+        # review 1 (M3): no north is drawn, so no elevation's compass side gave a facade axis and the curve an elevation draws
+        # could not confirm the span; the plan's up is taken as north (the drawing convention), assumed and listed
+        north_deg = float(RC.params()["vault_north_default_deg"])
     try:
         found = RC.vault_roof(sections, elevations, cut, heights.get("datum"), lambda r: facade_axis(r, north_deg),
                               warnings)
@@ -1737,6 +1746,9 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
         out["assumed"].append("the axis the vault spans (no cut line and no compass-sided elevation: the builder spans "
                               "the shorter side of the roof's footprint)")
     out["assumed"].append("the vault's place along its span (the chord's centre on the footprint's centre)")
+    if north_assumed and any(e.get("facade_axis") for e in vault.get("seen_in") or []):
+        out["assumed"].append("no north is drawn: the plan's up is read as north for the compass sides of the elevations "
+                              "(the facade axis that confirms the vault's span)")
     if cover is not None:
         out["covering"], out["covering_source"] = cover["covering"], cover["source"]
         out["evidence"] += cover["evidence"]

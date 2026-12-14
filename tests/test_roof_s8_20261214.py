@@ -211,7 +211,7 @@ def test_nothing_drawn_gives_the_regions_hipped_roof_labelled_inferred():
     assert tr["inference"]["region"] == "tr" and tr["inference"]["pitch_pct"] == 30.0 and tr["inference"]["rule"] == "f1_roof_cover"
     assert tr["pitches_deg"][0]["value"] == pytest.approx(math.degrees(math.atan(0.3)), abs=0.01)
     assert tr["pitches_deg"][0]["method"] == "assumed" and tr["overhang"]["value"] == 0.5 and tr["overhang"]["method"] == "assumed"
-    assert tr["evidence"][0]["method"] == "inferred" and "Turkish" in tr["note"]
+    assert tr["evidence"][0]["method"] == "inferred" and "Turkish" not in tr["note"] and "(tr)" in tr["note"]
     other = CR.default_roof(_plain_house(("Living", "Bedroom", "Kitchen", "Bath")))
     assert other["type"] == "hip" and other["covering"] == "roof tile" and other["inference"]["region"] == "default"
 
@@ -474,3 +474,34 @@ def test_the_cutout_and_end_wall_thresholds_are_pinned_to_the_yaml():
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
     for key, value in R.VAULT_BUILTIN.items():
         assert block[key] == value, key
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: M1, M2, M3
+def test_the_attic_words_come_from_the_shared_level_table_and_no_word_list_of_their_own():
+    assert not hasattr(RC, "ATTIC_WORD_RE")
+    reg = section()
+    for i, text in enumerate(["ÇATI KATI", "ATTIC", "DACHGESCHOSS", "ÇATI ARASI", "ÇATI EĞİMİ TONOZ", "SALON"]):
+        reg.texts.append(Txt(id=f"TEXT:W{i}", text=text, box=(0, 0, 10, 10), height=5.0))
+    words = [w["text"] for w in RC.attic_words(reg)]
+    assert words == ["ÇATI KATI", "ATTIC", "DACHGESCHOSS", "ÇATI ARASI", "ÇATI EĞİMİ TONOZ"]
+    src = (ROOT / "wenart" / "sheets" / "roof_curve.py").read_text(encoding="utf-8")
+    assert "TONOZ" not in src.replace("'ÇATI EĞİMİ TONOZ'", "") and "Turkish" not in src
+
+
+def test_the_reasons_of_the_default_roof_name_the_drawing_language_not_a_nation():
+    from wenart.blender.complete import roofs as CR
+
+    rec = CR.default_roof(_plain_house(("Salon", "Yatak Odasi", "Mutfak", "Banyo")))
+    assert "Turkish" not in rec["note"] and "Turkish" not in CR.__doc__.replace("Turkish convention", "")
+
+
+def test_no_north_drawn_reads_the_plans_up_as_north_for_the_facade_axis_and_lists_it():
+    from wenart.sheets import exterior as EX
+
+    sec, elev = section(), section(region_id="r2")
+    elev.title = {"text": "KUZEY   CEPHESİ  Ö: 1/50"}
+    assert EX.facade_axis(elev, None) is None and EX.facade_axis(elev, 0.0) == "x"
+    out = EX.vault_decision(None, None, [sec], [elev], {"axis": "x", "flipped": None},
+                            {"datum": {"relative": None, "value": None}, "roof": {}}, None, None, [], lambda *a: None, None)
+    assert [e["facade_axis"] for e in out["vault"]["seen_in"] if e["role"] == "elevation"] == ["x"]
+    assert any("no north is drawn" in a for a in out["assumed"])

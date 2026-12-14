@@ -1568,6 +1568,7 @@ VAULT_BUILTIN = {
     "vault_end_wall_t_m": 0.20,       # the closed ends of a vault (in the facade's look) are this thick
     "vault_end_wall_min_h_m": 0.50,   # an edge of the outline whose underside stands this much over the storey's floor or less gets no end wall
     "vault_end_wall_step_m": 0.25,    # the end wall follows the curve at this pitch along the edge
+    "vault_chord_note_tol_m": 0.05,   # the footprint and the vault's chord differ by more than this: noted
 }
 
 
@@ -1785,10 +1786,11 @@ def _derive_vault(roof: dict, building: dict) -> dict:
     s_vals = [x * axis[0] + y * axis[1] for x, y in full_outline]
     ext = (min(s_vals) - cs, max(s_vals) - cs)
     chord = (prof[0][0], prof[-1][0])
-    if ext[0] < chord[0] - 0.05 or ext[1] > chord[1] + 0.05:
+    tol_c = prm["vault_chord_note_tol_m"]
+    if ext[0] < chord[0] - tol_c or ext[1] > chord[1] + tol_c:
         notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) reaches beyond the "
                      f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the end segments run on")
-    elif ext[0] > chord[0] + 0.05 or ext[1] < chord[1] - 0.05:
+    elif ext[0] > chord[0] + tol_c or ext[1] < chord[1] - tol_c:
         notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) is narrower than the "
                      f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the vault is cut at the outline")
     top = max((plane_z(eq, x, y) for eq, poly in zip(eqs, _region_polygons(eqs, outline)) for x, y in poly),

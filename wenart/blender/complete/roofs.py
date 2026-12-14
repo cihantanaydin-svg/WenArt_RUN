@@ -2,7 +2,7 @@
 
 A building of several storeys that shows no roof (no roof drawn, none in a section or on a site plan: ``roof: null``) is
 completed with the roof of the region's convention over its top storey (round S8, 14 Dec 2026, ``default_roof``: a pitched
-hipped tile roof at the region's pitch, 30 % and an eaves overhang of 0.5 m for the Turkish convention, ``roof_default_by_region``
+hipped tile roof at the region's pitch, 30 % and an eaves overhang of 0.5 m for the convention of the drawing's language table `tr`, ``roof_default_by_region``
 of ``defaults.yaml``; a flat roof only when the top plan is a terrace with a parapet, a parapet line is drawn on it or the
 brief says ``roof_default: flat``; never a silent flat lid), its height, outline and thickness assumed by ``roof.derive``,
 labelled ``inferred`` with the rule and the reason, listed in ``building["completions"]`` and in the self-check (before this
@@ -32,8 +32,8 @@ ROOF_BUILTIN = {
         "tr": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay tile"},
         "default": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "roof tile"},
     },
+    "language_word_min": 2,              # a language is the drawing's when this many of its room words are in the labels
 }
-LANGUAGE_WORD_MIN = 2                    # a language is the drawing's when this many of its room words are in the labels
 
 
 def _poly(points) -> Optional[Polygon]:
@@ -90,9 +90,9 @@ def roof_params() -> dict:
     return out
 
 
-def region_of(building: dict) -> tuple[str, list]:
+def region_of(building: dict, p: Optional[dict] = None) -> tuple[str, list]:
     """``(region code, evidence words)`` of the drawing: a language whose room words (``blender.site.LANGUAGE_WORDS``) at
-    least ``LANGUAGE_WORD_MIN`` of the room and site labels hold, else ``default`` (pure; the convention's key)."""
+    least ``language_word_min`` of the room and site labels hold, else ``default`` (pure; the convention's key)."""
     try:
         from wenart.blender import site as SITE
     except Exception:  # noqa: BLE001 - no language table: the default convention
@@ -103,7 +103,7 @@ def region_of(building: dict) -> tuple[str, list]:
     blob = SITE._plain(" ".join(texts))
     for lang, words in SITE.LANGUAGE_WORDS.items():
         hits = SITE._words_in(blob, words)
-        if len(hits) >= LANGUAGE_WORD_MIN:
+        if len(hits) >= int((p or roof_params())["language_word_min"]):
             return lang, sorted(set(hits))[:6]
     return "default", []
 
@@ -148,7 +148,7 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
         return rec
     pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
     reason = (f"no roof is read (none drawn, none in a section, an elevation or on a site plan) and the top plan "
-              f"{top['id']} is a storey plan, not a terrace: the {'Turkish' if region == 'tr' else region} convention, a "
+              f"{top['id']} is a storey plan, not a terrace: the convention of the drawing's language ({region}), a "
               f"{conv['type']} {conv['covering']} roof at {conv['pitch_pct']:g} % ({pitch_deg:.1f} degrees) with a "
               f"{conv['overhang_m']:g} m eaves overhang, is completed over it (inferred; the region is read from "
               f"{', '.join(words) if words else 'nothing: the default convention'}) ({RULE})")

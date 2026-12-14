@@ -114,6 +114,40 @@ def class_of(text: str) -> Optional[tuple[str, list[str], str]]:
     return None
 
 
+# Round S8 (review 1, M1/M5): the words of a roof in a drawing's texts, by class (language tables like ``CLASS_WORDS``; folded,
+# upper case). A region's texts that hold them say what the region draws, whatever its title or its class says.
+ROOF_WORDS: list[tuple[str, str, str]] = [
+    ("roof_plan_title", r"\bCATI(?: KAT)? PLANI\b", "tr"),
+    ("roof_plan_title", r"\bROOF PLAN\b", "en"),
+    ("roof_plan_title", r"\bDACH(?:DR)?AUFSICHT\b", "de"),
+    ("roof_plan_title", r"\bPLAN DE(?:S)? TOITURES?\b", "fr"),
+    ("ridge_mark", r"\bMAHYA\b", "tr"),
+    ("ridge_mark", r"\bRIDGE\b", "en"),
+    ("ridge_mark", r"\bFIRST(?:H[OÖ]HE)?\b", "de"),
+    ("ridge_mark", r"\bFAITAGE\b", "fr"),
+    ("ridge_mark", r"\bCOLMO\b", "it"),
+    ("attic_space", r"\bCATI ARASI\b", "tr"),
+    ("attic_space", r"\bATTIC(?: SPACE)?\b|\bROOF SPACE\b|\bLOFT\b", "en"),
+    ("attic_space", r"\bDACHRAUM\b|\bDACHGESCHOSS\b|\bSPITZBODEN\b", "de"),
+    ("attic_space", r"\bCOMBLES\b", "fr"),
+    ("vault_shape", r"\bTONOZ\b", "tr"),
+    ("vault_shape", r"\bVAULT(?:ED)?\b|\bBARREL\b", "en"),
+    ("vault_shape", r"\bVOUTE\b", "fr"),
+    ("vault_shape", r"\bGEWOELBE\b|\bTONNENDACH\b", "de"),
+]
+_ROOF_WORD_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in ROOF_WORDS]
+
+
+def roof_words(text: str) -> list[dict]:
+    """The roof words of a text: ``[{"class", "word", "language"}]`` (pure; classes of ``ROOF_WORDS`` and ``roof_slope`` for a
+    slope text that names the roof: 'ÇATI EĞİMİ %35')."""
+    folded = fold(text)
+    out = [{"class": cls, "word": m.group(0), "language": lang} for cls, pat, lang in _ROOF_WORD_RE for m in [pat.search(folded)] if m]
+    if re.search(r"\bCATI\b|\bROOF\b|\bDACH\b|\bTOIT(?:URE)?\b", folded) and slope_reading(text) is not None:
+        out.append({"class": "roof_slope", "word": slope_reading(text)["form"], "language": ""})
+    return out
+
+
 DETAIL_SCALE_MAX = 25            # a drawing at 1:25 or larger (1:20, 1:10, 1:5) is a detail
 _SCALE_RE = re.compile(r"\b1\s*[:/]\s*(\d+)\b")
 

@@ -36,19 +36,23 @@ from typing import Optional
 from wenart.sheets import titles as T
 from wenart.sheets import units_check as UC
 
-# an attic or vault word of the label table (folded, upper case): the roof is over a space under it
-ATTIC_WORD_RE = __import__("re").compile(r"\bCATI\s+(?:ARASI|KATI?)\b|\bATTIC\b|\bLOFT\b|\bDACHGESCHOSS\b|\bCOMBLES\b|"
-                                         r"\bTONOZ\b|\bVAULT(?:ED)?\b|\bBARREL\b|\bVOUTE\b|\bGEWOELBE\b")
-
-
 def attic_words(region) -> list[dict]:
-    """The attic or vault words a region's texts hold: ``[{"text", "id", "word"}]`` (pure)."""
+    """The words of a region's texts that say a space lies under the roof: a level title or section label of an attic (the shared
+    level table, ``levels.level_of``: ``kind == "attic"``; ``levels.SECTION_TOP_RE``), an attic-space or a vault word
+    (``titles.roof_words``):
+    ``[{"text", "id", "word"}]`` (pure; no word list of its own)."""
+    from wenart.sheets import levels as LV
+
     out = []
     for t in getattr(region, "texts", None) or []:
-        m = ATTIC_WORD_RE.search(T.fold(t.text))
-        if m:
-            out.append({"text": t.text, "id": t.id, "word": m.group(0)})
+        lw = LV.level_of(t.text)
+        m = LV.SECTION_TOP_RE.search(T.fold(t.text))
+        shape = [w for w in T.roof_words(t.text) if w["class"] in ("vault_shape", "attic_space")]
+        word = lw.word if lw is not None and lw.kind == "attic" else (m.group(0).strip("( ") if m else (shape[0]["word"] if shape else None))
+        if word:
+            out.append({"text": t.text, "id": t.id, "word": word})
     return out
+
 
 # A copy of the ``roof:`` block of wenart/defaults.yaml (a test pins it): the code runs where PyYAML is missing.
 BUILTIN = {
@@ -68,6 +72,10 @@ BUILTIN = {
     "curve_free_points_min": 8,
     "vault_overhang_max_m": 1.5,
     "vault_barrel_rise_share": 0.45,
+    "curve_apex_snap_m": 0.05,
+    "facade_axis_tol_deg": 10.0,
+    "vault_north_default_deg": 0.0,
+    "vault_covering": "standing seam metal sheet",
 }
 
 
@@ -412,7 +420,7 @@ def vault_roof(sections: list, elevations: list, cut: Optional[dict], datum: Opt
     # the ends and the apex are the printed marks
     prof[0][1] = prof[-1][1] = round(eaves_z, 3) + 0.0
     top = max(range(len(prof)), key=lambda k: prof[k][1])
-    prof[top][1] = max(prof[top][1], round(apex_z, 3) + 0.0) if abs(prof[top][1] - apex_z) <= 0.05 else prof[top][1]
+    prof[top][1] = max(prof[top][1], round(apex_z, 3) + 0.0) if abs(prof[top][1] - apex_z) <= p["curve_apex_snap_m"] else prof[top][1]
     reg = lead["region"]
     ev = [_ev(reg, i, "roof_curve") for i in c.ids[:3]]
     mark_ev = []

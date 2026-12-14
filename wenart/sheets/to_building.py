@@ -1186,13 +1186,9 @@ def _vault_fields(roof: dict, ex: dict, top: Optional[dict], walls: Optional[lis
 
 
 def _vault_covering() -> str:
-    try:
-        import yaml
-        from wenart.brief import DEFAULTS_PATH
-        return str(((yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("roof") or {})
-                   .get("vault_covering") or "standing seam metal sheet")
-    except (ImportError, OSError):
-        return "standing seam metal sheet"
+    from wenart.sheets import roof_curve as RC
+
+    return str(RC.params()["vault_covering"])
 
 
 def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optional[list[dict]] = None,
