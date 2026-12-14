@@ -1,6 +1,6 @@
 """A/B sheets of a polish run (round P1, 14 Dec 2026): ``<cam>_ab_preview.jpg``, one per view.
 
-Left to right: the Cycles render, the polished image, the gate overlay (the render darkened outside the walls-and-openings
+Left to right: the Cycles render, the polished image, the gate overlay (the render darkened outside the building-shell
 region, the region outlined in cyan; the gate's debug tile of the attempt when the view was decided by the whole-image gate).
 Under the three panels: one line of what was shown, the gate verdict with the failed checks and the region share, one line
 per attempt (rung, control, decision), and the prompt. With every rung made (``--all-rungs``) the polished panel is the first
@@ -73,7 +73,7 @@ def verdict_line(rec: Optional[dict]) -> str:
     sr = (gate.get("metrics") or {}).get("structure_region")
     if sr:
         if sr.get("mode") == "walls_and_openings":
-            out += f"; compared: walls and openings, {100 * float(sr.get('region_share') or 0):.1f}% of the view"
+            out += f"; compared: the building's shell, {100 * float(sr.get('region_share') or 0):.1f}% of the view"
         else:
             out += f"; compared: whole image ({sr.get('reason')})"
     return out

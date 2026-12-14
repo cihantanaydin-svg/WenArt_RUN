@@ -69,6 +69,7 @@ import os
 import re
 import shutil
 import time
+import warnings as warnings_module
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -85,6 +86,7 @@ from wenart.polish import rooms as RM
 from wenart.polish import schedule as S
 from wenart.polish import sizing as SZ
 from wenart.polish.panes import restore_panes
+from wenart.schema import contracts
 
 SCHEMA_VERSION = "0.1"
 MANIFEST_NAME = "polish_manifest.json"
@@ -373,6 +375,7 @@ class ViewJob:
     notes: list = field(default_factory=list)
     kind: str = "interior"                                 # "exterior" for a camera of kind exterior (Milestone 10)
     held: bool = False                                     # kept Cycles before any attempt (the exterior gate)
+    probe: Optional[dict] = None                           # phase 3: the presumed-bad probe's outcome (exterior views)
     _arrays: Optional[dict] = None
 
     def arrays(self) -> dict:
@@ -416,12 +419,28 @@ class PolishRun:
         self.cfg = cfg if cfg is not None else PC.load_config()
         self.steps = int(self.cfg.get("steps") or 8)
         self.seed = int(self.cfg.get("seed") or 0)
-        # Round P1: phase 3 (docs/roadmap_structure.md) is the run's ladder 0.75 / 0.6 / 0.5 with the walls-and-openings
-        # gate; ``polish.phase3.enabled``, the environment or ``phase3=`` switch it; sweep and smoke keep the whole-image gate.
-        self.phase3 = bool(kind == "run" and PC.phase3_on(self.cfg, phase3))
+        # Round P1: phase 3 (docs/roadmap_structure.md) is the run's ladder 0.75 / 0.625 / 0.5 with the building-shell
+        # gate; ``polish.phase3.enabled``, the environment or ``phase3=`` switch it. A sweep or smoke uses the shell gate
+        # only when asked (``phase3=True`` or the grid named ``phase3``), so the phase-3 grid can be measured; their other
+        # grids keep the whole-image gate.
+        self.warnings: list[str] = []
+        self.grid_name = grid_name
+        try:
+            with warnings_module.catch_warnings(record=True) as caught:
+                warnings_module.simplefilter("always")
+                if kind == "run":
+                    on = PC.phase3_on(self.cfg, phase3)
+                else:
+                    on = (grid_name == "phase3") if phase3 is None else bool(phase3)
+            self.warnings += [str(w.message) for w in caught]
+        except ValueError as exc:
+            raise PolishError(f"phase 3 switch: {exc}") from exc
+        self.phase3 = bool(on)
         self.phase3_params = PC.phase3_params(self.cfg)
         self.all_rungs = bool(all_rungs and kind == "run")     # no early stop: every rung is made and gated (A/B)
+        self.probe = PC.probe_attempt(self.cfg) if (self.phase3 and kind == "run") else None
         self._regions: dict = {}
+        self._control_masks: dict = {}
         try:
             if kind == "run":
                 self.attempts = PC.ladder(self.cfg, self.phase3)
@@ -430,7 +449,6 @@ class PolishRun:
         except (ValueError, KeyError) as exc:
             raise PolishError(f"attempt list: {exc}") from exc
         self.views_arg = views
-        self.warnings: list[str] = []
         self.jobs: list[ViewJob] = []
         self.rooms: dict = {}
         self.exterior_gate: Optional[dict] = None      # the per-kind decision of the exterior views (run only)
@@ -570,20 +588,34 @@ class PolishRun:
         for kind in sorted({a["control"] for a in self.attempts if a["control"]}):
             self._control(job, kind)
 
-    def _region_mask(self, job: ViewJob) -> Optional[np.ndarray]:
-        """The grown walls-and-openings mask of the view (phase 3), None in the whole-image mode or without phase 3.
-
-        The geometry control is cut to it, so trees, ground and furniture are not pinned to the render's shapes."""
-        if not self.phase3:
-            return None
+    def _view_regions(self, job: ViewJob) -> dict:
+        """``{"record", "control"}`` of the view (phase 3, once per camera): the gate's ``structure_region`` record
+        (``wenart.gate.region.restrict``, the same computation the gate does in ``prepare``) and the grown control-region
+        mask (the building, see ``region.control_mask``). The record is checked against its contract and a fallback or a
+        low kept share of the walls is a run warning."""
         cam = job.view.camera
         if cam not in self._regions:
             a = job.arrays()
             regs = V.regions(a["index"], a["depth_mm"], a["normal"], self.table)
             valid = ~regs.background & ~regs.panes
-            _r, _v, record, grown = RG.restrict(regs, valid, a["normal"], self.phase3_params["region"])
-            self._regions[cam] = {"mask": grown, "record": record}
-        return self._regions[cam]["mask"]
+            gate_params = RG.params_of(self.phase3_params["region"])
+            _r, _v, record, _g = RG.restrict(regs, valid, a["index"], a["depth_mm"], a["normal"], gate_params)
+            control = RG.control_mask(regs, a["index"], a["depth_mm"], a["normal"],
+                                      self.phase3_params.get("control_region"), gate_params)
+            for problem in contracts.check_structure_region(record, f"{cam}: structure_region"):
+                self._warn(problem)
+            if record["mode"] == RG.MODE_WHOLE:
+                self._warn(f"{cam}: {record['reason']}")
+            elif record.get("walls_kept_share") is not None and record["walls_kept_share"] < gate_params["min_walls_kept"]:
+                self._warn(f"{cam}: only {record['walls_kept_share']:.0%} of the wall pixels are planar on the depth pass "
+                           f"(min_walls_kept {gate_params['min_walls_kept']}): the rest of the walls is free")
+            self._regions[cam] = {"record": record, "control": control}
+        return self._regions[cam]
+
+    def _region_mask(self, job: ViewJob) -> Optional[np.ndarray]:
+        """The grown control-region mask of the view (phase 3), None without phase 3. The geometry control is cut to it:
+        the building's planar surfaces and its objects stay, foliage, furniture and decor are left to the polish."""
+        return self._view_regions(job)["control"] if self.phase3 else None
 
     def _control(self, job: ViewJob, kind: str) -> dict:
         """``{"file", "sha256", "array"}`` of one control image (computed and written when missing)."""
@@ -655,7 +687,7 @@ class PolishRun:
                 if callable(configure):
                     configure(self.phase3_params["region"], (self.phase3_params.get("gate") or {}))
                 else:
-                    self._warn("phase 3: the gate cannot restrict to walls and openings (no configure_structure); "
+                    self._warn("phase 3: the gate cannot restrict to the building's shell (no configure_structure); "
                                "the whole-image gate decides")
             if self.deps.debug_writer is None and self.deps.find_debug_writer:
                 self.deps.debug_writer = find_gate_debug_writer(self.gate)
@@ -843,8 +875,37 @@ class PolishRun:
 
     # -- views -------------------------------------------------------------
 
+    def _run_probe(self, job: ViewJob) -> None:
+        """Phase 3: the presumed-bad polish (``phase3.probe``) of an exterior view, gated. The shell gate must reject it: a
+        polish with no control image is free to redraw the structure. ``job.probe`` records ``{"k", "decision",
+        "discriminates"}``; ``discriminates`` is False when the gate accepted it (the gate holds nothing there), None when
+        the probe could not be judged (an error, the deadline)."""
+        k = len(self.attempts) + 1
+        rec = self.run_attempt(job, k, self.probe)
+        if rec is None:
+            job.complete = False
+            self.incomplete = True
+            return
+        job.by_k[k] = rec
+        decision = (rec.get("gate") or {}).get("decision")
+        job.probe = {"k": k, "decision": decision, "error": rec.get("error"),
+                     "discriminates": None if decision is None else decision != "accept"}
+        self.write_manifest()
+
     def _process(self, job: ViewJob) -> None:
+        if self.phase3:
+            self._view_regions(job)
+        if self.probe is not None and job.kind == "exterior":
+            self._run_probe(job)
+        not_discriminating = bool(job.probe and job.probe["discriminates"] is False)
+        if not_discriminating:
+            job.notes.append("phase3_gate_not_discriminating: the presumed-bad polish (strength "
+                             f"{self.probe['strength']}, no control) was accepted by the shell gate, so the gate holds "
+                             "nothing on this view; it keeps the Cycles render")
+            self._warn(f"{job.view.camera}: phase3_gate_not_discriminating (the presumed-bad probe was accepted)")
         for k, attempt in enumerate(self.attempts, 1):
+            if not_discriminating and not self.all_rungs:
+                break
             rec = self.run_attempt(job, k, attempt)
             if rec is None:
                 job.complete = False
@@ -859,6 +920,8 @@ class PolishRun:
                 break
         if self.kind == "run":
             job.final, job.final_attempt, job.reason = ladder_outcome(job.attempts, job.complete)
+            if not_discriminating:
+                job.final, job.final_attempt, job.reason = "cycles", None, "gate"
 
     def _exterior_rule(self) -> None:
         """The per-kind gate decision of the exterior views (docs/milestone10.md §3.3 item 5).
@@ -879,31 +942,53 @@ class PolishRun:
                         "reasons": [f"the exterior validation could not be read ({type(exc).__name__}: {exc})"]}
         allowed = bool(decision.get("polish_allowed"))
         legacy = None
+        phase3_held: dict = {}
         if self.phase3 and not allowed:
-            # Round P1: the old calibration measured the whole-image gate; the walls-and-openings gate decides the
-            # exterior views in phase 3. The old decision stays in the record.
+            # Round P1: the old calibration measured the whole-image gate; the shell gate decides the exterior views of
+            # phase 3, but only those whose region is a real region. A view whose region is under min_share falls back to
+            # the whole-image gate, which the calibration says is not validated on exteriors: it keeps the old hold.
             legacy = {"decision": decision.get("decision"), "polish_allowed": allowed,
                       "reasons": list(decision.get("reasons") or [])}
-            decision = {**decision, "decision": "phase3_structure_gate", "polish_allowed": True,
-                        "reasons": ["phase 3: the walls-and-openings gate decides the exterior views"]}
-            allowed = True
+            for job in jobs:
+                try:
+                    mode = self._view_regions(job)["record"]["mode"]
+                except Exception as exc:  # noqa: BLE001 - an unreadable pass keeps the hold
+                    mode = f"unreadable ({type(exc).__name__}: {exc})"
+                if mode != RG.MODE_REGION:
+                    phase3_held[job.view.camera] = (
+                        "phase 3: region under min_share, the whole-image gate is not validated on exteriors"
+                        if mode == RG.MODE_WHOLE else f"phase 3: the view's passes could not be read, {mode}")
+                job.release()
+            decision = {**decision, "decision": "phase3_structure_gate",
+                        "reasons": ["phase 3: the building-shell gate decides the exterior views with a region"]}
+            allowed = len(phase3_held) < len(jobs)
         record = {"decision": decision.get("decision"), "polish_allowed": allowed, "legacy": legacy,
                   "reasons": list(decision.get("reasons") or []),
                   "benign_accept": decision.get("benign_accept"), "negative_reject": decision.get("negative_reject"),
                   "n_benign": decision.get("n_benign"), "n_negative": decision.get("n_negative"),
                   "source": decision.get("source"), "from_base_project": decision.get("from_base_project"),
-                  "views": [j.view.camera for j in jobs], "held": [] if allowed else [j.view.camera for j in jobs]}
+                  "views": [j.view.camera for j in jobs], "held": [], "held_reasons": phase3_held}
+        if not self.phase3 or legacy is None:
+            record["held"] = [] if allowed else [j.view.camera for j in jobs]
+        else:
+            record["held"] = [j.view.camera for j in jobs if j.view.camera in phase3_held]
         self.exterior_gate = record
-        if allowed:
+        held_jobs = [j for j in jobs if j.view.camera in record["held"]]
+        if not held_jobs:
             self.log(f"exterior gate {record['decision']}: {len(jobs)} exterior views may be polished")
             return
-        why = "; ".join(str(r) for r in record["reasons"][:3]) or "no reason recorded"
-        for job in jobs:
+        if legacy is not None:
+            whys = {j.view.camera: phase3_held[j.view.camera] for j in held_jobs}
+        else:
+            why = "; ".join(str(r) for r in record["reasons"][:3]) or "no reason recorded"
+            whys = {j.view.camera: f"exterior gate {record['decision']}: the exterior views keep the Cycles render ({why})"
+                    for j in held_jobs}
+        for job in held_jobs:
             job.held = True
             job.final, job.final_attempt, job.reason = "cycles", None, "gate"
             job.source_sha256 = job.source_sha256 or sha256_file(job.view.png)
-            job.notes.append(f"exterior gate {record['decision']}: the exterior views keep the Cycles render ({why})")
-        self._warn(f"exterior gate {record['decision']}: {len(jobs)} exterior views keep the Cycles render")
+            job.notes.append(whys[job.view.camera])
+        self._warn(f"exterior gate {record['decision']}: {len(held_jobs)} exterior views keep the Cycles render")
         self.write_manifest()
 
     def _room_rule(self) -> None:
@@ -990,17 +1075,19 @@ class PolishRun:
         if self.phase3:
             reg = self._regions.get(job.view.camera)
             entry["structure_region"] = reg["record"] if reg else None
+            entry["phase3_probe"] = job.probe
         if self.kind != "run":
             entry["accepted"] = [r["k"] for r in attempts if accepted(r)]
         return entry
 
     def phase3_record(self) -> dict:
         """The manifest's ``phase3`` entry: the switch, the ladder it chose, the region and gate settings (round P1)."""
-        rec = {"on": self.phase3, "ladder": "ladder_phase3" if self.phase3 else
-               ("ladder_m13" if self.kind == "run" else self.kind), "all_rungs": self.all_rungs}
+        label = ("ladder_phase3" if self.phase3 else "ladder_m13") if self.kind == "run" else f"grid:{self.grid_name or self.kind}"
+        rec = {"on": self.phase3, "ladder": label, "all_rungs": self.all_rungs}
         if self.phase3:
             rec.update(region=self.phase3_params["region"], gate=self.phase3_params.get("gate"),
                        min_forwards=self.phase3_params.get("min_forwards"),
+                       control_region=self.phase3_params.get("control_region"), probe=self.probe,
                        forwards=[len(S.sigma_tail(self.steps, a["strength"])) for a in self.attempts])
         return rec
 

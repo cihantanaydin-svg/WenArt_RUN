@@ -64,23 +64,26 @@ def _model_rows(models: dict) -> list[str]:
 
 
 def phase3_lines(m: dict) -> list[str]:
-    """The "Phase 3" section (round P1): the ladder, the sigma tail of every rung, the walls-and-openings region of every
-    view (share of the image, what the gate compared) and the exterior decision. Empty without phase 3."""
+    """The "Phase 3" section (round P1): the ladder, the sigma tail of every rung, the region of every view (share of the
+    image, kept wall share, what the gate compared, the reason when the whole-image gate decided), the presumed-bad probe of
+    the exterior views and the exterior decision. Empty without phase 3."""
     ph = m.get("phase3") or {}
     if not ph.get("on"):
         return []
-    lines = ["", "## Phase 3 (walls-and-openings gate)", "",
+    lines = ["", "## Phase 3 (building-shell gate)", "",
              f"Ladder `{ph.get('ladder')}`, forwards per rung {ph.get('forwards')}; every rung is "
              f"{'made and gated (A/B run)' if ph.get('all_rungs') else 'made until the first one the gate accepts'}. The gate "
-             "compares the walls and the openings (doors, windows) only; sky, ground, vegetation, furniture and people may "
-             "change. The per-pixel colour mean is withdrawn; wall colour and neutral stay. A view whose region is under "
-             "`min_share` of the image is decided by the whole-image gate (said in the table).", "",
-             "| camera | mode | region share | walls px | openings px | dropped as not planar | compared checks |",
-             "|---|---|---|---|---|---|---|"]
+             "compares the building's shell as drawn (walls, openings, roof planes, soffits); sky, ground, vegetation, "
+             "context, furniture and people may change. Wall colour and neutral stay checked. A view whose region is under "
+             "`min_share` of the image is decided by the whole-image gate (the reason column says so). Polished exteriors "
+             "are A/B material, not finals, until the phase-3 gate is calibrated.", "",
+             "| camera | mode | region share | walls px | walls kept | openings px | dropped as not planar | compared checks "
+             "| probe | reason |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for v in m.get("views") or []:
         rec = v.get("structure_region")
         if not rec:
-            lines.append(f"| {v['camera']} | - | - | - | - | - | - |")
+            lines.append(f"| {v['camera']} | - | - | - | - | - | - | - | - | - |")
             continue
         seen = None
         for a in v.get("attempts") or []:
@@ -88,13 +91,22 @@ def phase3_lines(m: dict) -> list[str]:
         compared = ", ".join(c for c, ids in ((seen or {}).get("compared") or {}).items()
                              if isinstance(ids, list) and ids and c != "regions") or "-"
         share = rec.get("region_share")
+        kept = rec.get("walls_kept_share")
+        probe = v.get("phase3_probe")
+        probe_txt = "-" if not probe else (probe.get("decision") or "error") + (
+            "" if probe.get("discriminates") is not False else " (gate not discriminating: view held)")
+        reason = str(rec.get("reason") or "-").replace("|", "/")
         lines.append(f"| {v['camera']} | {rec.get('mode')} | {_num(100 * share if share is not None else None, '.1f')} % | "
-                     f"{_num(rec.get('walls_px'), 'd')} | {_num(rec.get('openings_px'), 'd')} | "
-                     f"{_num(rec.get('dropped_px'), 'd')} | {compared} |")
+                     f"{_num(rec.get('walls_px'), 'd')} | {_num(100 * kept if kept is not None else None, '.0f')} % | "
+                     f"{_num(rec.get('openings_px'), 'd')} | {_num(rec.get('dropped_px'), 'd')} | {compared} | "
+                     f"{probe_txt} | {reason} |")
     eg = m.get("exterior_gate") or {}
     if eg.get("legacy"):
-        lines += ["", f"Exterior views: the walls-and-openings gate decides them (phase 3); the old calibration said "
-                  f"`{eg['legacy'].get('decision')}`."]
+        held = eg.get("held_reasons") or {}
+        lines += ["", f"Exterior views: the building-shell gate decides the views with a region (phase 3); the old "
+                  f"calibration said `{eg['legacy'].get('decision')}`."]
+        for cam, why in sorted(held.items()):
+            lines.append(f"- {cam}: kept Cycles ({why})")
     return lines
 
 

@@ -16,9 +16,9 @@ itself). Three types, all uint8 RGB at the render size:
   black. These edges come from the index/depth/normal passes, so texture never
   adds an edge.
 
-Round P1 (phase 3): with a ``region`` (the gate's walls-and-openings mask, ``wenart.gate.region``) the ``geometry`` control
-keeps only the edges inside it, so the polish is free to redraw what is outside (foliage, ground, furniture, sky) while the
-walls and openings are held; ``depth`` and ``canny`` ignore it.
+Round P1 (phase 3): with a ``region`` (the control region of ``wenart.gate.region``: the building, every planar index-0 surface and the
+openings) the ``geometry`` control keeps only the edges inside it, so the polish is free to redraw what is outside
+(foliage, furniture, decor, sky) while the building's lines are held; ``depth`` and ``canny`` ignore it.
 
 ``write_control`` writes ``<cam>_control_<type>.png`` once per view at the
 render size (rewritten only when the pixels change, so its sha256, part of

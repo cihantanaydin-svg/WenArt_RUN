@@ -97,10 +97,10 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
         p.add_argument("--previews", choices=("final", "all", "none"), default=None,
                        help="preview JPEGs: final attempts (run default), all attempts at 960 px "
                             "(sweep/smoke default) or none")
+        p.add_argument("--phase3", choices=("on", "off"), default=None,
+                       help="phase-3 ladder and building-shell gate (default: polish.yaml phase3.enabled and "
+                            "$WENART_POLISH_PHASE3 for run; for sweep and smoke the grid decides: grid phase3 is on)")
         if name == "run":
-            p.add_argument("--phase3", choices=("on", "off"), default=None,
-                           help="phase-3 ladder and walls-and-openings gate (default: polish.yaml phase3.enabled, "
-                                "$WENART_POLISH_PHASE3)")
             p.add_argument("--all-rungs", action="store_true",
                            help="make and gate every rung of the ladder (no early stop), for the polish A/B")
         if name != "run":
@@ -140,8 +140,8 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
         m = run_polish(args.project_out, args.command, views=args.views, out_dir=args.out, force=args.force,
                        deadline=deadline, grid_name=getattr(args, "grid", None), cfg=cfg, device=args.device,
                        deps=deps, previews=args.previews,
-                       **({"phase3": None if args.phase3 is None else args.phase3 == "on",
-                           "all_rungs": args.all_rungs} if args.command == "run" else {}))
+                       phase3=None if args.phase3 is None else args.phase3 == "on",
+                       **({"all_rungs": args.all_rungs} if args.command == "run" else {}))
     except PolishError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2

@@ -29,20 +29,24 @@ def _no_env_switch(monkeypatch):
 # Ladder, arithmetic, switch
 # --------------------------------------------------------------------------
 
-def test_the_phase3_ladder_is_0_75_0_6_0_5_with_geometry_then_depth():
+def test_the_phase3_ladder_is_0_75_0_625_0_5_with_geometry_then_depth():
     cfg = PC.load_config()
     assert PC.phase3_on(cfg) is True                         # the default of round P1
     ladder = PC.ladder(cfg)
     assert [(a["role"], a["strength"], a["control"], a["scale"], a["mode"]) for a in ladder] == [
-        ("ladder", 0.75, "geometry", 1.0, "plain"), ("ladder", 0.6, "depth", 0.95, "plain"),
+        ("ladder", 0.75, "geometry", 1.0, "plain"), ("ladder", 0.625, "depth", 0.95, "plain"),
         ("ladder", 0.5, "depth", 0.9, "plain")]
     assert all(0.9 <= a["scale"] or a["strength"] < 0.75 for a in ladder) and ladder[0]["scale"] == 1.0
     assert "phase3" in cfg["grids"] and all(0.9 <= a["scale"] <= 1.0 for a in PC.grid(cfg, "phase3"))
+    assert 0.6 not in [a["strength"] for a in ladder + PC.grid(cfg, "phase3")]      # the "0.6" rung runs as 0.625: it says so
+    probe = PC.probe_attempt(cfg)
+    assert (probe["role"], probe["strength"], probe["control"], probe["scale"]) == ("presumed_bad", 0.75, None, None)
+    assert PC.probe_attempt({**cfg, "phase3": {**cfg["phase3"], "probe": {"enabled": False}}}) is None
 
 
 def test_sigma_tail_arithmetic_at_0_75_0_6_and_0_5_with_8_steps():
     """strength is in step units: t_start = int(8 - min(8 * strength, 8)); the tail always ends on the schedule's last sigma
-    (0.125, shifted 0.3) and then 0, so no extra step is needed. 0.6 acts as 0.625 (int(3.2) = 3)."""
+    (0.125, shifted 0.3) and then 0, so no extra step is needed. 0.6 acts as 0.625 (int(3.2) = 3), so the yaml says 0.625."""
     base = S.default_sigmas(8)
     assert [round(v, 4) for v in base] == [1.0, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125]
     for strength, t0, forwards, sigma0 in ((0.75, 2, 6, 0.9), (0.6, 3, 5, 0.8333), (0.5, 4, 4, 0.75)):
@@ -75,6 +79,11 @@ def test_switch_off_gives_the_milestone_13_ladder_by_config_environment_and_argu
     monkeypatch.setenv(PC.PHASE3_ENV, "off")
     assert PC.phase3_on(cfg) is False and [a["strength"] for a in PC.ladder(cfg)] == [0.375, 0.25, 0.125]
     assert PC.phase3_on(cfg, True) is True                   # an argument beats the environment
+    monkeypatch.delenv(PC.PHASE3_ENV)
+    bare = {k: v for k, v in cfg.items() if k != "ladder_phase3"}
+    with pytest.warns(UserWarning, match="ladder_phase3"):   # a config without the phase-3 ladder: off, said
+        assert PC.phase3_on(bare) is False
+    monkeypatch.setenv(PC.PHASE3_ENV, "off")
     monkeypatch.setenv(PC.PHASE3_ENV, "maybe")
     with pytest.raises(ValueError):
         PC.phase3_on(cfg)
@@ -83,7 +92,7 @@ def test_switch_off_gives_the_milestone_13_ladder_by_config_environment_and_argu
 def test_the_yaml_block_and_the_builtin_copy_are_equal():
     import yaml
     cfg = yaml.safe_load(open(PC.CONFIG_PATH, encoding="utf-8"))
-    assert cfg["phase3"] == PC.PHASE3_BUILTIN and "enabled" in cfg["phase3"]
+    assert cfg["phase3"] == PC.PHASE3_BUILTIN and "enabled" in cfg["phase3"] and cfg["phase3"]["gate"] == {}
     assert True not in cfg["phase3"]                         # YAML 1.1 would turn a bare `on:` key into True
     assert [a["strength"] for a in cfg["ladder_m13"]] == [0.375, 0.25, 0.125]
 
@@ -109,10 +118,11 @@ class Phase3Gate(FakeGate):
     def compare(self, ref, test_rgb):
         res = super().compare(ref, test_rgb)
         res["metrics"]["structure_region"] = {
-            "mode": "walls_and_openings", "reason": None, "kinds": ["walls", "openings"], "image_px": W * H,
-            "region_px": 900, "grown_px": 1000, "region_share": round(1000 / (W * H), 4), "walls_px": 600,
-            "openings_px": 300, "dropped_px": 0, "valid_px": W * H, "valid_in_region_px": 1000, "opening_ids": ["win_1"],
-            "params": {}, "compared": {"regions": ["struct:walls", "win_1"], "edges_ref_px": 10}}
+            "mode": "walls_and_openings", "reason": None, "kinds": ["walls", "openings", "slanted", "ceiling"],
+            "image_px": W * H, "region_px": 900, "grown_px": 1000, "region_share": round(1000 / (W * H), 4),
+            "walls_px": 600, "openings_px": 300, "dropped_px": 0, "valid_px": W * H, "valid_in_region_px": 1000,
+            "opening_ids": ["win_1"], "walls_kept_share": 1.0, "params": {},
+            "compared": {"regions": ["struct:walls", "win_1"], "edges_ref_px": 10}}
         return res
 
 
@@ -130,8 +140,22 @@ def held_exterior(project_out):
     return {"decision": "not_validated", "polish_allowed": False, "reasons": ["no calibration for the exterior"]}
 
 
+class ProbeBackend(FakeBackend):
+    """The fake polish; a polish with no control image (the presumed-bad probe) redraws far more than a controlled one."""
+
+    def generate(self, image, control, **kw):
+        out, meta = super().generate(image, control, **kw)
+        if control is None:
+            out = np.clip(out.astype(np.int16) + PROBE_REDRAW, 0, 255).astype(np.uint8)
+        return out, meta
+
+
+PROBE_REDRAW = 60                      # delta of a ladder rung: strength * 40 (30 at 0.75); of the probe: 30 + 60
+DISCRIMINATING = {"default": [0.0, 50.0]}
+
+
 def phase3_deps(gate=None, backend=None, exterior=held_exterior):
-    deps, backend, gate = make_deps(backend=backend, gate=gate or Phase3Gate())
+    deps, backend, gate = make_deps(backend=backend or ProbeBackend(), gate=gate or Phase3Gate(DISCRIMINATING))
     deps.exterior_polish = exterior
     return deps, backend, gate
 
@@ -143,9 +167,10 @@ def test_phase3_run_uses_the_new_ladder_configures_the_gate_and_lifts_the_exteri
     assert validate_manifest(m) == []
     assert m["phase3"]["on"] is True and m["phase3"]["ladder"] == "ladder_phase3"
     assert m["phase3"]["forwards"] == [6, 5, 4] and m["phase3"]["region"]["grow_px"] == 4
-    assert [a["strength"] for a in m["attempt_list"]] == [0.75, 0.6, 0.5]
-    assert gate.configured and gate.configured[0][1] == {"colour": {"global_max": None}}
-    assert gate.configured[0][0]["kinds"] == ["walls", "openings"]
+    assert [a["strength"] for a in m["attempt_list"]] == [0.75, 0.625, 0.5]
+    assert gate.configured and gate.configured[0][1] == {}                    # colour.global_max is not withdrawn
+    assert gate.configured[0][0]["kinds"] == ["walls", "openings", "slanted", "ceiling"]
+    assert m["phase3"]["control_region"]["drop_object_kinds"] == ["furniture", "decor", "unknown"]
     ext = view_of(m, "cam_c")
     assert ext["view_kind"] == "exterior" and ext["final"] == "polished"       # the hold is lifted
     assert m["exterior_gate"]["decision"] == "phase3_structure_gate" and m["exterior_gate"]["polish_allowed"] is True
@@ -163,7 +188,7 @@ def test_the_exterior_hold_stays_when_phase3_is_off(tmp_path):
     m = run_polish(out, "run", deps=deps, phase3=False)
     assert m["phase3"]["on"] is False and m["phase3"]["ladder"] == "ladder_m13"
     assert [a["strength"] for a in m["attempt_list"]] == [0.375, 0.25, 0.125]
-    assert not gate.configured
+    assert not gate.configured and "phase3_probe" not in view_of(m, "cam_c")
     ext = view_of(m, "cam_c")
     assert (ext["final"], ext["reason"]) == ("cycles", "gate") and m["exterior_gate"]["held"] == ["cam_c"]
     assert "street" not in ext["prompt"] and "negative" not in ext["prompt_words"]
@@ -175,7 +200,7 @@ def test_all_rungs_makes_and_gates_every_rung_and_the_final_is_the_first_accepte
     m = run_polish(out, "run", deps=deps, all_rungs=True)
     for cam in ("cam_a", "cam_b", "cam_c"):
         v = view_of(m, cam)
-        assert [r["k"] for r in v["attempts"]] == [1, 2, 3]
+        assert [r["k"] for r in v["attempts"] if r["role"] == "ladder"] == [1, 2, 3]
         assert (v["final"], v["final_attempt"]) == ("polished", 1)
     assert m["phase3"]["all_rungs"] is True
     plain = run_polish(exterior_project(tmp_path / "again"), "run", deps=phase3_deps()[0])
@@ -264,7 +289,7 @@ def test_report_has_the_phase3_section_and_the_negative_list(tmp_path):
     deps, backend, gate = phase3_deps()
     m = run_polish(out, "run", deps=deps)
     text = (out / "polish" / "polish_report.md").read_text(encoding="utf-8")
-    assert "## Phase 3 (walls-and-openings gate)" in text and "ladder_phase3" in text
+    assert "## Phase 3 (building-shell gate)" in text and "ladder_phase3" in text
     assert "Negative list" in text and "cartoon" in text
     assert "phase3_structure_gate" not in text and "old calibration said `not_validated`" in text
     off = run_polish(exterior_project(tmp_path / "off"), "run", deps=phase3_deps()[0], phase3=False)
@@ -294,3 +319,131 @@ def test_views_exterior_takes_the_exterior_cameras_only(tmp_path):
     plain = make_project(tmp_path / "plain")
     with pytest.raises(Exception, match="no exterior camera"):
         run_polish(plain, "run", deps=phase3_deps()[0], views="exterior")
+
+
+# --------------------------------------------------------------------------
+# Review pass 1: the exterior hold, the presumed-bad probe, the sweep grid, the written control
+# --------------------------------------------------------------------------
+
+def flat_exterior_project(tmp_path, monkeypatch):
+    """The toy project whose exterior view cam_c shows nothing the region can hold (a floor-only pass: region < 1 %)."""
+    import test_polish_run as R
+    real = R.passes
+
+    def passes(camera):
+        rgb, index, depth, normal = real(camera)
+        if camera == "cam_c":
+            index = np.zeros_like(index)
+            depth = np.full_like(depth, 4000)
+            normal = np.zeros_like(normal)
+            normal[:] = [0, 0, 1]
+        return rgb, index, depth, normal
+
+    monkeypatch.setattr(R, "passes", passes)
+    return exterior_project(tmp_path)
+
+
+def test_an_exterior_view_with_a_region_under_min_share_keeps_the_old_hold(tmp_path, monkeypatch):
+    out = flat_exterior_project(tmp_path, monkeypatch)
+    deps, backend, gate = phase3_deps()
+    m = run_polish(out, "run", deps=deps)
+    ext = view_of(m, "cam_c")
+    assert (ext["final"], ext["reason"]) == ("cycles", "gate") and not ext["attempts"]
+    assert ext["structure_region"]["mode"] == "whole_image" and ext["structure_region"]["region_share"] < 0.01
+    eg = m["exterior_gate"]
+    assert eg["held"] == ["cam_c"] and eg["legacy"]["decision"] == "not_validated"
+    assert eg["held_reasons"]["cam_c"] == ("phase 3: region under min_share, the whole-image gate is not validated on "
+                                           "exteriors")
+    assert any("phase 3: region under min_share" in n for n in ext["notes"])
+    assert any("cam_c" in w and "min_share" in w for w in m["warnings"])      # the fallback is a run warning
+    assert "cam_c" not in {c for c in backend.calls and gate.compared}       # no polish of the view was gated
+    assert view_of(m, "cam_a")["final"] == "polished"                        # the rooms are not touched
+    text = (out / "polish" / "polish_report.md").read_text(encoding="utf-8")
+    assert "| reason |" in text and "region share" in text and "kept Cycles (phase 3: region under min_share" in text
+
+
+def test_the_presumed_bad_probe_is_rejected_then_the_exterior_ladder_runs(tmp_path):
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps()
+    m = run_polish(out, "run", deps=deps)
+    ext = view_of(m, "cam_c")
+    probes = [r for r in ext["attempts"] if r["role"] == "presumed_bad"]
+    assert len(probes) == 1 and probes[0]["control"] is None and probes[0]["strength"] == 0.75
+    assert probes[0]["gate"]["decision"] == "reject"
+    assert ext["phase3_probe"]["discriminates"] is True and ext["phase3_probe"]["decision"] == "reject"
+    assert ext["final"] == "polished" and ext["final_attempt"] == 1
+    assert "phase3_probe" in view_of(m, "cam_c") and view_of(m, "cam_a").get("phase3_probe") is None   # exteriors only
+    assert not any(r["role"] == "presumed_bad" for r in view_of(m, "cam_a")["attempts"])
+    assert validate_manifest(m) == []
+
+
+def test_a_probe_the_gate_accepts_holds_the_exterior_view(tmp_path):
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps(gate=Phase3Gate({"default": [0.0, 1e9]}))      # a gate that accepts everything
+    m = run_polish(out, "run", deps=deps)
+    ext = view_of(m, "cam_c")
+    assert ext["phase3_probe"]["discriminates"] is False
+    assert (ext["final"], ext["reason"], ext["final_attempt"]) == ("cycles", "gate", None)
+    assert any("phase3_gate_not_discriminating" in n for n in ext["notes"])
+    assert any("phase3_gate_not_discriminating" in w for w in m["warnings"])
+    assert [r["role"] for r in ext["attempts"]] == ["presumed_bad"]                  # the ladder did not run
+    assert view_of(m, "cam_a")["final"] == "polished"
+    text = (out / "polish" / "polish_report.md").read_text(encoding="utf-8")
+    assert "gate not discriminating" in text and "A/B material, not finals" in text
+    allr = run_polish(exterior_project(tmp_path / "all"), "run", deps=phase3_deps(gate=Phase3Gate(
+        {"default": [0.0, 1e9]}))[0], all_rungs=True)
+    ext = view_of(allr, "cam_c")
+    assert [r["k"] for r in ext["attempts"] if r["role"] == "ladder"] == [1, 2, 3]     # the A/B still gets every rung
+    assert (ext["final"], ext["reason"]) == ("cycles", "gate")
+
+
+def test_the_probe_can_be_switched_off(tmp_path):
+    out = exterior_project(tmp_path)
+    cfg = PC.load_config()
+    cfg["phase3"] = {**cfg["phase3"], "probe": {"enabled": False}}
+    deps, backend, gate = phase3_deps(gate=Phase3Gate({"default": [0.0, 1e9]}))
+    m = run_polish(out, "run", deps=deps, cfg=cfg)
+    ext = view_of(m, "cam_c")
+    assert ext["phase3_probe"] is None and ext["final"] == "polished"
+    assert not any(r["role"] == "presumed_bad" for r in ext["attempts"])
+
+
+def test_the_written_geometry_control_is_cut_to_the_building(tmp_path):
+    from wenart import views as V
+    from wenart.polish import controls as CT
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps()
+    run_polish(out, "run", deps=deps)
+    import test_polish_run as R
+    for cam in ("cam_a", "cam_c"):
+        rgb, index, depth, normal = R.passes(cam)
+        full = CT.make_control("geometry", rgb, index, depth, V.encode_normal(normal, V.normal_hit(normal)))
+        cut = V.read_rgb(out / "polish" / f"{cam}_control_geometry.png")
+        assert (cut > 0).sum() < (full > 0).sum(), cam                         # the furniture edges are gone from the file
+        assert (cut > 0).sum() > 0
+
+
+def test_a_sweep_with_the_phase3_grid_is_decided_by_the_region_gate(tmp_path):
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps()
+    m = run_polish(out, "sweep", deps=deps, grid_name="phase3")
+    assert gate.configured and m["phase3"]["on"] is True and m["phase3"]["ladder"] == "grid:phase3"
+    assert all(v["attempts"][0]["gate"]["metrics"]["structure_region"]["mode"] == "walls_and_openings" for v in m["views"])
+    deps2, backend2, gate2 = phase3_deps()
+    m2 = run_polish(exterior_project(tmp_path / "plain"), "sweep", deps=deps2)       # the default grid keeps the whole image
+    assert not gate2.configured and m2["phase3"]["on"] is False
+
+
+def test_a_bad_switch_value_is_an_error_not_a_silent_default(tmp_path, monkeypatch):
+    from wenart.polish.runner import PolishError
+    monkeypatch.setenv(PC.PHASE3_ENV, "maybe")
+    with pytest.raises(PolishError, match="phase 3 switch"):
+        PolishRun(exterior_project(tmp_path), "run", deps=phase3_deps()[0])
+
+
+def test_a_config_without_the_phase3_ladder_runs_the_old_ladder_and_says_so(tmp_path):
+    cfg = PC.load_config()
+    cfg.pop("ladder_phase3")
+    deps, backend, gate = phase3_deps()
+    m = run_polish(exterior_project(tmp_path), "run", deps=deps, cfg=cfg)
+    assert m["phase3"]["on"] is False and any("ladder_phase3" in w for w in m["warnings"])
