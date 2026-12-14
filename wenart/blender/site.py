@@ -7115,7 +7115,12 @@ AERIAL = {
     "far_cluster": (4, 9),          # trees per group
     "far_gap": (3, 7),              # empty places between two groups (open fields keep the sky in view)
     "edge_margin_m": 60.0,          # the ground (flat: HORIZON_M or more) extends this far beyond the far ring's outer row
-    "max_reach_m": 1500.0,          # the ground's reach never exceeds this (the backdrop ring and the haze stay inside the clip distance)
+    "max_reach_m": 1500.0,          # the ground's reach never exceeds this (a larger ground leaves the backdrop ring too little room: see backdrop_reach_m)
+    "clip_end_m": 3000.0,           # the exterior cameras' clip end (exterior.CLIP_END; a test pins the two)
+    "clip_margin_m": 100.0,         # the backdrop's outer rim stands at least this far inside the clip end, seen from a camera on the far side
+    "backdrop_reach_m": 1800.0,     # the rising backdrop ring is this wide beyond the ground (the most; backdrop_reach_m shrinks it where the clip end needs)
+    "backdrop_min_m": 600.0,        # ... and never narrower than this
+    "camera_allowance_m": 100.0,    # how far from the building's centre an exterior camera stands, where the context says nothing
 }
 
 
@@ -7364,6 +7369,21 @@ def far_ring_spec(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[d
                        + f"), trees {lo:.0f}-{hi:.0f} m (never under the old {old_lo:g}-{old_hi:g} m, never over {cap:g} m; at "
                        f"least {a['far_min_angle_deg']} deg tall from the centre where the cap allows: they break the horizon "
                        f"line)")}
+
+
+def backdrop_reach_m(outer_rect: Sequence[Sequence[float]], clear_m: Optional[float] = None, aerial: Optional[dict] = None) -> float:
+    """How wide the rising backdrop ring is beyond ``outer_rect`` (the rectangle where the ground or its skirt ends; pure; looks
+    round L5, review pass 1 item 14): ``backdrop_reach_m`` (1800 m) where its outer rim stays ``clip_margin_m`` inside the exterior
+    cameras' clip end as seen from a camera ``clear_m`` from the centre on the far side (the rim along a view's axis is at half
+    the rectangle + the ring + ``clear_m``), narrower where the ground is wide (a reach of 1185-1500 m: 1800 m more put the rim
+    past the clip), never under ``backdrop_min_m``."""
+    a = dict(AERIAL, **(aerial or {}))
+    x0, y0 = min(p[0] for p in outer_rect), min(p[1] for p in outer_rect)
+    x1, y1 = max(p[0] for p in outer_rect), max(p[1] for p in outer_rect)
+    half = max(x1 - x0, y1 - y0) / 2.0
+    cam = float(a["camera_allowance_m"] if clear_m is None else clear_m)
+    room = float(a["clip_end_m"]) - float(a["clip_margin_m"]) - half - cam
+    return round(min(float(a["backdrop_reach_m"]), max(float(a["backdrop_min_m"]), room)), 3)
 
 
 def horizon_reach_m(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[dict] = None) -> float:
@@ -8744,7 +8764,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
         hm = plan.get("horizon_m") or HORIZON_M
         outer_rect = [(x0 - hm, y0 - hm), (x1 + hm, y0 - hm), (x1 + hm, y1 + hm), (x0 - hm, y1 + hm)]
     if levers.get("sky"):
-        bv, bf = backdrop_faces(outer_rect, terrain)
+        bv, bf = backdrop_faces(outer_rect, terrain, backdrop_reach_m(outer_rect, (plan.get("context") or {}).get("clear_m")))
         ob = common.new_mesh_object("ground_backdrop", bv, bf, collection=collection, wenart_id="ground_backdrop",
                                     kind="terrain", status="assumed", materials=[ground_mat])
         ob.pass_index = TERRAIN_PASS_INDEX             # looks round L1: only the terrain can be a lawn bank

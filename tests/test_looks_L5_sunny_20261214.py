@@ -552,3 +552,20 @@ def test_a_measured_sample_agrees_with_its_stored_row_when_the_file_is_there():
     got = M.puresky_cloud_share(mod.read_hdr(hdr))
     row = M.PURESKY_HDRIS["kloofendal_48d_partly_cloudy_puresky"]
     assert got["sun_elevation_deg"] == pytest.approx(row["sun_deg"], abs=1.0) and got["cloud_share"] == pytest.approx(row["cloud_share"], abs=0.02)
+
+
+def test_the_backdrop_rim_stays_inside_the_clip_end_whatever_the_ground_reach():
+    """Review pass 1, item 14: 1800 m of backdrop beyond a ground of 1185-1500 m put its outer rim past ``exterior.CLIP_END``."""
+    assert S.AERIAL["clip_end_m"] == E.CLIP_END
+    for clear in (30.0, 66.0, 150.0, 240.0, 400.0):
+        reach = S.horizon_reach_m(clear)
+        half = 30.0 + reach
+        rect = [(-half, -half), (half, -half), (half, half), (-half, half)]
+        wide = S.backdrop_reach_m(rect, clear)
+        assert S.AERIAL["backdrop_min_m"] <= wide <= S.AERIAL["backdrop_reach_m"]
+        if wide > S.AERIAL["backdrop_min_m"]:
+            assert half + wide + clear <= E.CLIP_END - S.AERIAL["clip_margin_m"] + 1e-6, clear       # along a view's axis
+    small = [(-1030.0, -1030.0), (1030.0, -1030.0), (1030.0, 1030.0), (-1030.0, 1030.0)]
+    assert S.backdrop_reach_m(small, 66.0) == S.AERIAL["backdrop_reach_m"]                         # the old 1800 m where it fits
+    wide_rect = [(-1215.0, -1215.0), (1215.0, -1215.0), (1215.0, 1215.0), (-1215.0, 1215.0)]
+    assert S.backdrop_reach_m(wide_rect, 200.0) < S.AERIAL["backdrop_reach_m"]
