@@ -1654,6 +1654,37 @@ def check_building(building) -> list:
     out += check_site_entrances(building)
     out += check_agent_completion_skips(building)
     out += check_storey_labels(building)
+    out += check_outline_reductions(building)
+    return out
+
+
+def check_outline_reductions(building) -> list:
+    """``building["outline_reductions"]`` (round D2, 14 Dec 2026; ``robust.reduce_room``; readers: the ingest report's
+    reading section and ``reading_check.outline_reduction_findings``): rows with a ``room_id``, ``where``, a ``level`` of
+    sliver | part | split, ``dropped_m2``, ``dropped_share`` and a ``reason`` text; a row that names ``second_rooms`` names
+    rooms of the building."""
+    rows = building.get("outline_reductions")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        return ["outline_reductions: not a list"]
+    ids = {r.get("id") for r in building.get("rooms") or [] if isinstance(r, dict)}
+    out = []
+    for i, x in enumerate(rows):
+        where = f"outline_reductions/{i}"
+        if not isinstance(x, dict):
+            out.append(f"{where}: a row is {type(x).__name__}")
+            continue
+        if not _text(x.get("room_id")) or not _text(x.get("where")) or not _text(x.get("reason")):
+            out.append(f"{where}: room_id, where and reason must be non-empty text")
+        if x.get("level") not in ("sliver", "part", "split"):
+            out.append(f"{where}: level {x.get('level')!r} is not sliver, part or split")
+        for k in ("dropped_m2", "dropped_share"):
+            if not _num(x.get(k)):
+                out.append(f"{where}: {k} is not a number")
+        for rid in x.get("second_rooms") or []:
+            if rid not in ids:
+                out.append(f"{where}: second room {rid} is not a room of the building")
     return out
 
 
