@@ -72,7 +72,8 @@ SLANTED_NZ_MAX = V.FLOOR_NZ_MIN
 # the three equal).
 BUILTIN = {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
            "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5,
-           # band_depth_rel: a half-window pixel within the band of a core is kept only within this share of the core's depth range
+           # band_px (derived, not a key) = planar_window_px // 2 + planar_window_px - 1 = 9: a half-window-only pixel is kept within
+           # band_px of a full-window core; band_depth_rel: and only within this share of the core's depth range
            "band_depth_rel": 0.20}
 # The control region has its own, smaller ``min_component_frac``: a slab front of 8 x 400 px is 0.15 % of a 1920 x 1080 view
 # and must stay (the gate's 0.2 % would drop it; a thin building edge is part of what the control holds).
@@ -177,10 +178,11 @@ def _close_and_filter(mask, close_px: int, min_px: int) -> np.ndarray:
 
 
 def band_px(window_px: int) -> int:
-    """How far a thin surface may lie from a full-window planar surface and still be kept: a surface of the thinnest
-    thickness the half windows read (``window_px // 2 + 1`` px) up to one that has no full window itself
-    (``window_px - 1`` px) lies at most ``window_px // 2 + 1 + window_px // 2 + 1`` px from the core of its neighbour."""
-    return 2 * (int(window_px) // 2 + 1)
+    """How far a thin surface may lie from a full-window planar surface (a core) and still be kept: the core of a neighbour lies
+    ``window_px // 2`` px inside it, and a surface of ``window_px - 1`` px (the thickest that has no full window itself) lies
+    ``window_px // 2 + window_px - 1`` px from that core: 9 px for the window of 7 (a 6 px cornice; measured 0.99 of its pixels
+    kept, 0.82 with 8 px, the far row then given back only by ``grow_px``). Derived from ``planar_window_px``, not a key."""
+    return int(window_px) // 2 + int(window_px) - 1
 
 
 def planar(mask, planar_ok, params: dict, core=None, depth=None, building=None) -> np.ndarray:

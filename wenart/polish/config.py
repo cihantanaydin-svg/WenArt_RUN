@@ -35,6 +35,7 @@ ATTEMPT_FIELDS = ("strength", "control", "scale", "size", "mode")
 PHASE3_BUILTIN = {
     "enabled": True,
     "min_forwards": 4,
+    # band_px (derived, not a key) = planar_window_px // 2 + planar_window_px - 1 = 9: a half-window-only pixel is kept within band_px of a core
     "region": {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
                "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5,
                "band_depth_rel": 0.20},

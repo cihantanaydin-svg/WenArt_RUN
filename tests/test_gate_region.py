@@ -297,6 +297,13 @@ def test_a_thin_fascia_between_a_slanted_roof_and_a_soffit_stays_in_the_gate_reg
     assert (edge & control).sum() >= 0.99 * edge.sum()
 
 
+def test_the_band_follows_from_the_window_a_core_patch_reaches_the_far_row_of_a_thin_surface():
+    """A full-window core lies ``window // 2`` px inside its neighbour, so a surface of ``window - 1`` px (no core of its own)
+    lies up to ``window // 2 + window - 1`` px from the core: 9 px for the window of 7 (review of round P1, pass 4)."""
+    assert RG.band_px(7) == 9
+    assert RG.band_px(5) == 6
+
+
 def test_the_band_depth_tolerance_is_named_and_the_step_is_the_geometry_edge_depth_rel():
     import inspect
     assert RG.BUILTIN["band_depth_rel"] == 0.20 == PC.PHASE3_BUILTIN["region"]["band_depth_rel"]

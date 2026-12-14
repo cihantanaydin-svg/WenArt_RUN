@@ -45,6 +45,8 @@ phase3:
     kinds: [walls, openings, slanted, ceiling]
     planar_window_px: 7         # a pixel is planar when the best of its four one-sided half windows (7 x 4) is one plane on the
                                 # depth pass (inverse depth, local fit): a surface 4 px thick (a cornice) keeps its rows
+                                # band_px (derived, not a key) = planar_window_px // 2 + planar_window_px - 1 = 9: a pixel planar only in a half window is
+                                # kept within band_px of a full-window core (7 x 7 plane), else a crown of leaf cards would stay
     planar_residual_rel: 0.003  # residual std of the fit, relative to the mean inverse depth (foliage is > 0.03, a wall ~0)
     close_px: 5                 # holes of this size in a kept surface are closed (a seam, a post)
     min_component_frac: 0.002   # a patch smaller than this share of the view is no surface (a trunk, a lamp)
