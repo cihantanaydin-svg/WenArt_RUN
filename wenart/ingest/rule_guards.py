@@ -305,6 +305,8 @@ RULES = {
                                        "gets room_use shop, logged), inferred"),
     "s10_shopfront": (("S10-SHOP",), "a run of glazing lines (frame layers, built thin) on the street storey's outer front of a shop room is a shopfront: one fixed "
                                      "full-height window per bay, inferred"),
+    "s10_sill_ground": (("S10-SILL",), "a window on an outer wall whose sill lies under the graded ground outside by less than a light well's depth is a window at "
+                                       "a kerb or a regraded ground: its sill is raised to the ground, its head stays, logged on the window (adjusted_by_ai by code)"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

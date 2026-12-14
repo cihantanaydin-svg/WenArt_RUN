@@ -302,8 +302,8 @@ def test_the_thresholds_are_in_the_yaml_and_the_module_builtin():
     from wenart.brief import DEFAULTS_PATH
 
     yml = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["complete"]
-    keys = [k for k in C.BUILTIN if k.startswith(("label_room_", "shopfront_"))]
-    assert len(keys) >= 15
+    keys = [k for k in C.BUILTIN if k.startswith(("label_room_", "shopfront_", "window_ground_"))]
+    assert len(keys) >= 16 and {"window_ground_tol_m", "window_ground_min_height_m"} <= set(keys)
     for k in keys:
         assert yml[k] == C.BUILTIN[k], k
 
@@ -564,6 +564,25 @@ def test_a_fixed_shopfront_pane_is_never_narrowed_by_the_pier_rule():
     assert not [o for o in b["openings"] if o.get("window_pier")]
 
 
+def _ground(z_south=0.0, stand=()):
+    """A terrain model for ``site.ground_z``: flat, the ground of each ``stand`` platform (polygon, level) over it."""
+    return {"kind": "flat", "z": {"+x": z_south, "-x": z_south, "+y": z_south, "-y": z_south}, "stand": list(stand), "warnings": [], "assumed": []}
+
+
+_OUTLINE = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)]
+
+
+def _window_building(sills=((3.0, 0.0, 2.0), (9.0, 0.0, 1.5)), elevation=0.0, extra_levels=()):
+    """A closed box with ordinary windows on its south wall: ``(x, sill, height)`` per window, ids win_L0_003, win_L0_004 ..."""
+    b = _building(_box_walls(front_parts=1), [])
+    b["levels"][0]["elevation"] = elevation
+    b["levels"].extend(extra_levels)
+    for k, (x, sill, height) in enumerate(sills, start=3):
+        b["openings"].append({"id": f"win_L0_{k:03d}", "type": "window", "level_id": "L0", "wall_id": "f0", "center": [x, 0.0], "width": 1.2,
+                              "sill_height": sill, "height": height})
+    return b
+
+
 def test_a_shopfront_pane_never_sits_under_the_ground_outside():
     """M5: the sill is the floor or the ground outside, whichever is higher; the head stays; the change is logged."""
     from wenart.blender import site as S
@@ -571,19 +590,65 @@ def test_a_shopfront_pane_never_sits_under_the_ground_outside():
 
     b = _front_building()
     LR.shopfronts(b)
-    outline = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)]
     levels = b["levels"]
-    flat = {"kind": "flat", "z": {"+x": 0.0, "-x": 0.0, "+y": 0.0, "-y": 0.0}, "warnings": [], "assumed": []}
-    assert S.shopfront_sills(b, levels, flat, outline) == []                         # ground at the floor: nothing changes
-    high = {"kind": "flat", "z": {"+x": 0.16, "-x": 0.16, "+y": 0.16, "-y": 0.16}, "warnings": [], "assumed": []}
-    out = S.shopfront_sills(b, levels, high, outline)
+    assert S.raise_sills_to_ground(b, levels, _ground(0.0), _OUTLINE) == []                         # ground at the floor: nothing changes
+    out = S.raise_sills_to_ground(b, levels, _ground(0.16), _OUTLINE)
     assert len(out) == 4
     o = next(x for x in b["openings"] if x.get("shopfront"))
     assert abs(o["sill_height"] - 0.16) < 1e-6 and abs(o["sill_height"] + o["height"] - 2.5) < 1e-6           # the head stays at 2.5 m
-    assert o["shopfront_sill"]["ground_z"] == 0.16 and "the higher of the floor and the ground" in o["adjusted_by_ai"]["reason"]
+    assert o["sill_raised"]["ground_z"] == 0.16 and "the higher of the floor and the ground" in o["adjusted_by_ai"]["reason"]
     assert o["adjusted_by_ai"]["changed"]["sill_height"] == [0.0, 0.16]
-    assert len(b["level_inference"]["shopfront_sills"]) == 4
-    assert S.shopfront_sills(b, levels, high, outline) == []                         # a second run finds the sills on the ground already
+    assert len(b["level_inference"]["sills_raised"]) == 4
+    assert S.raise_sills_to_ground(b, levels, _ground(0.16), _OUTLINE) == []                         # a second run finds the sills on the ground already
+
+
+def test_every_window_at_a_kerb_gets_its_sill_raised_to_the_ground_not_only_a_shopfront_pane():
+    """P2-2 (real17's win_L0_003 / win_L0_004: ground 0.16 and 0.32 m over a sill of 0.00 m): the head stays, the drawn values stay, it is logged by code."""
+    from wenart.blender import site as S
+
+    b = _window_building()
+    ground = _ground(0.0, stand=[([(0.0, -1.0), (6.0, -1.0), (6.0, 0.5), (0.0, 0.5)], 0.16), ([(6.0, -1.0), (12.0, -1.0), (12.0, 0.5), (6.0, 0.5)], 0.32)])
+    out = S.raise_sills_to_ground(b, b["levels"], ground, _OUTLINE)
+    assert [r["opening_id"] for r in out] == ["win_L0_003", "win_L0_004"]
+    w3, w4 = b["openings"]
+    assert (w3["sill_height"], w3["height"]) == (0.16, 1.84) and (w4["sill_height"], w4["height"]) == (0.32, 1.18)       # heads at 2.0 m and 1.5 m
+    assert (w3["drawn_sill_height"], w3["drawn_height"]) == (0.0, 2.0) and (w4["drawn_sill_height"], w4["drawn_height"]) == (0.0, 1.5)
+    assert w3["adjusted_by_ai"]["by"] == "code" and w3["adjusted_by_ai"]["rule"] == S.RULE_SILL and "kerb" in w3["adjusted_by_ai"]["reason"]
+    assert w3["adjusted_by_ai"]["changed"]["sill_height"] == [0.0, 0.16] and w3["sill_raised"]["ground_z"] == 0.16
+    assert [r["opening_id"] for r in b["level_inference"]["sills_raised"]] == ["win_L0_003", "win_L0_004"]
+    assert S.raise_sills_to_ground(b, b["levels"], ground, _OUTLINE) == []                             # the second run finds them on the ground
+    assert w3["drawn_sill_height"] == 0.0                                                                  # ... and never overwrites what was drawn
+
+
+def test_a_window_deeper_than_a_light_well_a_vent_a_drawn_well_and_a_basement_window_are_left_to_the_light_well():
+    """P2-2: the rule stops where a light well starts (``site.LIGHT_WELL_MIN_BELOW``, read, not copied); a window of a storey under the ground floor keeps UL158."""
+    from wenart.blender import site as S
+
+    deep = _window_building()
+    assert S.raise_sills_to_ground(deep, deep["levels"], _ground(S.LIGHT_WELL_MIN_BELOW), _OUTLINE) == []          # exactly a well's depth: a well
+    just = _window_building()
+    assert len(S.raise_sills_to_ground(just, just["levels"], _ground(S.LIGHT_WELL_MIN_BELOW - 0.01), _OUTLINE)) == 2
+    vent = _window_building(sills=((3.0, 0.0, 0.5),))
+    assert S.raise_sills_to_ground(vent, vent["levels"], _ground(0.3), _OUTLINE) == []                            # a 0.5 m vent would be left 0.2 m high
+    drawn = _window_building()
+    drawn["site"] = {"ground": {"light_wells": [{"opening_id": "win_L0_003", "polygon": [[2, -1], [4, -1], [4, 0], [2, 0]], "source": "drawn"}]}}
+    assert [r["opening_id"] for r in S.raise_sills_to_ground(drawn, drawn["levels"], _ground(0.2), _OUTLINE)] == ["win_L0_004"]
+    # the storey 'L0' (-3.0 m) lies under the street storey 'L1' (0.0 m): a basement window at grade keeps its paved light well (UL158) ...
+    street = {"id": "L1", "label": "Street", "order": 0, "elevation": 0.0, "ceiling_height": 2.8, "kind": "floor", "base_level_id": None}
+    base = _window_building(elevation=-3.0, extra_levels=(street,))
+    base["levels"][0]["order"] = -1
+    assert S.raise_sills_to_ground(base, base["levels"], _ground(-2.85), _OUTLINE) == []
+    # ... but a shopfront pane never has a well
+    base["openings"][0]["shopfront"] = True
+    assert [r["opening_id"] for r in S.raise_sills_to_ground(base, base["levels"], _ground(-2.85), _OUTLINE)] == ["win_L0_003"]
+
+
+def test_the_sill_rule_can_be_switched_off():
+    from wenart.blender import site as S
+
+    b = _window_building()
+    b["level_inference"]["rules_off"] = [S.RULE_SILL]
+    assert S.raise_sills_to_ground(b, b["levels"], _ground(0.2), _OUTLINE) == [] and b["openings"][0]["sill_height"] == 0.0
 
 
 def test_the_fixed_pane_gets_no_handle_and_no_inside_sill():
@@ -704,7 +769,7 @@ def test_the_attribute_of_an_insert_is_decoded_too(tmp_path):
         assert [a.dxf.text for a in e.attribs] == ["DÜKKAN"]
 
 
-def test_the_site_plan_raises_the_shopfront_sills_it_finds_under_the_ground(monkeypatch):
+def test_the_site_plan_raises_the_sills_it_finds_under_the_ground(monkeypatch):
     """The call site: ``site.site_plan`` (the build's own ground, graded) raises the panes before it plans any light well, and says so in its warnings."""
     from wenart.blender import site as S
     from wenart.ingest import label_rooms as LR
