@@ -472,3 +472,36 @@ def test_a_probe_that_could_not_be_judged_warns_and_holds_the_view_unless_all_ru
     ext = view_of(allr, "cam_c")
     assert [r["k"] for r in ext["attempts"] if r["role"] == "ladder"] == [1, 2, 3]   # the A/B still gets every rung
     assert ext["final"] == "polished" and any("phase3_probe_not_judged" in w for w in allr["warnings"])
+
+
+def test_ab_sheet_of_a_view_the_probe_held_never_shows_the_probe_as_the_polish(tmp_path):
+    """Review pass 2, finding 2: the probe image is in the view's attempts; the sheet must not call it the polish."""
+    from PIL import Image
+    from wenart.polish.sheets import attempt_line, chosen_attempt, sheet_for, write_sheets
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps(gate=Phase3Gate({"default": [0.0, 1e9]}))        # accepts the probe
+    deps.debug_writer = overlay_writer
+    m = run_polish(out, "run", deps=deps)
+    ext = view_of(m, "cam_c")
+    probe_rec = next(r for r in ext["attempts"] if r["role"] == "presumed_bad")
+    assert probe_rec["gate"]["decision"] == "accept" and ext["final"] == "cycles"
+    rec, label = chosen_attempt(ext)
+    assert rec is None and label.startswith("HELD: gate not discriminating") and f"a{probe_rec['k']}" in label
+    assert "PROBE" in attempt_line(probe_rec) and "presumed bad" in attempt_line(probe_rec)
+    sheets = write_sheets(out / "polish" / "polish_manifest.json")
+    assert "cam_c_ab_preview.jpg" in [p.name for p in sheets]
+    img = sheet_for(out / "polish", ext)
+    assert img is not None and img.shape[1] == 3 * 640
+    # the middle panel is the Cycles render, not the probe image
+    cycles = np.asarray(Image.open(out / "renders" / "cam_c.png").convert("RGB").resize((640, 640 * H // W)))
+    assert np.abs(img[24:24 + cycles.shape[0], 640:1280].astype(float) - cycles.astype(float)).mean() < 2.0
+    # a view the probe did not hold shows its final rung, not the probe
+    deps2, _b, _g = phase3_deps()
+    m2 = run_polish(exterior_project(tmp_path / "ok"), "run", deps=deps2)
+    rec2, label2 = chosen_attempt(view_of(m2, "cam_c"))
+    assert rec2["role"] == "ladder" and label2 == "polished a1"
+    # with every rung made, the held view shows its first rung, labelled as not final
+    allr = run_polish(exterior_project(tmp_path / "all"), "run", all_rungs=True,
+                      deps=phase3_deps(gate=Phase3Gate({"default": [0.0, 1e9]}))[0])
+    rec3, label3 = chosen_attempt(view_of(allr, "cam_c"))
+    assert rec3["role"] == "ladder" and label3.startswith("HELD: gate not discriminating") and "not final" in label3

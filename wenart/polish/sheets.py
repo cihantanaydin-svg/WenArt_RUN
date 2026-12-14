@@ -5,6 +5,8 @@ region, the region outlined in cyan; the gate's debug tile of the attempt when t
 Under the three panels: one line of what was shown, the gate verdict with the failed checks and the region share, one line
 per attempt (rung, control, decision), and the prompt. With every rung made (``--all-rungs``) the polished panel is the first
 accepted rung; a view with no accepted rung shows its first rung marked REJECTED, so the A/B always has a picture to judge.
+The presumed-bad probe is never shown as the polish: a view it held is titled HELD and shows its first rung only when the A/B
+made one; the probe is named in the attempt lines.
 
 The sheets are plain previews (<= 300 KB, ``runner.write_preview``), so the pod job's copy rule takes them.
 """
@@ -45,10 +47,30 @@ def _fit(rgb, width: int, height: Optional[int] = None) -> np.ndarray:
     return np.asarray(img.resize((width, h), Image.LANCZOS))
 
 
+def probe_state(view: dict) -> Optional[str]:
+    """``"accepted"`` when the presumed-bad probe of the view was accepted by the gate (the gate does not discriminate),
+    ``"not judged"`` when it could not be judged, else None."""
+    probe = view.get("phase3_probe")
+    if not probe:
+        return None
+    if probe.get("discriminates") is False:
+        return "accepted"
+    return "not judged" if probe.get("discriminates") is None else None
+
+
 def chosen_attempt(view: dict) -> tuple[Optional[dict], str]:
-    """``(attempt, label)``: the final attempt of a polished view, else the first attempt that has an image (REJECTED)."""
-    recs = [a for a in view.get("attempts") or [] if a.get("png")]
+    """``(attempt, label)``: the final attempt of a polished view, else the first ladder attempt that has an image (REJECTED).
+
+    The presumed-bad probe (role ``presumed_bad``) is never the polish: a view the probe held is labelled "HELD: gate not
+    discriminating (probe a<k> accepted)" and shows its first ladder rung when the A/B made one, else nothing (the polished
+    panel then shows Cycles)."""
+    recs = [a for a in view.get("attempts") or [] if a.get("png") and a.get("role") != "presumed_bad"]
     by_k = {a["k"]: a for a in recs}
+    state = probe_state(view)
+    if state is not None:
+        k = (view.get("phase3_probe") or {}).get("k")
+        why = f"gate not discriminating (probe a{k} accepted)" if state == "accepted" else f"probe a{k} not judged"
+        return (recs[0] if recs else None), f"HELD: {why}" + (f"; a{recs[0]['k']} shown, not final" if recs else "")
     if view.get("final") == "polished" and view.get("final_attempt") in by_k:
         a = by_k[view["final_attempt"]]
         return a, f"polished a{a['k']}"
@@ -81,6 +103,9 @@ def verdict_line(rec: Optional[dict]) -> str:
 
 def attempt_line(rec: dict) -> str:
     gate = (rec.get("gate") or {}).get("decision") or ("error" if rec.get("error") else "-")
+    if rec.get("role") == "presumed_bad":
+        return (f"a{rec['k']} PROBE (presumed bad: strength {rec.get('strength')}, no control): {gate}"
+                + ("; the gate must reject it" if gate == "accept" else ""))
     return f"a{rec['k']} strength {rec.get('strength')} {rec.get('control') or 'no control'} x{rec.get('scale')}: {gate}"
 
 
@@ -104,7 +129,13 @@ def sheet_for(folder: Path, view: dict) -> Optional[np.ndarray]:
     height = max(1, round(cycles.shape[0] * PANEL_W / cycles.shape[1]))
     panels = [_fit(cycles, PANEL_W, height), _fit(polished, PANEL_W, height), _fit(overlay, PANEL_W, height)]
     titles = ["Cycles", label, overlay_label]
-    lines = [(verdict_line(rec), BAD if rec is None or not accepted(rec) else GOOD)]
+    state = probe_state(view)
+    if state is not None:
+        lines = [(f"HELD: the presumed-bad probe was {state}: the gate holds nothing on this view; Cycles kept", BAD)]
+        if rec is not None:
+            lines.append((f"{verdict_line(rec)} (shown for the A/B only)", BAD))
+    else:
+        lines = [(verdict_line(rec), BAD if rec is None or not accepted(rec) else GOOD)]
     lines += [(attempt_line(a), FG) for a in view.get("attempts") or []]
     wrapped = textwrap.wrap("prompt: " + (view.get("prompt") or "-"), width=int(SHEET_W / (TEXT_PX * 0.5)))
     lines += [(w, FG) for w in wrapped[:5]]
