@@ -160,7 +160,7 @@ def test_dining_rooms_are_furnished_and_prayer_rooms_never():
     rooms["r_L1_yatak_odasi"]["room_type"] = "dining"
     rooms["r_L1_banyo"]["room_type"] = "prayer"
     assert schemas.ANCHOR_TYPES["dining"] == ("table_dining",) and "dining" in schemas.FURNISHABLE_ROOM_TYPES
-    assert "prayer" not in schemas.FURNISHABLE_ROOM_TYPES and schemas.NOT_FURNISHED_ROOM_TYPES == ("prayer", "stair", "shaft")
+    assert "prayer" not in schemas.FURNISHABLE_ROOM_TYPES and schemas.NOT_FURNISHED_ROOM_TYPES == ("prayer", "stair", "shaft", "void")   # void: an eaves void (round S2, 13 Dec 2026)
     assert [r["id"] for r in L.not_furnished_rooms(building)] == ["r_L1_banyo"]
     client = FakeChooser()
     out, layouts = L.furnish_building(building, "x", client)

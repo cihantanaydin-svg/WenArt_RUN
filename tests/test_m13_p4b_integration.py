@@ -177,7 +177,7 @@ def test_the_policy_frontal_view_is_kept_at_its_best_share(monkeypatch):
         "fits": True})
     monkeypatch.setattr(E, "view_check", lambda model, pos, *a: dict(checks[tuple(pos)]))
     monkeypatch.setattr(E, "visible_openings", lambda *a: ["d1"])
-    model = SimpleNamespace(inside=lambda pos: None)
+    model = SimpleNamespace(inside=lambda pos: None, fence_on_sight=lambda pos, aim: None)   # looks round L3: no fence in sight
     cands = [(p, f"{p[0]:g} m") for p in checks]
     dropped = E._try(model, {}, [], "ext_6", "frontal", cands, (0.0, 10.0, 1.6), lens_mm=26.0)
     assert dropped.get("dropped")
