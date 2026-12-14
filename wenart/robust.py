@@ -518,7 +518,7 @@ def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
             if at is None:
                 continue
             pt = Point(at)
-            if part.contains(pt) and not main.contains(pt):
+            if part.covers(pt) and not main.covers(pt):
                 keep_drawn(rec, field, room["id"])
                 rec[field] = new["id"]
                 _label_moved(rec, field, room["id"], new["id"])
@@ -553,7 +553,7 @@ def _in_dropped_part(building: dict, room: dict, main, rings: list) -> dict:
                 if not isinstance(rec, dict) or rec.get(field) != room["id"]:
                     continue
                 at = _place(rec)
-                if at is not None and part.contains(Point(at)) and not main.contains(Point(at)):
+                if at is not None and part.covers(Point(at)) and not main.covers(Point(at)):
                     found.setdefault(key, []).append(rec.get("id"))
         for op in building.get("openings") or []:
             if isinstance(op, dict) and op.get("swing_side") == room["id"] and _door_in(op, part, main):

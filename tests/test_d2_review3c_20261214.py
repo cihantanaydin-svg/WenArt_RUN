@@ -63,3 +63,21 @@ def test_a_reduction_with_nothing_stranded_has_no_such_key():
     b = building([room("r_a", [[0, 0], [10, 0], [10, 4], [0, 4]])])
     RB.reduce_room(b, b["rooms"][0], MultiPolygon([box(0, 0, 10, 4), box(0, 5, 10, 5.6)]), "test")
     assert "in_dropped_part" not in b["outline_reductions"][0]
+
+
+def test_a_record_on_the_edge_of_a_dropped_part_is_listed_too():
+    # the reviewer's bench: the centre lies exactly on the edge of the dropped strip (y 5.0 .. 5.6)
+    b = building([room("r_a", [[0, 0], [10, 0], [10, 4], [0, 4]])])
+    b["furniture"] = [{"id": "f_edge", "room_id": "r_a", "type": "bench", "footprint": {"center": [5.0, 5.0], "size": [1.0, 0.4], "rotation_deg": 0}},
+                      {"id": "f_main", "room_id": "r_a", "type": "sofa", "footprint": {"center": [5.0, 2.0], "size": [2.0, 0.9], "rotation_deg": 0}}]
+    RB.reduce_room(b, b["rooms"][0], MultiPolygon([box(0, 0, 10, 4), box(0, 5, 10, 5.6)]), "test")
+    assert b["outline_reductions"][0]["in_dropped_part"] == {"furniture": ["f_edge"]}
+    assert "f_edge" in RB.stranded_text(b["outline_reductions"][0])
+
+
+def test_a_record_on_the_edge_of_a_kept_part_moves_with_it():
+    from test_d2_review2b_20261214 import pinched
+    b = pinched()
+    b["furniture"] = [{"id": "f_edge", "room_id": "r1", "type": "bench", "footprint": {"center": [6.0, 5.0], "size": [1.0, 0.4], "rotation_deg": 0}}]
+    RB.sanitise_room_outlines(b, "reading.end")                  # (6, 5) is on the outer edge of the second part
+    assert b["furniture"][0]["room_id"] == "r1_part2"
