@@ -1174,7 +1174,7 @@ def share_only(check: dict) -> bool:
 COMPOSITION = {
     "enabled": True, "neighbour_frame_share_max": 0.15, "foreground_depth_ratio_min": 0.6, "centre_band_share": 0.4,
     "fence_lower_band_share": 0.3, "fence_lower_band_clear_m": 10.0, "fence_lower_band_min_share": 0.2,
-    "foreground_min_share": 0.03, "foreground_hide_max": 0.05,
+    "foreground_min_share": 0.03, "foreground_hide_max": 0.05, "refused_log_max": 12,
     "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
 }
 
@@ -1299,6 +1299,7 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
     comp_on = bool(level_cam and COMPOSITION["enabled"])
     refused_comp: list = []     # (score, k, pos, how, lens, shift_y, target, warn, fill, check, comp) of a composition fail
+    comp_log: list = []         # every place the composition rule refused (the dropped plan's ``composition_refused``)
 
     def step(k, pos, how, moved=False):
         nonlocal best, short
@@ -1342,6 +1343,11 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             comp = composition_check(model, pos, target, lens, shift_y, aim)
             if not comp["ok"]:
                 reasons.append(f"{how}: {comp['why']}")
+                if len(comp_log) < int(COMPOSITION["refused_log_max"]):
+                    comp_log.append({"how": how, "why": comp["why"], "share": comp["share"],
+                                     "nearest_centre_m": comp["nearest_centre_m"], "hidden_share": comp["hidden_share"],
+                                     "position": [round(float(v), 3) for v in pos], "target": [float(v) for v in target],
+                                     "lens_mm": float(lens), "shift_y": float(shift_y)})
                 if not moved:
                     refused_comp.append((comp["score"], k, pos, how, lens, shift_y, target, warn, fill, check, comp))
                 return None
@@ -1393,9 +1399,12 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
                         check, extra)
         plan["share_kept"] = True
         return plan
-    return {"name": name, "kind": KIND, "view": view, "room_id": None, "level_id": None,
-            "index": int(name.split("_")[1]), "dropped": True, "dropped_reason": "; ".join(reasons) or "no candidate",
-            **extra}
+    out = {"name": name, "kind": KIND, "view": view, "room_id": None, "level_id": None,
+           "index": int(name.split("_")[1]), "dropped": True, "dropped_reason": "; ".join(reasons) or "no candidate",
+           **extra}
+    if comp_log:                      # review 1 of round L6: a view lost to the composition rule says so
+        out["composition_refused"] = comp_log
+    return out
 
 
 def _try_entrance(model, building, levels, name, candidates, aim, door: Optional[str], extra=None) -> dict:
@@ -1775,6 +1784,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         if (k, ori, ang_deg) in cache:
             return cache[(k, ori, ang_deg)]
         refused = []
+        comp_refused: list = []
         plan = None
         for lens in lens_order:
             plan = corner_try(k, ori, ang_deg, lens)
@@ -1787,8 +1797,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                          f"{CORNER_LENS_RANGE_MM[1]:g} mm lens of looks round L2: the near corner does not loom)")
                 break
             refused.append(f"{lens:g} mm: {plan['dropped_reason']}")
+            comp_refused += plan.get("composition_refused") or []
         else:
             plan["dropped_reason"] = " | ".join(refused)
+            if comp_refused:
+                plan["composition_refused"] = comp_refused
         cache[(k, ori, ang_deg)] = with_sun(plan)
         return cache[(k, ori, ang_deg)]
 
@@ -1818,6 +1831,22 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         n1 = corner_normals(k, ori)[0]
         h = math.hypot(float(sun_dir[0]), float(sun_dir[1]))
         return (n1[0] * float(sun_dir[0]) + n1[1] * float(sun_dir[1])) / h if h > 1e-9 else 1.0
+
+    def composition_refusals(plans_by_key):
+        """The places of the dropped candidates that the composition rule refused and that are sunlit (``[{candidate, how,
+        why, ...}]``; review 1 of round L6): what a slot lost to the neighbours, not to the sun, says about itself."""
+        out = []
+        if sun_dir is None:
+            return out
+        for (j, o, a), p in sorted(plans_by_key.items()):
+            for r in p.get("composition_refused") or []:
+                rec = sun_view_record(model, {"position": r["position"], "target": r["target"], "lens_mm": r["lens_mm"],
+                                              "shift_y": r["shift_y"]}, sun)
+                if rec["status"] == "sunlit":
+                    out.append({"candidate": f"corner {j + 1} {o} {a:g} degrees", "how": r["how"], "why": r["why"],
+                                "share": r["share"], "nearest_centre_m": r["nearest_centre_m"],
+                                "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
+        return out
 
     chosen: dict = {}
     why_default = {}
@@ -1871,14 +1900,20 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                 budget -= 1
                 shaded_used += 1
     used_keys = {jo: k for k, (_p, jo) in chosen.items()}
+    refused_sunlit = composition_refusals(cache) if len(chosen) < 4 else []
     for k in range(4):
         if k not in chosen:
             reason = (f"no sunlit view for this slot: its own view {why_default.get(k) or 'was refused'}; no other sunlit "
                       f"view looks along a different line, and {SHADED_VIEWS_MAX} shaded corner view(s) are allowed "
                       f"(only where one shows a facade no sunlit view shows)")
-            keep({"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
-                  "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
-                  "sides": sides_at(corners[k]), "region_id": None, "variant": variant})
+            lost = {"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
+                    "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
+                    "sides": sides_at(corners[k]), "region_id": None, "variant": variant}
+            if refused_sunlit:        # review 1 of round L6: the composition rule lost it, not the sun
+                lost["dropped_reason"] = (f"no sunlit view clean of the neighbours: {len(refused_sunlit)} sunlit place(s) "
+                                          f"refused by the composition rule (first: {refused_sunlit[0]['why']}); " + reason)
+                lost["composition_refused"] = refused_sunlit[:int(COMPOSITION["refused_log_max"])]
+            keep(lost)
             continue
         p, jo = chosen[k]
         plan = slot_of(p, k)
@@ -1905,7 +1940,12 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         for (j, o, a), p in sorted(cache.items()):
             entry = {"candidate": f"corner {j + 1} {o} {a:g} degrees", "faces": p.get("faces"),
                      "lens_mm": p.get("lens_mm")}
-            if p.get("dropped"):
+            if p.get("dropped") and p.get("composition_refused"):
+                cr = p["composition_refused"]
+                entry.update(status="refused_composition", composition_refused=[
+                    {k_: r[k_] for k_ in ("how", "why", "share", "nearest_centre_m", "hidden_share")} for r in cr],
+                    outcome=f"refused by the composition rule: {len(cr)} place(s) (first: {cr[0]['how']}: {cr[0]['why']})")
+            elif p.get("dropped"):
                 entry.update(status="dropped", outcome=f"refused: {p['dropped_reason']}"[:400])
             else:
                 s = p["sun"]

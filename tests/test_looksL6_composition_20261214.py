@@ -185,3 +185,35 @@ def test_a_low_neighbour_at_half_the_distance_that_hides_none_of_the_building_is
     assert not single["ok"] and single["hidden_share"] > E.COMPOSITION["foreground_hide_max"]
     for rec in (c, t, p):                                          # both numbers are recorded
         assert {"near_rays", "near_share", "hidden_share"} <= set(rec)
+
+
+def test_a_view_lost_to_the_composition_rule_says_so_and_the_sun_log_status_is_refused_composition(monkeypatch):
+    """Review 1 of round L6: a slot lost to the neighbours read as 'no sunlit view for this slot: ... looks 1.35 degrees off the
+    sun', and the reasons were cut at 400 characters. ``_try`` writes ``composition_refused`` on the dropped plan, the sun
+    log's candidates get the status ``refused_composition`` and the slot's reason names the composition rule."""
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    refuse = {"ok": False, "why": "the neighbouring houses and fences fill 40% of the frame (> 15%)", "problems": ["x"],
+              "share": 0.4, "house_share": 0.4, "fence_share": 0.0, "building_distance_m": 30.0, "nearest_centre_m": 9.0,
+              "fence_lower_share": 0.0, "fence_lower_m": None, "score": 1.5, "side": 1, "near_rays": 40,
+              "near_share": 0.07, "hidden_share": 0.2}
+    monkeypatch.setattr(E, "composition_check", lambda *a, **k: dict(refuse))
+    monkeypatch.setattr(E, "_composition_moves", lambda *a, **k: [])         # nothing to move to: the loss is the rule's
+    log: dict = {}
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log=log)
+    lost = [d for d in dropped if d.get("view") == "corner"]
+    assert lost and not [p for p in plans if p["view"] == "corner"]
+    for d in lost:
+        assert d["dropped_reason"].startswith("no sunlit view clean of the neighbours: ")
+        assert "sunlit place(s) refused by the composition rule (first: the neighbouring houses and fences fill 40%" in \
+            d["dropped_reason"]
+        assert d["composition_refused"] and d["composition_refused"][0]["why"].startswith("the neighbouring houses")
+    cands = [c for c in log["candidates"] if c["status"] == "refused_composition"]
+    assert cands and all(c["composition_refused"] and "composition rule" in c["outcome"] for c in cands)
+    from wenart.schema import contracts as C
+    assert "refused_composition" in C.SUN_VIEW_STATUSES
+    rec = {"sun": {"azimuth_deg": 225.0, "elevation_deg": 35.0, "direction": [0.0, 0.0, 1.0]}, "candidates": log["candidates"],
+           "kept": {k: v for k, v in log["kept"].items()}, "thresholds": log.get("thresholds") or {}}
+    assert not [x for x in C.check_exterior_sun(rec) if "status" in x or "outcome" in x]
