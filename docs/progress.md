@@ -15125,6 +15125,13 @@ New thresholds: `vault_end_parallel_deg` 20, `vault_end_opening_margin_m` 0.30, 
 | m1 to m8 | slope join takes only `%` numbers; end pieces under 1 m and loose corners skipped (real13: 6 runs -> 1, the other 5 listed); one threshold decides a housing; the 0.5 m literal is gone (the ray replaced the circle); `building.save` refuses `legacy`; the pitched reason says the roof plan was read as words; project names out of test docstrings; the lessons file keeps its final newline | |
 New thresholds: `vault_end_wall_min_len_m` 1.0, `vault_end_wall_join_m` 0.25, `roof_view_min_storey_lines` 3, `roof_view_spacing_min_m` 2.0, `roof_view_spacing_max_m` 5.0, `roof_language_word_min` 2.
 
+**Gates (review pass 3).** S8 tests 86 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
+(R1 to R5), replay and exterior groups pass, except UL330 in `test_lessons` (the base's); `score --gate` holds (synthetic 98.5, overall
+98.7); the fuzz gate holds (mean 93.74, 0 `needs_review`); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (known
+finding); pre-flight real13 with the Blender build `fix before a pod run` as before (0 critical, 22 major, 2 stairs open): one end-wall run
+(1.14 m; 5 pieces skipped and listed), and the pass-2 ray cast from both sides of every L4 door and window hits no `roof_end_walls` object. The
+reviewer's mutants 1, 2, 3 and 5 die (openings, railing, interior wall, prism axis); mutant 21 is redundant (no action).
+
 **Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
 that the loader's `legacy` mark broke (fixed in the last pass-2 commit, 22 pass). `score --gate` holds (synthetic 98.5, overall 98.7,
