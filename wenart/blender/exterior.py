@@ -1892,22 +1892,29 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         h = math.hypot(float(sun_dir[0]), float(sun_dir[1]))
         return (n1[0] * float(sun_dir[0]) + n1[1] * float(sun_dir[1])) / h if h > 1e-9 else 1.0
 
-    def composition_refusals(plans_by_key):
-        """The places of the dropped candidates that the composition rule refused and that are sunlit (``[{candidate, how,
-        why, ...}]``; review 1 of round L6): what a slot lost to the neighbours, not to the sun, says about itself."""
-        out = []
-        if sun_dir is None:
+    def composition_refusals(plans_by_key, kept_views, slots):
+        """``{slot: [{candidate, how, why, ...}]}``: the sunlit places of the dropped candidates (of any corner) that the
+        composition rule refused and that look along a line no kept view looks along (the ``apart`` rule; review 1 and
+        review 2 of round L6, N4): what a slot lost to the neighbours, not to the sun, says about itself. A place is given to
+        one slot only, the lost slot whose corner is nearest to it, so two slots never quote one place."""
+        out: dict = {k: [] for k in slots}
+        if sun_dir is None or not slots:
             return out
         for (j, o, a), p in sorted(plans_by_key.items()):
             for r in (p.get("composition_refused") or [])[:int(COMPOSITION["refused_probe_max"])]:
-                if len(out) >= int(COMPOSITION["refused_log_max"]):
-                    return out
+                if not apart({"position": r["position"], "target": r["target"]}, kept_views):
+                    continue
                 rec = sun_view_record(model, {"position": r["position"], "target": r["target"], "lens_mm": r["lens_mm"],
                                               "shift_y": r["shift_y"]}, sun)
-                if rec["status"] == "sunlit":
-                    out.append({"candidate": f"corner {j + 1} {o} {a:g} degrees", "how": r["how"], "why": r["why"],
-                                "share": r["share"], "nearest_centre_m": r["nearest_centre_m"],
-                                "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
+                if rec["status"] != "sunlit":
+                    continue
+                near = min(slots, key=lambda k: (math.hypot(corners[k][0] - r["position"][0],
+                                                           corners[k][1] - r["position"][1]), k))
+                if len(out[near]) >= int(COMPOSITION["refused_log_max"]):
+                    continue
+                out[near].append({"candidate": f"corner {j + 1} {o} {a:g} degrees", "how": r["how"], "why": r["why"],
+                                  "share": r["share"], "nearest_centre_m": r["nearest_centre_m"],
+                                  "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
         return out
 
     def ring_plan(k, taken):
@@ -2057,7 +2064,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             if ring is not None:
                 chosen[k] = ring
     used_keys = {jo: k for k, (_p, jo) in chosen.items()}
-    refused_sunlit = composition_refusals(cache) if len(chosen) < 4 else []
+    lost_slots = [k for k in range(4) if k not in chosen]
+    refused_sunlit = composition_refusals(cache, [c[0] for c in chosen.values()] + fixed_views, lost_slots)
     for k in range(4):
         if k not in chosen:
             reason = (f"no sunlit view for this slot: its own view {why_default.get(k) or 'was refused'}; no other sunlit "
@@ -2066,10 +2074,12 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             lost = {"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
                     "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
                     "sides": sides_at(corners[k]), "region_id": None, "variant": variant}
-            if refused_sunlit:        # review 1 of round L6: the composition rule lost it, not the sun
-                lost["dropped_reason"] = (f"no sunlit view clean of the neighbours: {len(refused_sunlit)} sunlit place(s) "
-                                          f"refused by the composition rule (first: {refused_sunlit[0]['why']}); " + reason)
-                lost["composition_refused"] = refused_sunlit[:int(COMPOSITION["refused_log_max"])]
+            mine = refused_sunlit.get(k) or []
+            if mine:                  # review 1 of round L6: the composition rule lost it, not the sun
+                lost["dropped_reason"] = (f"no sunlit view clean of the neighbours: {len(mine)} sunlit place(s) of any "
+                                          f"corner nearest to this one, refused by the composition rule (first: "
+                                          f"{mine[0]['why']}); " + reason)
+                lost["composition_refused"] = mine[:int(COMPOSITION["refused_log_max"])]
             keep(lost)
             continue
         p, jo = chosen[k]

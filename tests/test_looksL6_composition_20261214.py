@@ -209,11 +209,19 @@ def test_a_view_lost_to_the_composition_rule_says_so_and_the_sun_log_status_is_r
     plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log=log)
     lost = [d for d in dropped if d.get("view") == "corner"]
     assert lost and not [p for p in plans if p["view"] == "corner"]
-    for d in lost:
+    told = [d for d in lost if d.get("composition_refused")]
+    assert len(told) >= 2, "two lost slots have a sunlit refused place nearest to their corner"
+    for d in told:
         assert d["dropped_reason"].startswith("no sunlit view clean of the neighbours: ")
-        assert "sunlit place(s) refused by the composition rule (first: the neighbouring houses and fences fill 40%" in \
-            d["dropped_reason"]
-        assert d["composition_refused"] and d["composition_refused"][0]["why"].startswith("the neighbouring houses")
+        assert "sunlit place(s) of any corner nearest to this one, refused by the composition rule (first: the neighbouring " \
+            "houses and fences fill 40%" in d["dropped_reason"]
+        assert d["composition_refused"][0]["why"].startswith("the neighbouring houses")
+    for d in lost:                  # a slot with no refused sunlit place of its own keeps its own reason
+        if not d.get("composition_refused"):
+            assert d["dropped_reason"].startswith("no sunlit view for this slot")
+    # review 2 (N4): a refused place is quoted by one slot only (the lost slot whose corner is nearest to it)
+    seen = [(r["candidate"], r["how"]) for d in lost for r in d.get("composition_refused") or []]
+    assert len(seen) == len(set(seen)), seen
     cands = [c for c in log["candidates"] if c["status"] == "refused_composition"]
     assert cands and all(c["composition_refused"] and "composition rule" in c["outcome"] for c in cands)
     from wenart.schema import contracts as C
