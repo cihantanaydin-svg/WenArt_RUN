@@ -63,6 +63,41 @@ def _model_rows(models: dict) -> list[str]:
     return rows
 
 
+def phase3_lines(m: dict) -> list[str]:
+    """The "Phase 3" section (round P1): the ladder, the sigma tail of every rung, the walls-and-openings region of every
+    view (share of the image, what the gate compared) and the exterior decision. Empty without phase 3."""
+    ph = m.get("phase3") or {}
+    if not ph.get("on"):
+        return []
+    lines = ["", "## Phase 3 (walls-and-openings gate)", "",
+             f"Ladder `{ph.get('ladder')}`, forwards per rung {ph.get('forwards')}; every rung is "
+             f"{'made and gated (A/B run)' if ph.get('all_rungs') else 'made until the first one the gate accepts'}. The gate "
+             "compares the walls and the openings (doors, windows) only; sky, ground, vegetation, furniture and people may "
+             "change. The per-pixel colour mean is withdrawn; wall colour and neutral stay. A view whose region is under "
+             "`min_share` of the image is decided by the whole-image gate (said in the table).", "",
+             "| camera | mode | region share | walls px | openings px | dropped as not planar | compared checks |",
+             "|---|---|---|---|---|---|---|"]
+    for v in m.get("views") or []:
+        rec = v.get("structure_region")
+        if not rec:
+            lines.append(f"| {v['camera']} | - | - | - | - | - | - |")
+            continue
+        seen = None
+        for a in v.get("attempts") or []:
+            seen = ((a.get("gate") or {}).get("metrics") or {}).get("structure_region") or seen
+        compared = ", ".join(c for c, ids in ((seen or {}).get("compared") or {}).items()
+                             if isinstance(ids, list) and ids and c != "regions") or "-"
+        share = rec.get("region_share")
+        lines.append(f"| {v['camera']} | {rec.get('mode')} | {_num(100 * share if share is not None else None, '.1f')} % | "
+                     f"{_num(rec.get('walls_px'), 'd')} | {_num(rec.get('openings_px'), 'd')} | "
+                     f"{_num(rec.get('dropped_px'), 'd')} | {compared} |")
+    eg = m.get("exterior_gate") or {}
+    if eg.get("legacy"):
+        lines += ["", f"Exterior views: the walls-and-openings gate decides them (phase 3); the old calibration said "
+                  f"`{eg['legacy'].get('decision')}`."]
+    return lines
+
+
 def report_markdown(m: dict) -> str:
     """The report text of one polish manifest (run, sweep or smoke)."""
     kind = m.get("kind", "?")
@@ -136,6 +171,7 @@ def report_markdown(m: dict) -> str:
             mean = sum(secs) / len(secs) if secs else None
             lines.append(f"| a{k} | {recs[0].get('role')} | {_settings(recs[0])} | {ok} | {len(recs)} | "
                          f"{_num(mean)} |")
+    lines += phase3_lines(m)
     lines += ["", "## Attempts", "",
               "| camera | k | role | strength / control / scale / size / mode | seed | sigma0 | forwards | seconds | "
               "decision | failed checks | reused |",
@@ -154,6 +190,11 @@ def report_markdown(m: dict) -> str:
     lines += ["", "## Prompts", ""]
     prompts = [(v["camera"], v.get("prompt")) for v in views if v.get("prompt")]
     lines += [f"- {cam}: {p}" for cam, p in prompts] or ["None (nothing was polished)."]
+    negs = {v["camera"]: (v.get("prompt_words") or {}).get("negative") for v in views}
+    negs = {cam: n for cam, n in negs.items() if n}
+    if negs:
+        lines += ["", "Negative list (recorded for every view; Z-Image-Turbo runs with guidance 0.0, so it is not applied, "
+                  "and the positive words say the opposite): " + "; ".join(sorted({", ".join(n) for n in negs.values()})) + "."]
     lines += ["", "## Models", "", "| role | repo | revision | licence | files |", "|---|---|---|---|---|"]
     lines += _model_rows(m.get("models") or {})
     lines += ["", "## Warnings", ""]
