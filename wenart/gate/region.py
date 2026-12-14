@@ -33,8 +33,9 @@ A pixel that is planar only in a half window is kept only when (review of round 
 of a "core" patch (pixels whose whole ``planar_window_px`` x ``planar_window_px`` window is one plane, in a patch that passes
 ``min_component_frac``, read over the union of the surfaces of the region's own kinds: a fascia board between a roof plane and a
 soffit has its core in them), AND its depth is within ``band_depth_rel`` of the depth range of the core pixels in its band window,
-AND it is not on the far side of an occluding step (no pixel within ``planar_window_px // 2 + 1`` is nearer by more than
-``STEP_DEPTH_REL``). A cornice, a coping, a slab edge or a column lies next to its wall (the core) at the wall's depth, so it
+AND it is not on the far side of an occluding step (no occluder within ``planar_window_px // 2 + 1`` is nearer by more than
+``STEP_DEPTH_REL``; an occluder is the nearer pixel of an adjacent pair whose depths differ by more than ``STEP_DEPTH_REL``,
+as in ``V.geometry_edges``, so a plane receding at a grazing angle is no step). A cornice, a coping, a slab edge or a column lies next to its wall (the core) at the wall's depth, so it
 stays; a leaf card (4 to 12 px, a plane on itself, touching cards at other depths) has no core and a crown of them is free,
 as foliage is; the wall seen through the holes of a crown is behind a nearer step and a leaf 40 to 50 % in front of the facade
 is out of the depth range, so a tree in front of a facade keeps no rim. Caveat: a tree within ``band_depth_rel`` (20 %) of the
@@ -60,8 +61,8 @@ from wenart import views as V
 
 # Version of the code that makes the region (planarity rule, kinds, closing, growing): in the gate key of a phase-3 reference.
 # Raise it with every change of how a region is computed; a change of a parameter is already in the key.
-REGION_CODE_VERSION = "4"           # 1: normal-coherence planarity; 2: depth plane fit, half windows; 3: half-window pixels near a core;
-                                    # 4: ... and at the core's depth, not behind a nearer step
+REGION_CODE_VERSION = "5"           # 1: normal-coherence planarity; 2: depth plane fit, half windows; 3: half-window pixels near a core;
+                                    # 4: ... and at the core's depth, not behind a nearer step; 5: a step is an adjacent depth jump
 MODE_REGION = "walls_and_openings"      # the mode name stays (stored records, contract); the kinds are in the record
 MODE_WHOLE = "whole_image"
 OPENING_KINDS = ("door", "window")
@@ -212,7 +213,14 @@ def planar(mask, planar_ok, params: dict, core=None, depth=None, building=None) 
         tau = float(params["band_depth_rel"])
         at_depth = (dz >= cz_min * (1 - tau)) & (dz <= cz_max * (1 + tau))
         r = int(params["planar_window_px"]) // 2 + 1
-        nearest = cv2.erode(np.where(dz > 0, dz, big).astype(np.float32), np.ones((2 * r + 1, 2 * r + 1), np.uint8))
+        occ = np.zeros(dz.shape, dtype=bool)                   # the nearer pixel of each adjacent depth jump (an occluder)
+        for a, b in (((slice(None), slice(None, -1)), (slice(None), slice(1, None))),
+                     ((slice(None, -1), slice(None)), (slice(1, None), slice(None)))):
+            da, db = dz[a], dz[b]
+            jump = (da > 0) & (db > 0) & (np.abs(da - db) > STEP_DEPTH_REL * np.minimum(da, db))
+            occ[a] |= jump & (da < db)
+            occ[b] |= jump & (db < da)
+        nearest = cv2.erode(np.where(occ, dz, big).astype(np.float32), np.ones((2 * r + 1, 2 * r + 1), np.uint8))
         behind = (dz > 0) & (nearest < dz * (1 - STEP_DEPTH_REL))      # on the far side of an occluding step
         sel = surface & core | (sel & reach & at_depth & ~behind)
     return _close_and_filter(sel, close, min_px) & surface

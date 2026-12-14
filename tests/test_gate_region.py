@@ -297,6 +297,37 @@ def test_a_thin_fascia_between_a_slanted_roof_and_a_soffit_stays_in_the_gate_reg
     assert (edge & control).sum() >= 0.99 * edge.sum()
 
 
+def test_a_thin_cornice_on_a_receding_facade_is_not_behind_a_step():
+    """Review of round P1, pass 5: depth falls steadily along a facade seen at a grazing angle; that is no occluding step, so
+    the 6 px cornice on top of it (against the sky) keeps its edges in the gate region and the control (0.949 when the nearest
+    depth of any pixel in the window counted as an occluder)."""
+    h, w = 1080, 1920
+    yy, xx = np.mgrid[0:h, 0:w]
+    index = np.zeros((h, w), np.uint16)
+    depth = np.zeros((h, w))
+    normal = np.zeros((h, w, 3))
+    cols = (xx >= 300) & (xx < 800)
+    inv = 1 / 8.0 + (1 / 60.0 - 1 / 8.0) * (xx - 300) / 500.0              # 8 m to 60 m over 500 px
+    wall = cols & (yy >= 300) & (yy < 900)
+    depth[wall] = 1 / inv[wall]
+    normal[wall] = [0.7, -0.7, 0]
+    cornice = cols & (yy >= 294) & (yy < 300)
+    depth[cornice] = 0.97 / inv[cornice]
+    normal[cornice] = [0.7, -0.7, 0]
+    ground = yy >= 900
+    depth[ground] = 30 - 25 * (yy[ground] - 900) / 180
+    normal[ground] = [0, 0, 1]
+    dmm = V.encode_depth_mm(depth)
+    n8 = V.encode_normal(normal, np.abs(normal).sum(axis=2) > 0)
+    regs = V.regions(index, dmm, n8, {})
+    edge = V.geometry_edges(index, dmm, n8) & (cv2.dilate(cornice.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    assert edge.sum() > 400
+    gate = RG.structure_region(regs, index, dmm, n8, RG.params_of(None))["grown"]
+    control = RG.control_mask(regs, index, dmm, n8)
+    assert (edge & gate).sum() >= 0.99 * edge.sum(), (edge & gate).sum() / edge.sum()
+    assert (edge & control).sum() >= 0.99 * edge.sum(), (edge & control).sum() / edge.sum()
+
+
 def test_the_band_follows_from_the_window_a_core_patch_reaches_the_far_row_of_a_thin_surface():
     """A full-window core lies ``window // 2`` px inside its neighbour, so a surface of ``window - 1`` px (no core of its own)
     lies up to ``window // 2 + window - 1`` px from the core: 9 px for the window of 7 (review of round P1, pass 4)."""
@@ -309,7 +340,7 @@ def test_the_band_depth_tolerance_is_named_and_the_step_is_the_geometry_edge_dep
     assert RG.BUILTIN["band_depth_rel"] == 0.20 == PC.PHASE3_BUILTIN["region"]["band_depth_rel"]
     assert RG.params_of({"band_depth_rel": 0.1})["band_depth_rel"] == 0.1
     assert RG.STEP_DEPTH_REL == inspect.signature(V.geometry_edges).parameters["depth_rel"].default
-    assert RG.REGION_CODE_VERSION == "4"
+    assert RG.REGION_CODE_VERSION == "5"
 
 
 def test_the_growth_must_cover_the_band_the_plane_fit_leaves():
