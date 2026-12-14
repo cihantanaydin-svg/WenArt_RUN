@@ -223,11 +223,19 @@ def test_a_sun_behind_the_seen_facade_is_turned_into_the_band():
     # a sun 170 off the normal needs 110 degrees: beyond the cap, it stays
     far = SU.turn_sun(views, 10.0, north_drawn=False)
     assert far["turned"] is False and "no turn of at most 90" in far["reason"]
-    # with a drawn north the turn is capped at 30 degrees (the weight rule of L2): the behind sun is not turned, a grazing one is
-    drawn = SU.turn_sun(views, behind, north_drawn=True)
-    assert drawn["turned"] is False and drawn["max_turn_deg"] == 30.0 and "no turn of at most 30" in drawn["reason"]
-    grazing = SU.turn_sun(views, 100.0, north_drawn=True)                 # 80 off the normal: a 20 degree turn is enough
+    # a drawn north keeps the sun exactly (the rule of round L2; the cap is the named threshold, 0): neither a behind nor a
+    # grazing sun is turned, and the reason names the drawn north
+    assert SU.TURN_MAX_DEG_NORTH_DRAWN == 0.0
+    for az in (behind, 100.0):
+        drawn = SU.turn_sun(views, az, north_drawn=True)
+        assert drawn["turned"] is False and drawn["azimuth_deg"] == az and drawn["max_turn_deg"] == 0.0
+        assert "north is drawn" in drawn["reason"] and "keeps its weight" in drawn["reason"]
+    # a cap above 0 (the user's decision, a named threshold) turns a grazing sun within it, and the reason names north and cap
+    grazing = SU.turn_sun(views, 100.0, north_drawn=True, max_turn=30.0)      # 80 off the normal: a 20 degree turn is enough
     assert grazing["turned"] is True and SU.angle_diff_deg(grazing["azimuth_deg"], 100.0) <= 30.0
+    assert "north drawn" in grazing["reason"] and "at most 30" in grazing["reason"] and grazing["max_turn_deg"] == 30.0
+    stuck = SU.turn_sun(views, behind, north_drawn=True, max_turn=30.0)
+    assert stuck["turned"] is False and "north drawn" in stuck["reason"] and "no turn of at most 30" in stuck["reason"]
     # an agent's azimuth is never turned (logged only)
     locked = SU.turn_sun(views, behind, north_drawn=False, locked_by="the agent's sun azimuth")
     assert locked["turned"] is False and locked["azimuth_deg"] == behind and "keeps its weight" in locked["reason"]
@@ -499,6 +507,27 @@ def test_an_agents_sun_azimuth_is_never_turned_by_the_modelling_step(box_model):
     kept_style, kept = B.apply_sun_modelling(m, plans, style, b, {"azimuth_deg": {"value": 180.0, "was": 210.0}})
     assert kept["turn"]["accepted"] is False and kept["agent_sun"] is True
     assert kept_style["lighting"]["sun_azimuth_deg"] == 180.0 and "agent" in kept["turn"]["reason"]
+
+
+def test_a_drawn_north_keeps_the_sun_in_the_build_step_and_says_so(box_model):
+    """Review pass 2, item 1: with a drawn north the sun that models no view is not turned (round L2: the drawn sun keeps its weight);
+    the same sun with no north drawn is turned. The reason names the drawn north."""
+    import copy
+
+    b, m, plan = box_model
+    drawn_b = dict(copy.deepcopy(b), site=dict(b.get("site") or {}, north_deg={"value": 0.0, "method": "vector"}))
+    assert not S.north_deg(drawn_b)[1].startswith("assumed") and S.north_deg(b)[1].startswith("assumed")
+    for az in (180.0, 250.0):
+        style = {"lighting": {"sun_azimuth_deg": az, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0}}
+        plans, _d = E.plan_exterior(m, drawn_b, drawn_b["levels"], plan["plot"], variant="base",
+                                    sun={"azimuth_deg": az, "elevation_deg": 35.0}, log={})
+        kept_style, kept = B.apply_sun_modelling(m, plans, style, drawn_b)
+        assert kept["north_drawn"] is True and kept["turn"]["accepted"] is False and kept["turn"]["max_turn_deg"] == 0.0
+        assert kept_style["lighting"]["sun_azimuth_deg"] == az and "north is drawn" in kept["turn"]["reason"]
+    style = {"lighting": {"sun_azimuth_deg": 180.0, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0}}
+    plans, _d = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun={"azimuth_deg": 180.0, "elevation_deg": 35.0}, log={})
+    _s, free = B.apply_sun_modelling(m, plans, style, b)
+    assert free["north_drawn"] is False and free["turn"]["accepted"] is True
 
 
 def test_the_exterior_sun_log_follows_an_accepted_turn_and_holds_its_contract(box_model):

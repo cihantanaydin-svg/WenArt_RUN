@@ -3963,8 +3963,9 @@ def apply_sun_elevation(style: dict, sun_applied: Optional[dict] = None) -> tupl
 def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
                         sun_applied: Optional[dict] = None) -> tuple[dict, dict]:
     """``(style, record)`` (looks round L5): how the sun stands on the facades each exterior view shows
-    (``sunny.view_facades`` / ``modelling_record``) and, where no view of the set shows a facade the sun models and the
-    north is not drawn, the sun turned the least angle that does (``sunny.turn_sun``); the turn is kept only when every view
+    (``sunny.view_facades`` / ``modelling_record``) and, where no view of the set shows a facade the sun models, the sun turned
+    the least angle that does (``sunny.turn_sun``: up to ``turn_max_deg`` where no north is drawn; a drawn north keeps the sun,
+    ``turn_max_deg_north_drawn`` is 0, and the reason names it); the turn is kept only when every view
     that was sunlit stays sunlit (``exterior.sun_view_record``, the L2 check). An agent's azimuth (``sun_applied`` carries
     ``azimuth_deg``) keeps its weight like a drawn north: logged only (review pass 1, item 2). The record (``inferred``): ``north_drawn``,
     ``sun`` (building-frame azimuth, elevation), ``turn`` (``turn_sun``'s reason, ``accepted``), ``views`` {name: the

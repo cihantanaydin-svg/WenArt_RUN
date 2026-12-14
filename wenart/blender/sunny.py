@@ -17,9 +17,9 @@ What (pure functions here; ``build.main`` calls them after the exterior set is p
 - ``modelling_record``: per view, the share of its wall rays whose facade is ``modelled`` for a sun azimuth; the view is
   ``ok`` when that share reaches ``min_modelled_share``; the sun is on the camera's side (``camera_side``: the sun is at
   least 90 degrees off the view's direction).
-- ``turn_sun``: where no view of the set is ``ok`` and the north is not drawn, the sun is turned the least angle (steps of
-  ``turn_step_deg``, at most ``turn_max_deg``) that makes the most views ok without putting a view into the sun; a drawn
-  north keeps its weight (the rule of L2) and is only logged. ``sun_elevation`` keeps the lamp's elevation inside
+- ``turn_sun``: where no view of the set is ``ok``, the sun is turned the least angle (steps of ``turn_step_deg``, at most
+  ``turn_max_deg`` where the north is not drawn: the sun is inferred) that makes the most views ok without putting a view into
+  the sun; a drawn north keeps its weight (the rule of L2: ``turn_max_deg_north_drawn`` is 0) and is only logged. ``sun_elevation`` keeps the lamp's elevation inside
   ``elevation_deg`` where the brief did not name the mood.
 
 Every result is a record with ``inferred: True`` for the manifest (``sun: inferred``), per view. The thresholds are named
@@ -39,7 +39,7 @@ BUILTIN = {
     "wall_nz_max": 0.3,                 # a hit whose normal has |z| under this is a wall (not a roof or the ground)
     "turn_step_deg": 5.0,               # the sun is turned in steps of this ...
     "turn_max_deg": 90.0,               # ... at most this far from where it stood where the north is not drawn (the sun is inferred: it may go the whole way into the band)
-    "turn_max_deg_north_drawn": 30.0,   # ... and this far where a north is drawn (the weight rule of round L2: the drawn frame keeps most of its weight)
+    "turn_max_deg_north_drawn": 0.0,    # ... and this far where a north is drawn: 0 = the drawn sun keeps its weight, logged only (the rule of round L2; a cap above 0 would be the user's decision, raise it here then)
     "camera_side_min_offset_deg": 90.0,  # the sun is on the camera's side of the facades when it is this far off the view's direction
 }
 ELEVATION_DEG = tuple(BUILTIN["elevation_deg"])
@@ -194,7 +194,8 @@ def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: floa
     set is already ``ok`` (a sunny set needs one view that models, not every view: the others show other facades) and where
     ``locked_by`` names who fixed it (an agent's azimuth: logged only). Otherwise the candidates of ``turn_candidates`` are
     tried in order, the smallest turn first, up to ``max_turn`` degrees: ``TURN_MAX_DEG`` (90, the whole way into the band)
-    where no north is drawn, ``TURN_MAX_DEG_NORTH_DRAWN`` (30) where one is. ``accept(azimuth_deg)`` returns None when the
+    where no north is drawn, ``TURN_MAX_DEG_NORTH_DRAWN`` (0: the drawn sun keeps its weight, logged only) where one is.
+    Whenever a north is drawn the reason names it and the cap. ``accept(azimuth_deg)`` returns None when the
     caller's own check (the build's sunlit guard) lets the candidate stand, else the reason it refuses; a refused candidate
     does not stop the search, the next one is tried. None accepted: the sun stays and the record says so."""
     if max_turn is None:
@@ -209,6 +210,11 @@ def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: floa
         return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=ok_now, views=now,
                     reason=f"{len(ok_now)} of {len(views)} view(s) show a facade the sun models "
                            f"({band[0]:g}-{band[1]:g} degrees off its normal, on the camera's side): the sun stays")
+    cap_note = " (north drawn: turn_max_deg_north_drawn)" if north_drawn else ""
+    if north_drawn and max_turn <= 0.0:
+        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
+                    reason=f"no view shows a facade the sun models, but the north is drawn: the drawn sun keeps its weight "
+                           f"(logged only; turn_max_deg_north_drawn {max_turn:g})")
     if locked_by:
         return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
                     reason=f"no view shows a facade the sun models, but {locked_by}: that sun keeps its weight "
@@ -224,10 +230,10 @@ def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: floa
                     ok_views=[n for n, r in cand["views"].items() if r["ok"]], views=cand["views"],
                     reason=(f"no view showed a facade the sun models: turned {cand['turn_deg']:g} degrees to "
                             f"{cand['azimuth_deg']:.1f}, which models {cand['n_ok']} of {len(views)} view(s) (no view into "
-                            f"the sun)" + (f"; {len(refused)} nearer candidate(s) refused" if refused else "")))
+                            f"the sun)" + (f"; north drawn: turned {cand['turn_deg']:g} of at most {max_turn:g} degrees (turn_max_deg_north_drawn)" if north_drawn else "") + (f"; {len(refused)} nearer candidate(s) refused" if refused else "")))
     base["refused"] = refused
     return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
                 reason=(f"no view shows a facade the sun models and no turn of at most {max_turn:g} degrees gives one "
-                        f"without a view into the sun" + (f" or a view losing its sun ({len(refused)} candidate(s) refused: "
+                        f"without a view into the sun" + cap_note + (f" or a view losing its sun ({len(refused)} candidate(s) refused: "
                                                          + "; ".join(f"{r['azimuth_deg']:g}: {r['why']}" for r in refused[:3]) + ")"
                                                          if refused else "") + ": the sun stays"))

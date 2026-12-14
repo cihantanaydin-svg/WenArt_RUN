@@ -391,9 +391,9 @@ sunny:
   min_modelled_share: 0.25         # a view models its facades when this share of its wall rays shows a facade in that band, the sun on the camera's side
   normal_bin_deg: 15.0             # the wall rays' normals are grouped in steps of this into the facades a view shows
   wall_nz_max: 0.3                 # a building hit whose normal has |z| under this is a wall
-  turn_step_deg: 5.0               # where no view models a facade and no north is drawn, the sun is turned in steps of this ...
+  turn_step_deg: 5.0               # where no view models a facade the sun is turned in steps of this (a drawn north keeps the sun: see turn_max_deg_north_drawn) ...
   turn_max_deg: 90.0               # ... at most this far where the north is not drawn (the sun is inferred: it may go the whole way into the band), never into a view, and only when every sunlit view stays sunlit
-  turn_max_deg_north_drawn: 30.0   # ... and at most this far where a north is drawn (the weight rule of round L2); an agent's azimuth is never turned
+  turn_max_deg_north_drawn: 0.0    # ... and at most this far where a north is drawn: 0 = the drawn sun keeps its weight, logged only (the rule of round L2); raise it only on the user's OK; an agent's azimuth is never turned
   camera_side_min_offset_deg: 90.0 # the sun is on the camera's side of the facades (a view can be modelled by it) when it is this far off the view's direction
 
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
