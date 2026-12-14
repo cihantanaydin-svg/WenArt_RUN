@@ -680,6 +680,7 @@ def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     src = "\n".join(p.read_text(encoding="utf-8") for p in sorted(Path(CO.__file__).parent.glob("*.py")))
     made = set(re.findall(r'record\([^,()]+, RULE, "([a-z_]+)"', src)) | set(re.findall(r'\("(stair_[a-z_]+)", \[', src))
     assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
+    assert {"roof_flat", "roof_default"} <= made, made        # review S7: the roof kinds are literals the scan sees (a variable hid them)
     assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
             "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover"} == set(K.COMPLETION_KINDS)
 

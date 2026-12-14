@@ -739,3 +739,47 @@ def test_a_drawn_vault_with_no_roof_built_is_a_major_with_a_true_text_and_the_bu
     scene = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "flat"}]}
     g = RCK.roof_findings(stored, drawn, scene)
     assert [x["claim"] for x in g] == ["roof_profile"] and g[0]["severity"] == "major" and "builds a flat roof" in g[0]["message"]
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S7
+def _good_vault_record():
+    b, roof = _vault_building()
+    roof["decision"] = {"order": ["roof_plan", "section"], "chosen": "section", "reason": "the section draws it"}
+    return roof
+
+
+def test_the_roof_decision_and_vault_records_have_a_contract():
+    from wenart.schema import contracts as K
+
+    roof = _good_vault_record()
+    assert K.check_roof_decision(roof) == [] and K.check_roof_decision(None) == []
+    bad = copy.deepcopy(roof)
+    bad["vault"]["profile"] = bad["vault"]["profile"][:2]
+    assert any("at least 3 points" in p for p in K.check_roof_decision(bad))
+    bad = copy.deepcopy(roof)
+    bad["vault"]["profile"][3][0] = bad["vault"]["profile"][2][0]
+    assert any("does not rise" in p for p in K.check_roof_decision(bad))
+    bad = copy.deepcopy(roof)
+    bad["vault"].update(eaves_z=14.0)
+    assert any("above apex_z" in p for p in K.check_roof_decision(bad))
+    bad = copy.deepcopy(roof)
+    bad["vault"].update(span_axis="z", chord_m=0)
+    assert len(K.check_roof_decision(bad)) == 2
+    bad = copy.deepcopy(roof)
+    bad["decision"]["chosen"] = "elevation"
+    assert any("none of the order" in p for p in K.check_roof_decision(bad))
+    assert any("rule and a reason" in p for p in K.check_roof_decision({"type": "hip", "inferred": True}))
+    with pytest.raises(K.ContractError):
+        K.enforce(K.check_roof_decision(bad), "roof")
+    from wenart.blender.complete import roofs as CR
+
+    assert K.check_roof_decision(CR.default_roof(_plain_house())) == []                  # the default passes too
+
+
+def test_the_reading_agent_never_proposes_the_roof_default_the_code_makes():
+    from wenart.reading_agent import schemas as SC
+    from wenart.schema import contracts as K
+
+    assert set(K.CODE_COMPLETION_KINDS) == {"roof_default", "roof_flat"}
+    assert not set(K.CODE_COMPLETION_KINDS) & set(SC.COMPLETIONS) and "slab_cover" in SC.COMPLETIONS and "none" in SC.COMPLETIONS
+    assert set(K.CODE_COMPLETION_KINDS) <= set(K.COMPLETION_KINDS)                         # the contract still knows them

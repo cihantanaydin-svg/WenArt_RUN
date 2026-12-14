@@ -264,10 +264,11 @@ def complete(vb: dict, p: Optional[dict] = None) -> list:
         mode = V.brief_value(vb, None, "roof_default")[0] or "auto"
         made_roof = default_roof(vb, mode if mode in ("auto", "flat", "pitched") else "auto", roof_params())
         vb["roof"] = made_roof
-        kind = "roof_flat" if made_roof.get("type") == "flat" else "roof_default"
-        made.append(C.record(vb, RULE, kind, top["id"], ["roof"], made_roof["inference"]["reason"],
-                             {"over_level_id": top["id"], "type": made_roof.get("type"),
-                              "region": made_roof["inference"].get("region")}))
+        measured = {"over_level_id": top["id"], "type": made_roof.get("type"), "region": made_roof["inference"].get("region")}
+        if made_roof.get("type") == "flat":
+            made.append(C.record(vb, RULE, "roof_flat", top["id"], ["roof"], made_roof["inference"]["reason"], measured))
+        else:
+            made.append(C.record(vb, RULE, "roof_default", top["id"], ["roof"], made_roof["inference"]["reason"], measured))
         return made
     rows = off_rooms(vb, roof, p)
     if rows:

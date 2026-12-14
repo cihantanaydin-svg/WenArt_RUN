@@ -350,6 +350,9 @@ def check_level(level, where: Optional[str] = None) -> list:
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
                     "roof_flat", "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
+# round S8 (review S7): kinds only the code makes (the roof default is a rule of the build, decided from the building's own
+# evidence): the reading agent never proposes them (``reading_agent.schemas.COMPLETIONS`` leaves them out)
+CODE_COMPLETION_KINDS = ("roof_default", "roof_flat")
 
 
 def check_completion(rec, where: str = "completions") -> list:
@@ -381,6 +384,59 @@ def check_completion(rec, where: str = "completions") -> list:
             out += check_evidence_entry(e, f"{name}/evidence/{i}")
         if not any(isinstance(e, dict) and e.get("method") == "inferred" for e in ev):
             out.append(f"{name}: no evidence entry of method inferred")
+    return out
+
+
+ROOF_SPAN_AXES = ("x", "y", None)
+
+
+def check_roof_decision(roof, where: str = "roof") -> list:
+    """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
+    roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of
+    texts, a ``chosen`` that is one of them and a ``reason`` text; a vault holds a ``profile`` of at least 3 points ``[u, z]`` with
+    ``u`` rising, ``eaves_z`` not above ``apex_z``, a ``span_axis`` x, y or null and a ``chord_m`` over 0. A roof the code inferred
+    carries ``inferred`` True with an ``inference`` rule and reason. Returns the problems (empty = holds)."""
+    if roof is None:
+        return []
+    if not isinstance(roof, dict):
+        return [f"{where}: a roof is {type(roof).__name__}, not a record"]
+    out = []
+    dec = roof.get("decision")
+    if dec is not None:
+        if not isinstance(dec, dict):
+            out.append(f"{where}/decision: is {type(dec).__name__}, not a record")
+        else:
+            order = dec.get("order")
+            if not (isinstance(order, list) and order and all(_text(x) for x in order)):
+                out.append(f"{where}/decision: order {order!r} is not a list of texts")
+            elif dec.get("chosen") not in order:
+                out.append(f"{where}/decision: chosen {dec.get('chosen')!r} is none of the order {order}")
+            if not _text(dec.get("reason")):
+                out.append(f"{where}/decision: reason is {dec.get('reason')!r}, not a text")
+    if roof.get("inferred") is True:
+        inf = roof.get("inference")
+        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))):
+            out.append(f"{where}: an inferred roof carries an inference with a rule and a reason")
+    if roof.get("type") == "vault":
+        v = roof.get("vault")
+        if not isinstance(v, dict):
+            return out + [f"{where}: a vault roof carries a vault record"]
+        prof = v.get("profile")
+        if not (isinstance(prof, list) and len(prof) >= 3 and all(isinstance(p, (list, tuple)) and len(p) == 2
+                                                                     and _num(p[0]) and _num(p[1]) for p in prof)):
+            out.append(f"{where}/vault: profile needs at least 3 points [u, z] of numbers")
+        else:
+            us = [p[0] for p in prof]
+            if any(b <= a for a, b in zip(us, us[1:])):
+                out.append(f"{where}/vault: profile u does not rise ({us[:4]} ...)")
+        if v.get("span_axis") not in ROOF_SPAN_AXES:
+            out.append(f"{where}/vault: span_axis {v.get('span_axis')!r} is none of x, y, null")
+        if not (_num(v.get("chord_m")) and v["chord_m"] > 0):
+            out.append(f"{where}/vault: chord_m {v.get('chord_m')!r} is not above 0")
+        if _num(v.get("eaves_z")) and _num(v.get("apex_z")) and v["eaves_z"] > v["apex_z"] + 1e-9:
+            out.append(f"{where}/vault: eaves_z {v['eaves_z']} is above apex_z {v['apex_z']}")
+        elif not (_num(v.get("eaves_z")) and _num(v.get("apex_z"))):
+            out.append(f"{where}/vault: eaves_z and apex_z are numbers")
     return out
 
 
@@ -1646,6 +1702,7 @@ def check_building(building) -> list:
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
                         "level_inference/storeys/blocks")
     out += check_completions(building)
+    out += check_roof_decision(building.get("roof"))
     out += check_agent_completions(building)
     out += check_agent_hulls(building)
     out += check_agent_finding_verdicts(building)
