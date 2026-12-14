@@ -102,15 +102,23 @@ def _axis(w: dict):
     return (float(ax), float(ay)), ((bx - ax) / length, (by - ay) / length), length
 
 
-def roof_model_of(b: dict) -> Optional[dict]:
-    """The building's roof model (``roof.roof_model``), None without a roof or when it cannot be derived (pure)."""
+def roof_model_of(b: dict, warn=None, where: str = "edge_guards") -> Optional[dict]:
+    """The building's roof model (``roof.roof_model``), None without a roof or when it cannot be derived (pure apart from
+    the log). A roof the model cannot read is not silent (S2 review pass 4: it would give a terrace and guards under a
+    closed roof): the error goes to ``level_inference.roof_model_errors`` and to ``warn``."""
     roof = b.get("roof") if isinstance(b.get("roof"), dict) else None
     if roof is None:
         return None
     try:
         from wenart.blender import roof as R
         return R.roof_model(roof, b)
-    except Exception:  # noqa: BLE001 - a roof the model cannot read covers nothing we can measure
+    except Exception as e:  # noqa: BLE001 - logged below: the roof cannot be measured, so nothing is decided from it
+        msg = f"{type(e).__name__}: {e}"
+        li = b.setdefault("level_inference", {})
+        if isinstance(li, dict):
+            li.setdefault("roof_model_errors", []).append({"where": where, "error": msg})
+        if warn is not None:
+            warn(f"{where}: the roof model could not be derived ({msg}): no decision here rests on the roof")
         return None
 
 
@@ -234,7 +242,7 @@ def apply(build) -> list[dict]:
     # walls are no carriers of anything either (``roof_edge``)
     roof_spaces = {str(o["room_id"]) for o in roof.get("openings") or [] if isinstance(o, dict) and o.get("room_id")}
     roof_edge: set = set()
-    model = roof_model_of(b)
+    model = roof_model_of(b, build.warn, "edge_guards")
     out, kept = [], []
     for i, lv in enumerate(levels):
         lid = lv["id"]
