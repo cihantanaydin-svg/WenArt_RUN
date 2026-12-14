@@ -298,7 +298,7 @@ roof:
   roof_block_slope_max_deg: 70.0   # ... and at most this far
   roof_block_slope_len_share: 0.05 # ... and is at least this share of the view's width long (two of them, or one of three times that)
   roof_block_max_segments: 400000  # a view with more strokes is not read (listed)
-  roof_language_word_min: 2        # a language is the views' when this many of its marker words are in their texts (roof words are read in it); pass 3 (S2)
+  roof_words_language_min: 2       # pass 4 (S1): a language is the drawing's (for the roof words) when this many of its room words (blender.site.LANGUAGE_WORDS) are in its texts; language_word_min below is region_of's own
   roof_view_min_storey_lines: 3    # pass 3 (S3): an unused block is a view of a building only with this many storey lines ...
   roof_view_spacing_min_m: 2.0     # ... one storey height apart (where the scale is known): at least this ...
   roof_view_spacing_max_m: 5.0     # ... and at most this

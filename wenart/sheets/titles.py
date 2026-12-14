@@ -144,25 +144,16 @@ ROOF_WORDS: list[tuple[str, str, str]] = [
 _ROOF_WORD_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in ROOF_WORDS]
 
 
-# Words that name the language of a drawing (round S8 pass 3, S2; folded, whole words): a drawing's roof words are read in its own
-# language only, so the German ridge word FIRST never fires in an English "FIRST FLOOR PLAN".
-LANGUAGE_MARKERS = {
-    "tr": ("PLANI", "KAT", "KESIT", "KESITI", "CEPHE", "CEPHESI", "GORUNUS", "MUTFAK", "BANYO", "SALON", "ZEMIN", "MERDIVEN", "ODA"),
-    "en": ("FLOOR", "SECTION", "ELEVATION", "KITCHEN", "BATHROOM", "BEDROOM", "LIVING", "GROUND", "STAIR", "STAIRS", "ROOM"),
-    "de": ("GRUNDRISS", "SCHNITT", "ANSICHT", "GESCHOSS", "ERDGESCHOSS", "OBERGESCHOSS", "KUECHE", "SCHLAFZIMMER", "WOHNZIMMER", "TREPPE", "DACHGESCHOSS"),
-    "fr": ("COUPE", "FACADE", "ETAGE", "CUISINE", "CHAMBRE", "ESCALIER", "SEJOUR", "SALLE"),
-    "it": ("PIANTA", "SEZIONE", "PROSPETTO", "CUCINA", "CAMERA", "SCALA", "SOGGIORNO"),
-}
-LANGUAGE_WORD_MIN = 2           # a language is the drawing's when this many marker words are in its texts (defaults.yaml roof.language_word_min)
-
-
-def drawing_languages(texts, min_hits: int = LANGUAGE_WORD_MIN) -> Optional[set]:
-    """The language(s) of a drawing from its texts (pure): the languages with the most ``LANGUAGE_MARKERS`` hits, when that number is at
-    least ``min_hits`` (a tie keeps both); None when no language reaches it (then no language is excluded)."""
-    words: list = []
-    for t in texts or []:
-        words += re.findall(r"[A-Z0-9]+", fold(str(t)))
-    count = {lang: sum(1 for w in words if w in markers) for lang, markers in LANGUAGE_MARKERS.items()}
+def drawing_languages(texts, min_hits: int) -> Optional[set]:
+    """The language(s) of a drawing from its texts (pure; pass 4, S1): the languages of the shared table ``blender.site.LANGUAGE_WORDS``
+    (the room words ``complete.roofs.region_of`` reads too) with the most distinct words in the texts, when that number is at least
+    ``min_hits`` (a tie keeps both languages); None when no language reaches it (then no language is excluded)."""
+    try:
+        from wenart.blender import site as SITE
+    except Exception:  # noqa: BLE001 - no language table: no language is excluded
+        return None
+    blob = SITE._plain(" ".join(str(t) for t in texts or []))
+    count = {lang: len(set(SITE._words_in(blob, words))) for lang, words in SITE.LANGUAGE_WORDS.items()}
     top = max(count.values()) if count else 0
     return {lang for lang, n in count.items() if n == top} if top >= min_hits else None
 

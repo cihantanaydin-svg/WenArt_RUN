@@ -178,7 +178,7 @@ BLOCK_BUILTIN = {
     "roof_block_slope_len_share": 0.05,   # ... and is at least this share of the view's width long (two of them, or one of three times that)
     "roof_block_max_segments": 400000,    # a view with more strokes is not read (listed)
     "roof_parapet_height_max_m": 1.5,     # a rim up to this high over the last storey line is a parapet (its height), a taller one is no parapet
-    "roof_language_word_min": 2,           # a language is the views' when this many of its marker words are in their texts (the roof words are read in it)
+    "roof_words_language_min": 2,          # a language is the views' when this many of its room words (blender.site.LANGUAGE_WORDS) are in their texts (the roof words are read in it)
     "roof_view_min_storey_lines": 3,      # an unused block is a view of a building only with this many storey lines ...
     "roof_view_spacing_min_m": 2.0,       # ... one storey height apart (metres, where the scale is known: at least this ...
     "roof_view_spacing_max_m": 5.0,       # ... and at most this)
@@ -417,7 +417,7 @@ def roof_read(path) -> Optional[dict]:
     if not names and not others:
         return None
     blocks, words, pitch, geo, skipped = [], {}, None, [], []
-    languages = T.drawing_languages([t for name in names for t in _texts(doc.blocks[name])], int(prm["roof_language_word_min"]))
+    languages = T.drawing_languages([t for name in names for t in _texts(doc.blocks[name])], int(prm["roof_words_language_min"]))
     for name in names:
         blk = doc.blocks[name]
         blocks.append(name)

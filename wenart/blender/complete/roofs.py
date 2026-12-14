@@ -114,7 +114,10 @@ def region_of(building: dict, p: Optional[dict] = None) -> tuple[str, list]:
     texts = [str(r.get("label_raw") or r.get("label") or "") for r in building.get("rooms") or [] if isinstance(r, dict)]
     texts += [str(a.get("label_raw") or a.get("label") or "") for a in site.get("areas") or [] if isinstance(a, dict)]
     blob = SITE._plain(" ".join(texts))
+    conventions = (p or roof_params())["roof_default_by_region"]
     for lang, words in SITE.LANGUAGE_WORDS.items():
+        if lang not in conventions:
+            continue                                            # a language with no convention of its own (data for the roof words only)
         hits = SITE._words_in(blob, words)
         if len(hits) >= int((p or roof_params())["language_word_min"]):
             return lang, sorted(set(hits))[:6]

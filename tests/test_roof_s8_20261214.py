@@ -1537,7 +1537,7 @@ def test_roof_words_are_read_in_the_drawings_language_only_first_floor_is_no_rid
     english = [_titled_region(["GROUND FLOOR PLAN 1:100", "FIRST FLOOR PLAN 1:100", "LIVING ROOM", "KITCHEN"])]
     hint = RH.build(english, [])
     assert hint["roof_plan_words"] == [] and hint["regions"] == []
-    assert T.drawing_languages(["FIRST FLOOR PLAN", "KITCHEN"]) == {"en"}
+    assert T.drawing_languages(["FIRST FLOOR PLAN", "KITCHEN", "LIVING ROOM"], 2) == {"en"}
     assert not [w for w in T.roof_words("FIRST FLOOR PLAN", {"en"}) if w["class"] == "ridge_mark"]
     assert not [w for w in T.roof_words("FIRST FLOOR PLAN") if w["class"] == "ridge_mark"]          # not even without a language
     b = _plain_house()
@@ -1548,22 +1548,36 @@ def test_roof_words_are_read_in_the_drawings_language_only_first_floor_is_no_rid
     rec = CR.default_roof(b)
     assert rec["type"] == "flat" and rec["decision"]["chosen"] == "storey_limit" and "ridge mark" not in rec["inference"]["reason"]
     # a German drawing keeps its ridge word, also the English word in a German drawing's own text is read as German
-    german = [_titled_region(["DACHGESCHOSS GRUNDRISS", "FIRST +26.56", "SCHNITT A-A", "KUECHE"])]
-    assert T.drawing_languages(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE"]) == {"de"}
+    german = [_titled_region(["DACHGESCHOSS GRUNDRISS", "FIRST +26.56", "SCHNITT A-A", "KUECHE", "WOHNZIMMER"])]
+    assert T.drawing_languages(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE", "WOHNZIMMER"], 2) == {"de"}
     gh = RH.build(german, [])
     assert gh["roof_plan_words"] == ["r1"] and "ridge_mark" in gh["regions"][0]["words"]
-    mixed = RH.build([_titled_region(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE", "RIDGE +26.56"])], [])
+    mixed = RH.build([_titled_region(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE", "WOHNZIMMER", "RIDGE +26.56"])], [])
     assert mixed["roof_plan_words"] == []                                  # an English word in a German drawing is no ridge mark
-    assert T.drawing_languages(["PLAN"]) is None                           # too few words: no language is excluded
+    assert T.drawing_languages(["PLAN", "KITCHEN"], 2) is None                           # too few words: no language is excluded
 
 
-def test_the_language_markers_are_pinned_to_the_yaml():
+def test_the_drawing_language_reads_the_shared_room_word_table_ties_keep_both_and_the_keys_are_pinned():
+    """Pass 4, S1 + S2 (mutant 34): one table (``site.LANGUAGE_WORDS``), a tie keeps both languages, one meaning per yaml key."""
     import yaml
+    from wenart.blender import site as SITE
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import dwg_blocks as DB
     from wenart.sheets import roof_hint as RH
     from wenart.sheets import titles as T
 
+    assert not hasattr(T, "LANGUAGE_MARKERS") and {"tr", "en", "de"} <= set(SITE.LANGUAGE_WORDS)
+    tie = ["KITCHEN", "BEDROOM", "KUECHE", "SCHLAFZIMMER"]                          # two English and two German room words
+    assert T.drawing_languages(tie, 2) == {"en", "de"}
+    ridge = [w["class"] for w in T.roof_words("RIDGE +10.5", {"en", "de"})] + [w["class"] for w in T.roof_words("FIRST +10.5", {"en", "de"})]
+    assert ridge == ["ridge_mark", "ridge_mark"]                                    # both languages' words read in a tied drawing
+    assert [w["class"] for w in T.roof_words("RIDGE +10.5", {"de"})] == []
+    reg = _titled_region(tie + ["DACHGESCHOSS GRUNDRISS", "FIRST +26.56"])
+    assert RH.build([reg], [])["roof_plan_words"] == ["r1"]
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
-    assert block["language_word_min"] == T.LANGUAGE_WORD_MIN == RH.HINT_BUILTIN["language_word_min"] == block["roof_language_word_min"]
+    assert block["roof_words_language_min"] == RH.HINT_BUILTIN["roof_words_language_min"] == DB.BLOCK_BUILTIN["roof_words_language_min"] == 2
+    assert block["language_word_min"] == CR.ROOF_BUILTIN["language_word_min"] == 2 and "roof_language_word_min" not in block
+    assert "language_word_min" not in RH.HINT_BUILTIN and "language_word_min" not in DB.BLOCK_BUILTIN
 
 
 def test_the_reason_of_a_pitched_default_says_the_roof_plan_was_read_as_words_not_geometry():

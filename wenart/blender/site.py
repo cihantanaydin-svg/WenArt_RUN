@@ -237,6 +237,11 @@ LOCATION_CLIMATE = {
 LANGUAGE_WORDS = {
     "tr": ("mutfak", "banyo", "yatak", "otopark", "bahce", "giris", "ebeveyn", "cocuk", "oturma", "yemek odasi",
            "kiler", "camasir", "merdiven", "vestiyer", "calisma", "misafir", "hamam", "antre", "dolap"),
+    # round S8 pass 4 (S1): the other languages the roof words are read in (data only; no climate is guessed from them)
+    "en": ("kitchen", "bathroom", "bedroom", "living room", "dining room", "hallway", "laundry", "wardrobe", "staircase", "study"),
+    "de": ("kueche", "kuche", "schlafzimmer", "wohnzimmer", "badezimmer", "esszimmer", "kinderzimmer", "flur", "abstellraum", "treppenhaus"),
+    "fr": ("cuisine", "chambre", "salle de bain", "sejour", "couloir", "buanderie", "escalier", "salon"),
+    "it": ("cucina", "camera da letto", "soggiorno", "bagno", "corridoio", "ripostiglio", "scala", "ingresso"),
 }
 LANGUAGE_CLIMATE = {"tr": "mediterranean"}         # most of Turkey's houses: the Marmara, Aegean and Mediterranean coasts
 LOCATION_FIELDS = (("brief", "location"), ("brief", "address"), ("brief.site", "location"), ("brief.site", "address"),
