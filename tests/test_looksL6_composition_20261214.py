@@ -54,6 +54,7 @@ def test_the_thresholds_are_the_defaults_block_and_named():
     assert data["exterior_composition"] == E.COMPOSITION
     c = E.COMPOSITION
     assert c["neighbour_frame_share_max"] == 0.15 and c["foreground_depth_ratio_min"] == 0.6
+    assert c["foreground_min_share"] == 0.03 and c["foreground_hide_max"] == 0.05
     assert c["fence_lower_band_clear_m"] == 10.0 and c["move_along_m"][0] == 3.0
     assert E.LABELS["neighbour_fence"] == 8 and "neighbour_fence" in E.SHADOW_SKIP      # a fence casts no shadow, as before
 
@@ -61,7 +62,7 @@ def test_the_thresholds_are_the_defaults_block_and_named():
 def test_a_neighbour_two_metres_away_filling_the_frame_is_rejected_with_the_reason():
     m = _model((1, -22, 15, -14, 0, 8, "neighbour"))
     c = _check(m, (5.0, -24.0, 1.6))
-    assert not c["ok"] and c["share"] > 0.9 > c["house_share"] - 0.2 and c["house_share"] == c["share"]
+    assert not c["ok"] and c["share"] > 0.9 and c["fence_share"] == 0.0 and c["house_share"] == c["share"]
     assert c["nearest_centre_m"] == pytest.approx(2.0, abs=0.01)
     assert any("fill" in p and "15%" in p for p in c["problems"])
     assert any("nearer than 60% of the building's" in p and "house" in p for p in c["problems"])
@@ -162,3 +163,25 @@ def test_an_entrance_view_refuses_a_place_that_breaks_the_rule(monkeypatch):
     plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
     assert plan["position"] == [10.0, -10.0, 1.6] and plan["composition"]["kept"] is True
     assert "kept although the composition is not clean" in plan["warning"]
+
+
+def test_a_low_neighbour_at_half_the_distance_that_hides_none_of_the_building_is_kept():
+    """Review 1 of round L6: the depth rule fired on a single near ray; real13's refused places had 3 to 13 near rays that
+    hid 0 % of the building. Near rays count (``foreground_min_share``) and must hide the building (``foreground_hide_max``)."""
+    low = _model((-6, -13, 16, -10, 0, 0.6, "neighbour"))          # a 0.6 m wall at 11 m of the building's 24 m, below its base rays
+    c = _check(low, (5.0, -24.0, 1.6))
+    assert c["near_rays"] >= 0.03 * 576 and c["nearest_centre_m"] == pytest.approx(11.0, abs=0.1)
+    assert c["hidden_share"] == 0.0 and c["ok"] and c["why"] is None
+    tall = _model((-6, -13, 16, -10, 0, 3.0, "neighbour"))         # the same, 3 m high: it hides 40 % of the building
+    t = _check(tall, (5.0, -24.0, 1.6))
+    assert not t["ok"] and t["hidden_share"] > E.COMPOSITION["foreground_hide_max"] and "hides" in t["why"]
+    assert any("nearer than 60%" in p for p in t["problems"])
+    post = _model((4.7, -13, 5.3, -12.5, 0, 3.0, "neighbour"))     # a post: a few near rays, over the building, under the share
+    p = _check(post, (5.0, -24.0, 1.6))
+    assert 0 < p["near_rays"] < 0.03 * 576 and p["ok"]
+    rec = E.frame_fixed((5.0, -24.0, 1.6), AIM, E.building_points(post), 26.0)
+    single = E.composition_check(post, (5.0, -24.0, 1.6), rec["target"], 26.0, rec["shift_y"], AIM,
+                                 {"foreground_min_share": 0.0})          # one ray is enough without the named share: the old rule
+    assert not single["ok"] and single["hidden_share"] > E.COMPOSITION["foreground_hide_max"]
+    for rec in (c, t, p):                                          # both numbers are recorded
+        assert {"near_rays", "near_share", "hidden_share"} <= set(rec)

@@ -508,6 +508,8 @@ exterior_composition:
   fence_lower_band_share: 0.3
   fence_lower_band_clear_m: 10.0
   fence_lower_band_min_share: 0.2
+  foreground_min_share: 0.03        # the near rays must be this share of the frame ...
+  foreground_hide_max: 0.05          # ... AND hide more than this share of the building's rays
   move_along_m: [3.0, 6.0, 9.0, 12.0]
   move_in_m: [2.0, 4.0, 6.0]
   move_from_places: 2

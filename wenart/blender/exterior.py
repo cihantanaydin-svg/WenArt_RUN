@@ -1158,7 +1158,10 @@ def share_only(check: dict) -> bool:
 # fence may frame it, never dominate it. ``composition_check`` casts the view's ``RAY_GRID`` through the model and measures
 # (1) the share of the frame the neighbouring houses and fences cover (``neighbour_frame_share_max``), (2) the nearest
 # neighbour house or fence in the middle ``centre_band_share`` of the frame's width against the building's distance
-# (``foreground_depth_ratio_min``: no neighbour nearer than that fraction of it), and (3) a neighbour's fence in the lower
+# (``foreground_depth_ratio_min``: no neighbour nearer than that fraction of it; review 1 of round L6: only when the near
+# rays are at least ``foreground_min_share`` of the frame AND they hide the building, i.e. rays that reach it when the
+# neighbours are skipped are over ``foreground_hide_max`` of its rays: a low neighbour beside it frames, it does not
+# dominate), and (3) a neighbour's fence in the lower
 # ``fence_lower_band_share`` of the frame nearer than ``fence_lower_band_clear_m`` (over ``fence_lower_band_min_share`` of the
 # band: a board fence across the bottom of the picture). ``_try`` refuses a candidate that breaks one, with the reason, and
 # takes the next; when every candidate breaks it, the first two refused places move along the facade (``move_along_m``, the side
@@ -1171,6 +1174,7 @@ def share_only(check: dict) -> bool:
 COMPOSITION = {
     "enabled": True, "neighbour_frame_share_max": 0.15, "foreground_depth_ratio_min": 0.6, "centre_band_share": 0.4,
     "fence_lower_band_share": 0.3, "fence_lower_band_clear_m": 10.0, "fence_lower_band_min_share": 0.2,
+    "foreground_min_share": 0.03, "foreground_hide_max": 0.05,
     "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
 }
 
@@ -1204,6 +1208,13 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
         dist = float(np.linalg.norm(np.asarray(target, dtype=np.float64) - np.asarray(position, dtype=np.float64)))
     centre = np.abs((col + 0.5) / cols - 0.5) <= float(c["centre_band_share"]) / 2.0 + 1e-9
     near = (house | fence) & centre & (depth < float(c["foreground_depth_ratio_min"]) * dist)
+    near_rays = int(np.count_nonzero(near))
+    near_share = near_rays / float(max(1, n))
+    hidden_share = 0.0
+    if near_rays and near_share >= float(c["foreground_min_share"]) - 1e-9:
+        behind, tb = model.cast(position, dirs[near], skip=("neighbour", "neighbour_fence"))
+        hidden = int(np.count_nonzero((behind == LABELS["building"]) & np.isfinite(tb)))
+        hidden_share = hidden / float(max(1, int(np.count_nonzero(bld)) + hidden))
     lower = row >= int(round(rows * (1.0 - float(c["fence_lower_band_share"]))))
     low_fence = fence & lower & (depth < float(c["fence_lower_band_clear_m"]))
     band_rays = max(1, int(np.count_nonzero(lower)))
@@ -1216,10 +1227,12 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
                         f"(> {float(c['neighbour_frame_share_max']):.0%})")
         score += (share - float(c["neighbour_frame_share_max"])) / float(c["neighbour_frame_share_max"])
     nearest = float(depth[near].min()) if near.any() else None
-    if nearest is not None:
+    if nearest is not None and near_share >= float(c["foreground_min_share"]) - 1e-9 \
+            and hidden_share > float(c["foreground_hide_max"]) + 1e-9:
         kind = "house" if house[near][int(np.argmin(depth[near]))] else "fence"
         problems.append(f"a neighbour's {kind} stands {nearest:.1f} m away in the centre of the frame, nearer than "
-                        f"{float(c['foreground_depth_ratio_min']):.0%} of the building's {dist:.1f} m")
+                        f"{float(c['foreground_depth_ratio_min']):.0%} of the building's {dist:.1f} m and hides "
+                        f"{hidden_share:.0%} of it ({near_rays} near ray(s))")
         score += 1.0 - nearest / max(1e-6, float(c["foreground_depth_ratio_min"]) * dist)
     low_m = float(depth[low_fence].min()) if low_fence.any() else None
     if low_share >= float(c["fence_lower_band_min_share"]) - 1e-9 and low_m is not None:
@@ -1233,7 +1246,8 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
         side = -1 if off < 0 else 1
     return {"ok": not problems, "why": "; ".join(problems) or None, "problems": problems, "share": round(share, 4),
             "house_share": round(share_h, 4), "fence_share": round(share_f, 4), "building_distance_m": round(dist, 2),
-            "nearest_centre_m": None if nearest is None else round(nearest, 2),
+            "nearest_centre_m": None if nearest is None else round(nearest, 2), "near_rays": near_rays,
+            "near_share": round(near_share, 4), "hidden_share": round(hidden_share, 4),
             "fence_lower_share": round(low_share, 4), "fence_lower_m": None if low_m is None else round(low_m, 2),
             "score": round(float(score), 4), "side": side}
 
