@@ -174,24 +174,45 @@ def _facades(*pairs):
     return [{"normal_az": az, "share": sh} for az, sh in pairs]
 
 
-def test_a_sun_behind_the_seen_facade_is_turned_and_a_drawn_north_is_not():
-    # a view looking north (azimuth 0) at a south-facing wall (normal 180): sun at 100 is 80 degrees off that normal
-    # (grazing); sun at 150 is 30 off (modelled). The view stands south of its wall, so the sun is on its side when it is south.
+def test_a_sun_behind_the_seen_facade_is_turned_into_the_band():
+    """The brief's wrong case: a view looks north (azimuth 0) at a south-facing wall (normal 180). A sun at 300 is 120 degrees
+    off that normal (behind: the facade is in shade); where the north is not drawn the sun is inferred and turns the whole way
+    (60 degrees, to 240: 60 off the normal, the edge of the band), on the camera's side."""
     views = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0}}
-    behind = 10.0                                              # the sun is north of the wall: 170 degrees off its normal
+    behind = 300.0
+    assert SU.facade_state(SU.facade_offset_deg(behind, 180.0)) == "behind"
     res = SU.turn_sun(views, behind, north_drawn=False)
-    assert res["turned"] is False and res["ok_views"] == [] and "no turn of at most 30" in res["reason"]   # 30 degrees is not enough
-    close = 120.0                                              # 60 off the normal... edge of the band: models, stays
-    assert SU.turn_sun(views, close, False)["turned"] is False and SU.turn_sun(views, close, False)["ok_views"] == ["ext_1"]
-    grazing = 100.0                                            # 80 off the normal: grazing, no view models it
-    res = SU.turn_sun(views, grazing, north_drawn=False)
-    assert res["turned"] is True and res["ok_views"] == ["ext_1"]
-    assert SU.facade_offset_deg(res["azimuth_deg"], 180.0) <= 60.0 and abs(res["azimuth_deg"] - grazing) <= SU.TURN_MAX_DEG
-    assert res["azimuth_deg"] == 105.0 or res["azimuth_deg"] == 95.0 or res["azimuth_deg"] > 100.0   # the smaller turn first
-    # a drawn north keeps its weight: the same sun is only logged
-    drawn = SU.turn_sun(views, grazing, north_drawn=True)
-    assert drawn["turned"] is False and drawn["azimuth_deg"] == grazing and "keeps its weight" in drawn["reason"]
-    assert all(r["inferred"] is True for r in drawn["views"].values())
+    assert res["turned"] is True and res["ok_views"] == ["ext_1"] and res["max_turn_deg"] == 90.0
+    assert res["azimuth_deg"] == 240.0 and SU.angle_diff_deg(res["azimuth_deg"], behind) == 60.0
+    assert SU.facade_state(SU.facade_offset_deg(res["azimuth_deg"], 180.0)) == "modelled"
+    assert res["views"]["ext_1"]["camera_side"] is True
+    # a sun 170 off the normal needs 110 degrees: beyond the cap, it stays
+    far = SU.turn_sun(views, 10.0, north_drawn=False)
+    assert far["turned"] is False and "no turn of at most 90" in far["reason"]
+    # with a drawn north the turn is capped at 30 degrees (the weight rule of L2): the behind sun is not turned, a grazing one is
+    drawn = SU.turn_sun(views, behind, north_drawn=True)
+    assert drawn["turned"] is False and drawn["max_turn_deg"] == 30.0 and "no turn of at most 30" in drawn["reason"]
+    grazing = SU.turn_sun(views, 100.0, north_drawn=True)                 # 80 off the normal: a 20 degree turn is enough
+    assert grazing["turned"] is True and SU.angle_diff_deg(grazing["azimuth_deg"], 100.0) <= 30.0
+    # an agent's azimuth is never turned (logged only)
+    locked = SU.turn_sun(views, behind, north_drawn=False, locked_by="the agent's sun azimuth")
+    assert locked["turned"] is False and locked["azimuth_deg"] == behind and "keeps its weight" in locked["reason"]
+    assert all(r["inferred"] is True for r in locked["views"].values())
+
+
+def test_a_candidate_the_sunlit_guard_refuses_does_not_stop_the_search():
+    views = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0}}
+    asked = []
+
+    def guard(az):
+        asked.append(az)
+        return "ext_9 would no longer be sunlit" if az == 240.0 else None
+    res = SU.turn_sun(views, 300.0, False, accept=guard)
+    assert asked[0] == 240.0 and res["turned"] is True and res["azimuth_deg"] != 240.0 and res["azimuth_deg"] == asked[-1]
+    assert res["refused"] == [{"azimuth_deg": 240.0, "why": "ext_9 would no longer be sunlit"}]
+    assert SU.angle_diff_deg(res["azimuth_deg"], 180.0) <= 60.0 and "refused" in res["reason"]
+    none = SU.turn_sun(views, 300.0, False, accept=lambda az: "no")
+    assert none["turned"] is False and none["refused"] and "refused" in none["reason"]
 
 
 def test_a_turn_never_puts_a_view_into_the_sun_or_the_sun_behind_the_camera_side():

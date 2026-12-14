@@ -386,7 +386,8 @@ sunny:
   normal_bin_deg: 15.0             # the wall rays' normals are grouped in steps of this into the facades a view shows
   wall_nz_max: 0.3                 # a building hit whose normal has |z| under this is a wall
   turn_step_deg: 5.0               # where no view models a facade and no north is drawn, the sun is turned in steps of this ...
-  turn_max_deg: 30.0               # ... at most this far, never into a view, and only when every sunlit view stays sunlit
+  turn_max_deg: 90.0               # ... at most this far where the north is not drawn (the sun is inferred: it may go the whole way into the band), never into a view, and only when every sunlit view stays sunlit
+  turn_max_deg_north_drawn: 30.0   # ... and at most this far where a north is drawn (the weight rule of round L2); an agent's azimuth is never turned
 
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
 # INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the

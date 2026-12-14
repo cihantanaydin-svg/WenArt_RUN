@@ -3973,34 +3973,39 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
     views = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in plans
              if p.get("position") is not None and p.get("target") is not None}
     agent = "azimuth_deg" in (sun_applied or {})
-    res = SU.turn_sun(views, az, drawn or agent, min_offset_deg=E.SUN_MIN_OFFSET_DEG,
-                      locked_by="the agent's sun azimuth" if agent and not drawn else "the north is drawn")
-    accepted = False
-    final_az = az
-    records = res["views"]
-    if res["turned"]:
-        new_sun = {"azimuth_deg": res["azimuth_deg"], "elevation_deg": elevation}
-        checks = {p["name"]: E.sun_view_record(model, p, new_sun) for p in plans if p["name"] in views}
-        worse = [n for n, r in checks.items()
-                 if ((next(q for q in plans if q["name"] == n).get("sun") or {}).get("status") == "sunlit")
+    plan_of = {p["name"]: p for p in plans}
+    checks_of: dict = {}
+
+    def sunlit_guard(candidate_az: float) -> Optional[str]:
+        """None when every view that was sunlit stays sunlit under the candidate sun (the L2 ``sun_view_record``), else why not."""
+        new_sun = {"azimuth_deg": candidate_az, "elevation_deg": elevation}
+        checks = {n: E.sun_view_record(model, plan_of[n], new_sun) for n in views}
+        worse = [n for n, r in checks.items() if (plan_of[n].get("sun") or {}).get("status") == "sunlit"
                  and r["status"] != "sunlit"]
         if worse:
-            res = dict(res, reason=res["reason"] + f"; refused: {', '.join(worse)} would no longer be sunlit")
-            records = {n: SU.modelling_record(v["facades"], v["view_az"], az) for n, v in views.items()}
-        else:
-            accepted, final_az = True, float(res["azimuth_deg"])
-            for p in plans:
-                if p["name"] in checks:
-                    p["sun"] = dict(p.get("sun") or {}, **{k: checks[p["name"]][k] for k in
-                                                          ("azimuth_deg", "offset_deg", "sunlit_share", "status")})
-            style = dict(style, lighting=dict(light, sun_azimuth_deg=round((final_az + north) % 360.0, 3)))
+            return f"{', '.join(worse)} would no longer be sunlit"
+        checks_of[round(candidate_az, 3)] = checks
+        return None
+
+    res = SU.turn_sun(views, az, drawn, min_offset_deg=E.SUN_MIN_OFFSET_DEG,
+                      locked_by="the agent's sun azimuth" if agent else None, accept=sunlit_guard)
+    accepted = bool(res["turned"])
+    final_az = float(res["azimuth_deg"]) if accepted else az
+    records = res["views"]
+    if accepted:
+        checks = checks_of[round(final_az, 3)]
+        for p in plans:
+            if p["name"] in checks:
+                p["sun"] = dict(p.get("sun") or {}, **{k: checks[p["name"]][k] for k in
+                                                      ("azimuth_deg", "offset_deg", "sunlit_share", "status")})
+        style = dict(style, lighting=dict(light, sun_azimuth_deg=round((final_az + north) % 360.0, 3)))
     lit = {p["name"]: p.get("sun") or {} for p in plans}
     out_views = {n: dict(r, status=lit.get(n, {}).get("status"), sunlit_share=lit.get(n, {}).get("sunlit_share"))
                  for n, r in records.items()}
     return style, {"inferred": True, "north_drawn": drawn, "north_source": source, "agent_sun": agent,
                    "sun": {"azimuth_deg": round(final_az, 3), "elevation_deg": elevation},
-                   "turn": {"turned": bool(res["turned"]) and accepted, "accepted": accepted, "from_deg": res["from_deg"],
-                            "reason": res["reason"]},
+                   "turn": {"turned": accepted, "accepted": accepted, "from_deg": res["from_deg"], "reason": res["reason"],
+                            "max_turn_deg": res["max_turn_deg"], "refused": res["refused"]},
                    "views": out_views, "ok_views": [n for n, r in out_views.items() if r["ok"]],
                    "bands": {"elevation_deg": list(SU.ELEVATION_DEG), "modelling_deg": list(SU.MODELLING_DEG)}}
 

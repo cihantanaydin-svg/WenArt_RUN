@@ -38,7 +38,8 @@ BUILTIN = {
     "normal_bin_deg": 15.0,             # the wall rays' normals are grouped in steps of this
     "wall_nz_max": 0.3,                 # a hit whose normal has |z| under this is a wall (not a roof or the ground)
     "turn_step_deg": 5.0,               # the sun is turned in steps of this ...
-    "turn_max_deg": 30.0,               # ... at most this far from where it stood
+    "turn_max_deg": 90.0,               # ... at most this far from where it stood where the north is not drawn (the sun is inferred: it may go the whole way into the band)
+    "turn_max_deg_north_drawn": 30.0,   # ... and this far where a north is drawn (the weight rule of round L2: the drawn frame keeps most of its weight)
 }
 ELEVATION_DEG = tuple(BUILTIN["elevation_deg"])
 MODELLING_DEG = tuple(BUILTIN["modelling_deg"])
@@ -47,6 +48,7 @@ NORMAL_BIN_DEG = BUILTIN["normal_bin_deg"]
 WALL_NZ_MAX = BUILTIN["wall_nz_max"]
 TURN_STEP_DEG = BUILTIN["turn_step_deg"]
 TURN_MAX_DEG = BUILTIN["turn_max_deg"]
+TURN_MAX_DEG_NORTH_DRAWN = BUILTIN["turn_max_deg_north_drawn"]
 CAMERA_SIDE_MIN_OFFSET_DEG = 90.0      # the sun is on the camera's side of the facades when it is this far off the view's direction
 
 
@@ -159,34 +161,13 @@ def modelling_record(facades: Sequence[dict], view_az: float, sun_az: float, ban
             "inferred": True}
 
 
-def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: float = 45.0, band=MODELLING_DEG,
-             min_share: float = MIN_MODELLED_SHARE, step: float = TURN_STEP_DEG, max_turn: float = TURN_MAX_DEG,
-             locked_by: str = "the north is drawn") -> dict:
-    """The sun's azimuth for a set of views (pure). ``views``: ``{name: {"facades": [...], "view_az"}}``. Returns
-    ``{"azimuth_deg", "from_deg", "turned", "reason", "ok_views": [names], "views": {name: modelling_record},
-    "inferred": True}``. The sun stays where a drawn north puts it (``north_drawn``: logged only) and where at least one
-    view of the set is already ``ok`` (a sunny set needs one view that models, not every view: the others show other
-    facades). Otherwise the candidates ``sun_az`` +/- k x ``step`` (k x step at most ``max_turn``; the smaller turn first)
-    are tried: a candidate is refused when it puts a view within ``min_offset_deg`` of the sun (into the sun) and the
-    first one that makes a view ok, the most views ok first, is taken; none: the sun stays and the record says so."""
-    def records(az):
-        return {n: modelling_record(v["facades"], v["view_az"], az, band, min_share) for n, v in views.items()}
-
-    now = records(sun_az)
-    ok_now = [n for n, r in now.items() if r["ok"]]
-    base = {"from_deg": round(float(sun_az) % 360.0, 3), "inferred": True}
-    if not views:
-        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views={},
-                    reason="no exterior view to model: the sun stays")
-    if ok_now:
-        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=ok_now, views=now,
-                    reason=f"{len(ok_now)} of {len(views)} view(s) show a facade the sun models "
-                           f"({band[0]:g}-{band[1]:g} degrees off its normal, on the camera's side): the sun stays")
-    if north_drawn:
-        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
-                    reason=f"no view shows a facade the sun models, but {locked_by}: that sun keeps its weight "
-                           f"(logged only)")
-    best = None
+def turn_candidates(views: dict, sun_az: float, min_offset_deg: float = 45.0, band=MODELLING_DEG,
+                    min_share: float = MIN_MODELLED_SHARE, step: float = TURN_STEP_DEG, max_turn: float = TURN_MAX_DEG) -> list[dict]:
+    """The azimuths a sun at ``sun_az`` may be turned to (pure): ``sun_az`` +/- k x ``step`` (k x step at most ``max_turn``)
+    that make at least one view ``ok`` and put no view into the sun that was not already (``min_offset_deg``), ordered by
+    the turn, then by the number of ok views (most first), the clockwise turn first on a tie:
+    ``[{"azimuth_deg", "turn_deg", "n_ok", "views": {name: modelling_record}}]``."""
+    out: list[dict] = []
     k = 1
     while k * step <= max_turn + 1e-9:
         for sign in (1, -1):
@@ -194,18 +175,58 @@ def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: floa
             if any(angle_diff_deg(az, v["view_az"]) <= min_offset_deg + 1e-9 < angle_diff_deg(sun_az, v["view_az"]) + 2e-9
                    for v in views.values()):
                 continue                                           # a view that does not look into the sun now would
-            rec = records(az)
+            rec = {n: modelling_record(v["facades"], v["view_az"], az, band, min_share) for n, v in views.items()}
             n_ok = sum(1 for r in rec.values() if r["ok"])
-            if n_ok and (best is None or n_ok > best[0]):
-                best = (n_ok, az, rec)
-        if best is not None:
-            break                                                  # the smallest turn that helps
+            if n_ok:
+                out.append({"azimuth_deg": round(az, 3), "turn_deg": round(k * step, 3), "n_ok": n_ok, "views": rec})
         k += 1
-    if best is None:
+    out.sort(key=lambda c: (c["turn_deg"], -c["n_ok"]))
+    return out
+
+
+def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: float = 45.0, band=MODELLING_DEG,
+             min_share: float = MIN_MODELLED_SHARE, step: float = TURN_STEP_DEG, max_turn: Optional[float] = None,
+             locked_by: Optional[str] = None, accept=None) -> dict:
+    """The sun's azimuth for a set of views (pure). ``views``: ``{name: {"facades": [...], "view_az"}}``. Returns
+    ``{"azimuth_deg", "from_deg", "turned", "reason", "ok_views": [names], "views": {name: modelling_record},
+    "refused": [{"azimuth_deg", "why"}], "max_turn_deg", "inferred": True}``. The sun stays where at least one view of the
+    set is already ``ok`` (a sunny set needs one view that models, not every view: the others show other facades) and where
+    ``locked_by`` names who fixed it (an agent's azimuth: logged only). Otherwise the candidates of ``turn_candidates`` are
+    tried in order, the smallest turn first, up to ``max_turn`` degrees: ``TURN_MAX_DEG`` (90, the whole way into the band)
+    where no north is drawn, ``TURN_MAX_DEG_NORTH_DRAWN`` (30) where one is. ``accept(azimuth_deg)`` returns None when the
+    caller's own check (the build's sunlit guard) lets the candidate stand, else the reason it refuses; a refused candidate
+    does not stop the search, the next one is tried. None accepted: the sun stays and the record says so."""
+    if max_turn is None:
+        max_turn = TURN_MAX_DEG_NORTH_DRAWN if north_drawn else TURN_MAX_DEG
+    now = {n: modelling_record(v["facades"], v["view_az"], sun_az, band, min_share) for n, v in views.items()}
+    ok_now = [n for n, r in now.items() if r["ok"]]
+    base = {"from_deg": round(float(sun_az) % 360.0, 3), "inferred": True, "refused": [], "max_turn_deg": float(max_turn)}
+    if not views:
+        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views={},
+                    reason="no exterior view to model: the sun stays")
+    if ok_now:
+        return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=ok_now, views=now,
+                    reason=f"{len(ok_now)} of {len(views)} view(s) show a facade the sun models "
+                           f"({band[0]:g}-{band[1]:g} degrees off its normal, on the camera's side): the sun stays")
+    if locked_by:
         return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
-                    reason=f"no view shows a facade the sun models and no turn of at most {max_turn:g} degrees gives one "
-                           f"without a view into the sun: the sun stays")
-    n_ok, az, rec = best
-    return dict(base, azimuth_deg=round(az, 3), turned=True, ok_views=[n for n, r in rec.items() if r["ok"]], views=rec,
-                reason=f"no view showed a facade the sun models: turned {angle_diff_deg(az, sun_az):g} degrees to "
-                       f"{az:.1f}, which models {n_ok} of {len(views)} view(s) (no view into the sun)")
+                    reason=f"no view shows a facade the sun models, but {locked_by}: that sun keeps its weight "
+                           f"(logged only)")
+    refused = []
+    for cand in turn_candidates(views, sun_az, min_offset_deg, band, min_share, step, max_turn):
+        why = accept(cand["azimuth_deg"]) if accept else None
+        if why:
+            refused.append({"azimuth_deg": cand["azimuth_deg"], "why": why})
+            continue
+        base["refused"] = refused
+        return dict(base, azimuth_deg=cand["azimuth_deg"], turned=True,
+                    ok_views=[n for n, r in cand["views"].items() if r["ok"]], views=cand["views"],
+                    reason=(f"no view showed a facade the sun models: turned {cand['turn_deg']:g} degrees to "
+                            f"{cand['azimuth_deg']:.1f}, which models {cand['n_ok']} of {len(views)} view(s) (no view into "
+                            f"the sun)" + (f"; {len(refused)} nearer candidate(s) refused" if refused else "")))
+    base["refused"] = refused
+    return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
+                reason=(f"no view shows a facade the sun models and no turn of at most {max_turn:g} degrees gives one "
+                        f"without a view into the sun" + (f" or a view losing its sun ({len(refused)} candidate(s) refused: "
+                                                         + "; ".join(f"{r['azimuth_deg']:g}: {r['why']}" for r in refused[:3]) + ")"
+                                                         if refused else "") + ": the sun stays"))
