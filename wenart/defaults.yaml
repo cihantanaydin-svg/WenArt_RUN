@@ -518,9 +518,10 @@ exterior_composition:
   move_keep_m: 4.0                   # a move in towards the building stops this far short of it
   move_budget: 16                    # moved places one _try evaluates at most (a policy view: the frontal and the drawn elevations)
   frontal_move_deg_max: 10.0         # a frontal or elevation view moves along the facade only while it looks at most this far off the facade's normal
-  # the slot's own ring (a corner slot with no clean place; review 1 of round L6): places round the corner at the view's nearest, middle and
-  # farthest distance and ring_far_m beyond it (the far pavement of a street), turned off the view's line by these angles, the
-  # nearest to the line first; lens outer, facade inner
+  # the slot's own ring (a corner slot with no clean place; review 1 and 2 of round L6): places round the corner at the nearest, middle and
+  # farthest of the view's sorted distances and ring_far_m beyond the farthest (the far pavement of a street), turned off the view's line by
+  # these angles, the nearest to the line first; lens outer, facade inner; a place must pass the composition and view checks, fit the
+  # frame and be sunlit; then the bisection (ring_refine_steps) between two neighbouring angles that failed for opposite reasons
   ring_angles_deg: [0.0, 10.0, -10.0, 20.0, -20.0]
   ring_far_m: 12.0
   ring_budget: 24                    # places the ring of one slot evaluates at most
