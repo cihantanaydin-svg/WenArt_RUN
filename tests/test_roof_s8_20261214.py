@@ -74,8 +74,16 @@ def test_a_section_with_an_arc_gives_a_vault_with_the_drawn_rise():
 def test_the_datum_puts_the_marks_on_building_z():
     found = RC.vault_roof([section()], [], None, {"relative": None, "value": 2.5}, lambda r: None, [])
     assert found["vault"]["span_axis"] is None                               # no cut line: the builder decides, listed
-    # absolute marks, datum value 2.5: building z = printed - 2.5 (the frame is absolute when the mark has no relative sign)
-    assert found["vault"]["apex_z"] in (pytest.approx(13.45, abs=0.01), pytest.approx(15.95, abs=0.01))
+    assert found["vault"]["apex_z"] == pytest.approx(15.95, abs=0.01) and any("no datum" in n for n in found["vault"]["notes"])
+    # review S6: the printed marks are relative ('+13.30'): building z = printed - the datum's relative level, exactly
+    rel = RC.vault_roof([section()], [], None, {"relative": 2.5, "value": None}, lambda r: None, [])
+    assert rel["vault"]["apex_z"] == pytest.approx(13.45, abs=0.001) and rel["vault"]["eaves_z"] == pytest.approx(10.80, abs=0.001)
+    # absolute marks ('13.30', no sign), the datum's absolute value 2.5: the same heights
+    ab = section()
+    for t in ab.texts:
+        t.text = t.text.lstrip("+")
+    got = RC.vault_roof([ab], [], None, {"relative": None, "value": 2.5}, lambda r: None, [])
+    assert got["vault"]["apex_z"] == pytest.approx(13.45, abs=0.001) and got["vault"]["eaves_z"] == pytest.approx(10.80, abs=0.001)
 
 
 def test_a_straight_section_draws_no_vault_and_a_flat_arc_is_no_roof():
@@ -783,3 +791,106 @@ def test_the_reading_agent_never_proposes_the_roof_default_the_code_makes():
     assert set(K.CODE_COMPLETION_KINDS) == {"roof_default", "roof_flat"}
     assert not set(K.CODE_COMPLETION_KINDS) & set(SC.COMPLETIONS) and "slab_cover" in SC.COMPLETIONS and "none" in SC.COMPLETIONS
     assert set(K.CODE_COMPLETION_KINDS) <= set(K.COMPLETION_KINDS)                         # the contract still knows them
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S6 (the mutants)
+def _arc_region(start, end, radius_m=19.078, cy_m=-5.628, region_id="r1"):
+    """A section with one arc between two angles (the frame marks of ``section``)."""
+    reg = section(arc=False, region_id=region_id)
+    r, cy = radius_m * 100.0, cy_m * 100.0
+    pts = [(r * math.cos(math.radians(start + (end - start) * k / 40)), cy + r * math.sin(math.radians(start + (end - start) * k / 40)))
+           for k in range(41)]
+    reg.ents.append(Ent(id="ARC:B1", kind="ARC", layer="roof", box=(min(p[0] for p in pts), min(p[1] for p in pts),
+                                                                     max(p[0] for p in pts), max(p[1] for p in pts)),
+                        strokes=[Stroke(id="ent:B1", kind="arc", pts=pts, arc={"center": (0.0, cy), "radius": r,
+                                                                                "start_deg": start, "end_deg": end})]))
+    return reg
+
+
+def test_a_flat_arc_an_arc_off_the_top_and_the_marks_snap_are_each_pinned():
+    # (a) rise: a 5.6 m chord that rises 0.2 m (sweep 16 degrees, radius 20 m) is no roof curve
+    flat = section(radius_m=20.0, eaves=10.003, apex=10.2, marks=(10.003, 10.2, 7.0, 4.0))
+    assert RC.curves(flat, MPU) == []
+    # (b) the arc must bulge upward: its topmost point (90 degrees) lies on it; a side arc of 60 degrees is no roof curve
+    assert RC.curves(_arc_region(20.0, 80.0), MPU) == [] and len(RC.curves(_arc_region(60.0, 120.0), MPU)) == 1
+    # (c) the ends and the apex snap to a printed mark within curve_mark_tol_m: marks at 13.30 / 15.95, the arc drawn 3 cm short
+    off = section(eaves=13.27, apex=15.92)
+    got = RC.vault_roof([off], [], None, {"relative": 0.0, "value": None}, lambda r: None, [])
+    assert got["vault"]["eaves_z"] == 13.30 and got["vault"]["apex_z"] == 15.95
+    far = section(eaves=13.20, apex=15.85)                                              # 10 cm off: no mark is near
+    got = RC.vault_roof([far], [], None, {"relative": 0.0, "value": None}, lambda r: None, [])
+    assert got["vault"]["eaves_z"] == pytest.approx(13.20, abs=0.005) and got["vault"]["apex_z"] == pytest.approx(15.85, abs=0.005)
+
+
+def test_the_kind_follows_the_rise_and_the_shell_thickness_comes_from_the_concentric_arc():
+    assert RC.vault_roof([section()], [], None, None, lambda r: None, [])["vault"]["kind"] == "segmental"
+    half = section(radius_m=5.0, eaves=3.0, apex=8.0, marks=(3.0, 8.0, 0.0, -3.0))           # a half circle: rise 5 of chord 10
+    assert RC.vault_roof([half], [], None, None, lambda r: None, [])["vault"]["kind"] == "barrel"
+    shell = section()
+    r, cy = 19.278 * 100.0, 15.95 * 100.0 - 19.078 * 100.0
+    pts = [(r * math.cos(math.radians(75 + 30 * k / 40)), cy + r * math.sin(math.radians(75 + 30 * k / 40))) for k in range(41)]
+    shell.ents.append(Ent(id="ARC:A2", kind="ARC", layer="roof", box=(pts[0][0], pts[0][1], pts[-1][0], 15.95 * 100),
+                          strokes=[Stroke(id="ent:A2", kind="arc", pts=pts, arc={"center": (0.0, cy), "radius": r,
+                                                                                  "start_deg": 75.0, "end_deg": 105.0})]))
+    got = RC.vault_roof([shell], [], None, None, lambda r_: None, [])["vault"]
+    assert got["thickness_m"]["value"] == pytest.approx(0.2, abs=0.01)
+    assert RC.vault_roof([section()], [], None, None, lambda r_: None, [])["vault"]["thickness_m"] is None
+
+
+def test_a_higher_straight_profile_wins_over_the_curve_and_a_lower_one_does_not():
+    gable = {"type": "gable", "type_source": "section", "evidence": []}
+    out, _w, conflicts = _decision(copy.deepcopy(gable), [section()], heights_roof={"ridge_z": {"value": 17.0}})
+    assert out["type"] == "gable" and conflicts and "rises to +17.00" in conflicts[0]                  # apex 15.95 + 0.30 < 17.0
+    out, _w, conflicts = _decision(copy.deepcopy(gable), [section()], heights_roof={"ridge_z": {"value": 16.1}})
+    assert out["type"] == "vault"                                                                    # within roof_profile_tol_m of the curve's apex
+
+
+def test_the_chosen_source_is_the_elevation_when_only_an_elevation_draws_the_curve():
+    out, _w, _c = _decision(None, [], elevations=[section(region_id="r2")])
+    assert out["decision"]["chosen"] == "elevation" and out["type_source"] == "elevation"
+    out2, _w, _c = _decision(None, [section()])
+    assert out2["decision"]["chosen"] == "section"
+
+
+def test_vault_fit_keeps_the_overhang_within_the_range_and_takes_the_wider_storey_under_it():
+    from wenart.blender import roof as R
+
+    def box(lid, x0, x1, y1=9.0):
+        return [{"id": f"{lid}{k}", "level_id": lid, "start": list(a), "end": list(c), "thickness": 0.0, "height": 2.7, "exterior": True}
+                for k, (a, c) in enumerate([((x0, 0), (x1, 0)), ((x1, 0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, 0))])]
+
+    levels = [{"id": "L0", "elevation": 0.0}, {"id": "L1", "elevation": 3.0}]
+    roof = {"vault": {"span_axis": "x", "chord_m": 19.4}}
+    l1 = levels[1]
+
+    def fit(w0, w1, w2=None):
+        walls = box("L0", 0.0, w0) + box("L1", 1.0, 1.0 + w1)
+        return R.vault_fit(roof, {"levels": levels, "walls": walls}, l1)
+
+    got = fit(18.0, 14.0)                                                   # the lower storey is wider and fits the chord
+    assert got["levels"] == ["L1", "L0"] and got["extent"] == pytest.approx(18.0) and got["overhang"] == pytest.approx(0.7)
+    got = fit(25.0, 19.0)                                                   # the lower storey is wider than the chord: not the footprint
+    assert got["levels"] == ["L1"] and got["extent"] == pytest.approx(19.0)
+    assert fit(14.0, 15.0) is None                                          # overhang 2.2 m over the 1.5 m limit: the default overhang
+    assert fit(21.0, 20.0) is None                                          # the walls are wider than the chord: no negative overhang
+
+
+def test_the_end_wall_stands_on_the_wall_line_and_a_sliver_of_an_open_area_cuts_nothing():
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()
+    m = R.roof_model(roof, b)
+    ys = sorted({round(p[1], 3) for r in m["end_walls"] for p in r["path"]})
+    assert ys == [-0.125, 10.125] and all(r["inset"] == pytest.approx(1.075) for r in m["end_walls"])    # on the walls' outer faces, not on the overhang
+    b2, roof2 = _with_spaces([_space("sliver", [[6, 3], [6.5, 3], [6.5, 3.8], [6, 3.8]])])               # 0.4 m2
+    m2 = R.roof_model(roof2, b2)
+    assert m2["cutouts"] == [] and R.covers(m2, 6.2, 3.4)
+
+
+def test_a_stored_inferred_covering_of_an_older_roof_record_is_still_labelled_inferred():
+    from wenart.blender import exterior as X
+
+    b = _plain_house()
+    b["roof"] = {"type": "hip", "covering": "clay_tiles", "covering_source": "inferred", "covering_colour": None}
+    look = X.resolve_looks(b, {})["roof"]
+    assert look["source"] == "inferred" and look["material"] == "clay_tiles"

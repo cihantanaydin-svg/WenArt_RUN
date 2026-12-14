@@ -1604,7 +1604,7 @@ def roof_cutouts(building: dict, level: Optional[dict], outline: Sequence[Sequen
             continue
         sp = Polygon([tuple(p[:2]) for p in s["polygon"]]).buffer(0)
         part = sp.intersection(full)
-        if part.is_empty or part.area < min_m2 or sp.area <= 0.0:
+        if part.is_empty or sp.area <= 0.0:
             continue
         geoms = [g for g in getattr(part, "geoms", [part]) if g.geom_type == "Polygon" and g.area >= min_m2]
         for k, g in enumerate(sorted(geoms, key=lambda q: -q.area)):
