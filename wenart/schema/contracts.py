@@ -1658,11 +1658,72 @@ def check_building(building) -> list:
     return out
 
 
+def _ring_problems(ring) -> str:
+    """"" for a ring of at least 3 points of two numbers each, else what is wrong."""
+    if not isinstance(ring, (list, tuple)) or len(ring) < 3:
+        return "a ring needs a list of at least 3 points"
+    for pt in ring:
+        if not (isinstance(pt, (list, tuple)) and len(pt) >= 2 and _num(pt[0]) and _num(pt[1])):
+            return f"a ring point {pt!r} is not two numbers"
+    return ""
+
+
+def check_outline_row(x, where: str, ids=None) -> list:
+    """The problems of one ``outline_reductions`` row (round D2; every field a later stage reads): ``room_id``, ``where`` and
+    ``reason`` text; ``level`` sliver | part | split; ``dropped_m2`` and ``dropped_share`` numbers; ``second_rooms`` rooms of
+    the building (when ``ids`` is given); ``kept_rings`` and ``dropped_rings`` lists of rings (>= 3 points of two numbers),
+    ``kept_parts_m2`` as long as ``kept_rings``; ``dropped_parts`` rows with a numeric ``area_m2`` and ``width_m``;
+    ``in_dropped_part`` and ``moved`` dicts of list name -> list of ids."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    if not _text(x.get("room_id")) or not _text(x.get("where")) or not _text(x.get("reason")):
+        out.append(f"{where}: room_id, where and reason must be non-empty text")
+    if x.get("level") not in ("sliver", "part", "split"):
+        out.append(f"{where}: level {x.get('level')!r} is not sliver, part or split")
+    for k in ("dropped_m2", "dropped_share"):
+        if not _num(x.get(k)):
+            out.append(f"{where}: {k} is not a number")
+    rooms = x.get("second_rooms") or []
+    if not isinstance(rooms, (list, tuple)):
+        out.append(f"{where}: second_rooms is not a list")
+        rooms = []
+    for rid in rooms:
+        if ids is not None and rid not in ids:
+            out.append(f"{where}: second room {rid} is not a room of the building")
+    for k in ("kept_rings", "dropped_rings"):
+        rings = x.get(k)
+        if rings is None:
+            continue
+        if not isinstance(rings, (list, tuple)):
+            out.append(f"{where}: {k} is not a list of rings")
+            continue
+        for i, ring in enumerate(rings):
+            why = _ring_problems(ring)
+            if why:
+                out.append(f"{where}: {k}/{i}: {why}")
+    parts = x.get("kept_parts_m2")
+    if parts is not None and (not isinstance(parts, (list, tuple)) or not all(_num(v) for v in parts)
+                              or (isinstance(x.get("kept_rings"), (list, tuple)) and len(parts) != len(x["kept_rings"]))):
+        out.append(f"{where}: kept_parts_m2 must be numbers, one per kept ring")
+    dp = x.get("dropped_parts")
+    if dp is not None and (not isinstance(dp, (list, tuple)) or not all(
+            isinstance(d, dict) and _num(d.get("area_m2")) and _num(d.get("width_m")) for d in dp)):
+        out.append(f"{where}: dropped_parts must be rows with a numeric area_m2 and width_m")
+    for k in ("in_dropped_part", "moved"):
+        v = x.get(k)
+        if v is None:
+            continue
+        if k == "moved" and isinstance(v, dict) and all(isinstance(g, dict) for g in v.values()):
+            continue                                  # {second room: {list: [ids]}}
+        if not isinstance(v, dict) or not all(isinstance(n, str) and isinstance(g, (list, tuple)) for n, g in v.items()):
+            out.append(f"{where}: {k} must be a dict of list name -> list of ids")
+    return out
+
+
 def check_outline_reductions(building) -> list:
     """``building["outline_reductions"]`` (round D2, 14 Dec 2026; ``robust.reduce_room``; readers: the ingest report's
-    reading section and ``reading_check.outline_reduction_findings``): rows with a ``room_id``, ``where``, a ``level`` of
-    sliver | part | split, ``dropped_m2``, ``dropped_share`` and a ``reason`` text; a row that names ``second_rooms`` names
-    rooms of the building."""
+    reading section and ``reading_check.outline_reduction_findings``): every row passes ``check_outline_row``."""
     rows = building.get("outline_reductions")
     if rows is None:
         return []
@@ -1671,20 +1732,7 @@ def check_outline_reductions(building) -> list:
     ids = {r.get("id") for r in building.get("rooms") or [] if isinstance(r, dict)}
     out = []
     for i, x in enumerate(rows):
-        where = f"outline_reductions/{i}"
-        if not isinstance(x, dict):
-            out.append(f"{where}: a row is {type(x).__name__}")
-            continue
-        if not _text(x.get("room_id")) or not _text(x.get("where")) or not _text(x.get("reason")):
-            out.append(f"{where}: room_id, where and reason must be non-empty text")
-        if x.get("level") not in ("sliver", "part", "split"):
-            out.append(f"{where}: level {x.get('level')!r} is not sliver, part or split")
-        for k in ("dropped_m2", "dropped_share"):
-            if not _num(x.get(k)):
-                out.append(f"{where}: {k} is not a number")
-        for rid in x.get("second_rooms") or []:
-            if rid not in ids:
-                out.append(f"{where}: second room {rid} is not a room of the building")
+        out += check_outline_row(x, f"outline_reductions/{i}", ids)
     return out
 
 

@@ -133,9 +133,17 @@ def outline_reduction_findings(building: dict) -> list:
     inferred ("part of <room> read as one room"), is an RC6 major finding: the reading took two rooms for one; a part
     dropped (over the sliver area, under the share) is minor; a sliver is not a finding (it is in the report). The pod is
     never stopped by it."""
+    from wenart.schema.contracts import check_outline_row
+
     out = []
-    for x in building.get("outline_reductions") or []:
-        if not isinstance(x, dict) or x.get("part_of"):
+    for i, x in enumerate(building.get("outline_reductions") or []):
+        bad = check_outline_row(x, f"outline_reductions/{i}")      # a row a later stage reads is valid, else it is a finding
+        if bad:
+            out.append(_finding("RC6", "major", x.get("level_id") if isinstance(x, dict) else None,
+                                "a room-outline reduction record is malformed and is not read: " + "; ".join(bad)[:300],
+                                claim="outline_reductions_invalid"))
+            continue
+        if x.get("part_of"):
             continue                          # the second room's own entry repeats its room's
         if x.get("level") == "split":
             second = ", ".join(x.get("second_rooms") or [])

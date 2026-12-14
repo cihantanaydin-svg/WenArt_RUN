@@ -541,7 +541,7 @@ def stranded_text(record: dict) -> str:
     """The records of a reduction that stand in a part that was dropped, as text for the report and the reading check's
     finding ("" when none): ``furniture f1, f2; openings d3``."""
     found = record.get("in_dropped_part") if isinstance(record, dict) else None
-    if not found:
+    if not found or not isinstance(found, dict):
         return ""
     return "records standing in the dropped part (they keep the room, outside its outline): " + "; ".join(
         f"{k} {', '.join(str(i) for i in ids)}" for k, ids in found.items())
