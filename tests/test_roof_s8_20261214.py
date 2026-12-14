@@ -909,3 +909,13 @@ def test_rc17_slab_notch_under_a_built_roof_is_covered_a_flat_roof_does_not_cove
     assert len(ST.slabs_beyond_walls(b)) == 1                                  # a roof over another storey does not
     b["roof"] = {"type": "flat", "over_level_id": "L2", "outline": cover}
     assert len(ST.slabs_beyond_walls(b)) == 1                                  # a flat default lid is not a cover here
+
+
+def test_a_reading_stored_before_the_round_states_its_roof_inference_as_an_evidence_entry():
+    from wenart.schema import contracts as K
+    old = {"type": "flat", "inferred": True, "evidence": [{"file": "a.dwg", "method": "inferred", "confidence": 0.3,
+                                                          "rule": "inferred_roof", "text": "no roof is drawn"}]}
+    assert K.check_roof_decision(old) == []                                     # the stored readings replay
+    assert any("rule and a reason" in p for p in K.check_roof_decision({"type": "flat", "inferred": True}))
+    bare = {"type": "flat", "inferred": True, "evidence": [{"method": "vector", "rule": "title_keyword"}]}
+    assert any("rule and a reason" in p for p in K.check_roof_decision(bare))   # a drawn evidence is no inference

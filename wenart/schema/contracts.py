@@ -395,7 +395,8 @@ def check_roof_decision(roof, where: str = "roof") -> list:
     roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of
     texts, a ``chosen`` that is one of them and a ``reason`` text; a vault holds a ``profile`` of at least 3 points ``[u, z]`` with
     ``u`` rising, ``eaves_z`` not above ``apex_z``, a ``span_axis`` x, y or null and a ``chord_m`` over 0. A roof the code inferred
-    carries ``inferred`` True with an ``inference`` rule and reason. Returns the problems (empty = holds)."""
+    carries ``inferred`` True with an ``inference`` rule and reason (a reading stored before the round: an inferred
+    evidence entry with a rule and a text). Returns the problems (empty = holds)."""
     if roof is None:
         return []
     if not isinstance(roof, dict):
@@ -415,7 +416,10 @@ def check_roof_decision(roof, where: str = "roof") -> list:
                 out.append(f"{where}/decision: reason is {dec.get('reason')!r}, not a text")
     if roof.get("inferred") is True:
         inf = roof.get("inference")
-        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))):
+        # a reading stored before round S8 states its inference as an evidence entry (method inferred, a rule and a text)
+        legacy = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("method") == "inferred"
+                  and _text(e.get("rule")) and (_text(e.get("text")) or _text(e.get("reason")))]
+        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))) and not legacy:
             out.append(f"{where}: an inferred roof carries an inference with a rule and a reason")
     if roof.get("type") == "vault":
         v = roof.get("vault")
