@@ -366,6 +366,15 @@ exterior_sun:
   normal_eps_m: 0.05               # a shadow ray starts this far off the face
   sun_to_main_facade_deg: 45.0     # no north arrow: the sun this far off the main facade's normal (build.sun_from_main_facade), so the facade the views show is lit
 
+# Looks round L5 (14 Dec 2026): a sunny day in every exterior view. The exterior sky is chosen from a CLASS of pure sky
+# (clear, few_clouds ...), never from a mood's fixed id (a copy is EXTERIOR_SKY_LOOK in wenart/blender/materials.py:
+# Blender's Python has no PyYAML; tests/test_looks_L5_sunny_20261214.py pins the two).
+exterior_sky:
+  default_classes: [few_clouds, clear]   # a daytime mood without a sky of its own: white lit clouds on blue, or none; never a grey, broken or overcast layer (the overcast moods, named in the brief, keep theirs)
+  sun_elevation_tol_deg: 16.0            # the HDRI's sun stands within this of the lamp's elevation, else the physical sky with its sun disc is used and the finding names the missing sky
+  sun_azimuth_tol_deg: 1.0               # the turned HDRI's sun stands within this of the lamp's azimuth (one sun, one set of shadows), else the physical sky
+  cloud_share_max: {clear: 0.05, few_clouds: 0.20, partly_cloudy: 0.40}   # a sky's class from its measured cloud share (grey-white share of the dome); above the last: broken
+
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
 # INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the
 # two). The street's width (6 m, site.ROADS["street_w_m"]), its pavement (1.8 m, STREET["pave_m"]) and the plot's margin

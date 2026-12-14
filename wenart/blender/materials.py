@@ -1976,28 +1976,68 @@ EXTERIOR_CLOUDS = {"on": True, "mix": 1.0, "fade_deg": (0.5, 6.0), "band_deg": (
 # The pure skies (Poly Haven, CC0; checked on the Poly Haven API on 2 Nov 2026: api.polyhaven.com/assets?type=hdris
 # &categories=pure%20skies, then /info/<id> and /files/<id>: category "pure skies", the tags below, a 2k .hdr file).
 # Only "pure sky" HDRIs (no ground) are allowed here.
+#
+# Looks round L5 (14 Dec 2026, user: every exterior view read as an overcast winter afternoon; the 38d "partly cloudy"
+# sky of every default render is a grey altocumulus layer, real13 ext_6 showed dark storm clouds): every sky carries a
+# CLASS and the exterior sky is chosen from a class, never from a mood's one fixed id.
+#   clear          no clouds that matter (cloud_share < 0.05): a blue dome with the sun's glow
+#   few_clouds     white, lit cumulus on blue (cloud_share < 0.20)
+#   partly_cloudy  0.20-0.40 of the dome under cloud (the 38d layer: grey, dull in the renders)
+#   broken         more than 0.40 under cloud: stormy or dull, never by default
+#   overcast / misty / sunset   the named moods' skies
+# ``cloud_share`` = the solid-angle share of the dome 8-75 degrees up, at least 20 degrees from the sun, whose pixels are
+# grey-white (blue / red under 1.3), measured on the 1k .hdr of each id on 14 Dec 2026 (the sheet in
+# docs/progress.md "Looks round L5"); ``sun_deg`` = the elevation of the brightest pixel (the 38d and 48d values are the
+# asset names' and agree with it). ``sun_deg`` None: no daytime sun to match (sunset, overcast).
 PURESKY_HDRIS: dict[str, dict] = {
-    "kloofendal_38d_partly_cloudy_puresky": {"sky": "partly cloudy", "time": "midday", "sun_deg": 38},
-    "kloofendal_48d_partly_cloudy_puresky": {"sky": "partly cloudy", "time": "midday", "sun_deg": 48},
-    "qwantani_sunset_puresky": {"sky": "partly cloudy", "time": "sunrise-sunset", "sun_deg": None},
-    "overcast_soil_puresky": {"sky": "overcast", "time": "morning-afternoon", "sun_deg": None},
-    "kloofendal_overcast_puresky": {"sky": "overcast", "time": "morning-afternoon", "sun_deg": None},
+    "kloofendal_43d_clear_puresky": {"sky": "clear", "class": "clear", "time": "midday", "sun_deg": 43, "cloud_share": 0.0},
+    "qwantani_mid_morning_puresky": {"sky": "clear", "class": "clear", "time": "mid morning", "sun_deg": 40, "cloud_share": 0.0},
+    "qwantani_afternoon_puresky": {"sky": "clear", "class": "clear", "time": "afternoon", "sun_deg": 41, "cloud_share": 0.0},
+    "qwantani_noon_puresky": {"sky": "clear", "class": "clear", "time": "noon", "sun_deg": 50, "cloud_share": 0.0},
+    "qwantani_puresky": {"sky": "clear", "class": "clear", "time": "afternoon", "sun_deg": 28, "cloud_share": 0.0},
+    "autumn_field_puresky": {"sky": "clear", "class": "clear", "time": "afternoon", "sun_deg": 29, "cloud_share": 0.0},
+    "rustig_koppie_puresky": {"sky": "clear", "class": "clear", "time": "afternoon", "sun_deg": 28, "cloud_share": 0.0},
+    "pizzo_pernice_puresky": {"sky": "clear", "class": "clear", "time": "midday", "sun_deg": 53, "cloud_share": 0.0},
+    "kloofendal_48d_partly_cloudy_puresky": {"sky": "few clouds", "class": "few_clouds", "time": "midday", "sun_deg": 48,
+                                             "cloud_share": 0.11},
+    "kloofendal_38d_partly_cloudy_puresky": {"sky": "partly cloudy", "class": "partly_cloudy", "time": "midday",
+                                             "sun_deg": 38, "cloud_share": 0.30},
+    "kloppenheim_07_puresky": {"sky": "broken cloud", "class": "broken", "time": "midday", "sun_deg": 38, "cloud_share": 0.52},
+    "qwantani_sunset_puresky": {"sky": "partly cloudy", "class": "sunset", "time": "sunrise-sunset", "sun_deg": None,
+                                "cloud_share": None},
+    "overcast_soil_puresky": {"sky": "overcast", "class": "overcast", "time": "morning-afternoon", "sun_deg": None,
+                              "cloud_share": 1.0},
+    "kloofendal_overcast_puresky": {"sky": "overcast", "class": "overcast", "time": "morning-afternoon", "sun_deg": None,
+                                    "cloud_share": 0.45},
 }
-PURESKY_SOURCE = ("Poly Haven API, 2 Nov 2026 (category 'pure skies'; /info and /files per id; CC0): "
-                  "sun_deg = the elevation in the asset name, checked on the 1k file's brightest pixel for 38d (37.8)")
-# Mood -> pure sky: a clear or partly cloudy day mood gets a partly cloudy sky whose sun stands near the mood's sun
-# (warm daylight 35 -> 38d, cool daylight 55 and bright noon 65 -> 48d), golden evening a partly cloudy sunset, the
-# overcast moods an overcast sky (their own interior HDRIs, already pure skies). A sunless mood (night, blue hour,
-# interior evening, any sun at or under the horizon) keeps the physical sky.
+PURESKY_SOURCE = ("Poly Haven API, 14 Dec 2026 (category 'pure skies'; /info and /files per id; CC0): sun_deg and "
+                  "cloud_share measured on the 1k .hdr of each id (brightest pixel; grey-white share of the dome 8-75 "
+                  "degrees up, 20 degrees from the sun); the 38d / 48d sun_deg are the asset names' (2 Nov 2026)")
+SKY_CLASSES = ("clear", "few_clouds", "partly_cloudy", "broken", "overcast", "misty", "sunset")
+# Looks round L5: a copy of the ``exterior_sky:`` block of wenart/defaults.yaml (Blender's Python has no PyYAML;
+# tests/test_looks_L5_sunny_20261214.py pins the two).
+EXTERIOR_SKY_LOOK = {
+    "default_classes": ["few_clouds", "clear"],     # a daytime mood without a sky of its own: these classes, in this order
+    "sun_elevation_tol_deg": 16.0,                  # the HDRI's sun stands within this of the lamp's elevation
+    "sun_azimuth_tol_deg": 1.0,                     # the turned HDRI's sun stands within this of the lamp's azimuth
+    "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
+}
+# A mood's sky classes. The daylight moods take the default (a sunny day: ``few_clouds`` first, then ``clear``; bright
+# noon prefers clear); the sunless, overcast and sunset moods keep their own sky (``EXTERIOR_CLOUD_SKIES``): the brief
+# named that mood, so that is the one place an overcast or sunset layer may show.
+EXTERIOR_SKY_CLASSES_BY_MOOD: dict[str, tuple[str, ...]] = {
+    "warm daylight": ("few_clouds", "clear"), "cool daylight": ("few_clouds", "clear"),
+    "bright noon": ("clear", "few_clouds"),
+}
+# Moods that name a sky of their own: a golden evening a partly cloudy sunset, the overcast moods an overcast sky (their
+# own interior HDRIs, already pure skies). A sunless mood (night, blue hour, interior evening, any sun at or under the
+# horizon) keeps the physical sky.
 EXTERIOR_CLOUD_SKIES: dict[str, str] = {
-    "warm daylight": "kloofendal_38d_partly_cloudy_puresky",
-    "cool daylight": "kloofendal_48d_partly_cloudy_puresky",
-    "bright noon": "kloofendal_48d_partly_cloudy_puresky",
     "golden evening": "qwantani_sunset_puresky",
     "overcast": "overcast_soil_puresky",
     "cloudy soft": "kloofendal_overcast_puresky",
 }
-EXTERIOR_CLOUD_DEFAULT = "kloofendal_38d_partly_cloudy_puresky"   # a daytime mood the table does not name
+EXTERIOR_CLOUD_DEFAULT = "kloofendal_48d_partly_cloudy_puresky"   # the last resort of a daytime mood with no sun elevation
 EXTERIOR_CLOUD_SUNLESS = ("night", "blue hour", "interior evening")
 # The physical sky's mean luminance (Background Strength 1, no disc) between 2 and 30 degrees above the horizon, all
 # azimuths, solid-angle weighted, per sun elevation: (elevation_deg, mean). Measured on bpy 5.2.2 (2 Nov 2026, CPU
@@ -2013,26 +2053,100 @@ SKY_BAND_SOURCE = ("bpy 5.2.2 CPU Cycles, 2 Nov 2026: the MULTIPLE_SCATTERING sk
 LUMA_WEIGHTS = (0.2126, 0.7152, 0.0722)
 
 
+def sky_class_of(cloud_share: float | None, cfg: dict | None = None) -> str | None:
+    """The class of a daytime sky from its measured ``cloud_share`` (pure; looks round L5): ``clear`` under
+    ``cloud_share_max["clear"]``, ``few_clouds`` under its ``few_clouds`` value, ``partly_cloudy`` under its
+    ``partly_cloudy`` value, else ``broken``; None for a sky with no measure."""
+    if cloud_share is None:
+        return None
+    m = dict(EXTERIOR_SKY_LOOK["cloud_share_max"], **((cfg or {}).get("cloud_share_max") or {}))
+    share = float(cloud_share)
+    for name in ("clear", "few_clouds", "partly_cloudy"):
+        if share < float(m[name]):
+            return name
+    return "broken"
+
+
+def pick_pure_sky(classes, elevation_deg: float, cfg: dict | None = None, table: dict | None = None) -> dict:
+    """The pure sky of the first of ``classes`` that has an HDRI whose sun stands within ``sun_elevation_tol_deg`` of
+    the lamp's ``elevation_deg``, the nearest in elevation first (pure; looks round L5). ``{"hdri": id | None,
+    "class", "sun_deg", "sun_offset_deg", "candidates": [ids of the classes in the set, nearest first], "missing":
+    text}``. ``hdri`` None (``missing`` says which sky the set lacks: the class and the elevation window) when no
+    allowed class has a sun that close: the caller keeps the physical sky with its sun disc."""
+    c = dict(EXTERIOR_SKY_LOOK, **(cfg or {}))
+    tol = float(c["sun_elevation_tol_deg"])
+    sky = PURESKY_HDRIS if table is None else table
+    classes = tuple(classes)
+    for cls in classes:
+        pool = [(abs(float(e["sun_deg"]) - float(elevation_deg)), hid) for hid, e in sorted(sky.items())
+                if e.get("class") == cls and e.get("sun_deg") is not None]
+        pool.sort()
+        near = [hid for off, hid in pool if off <= tol + 1e-9]
+        if near:
+            e = sky[near[0]]
+            return {"hdri": near[0], "class": cls, "sun_deg": float(e["sun_deg"]),
+                    "sun_offset_deg": round(float(e["sun_deg"]) - float(elevation_deg), 3),
+                    "candidates": near, "missing": None}
+    return {"hdri": None, "class": None, "sun_deg": None, "sun_offset_deg": None, "candidates": [],
+            "missing": (f"no HDRI of class {'/'.join(classes)} whose sun stands within {tol:g} degrees of the lamp's "
+                        f"{float(elevation_deg):g} degrees (a pure sky of that class near that elevation is missing from "
+                        f"PURESKY_HDRIS)")}
+
+
+def sky_refusal(hdri: str | None, classes) -> str | None:
+    """Why ``hdri`` may not be the exterior sky of a mood that allows ``classes`` (pure; looks round L5): its class is
+    not allowed (an overcast, broken or sunset layer under a sunny mood) or it is not a known pure sky. None when it
+    may."""
+    if not hdri:
+        return None
+    entry = PURESKY_HDRIS.get(hdri)
+    if entry is None:
+        return f"{hdri} is not a known pure sky"
+    if entry["class"] not in tuple(classes):
+        return (f"{hdri} is a {entry['class']} sky ({entry['sky']}); the mood allows {'/'.join(tuple(classes))} "
+                f"only: refused")
+    return None
+
+
 def exterior_cloud_sky(lighting: dict) -> dict:
     """The pure sky the exterior camera sees for a style's ``lighting`` (pure; the comment above):
-    ``{"hdri": id | None, "mood", "sky", "reason"}``. None for a sunless mood (``EXTERIOR_CLOUD_SUNLESS`` or a sun at or
-    under the horizon), a lighting without a mood (a test or pre-Milestone-10 style) and when ``EXTERIOR_CLOUDS["on"]``
-    is off: the physical sky as before."""
+    ``{"hdri": id | None, "mood", "sky", "class", "classes", "sun_deg", "sun_offset_deg", "reason", "inferred"}``.
+    None for a sunless mood (``EXTERIOR_CLOUD_SUNLESS`` or a sun at or under the horizon), a lighting without a mood (a
+    test or pre-Milestone-10 style) and when ``EXTERIOR_CLOUDS["on"]`` is off: the physical sky as before.
+
+    Looks round L5 (14 Dec 2026): a daytime mood takes a sky of the CLASSES ``EXTERIOR_SKY_CLASSES_BY_MOOD`` allows
+    (a sunny day: few clouds or clear, white lit clouds on blue, never a grey or stormy layer), the one whose sun is
+    nearest the lamp's elevation within ``sun_elevation_tol_deg`` (``pick_pure_sky``); the overcast moods and the golden
+    evening, which the brief named, keep their own sky (``EXTERIOR_CLOUD_SKIES``). No such sky in the set: ``hdri`` None
+    (the physical sky with the sun disc) and the reason names the sky that is missing. Always ``inferred``."""
     mood = str((lighting or {}).get("mood") or "").strip().lower()
     elevation = (lighting or {}).get("sun_elevation_deg")
+    base = {"hdri": None, "mood": mood, "sky": None, "class": None, "classes": None, "sun_deg": None,
+            "sun_offset_deg": None, "inferred": True}
     if not EXTERIOR_CLOUDS["on"]:
-        return {"hdri": None, "mood": mood, "sky": None, "reason": "the cloud layer is off (EXTERIOR_CLOUDS)"}
+        return dict(base, reason="the cloud layer is off (EXTERIOR_CLOUDS)")
     if not mood:
-        return {"hdri": None, "mood": mood, "sky": None, "reason": "the style names no lighting mood: physical sky"}
+        return dict(base, reason="the style names no lighting mood: physical sky")
     if mood in EXTERIOR_CLOUD_SUNLESS or (elevation is not None and float(elevation) <= 0.0):
-        return {"hdri": None, "mood": mood, "sky": None,
-                "reason": f"mood {mood or '?'}: the sun is under the horizon, no daytime cloud sky (physical sky)"}
-    hdri = EXTERIOR_CLOUD_SKIES.get(mood)
-    why = f"the {mood} mood's pure sky" if hdri else f"mood {mood or '?'} has no pure sky of its own: the default"
-    hdri = hdri or EXTERIOR_CLOUD_DEFAULT
-    info = PURESKY_HDRIS[hdri]
-    return {"hdri": hdri, "mood": mood, "sky": info["sky"],
-            "reason": f"{why}, {hdri} ({info['sky']}, {info['time']}; Poly Haven pure sky, CC0)"}
+        return dict(base, reason=f"mood {mood or '?'}: the sun is under the horizon, no daytime cloud sky (physical sky)")
+    own = EXTERIOR_CLOUD_SKIES.get(mood)
+    if own:
+        info = PURESKY_HDRIS[own]
+        return dict(base, hdri=own, sky=info["sky"], **{"class": info["class"]}, classes=[info["class"]],
+                    sun_deg=info["sun_deg"],
+                    reason=f"the {mood} mood's own pure sky, {own} ({info['sky']}, {info['time']}; Poly Haven pure sky, CC0)")
+    classes = EXTERIOR_SKY_CLASSES_BY_MOOD.get(mood) or tuple(EXTERIOR_SKY_LOOK["default_classes"])
+    named = mood in EXTERIOR_SKY_CLASSES_BY_MOOD
+    got = pick_pure_sky(classes, 35.0 if elevation is None else float(elevation))
+    if got["hdri"] is None:
+        return dict(base, classes=list(classes), reason=f"{got['missing']}: the physical sky with the sun disc")
+    info = PURESKY_HDRIS[got["hdri"]]
+    why = f"the {mood} mood's" if named else f"mood {mood}: the default"
+    return dict(base, hdri=got["hdri"], sky=info["sky"], classes=list(classes), sun_deg=got["sun_deg"],
+                sun_offset_deg=got["sun_offset_deg"], **{"class": got["class"]},
+                reason=f"{why} sunny-day sky ({'/'.join(classes)}): {got['hdri']} ({info['sky']}, {info['time']}, "
+                       f"sun {got['sun_deg']:g} degrees, {got['sun_offset_deg']:+g} from the lamp's; Poly Haven pure "
+                       f"sky, CC0)")
 
 
 def sky_band_luminance(elevation_deg: float) -> float:
@@ -2113,7 +2227,14 @@ def exterior_cloud_plan(rec: dict, stats: dict, cfg: dict | None = None) -> dict
     elevation = float(rec["sun_elevation_deg"])
     azimuth = float(rec["sun_azimuth_deg"])
     target = sky_band_luminance(max(1.0, elevation))
-    return {"rotation_deg": puresky_rotation_deg(stats["sun_phi_deg"], azimuth),
+    rotation = puresky_rotation_deg(stats["sun_phi_deg"], azimuth)
+    # looks round L5: where the turned HDRI's sun stands in the world (compass azimuth; the Mapping turns the look-up
+    # vector by +rotation, so the world direction of the image's sun is phi - rotation, compass A = 90 - direction),
+    # and how far that is from the lamp: the sky has one sun, the lamp's
+    world_az = (90.0 - (float(stats["sun_phi_deg"]) - rotation)) % 360.0
+    az_err = abs((world_az - azimuth + 180.0) % 360.0 - 180.0)
+    return {"rotation_deg": rotation, "hdri_sun_world_azimuth_deg": round(world_az, 6),
+            "azimuth_error_deg": round(az_err, 6),
             "gain": round(target / band_hdri, 6), "clip": float(stats["clip"]), "mix": float(c["mix"]),
             "fade_deg": [float(v) for v in c["fade_deg"]], "band_deg": [float(v) for v in stats["band_deg"]],
             "band_physical": round(target, 6), "band_hdri": round(band_hdri, 6),
@@ -2216,8 +2337,14 @@ def exterior_sky_clouds(scene, rec: dict, hdri_path: str | None, choice: dict | 
     out = dict(rec, clouds=clouds, exterior_sky=EXTERIOR_SKY_PHYSICAL)
     if not hdri:
         return out
+    # looks round L5: an overcast, broken or sunset layer under a sunny mood is refused, whoever asks
+    refusal = sky_refusal(hdri, choice.get("classes") or EXTERIOR_SKY_LOOK["default_classes"])
+    if refusal:
+        clouds.update(used=False, reason=f"{refusal}: the physical sky with the sun disc")
+        return out
     if not hdri_path or not os.path.exists(hdri_path):
-        clouds["reason"] = f"pure sky {hdri} not available: the physical sky without clouds"
+        clouds["reason"] = (f"pure sky {hdri} ({PURESKY_HDRIS.get(hdri, {}).get('class', '?')} class) not available on the "
+                            f"volume: the physical sky with the sun disc (the HDRI {hdri} is missing)")
         return out
     try:
         import bpy
@@ -2235,6 +2362,12 @@ def exterior_sky_clouds(scene, rec: dict, hdri_path: str | None, choice: dict | 
         stats = puresky_stats(px.reshape(h, w, int(image.channels)))
         del px
         plan = exterior_cloud_plan(rec, stats)
+        if plan["azimuth_error_deg"] > float(EXTERIOR_SKY_LOOK["sun_azimuth_tol_deg"]):
+            raise ValueError(f"the turned HDRI's sun stands {plan['azimuth_error_deg']:g} degrees from the lamp's "
+                             f"azimuth (at most {EXTERIOR_SKY_LOOK['sun_azimuth_tol_deg']:g})")
+        if abs(plan["sun_elevation_offset_deg"]) > float(EXTERIOR_SKY_LOOK["sun_elevation_tol_deg"]):
+            raise ValueError(f"the HDRI's sun stands {plan['sun_elevation_offset_deg']:+g} degrees from the lamp's "
+                             f"elevation (at most {EXTERIOR_SKY_LOOK['sun_elevation_tol_deg']:g})")
         _cloud_nodes(world.node_tree, rec, image, plan)
     except Exception as exc:  # noqa: BLE001 - the physical sky stays; the reason is recorded and build.py warns
         clouds["reason"] = f"cloud layer not built ({type(exc).__name__}: {exc}): the physical sky without clouds"
