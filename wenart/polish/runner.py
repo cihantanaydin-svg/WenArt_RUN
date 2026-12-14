@@ -903,8 +903,16 @@ class PolishRun:
                              f"{self.probe['strength']}, no control) was accepted by the shell gate, so the gate holds "
                              "nothing on this view; it keeps the Cycles render")
             self._warn(f"{job.view.camera}: phase3_gate_not_discriminating (the presumed-bad probe was accepted)")
+        not_judged = bool(job.probe and job.probe["discriminates"] is None)
+        if not_judged:
+            why = job.probe.get("error") or "no gate decision"
+            job.notes.append("phase3_probe_not_judged: the presumed-bad polish could not be judged by the shell gate "
+                             f"({why}), so nothing shows that the gate discriminates on this view"
+                             + ("" if self.all_rungs else "; it keeps the Cycles render"))
+            self._warn(f"{job.view.camera}: phase3_probe_not_judged ({why})")
+        held_by_probe = (not_discriminating or not_judged) and not self.all_rungs
         for k, attempt in enumerate(self.attempts, 1):
-            if not_discriminating and not self.all_rungs:
+            if held_by_probe:
                 break
             rec = self.run_attempt(job, k, attempt)
             if rec is None:
@@ -920,7 +928,7 @@ class PolishRun:
                 break
         if self.kind == "run":
             job.final, job.final_attempt, job.reason = ladder_outcome(job.attempts, job.complete)
-            if not_discriminating:
+            if not_discriminating or held_by_probe:
                 job.final, job.final_attempt, job.reason = "cycles", None, "gate"
 
     def _exterior_rule(self) -> None:

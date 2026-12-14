@@ -447,3 +447,28 @@ def test_a_config_without_the_phase3_ladder_runs_the_old_ladder_and_says_so(tmp_
     deps, backend, gate = phase3_deps()
     m = run_polish(exterior_project(tmp_path), "run", deps=deps, cfg=cfg)
     assert m["phase3"]["on"] is False and any("ladder_phase3" in w for w in m["warnings"])
+
+
+def test_a_probe_that_could_not_be_judged_warns_and_holds_the_view_unless_all_rungs(tmp_path):
+    """Review pass 2, finding 4: no verdict on the presumed-bad polish is no proof that the gate discriminates."""
+    class NoProbeBackend(ProbeBackend):
+        def generate(self, image, control, **kw):
+            if control is None:
+                raise RuntimeError("probe generation failed")
+            return super().generate(image, control, **kw)
+
+    out = exterior_project(tmp_path)
+    deps, backend, gate = phase3_deps(backend=NoProbeBackend())
+    m = run_polish(out, "run", deps=deps)
+    ext = view_of(m, "cam_c")
+    assert ext["phase3_probe"]["discriminates"] is None and ext["phase3_probe"]["error"]
+    assert (ext["final"], ext["reason"], ext["final_attempt"]) == ("cycles", "gate", None)
+    assert [r["role"] for r in ext["attempts"]] == ["presumed_bad"]
+    assert any("phase3_probe_not_judged" in n for n in ext["notes"])
+    assert any("phase3_probe_not_judged" in w for w in m["warnings"])
+    assert view_of(m, "cam_a")["final"] == "polished"
+    allr = run_polish(exterior_project(tmp_path / "all"), "run", deps=phase3_deps(backend=NoProbeBackend())[0],
+                      all_rungs=True)
+    ext = view_of(allr, "cam_c")
+    assert [r["k"] for r in ext["attempts"] if r["role"] == "ladder"] == [1, 2, 3]   # the A/B still gets every rung
+    assert ext["final"] == "polished" and any("phase3_probe_not_judged" in w for w in allr["warnings"])
