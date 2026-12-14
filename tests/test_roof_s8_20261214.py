@@ -1580,3 +1580,16 @@ def test_the_building_save_refuses_a_writer_set_legacy_mark_the_loaders_reading_
         B.save(b, tmp_path / "bad.json")
     assert "legacy" in str(err.value) and not (tmp_path / "bad.json").exists()
     assert not [x for x in K.check_building(b) if "legacy" in x]                # the loader's reading (live=False) is accepted
+
+
+def test_a_replay_process_may_carry_the_loaders_legacy_mark_through_a_save_and_nothing_else_may(monkeypatch):
+    from wenart.blender.complete import roofs as CR
+    from wenart.schema import contracts as K
+
+    rec = CR.default_roof(_plain_house())
+    rec["legacy"] = True
+    assert any("legacy" in x for x in K.check_roof_decision(rec, live=True))
+    monkeypatch.setenv(K.REPLAY_READING_ENV, "1")
+    assert not any("legacy" in x for x in K.check_roof_decision(rec, live=True))
+    monkeypatch.setenv(K.REPLAY_READING_ENV, "0")
+    assert any("legacy" in x for x in K.check_roof_decision(rec, live=True))

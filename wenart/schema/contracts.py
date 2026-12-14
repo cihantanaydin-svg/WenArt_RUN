@@ -27,6 +27,7 @@ list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all 
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Optional
 
@@ -390,6 +391,9 @@ def check_completion(rec, where: str = "completions") -> list:
 ROOF_SPAN_AXES = ("x", "y", None)
 
 
+REPLAY_READING_ENV = "WENART_REPLAY_READING"     # set to 1 by ``wenart.replay`` (and inherited by its stage processes): the reading is a stored one
+
+
 def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
     roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of
@@ -423,7 +427,7 @@ def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     if roof.get("legacy") is True:
         legacy = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("method") == "inferred"
                   and _text(e.get("rule")) and (_text(e.get("text")) or _text(e.get("reason")))]
-        if live:
+        if live and os.environ.get(REPLAY_READING_ENV) != "1":
             out.append(f"{where}: a writer never marks a roof legacy (only the loader of a stored reading does): write the full inference")
         elif made_up and not full and not legacy:
             out.append(f"{where}: a legacy roof carries an inferred evidence entry with a rule and a text")
