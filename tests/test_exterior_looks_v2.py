@@ -27,7 +27,9 @@ def test_scheme_of_falls_back_to_the_default_family():
 
 def test_scheme_faces_frame_the_entrance_and_clad_the_basement():
     faces = FA.scheme_faces(_building(), {"family": "modern"}, LEVELS)
-    accent, base, upper = faces          # 29 Oct 2026 (UL100): the top storey of a two-storey house is clad
+    # merge round M5: the base cladding covers the street storey (L0) and every storey under it
+    accent, base, ground, upper = faces          # 29 Oct 2026 (UL100): the top storey of a two-storey house is clad
+    assert ground["level_id"] == "L0" and ground["material"] == base["material"]
     assert upper["level_id"] == "L1" and upper["material"] == "wood_cladding" and upper["upper"]
     assert accent["material"] == "wood_cladding" and accent["wall_id"] == "w1" and accent["inferred"]
     (x0, _), (x1, _) = accent["span"]
@@ -37,11 +39,11 @@ def test_scheme_faces_frame_the_entrance_and_clad_the_basement():
     assert FA.on_span([4.0, 0.3], accent["span"]) and not FA.on_span([6.0, 0.0], accent["span"])
 
 
-def test_scheme_without_an_accent_or_an_entrance_clads_only_the_basement():
-    assert [f.get("level_id") for f in FA.scheme_faces(_building(), {"family": "industrial"}, LEVELS)] == ["L-1", "L1"]
+def test_scheme_without_an_accent_or_an_entrance_clads_only_the_street_storey_and_below():
+    assert [f.get("level_id") for f in FA.scheme_faces(_building(), {"family": "industrial"}, LEVELS)] == ["L-1", "L0", "L1"]
     b = dict(_building(), site={})
-    assert [f.get("level_id") for f in FA.scheme_faces(b, {"family": "modern"}, LEVELS)] == ["L-1", "L1"]
-    assert [f.get("level_id") for f in FA.scheme_faces(b, {"family": "classic"}, LEVELS)] == ["L-1"]
+    assert [f.get("level_id") for f in FA.scheme_faces(b, {"family": "modern"}, LEVELS)] == ["L-1", "L0", "L1"]
+    assert [f.get("level_id") for f in FA.scheme_faces(b, {"family": "classic"}, LEVELS)] == ["L-1", "L0"]
 
 
 def test_resolve_looks_takes_the_scheme_when_nothing_names_the_facade():

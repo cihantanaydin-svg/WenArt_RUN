@@ -8780,6 +8780,19 @@
    "request": "A void is no floor: an eaves void, a light well, an air or lift shaft (every room that is open to the floors) covers nothing below it, so the part of a storey under the void of the storey above gets its roof slab like any part nothing covers, while a light well that runs through both storeys stays open and gets none; a footprint used to decide what covers what is made of the rooms that are floors, never of every room of the level.",
    "lesson": "A void is no floor: an eaves void, a light well, an air or lift shaft (every room that is open to the floors) covers nothing below it, so the part of a storey under the void of the storey above gets its roof slab like any part nothing covers, while a light well that runs through both storeys stays open and gets none; a footprint used to decide what covers what is made of the rooms that are floors, never of every room of the level.",
    "question": null
+  },
+  {
+   "id": "UL853",
+   "date": "2026-12-14",
+   "area": "facade",
+   "status": "open",
+   "checks": [
+    "test:tests/test_mergeM5_20261214.py::test_a_drawn_basement_street_storey_gets_the_base_cladding_the_storey_above_it_does_not",
+    "test:tests/test_mergeM5_20261214.py::test_a_plain_house_with_the_ground_floor_at_street_level_gets_the_base_on_the_ground_floor"
+   ],
+   "request": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
+   "lesson": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
+   "question": null
   }
  ]
 }
