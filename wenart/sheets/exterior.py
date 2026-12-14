@@ -1802,16 +1802,37 @@ def attic_over_roof(roof: Optional[dict], section, warnings: list) -> Optional[d
     return roof
 
 
-def _footprint_short_m(*outlines) -> Optional[float]:
-    """The shorter side of the bounding box of the first outline (building metres) that has one, else None (pure)."""
-    for o in outlines:
+def _bounds_of(o) -> Optional[tuple]:
+    """``(x0, y0, x1, y1)`` of an outline: a shapely geometry (``bounds``), a list of points, or a dict of those (the union), else None (pure)."""
+    if o is None:
+        return None
+    if isinstance(o, dict):
+        parts = [x for x in (_bounds_of(v) for v in o.values()) if x]
+        return (min(q[0] for q in parts), min(q[1] for q in parts), max(q[2] for q in parts), max(q[3] for q in parts)) if parts else None
+    b = getattr(o, "bounds", None)
+    if b is not None:
         try:
-            pts = [(float(p[0]), float(p[1])) for p in (o or []) if isinstance(p, (list, tuple)) and len(p) >= 2]
-        except TypeError:                                  # not a list of points (a geometry object)
-            continue
-        if len(pts) >= 3:
-            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
-            return min(max(xs) - min(xs), max(ys) - min(ys))
+            return tuple(float(v) for v in b) if len(b) == 4 and not getattr(o, "is_empty", False) else None
+        except (TypeError, ValueError):
+            return None
+    try:
+        pts = [(float(p[0]), float(p[1])) for p in o if isinstance(p, (list, tuple)) and len(p) >= 2]
+    except TypeError:
+        return None
+    if len(pts) < 3:
+        return None
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _footprint_short_m(*outlines) -> Optional[float]:
+    """The shorter side of the bounding box of the first outline (building metres) that has one, else None (pure; round S8 pass 2, S2:
+    the outlines the sheets stage holds are shapely geometries, not point lists, so the chord-share rule never ran). An outline may be
+    a dict of the storeys' outlines (their union)."""
+    for o in outlines:
+        b = _bounds_of(o)
+        if b is not None and (b[2] - b[0] > 0.0 or b[3] - b[1] > 0.0):
+            return min(b[2] - b[0], b[3] - b[1])
     return None
 
 
@@ -2021,7 +2042,7 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     # Round S8 (14 Dec 2026): a curved roof the section or an elevation draws (decision order b, c, d of the roof type)
     out["roof"] = vault_decision(out["roof"], plan_roof, sections or ([section.region] if section is not None else []),
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
-                                 covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline))
+                                 covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline, outlines))
     out["roof"] = attic_over_roof(out["roof"], section, warnings)
     for r in elevations:
         zmap = elevation_z(r, datum, ground_z)

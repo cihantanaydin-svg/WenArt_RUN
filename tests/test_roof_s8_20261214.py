@@ -1141,3 +1141,24 @@ def test_the_self_check_reads_the_scene_manifest_where_the_build_writes_it_and_c
     ok = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "vault", "z_range": [10.6, 13.45]}]}
     (out / "scene" / "scene_manifest.json").write_text(json.dumps(ok), encoding="utf-8")
     assert claims() == []
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: S2
+def test_the_footprint_comes_from_shapely_outlines_and_the_storey_outlines_so_the_chord_share_rule_runs():
+    """Pass 2, S2: the outlines of the sheets stage are shapely geometries (the point-list reader gave None on real projects)."""
+    from shapely.geometry import Polygon
+    from wenart.sheets import exterior as EX
+
+    poly = Polygon([(0, 0), (16, 0), (16, 9), (0, 9)])
+    assert EX._footprint_short_m(poly) == pytest.approx(9.0)
+    assert EX._footprint_short_m(None, [(0, 0), (4, 0), (4, 3), (0, 3)]) == pytest.approx(3.0)
+    assert EX._footprint_short_m(None, None, {"a": poly, "b": Polygon([(10, 0), (20, 0), (20, 12), (10, 12)])}) == pytest.approx(12.0)
+    assert EX._footprint_short_m(None, None, {}) is None and EX._footprint_short_m(Polygon()) is None
+    # two arches of a lower storey (chord 4.0 m, top at +2.74): over the building they are no roof
+    arch = _arch_section()
+    w: list = []
+    out = EX.vault_decision(None, None, [arch], [], {"axis": "x", "flipped": None},
+                            {"datum": {"relative": None, "value": None}, "roof": {}}, None, None, w, lambda *a: None, None, None,
+                            EX._footprint_short_m(Polygon([(0, 0), (30, 0), (30, 12), (0, 12)])))
+    assert out is None or out.get("type") != "vault"
+    assert any("no roof over the building" in x for x in w)
