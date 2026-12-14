@@ -988,14 +988,40 @@ def test_rc17_slab_notch_under_a_built_roof_is_covered_a_flat_roof_does_not_cove
     assert len(ST.slabs_beyond_walls(b)) == 1                                  # a flat default lid is not a cover here
 
 
-def test_a_reading_stored_before_the_round_states_its_roof_inference_as_an_evidence_entry():
+def test_the_legacy_roof_form_is_accepted_only_with_the_loaders_mark_never_from_a_writer():
+    """Pass 2, S3: 42 of 100 fresh fuzz readings passed the contract only through a legacy path; the new records must be full."""
+    from wenart.replay import corpus as CO
     from wenart.schema import contracts as K
-    old = {"type": "flat", "inferred": True, "evidence": [{"file": "a.dwg", "method": "inferred", "confidence": 0.3,
-                                                          "rule": "inferred_roof", "text": "no roof is drawn"}]}
-    assert K.check_roof_decision(old) == []                                     # the stored readings replay
+
+    old = {"type": "flat", "type_source": "assumed", "inferred": True,
+           "evidence": [{"file": "a.dwg", "method": "inferred", "confidence": 0.3, "rule": "inferred_roof", "text": "no roof is drawn"}]}
+    assert any("rule and a reason" in p for p in K.check_roof_decision(old))               # a new record in the old form fails
     assert any("rule and a reason" in p for p in K.check_roof_decision({"type": "flat", "inferred": True}))
-    bare = {"type": "flat", "inferred": True, "evidence": [{"method": "vector", "rule": "title_keyword"}]}
-    assert any("rule and a reason" in p for p in K.check_roof_decision(bare))   # a drawn evidence is no inference
+    assert any("inferred True" in p for p in K.check_roof_decision({"type": "hip", "type_source": "assumed"}))   # no inferred flag
+    marked = CO.mark_legacy({"roof": dict(old)})["roof"]
+    assert marked["legacy"] is True and K.check_roof_decision(marked) == []                  # a stored reading replays
+    assert K.check_roof_decision(marked, live=True) and "writer never marks" in K.check_roof_decision(marked, live=True)[0]
+    # the mark needs the old evidence form too, and the loader leaves a full record alone
+    bare = {"type": "flat", "type_source": "assumed", "inferred": True, "legacy": True,
+            "evidence": [{"method": "vector", "rule": "title_keyword"}]}
+    assert any("legacy roof carries" in p for p in K.check_roof_decision(bare))
+    full = {"type": "flat", "type_source": "assumed", "inferred": True, "inference": {"rule": "r", "reason": "why"}}
+    assert "legacy" not in CO.mark_legacy({"roof": dict(full)})["roof"] and K.check_roof_decision(full, live=True) == []
+    assert "legacy" not in CO.mark_legacy({"roof": {"type": "gable", "type_source": "section"}})["roof"]       # a drawn roof is no legacy
+    assert "legacy" not in CO.mark_legacy({"roof": None}) and K.check_roof_decision({"type": None, "type_source": "assumed"}) == []
+
+
+def test_the_single_level_flat_cut_roof_is_written_with_the_full_inference_record():
+    from wenart.schema import contracts as K
+    from wenart.levels import model as LM
+    from tests import _levels_fixture as F
+
+    roof = LM.infer_levels(F.building())["roof"]                                     # the live writer of the flat_cut roof
+    assert roof["kind"] == "flat_cut" and roof["inference"]["rule"] == "single_level" and roof["inference"]["reason"]
+    assert K.check_roof_decision(roof, live=True) == []
+    from wenart.blender.complete import roofs as CR
+    assert K.check_roof_decision(CR.default_roof(_plain_house(), "flat"), live=True) == []
+    assert K.check_roof_decision(CR.default_roof(_plain_house()), live=True) == []
 
 
 def test_rc17_roof_without_a_stored_outline_covers_by_the_storeys_it_stands_on():

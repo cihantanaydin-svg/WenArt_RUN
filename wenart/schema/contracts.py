@@ -390,13 +390,16 @@ def check_completion(rec, where: str = "completions") -> list:
 ROOF_SPAN_AXES = ("x", "y", None)
 
 
-def check_roof_decision(roof, where: str = "roof") -> list:
+def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
     roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of
     texts, a ``chosen`` that is one of them and a ``reason`` text; a vault holds a ``profile`` of at least 3 points ``[u, z]`` with
-    ``u`` rising, ``eaves_z`` not above ``apex_z``, a ``span_axis`` x, y or null and a ``chord_m`` over 0. A roof the code inferred
-    carries ``inferred`` True with an ``inference`` rule and reason (a reading stored before the round: an inferred
-    evidence entry with a rule and a text). Returns the problems (empty = holds)."""
+    ``u`` rising, ``eaves_z`` not above ``apex_z``, a ``span_axis`` x, y or null and a ``chord_m`` over 0. A roof the code made up
+    (``inferred`` True, or ``type_source`` assumed with a type) carries ``inferred`` True and an ``inference`` with a rule and a
+    reason: a live writer always writes this full record (pass 2, S3). The one exception is a reading stored before the round: its
+    loader (``replay.corpus.load``) marks the roof ``legacy`` True, and then an inferred evidence entry with a rule and a text
+    stands for the inference; a writer never writes ``legacy`` (``live``: the check at the write refuses it). Returns the
+    problems (empty = holds)."""
     if roof is None:
         return []
     if not isinstance(roof, dict):
@@ -414,12 +417,20 @@ def check_roof_decision(roof, where: str = "roof") -> list:
                 out.append(f"{where}/decision: chosen {dec.get('chosen')!r} is none of the order {order}")
             if not _text(dec.get("reason")):
                 out.append(f"{where}/decision: reason is {dec.get('reason')!r}, not a text")
-    if roof.get("inferred") is True:
-        inf = roof.get("inference")
-        # a reading stored before round S8 states its inference as an evidence entry (method inferred, a rule and a text)
+    made_up = roof.get("inferred") is True or (roof.get("type_source") == "assumed" and roof.get("type") not in (None, "other"))
+    inf = roof.get("inference")
+    full = isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))
+    if roof.get("legacy") is True:
         legacy = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("method") == "inferred"
                   and _text(e.get("rule")) and (_text(e.get("text")) or _text(e.get("reason")))]
-        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))) and not legacy:
+        if live:
+            out.append(f"{where}: a writer never marks a roof legacy (only the loader of a stored reading does): write the full inference")
+        elif made_up and not full and not legacy:
+            out.append(f"{where}: a legacy roof carries an inferred evidence entry with a rule and a text")
+    elif made_up:
+        if roof.get("inferred") is not True:
+            out.append(f"{where}: a roof of assumed type_source carries inferred True")
+        if not full:
             out.append(f"{where}: an inferred roof carries an inference with a rule and a reason")
     if roof.get("type") == "vault":
         v = roof.get("vault")

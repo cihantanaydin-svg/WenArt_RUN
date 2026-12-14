@@ -81,10 +81,23 @@ def projects(corpus: Path = CORPUS_DIR) -> list:
                   if not p.name.endswith(".sheets.json.gz"))
 
 
+def mark_legacy(building: dict) -> dict:
+    """The loader of a stored reading marks a roof the code made up before the roof contract (round S8 pass 2, S3: no ``inference``
+    record, only an inferred evidence entry) ``legacy`` True, in place: the contract (``check_roof_decision``) accepts the old form
+    only with this mark, and a writer never sets it. A roof that carries the full record is left as it is."""
+    roof = building.get("roof")
+    if isinstance(roof, dict) and not roof.get("legacy"):
+        inf = roof.get("inference")
+        made_up = roof.get("inferred") is True or (roof.get("type_source") == "assumed" and roof.get("type") not in (None, "other"))
+        if made_up and not (isinstance(inf, dict) and inf.get("rule") and inf.get("reason")):
+            roof["legacy"] = True
+    return building
+
+
 def load(project: str, repo: Path = REPO, corpus: Path = CORPUS_DIR) -> tuple:
     """``(building, sheets)`` of a corpus project (sheets None when not stored); ``project.source_folder`` points at
     ``<repo>/projects/<id>`` so the stages find the brief and the photos."""
-    building = read_gz(building_path(project, corpus))
+    building = mark_legacy(read_gz(building_path(project, corpus)))
     project_rec = dict(building.get("project") or {})
     project_rec["source_folder"] = str(Path(repo) / "projects" / project)
     building["project"] = project_rec
