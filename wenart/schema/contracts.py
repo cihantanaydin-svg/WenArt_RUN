@@ -1895,7 +1895,18 @@ def check_exterior_sun(rec) -> list:
     notes = rec.get("notes")
     if notes is not None and not (isinstance(notes, list) and all(_text(t) for t in notes)):
         out.append("exterior_sun: notes is not a list of texts")
-    for key in ("elapsed_s", "candidates_planned"):
+    for key in ("elapsed_s", "candidates_planned", "sun_before_turn"):
         if rec.get(key) is not None and not _num(rec[key]):
             out.append(f"exterior_sun: {key} is not a number")
+    # looks round L5: after a turn of the sun ``views_after_turn`` = {camera name: {offset_deg, sunlit_share, status}}
+    after = rec.get("views_after_turn")
+    if after is not None:
+        if not isinstance(after, dict):
+            out.append("exterior_sun: views_after_turn is not {camera name: record}")
+        else:
+            for name, v in after.items():
+                if not (isinstance(v, dict) and _num(v.get("offset_deg")) and _num(v.get("sunlit_share"))
+                        and v.get("status") in SUN_VIEW_STATUSES):
+                    out.append(f"exterior_sun views_after_turn/{name}: offset_deg and sunlit_share need numbers, status one of "
+                               f"{', '.join(SUN_VIEW_STATUSES)}")
     return out

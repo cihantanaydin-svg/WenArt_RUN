@@ -439,3 +439,32 @@ def test_an_agents_sun_azimuth_is_never_turned_by_the_modelling_step(box_model):
     kept_style, kept = B.apply_sun_modelling(m, plans, style, b, {"azimuth_deg": {"value": 180.0, "was": 210.0}})
     assert kept["turn"]["accepted"] is False and kept["agent_sun"] is True
     assert kept_style["lighting"]["sun_azimuth_deg"] == 180.0 and "agent" in kept["turn"]["reason"]
+
+
+def test_the_exterior_sun_log_follows_an_accepted_turn_and_holds_its_contract(box_model):
+    """Review pass 1, item 4: ``whole_building.exterior_sun`` (the L2 log the inspector prints) names the sun the views were
+    chosen with; after the turn it names the new one, with the kept views' offsets and shares under it."""
+    from wenart.schema import contracts as K
+
+    b, m, plan = box_model
+    log: dict = {}
+    plans, _d = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base",
+                                sun={"azimuth_deg": 180.0, "elevation_deg": 35.0}, log=log)
+    assert log and K.check_exterior_sun(log) == []
+    style = {"lighting": {"sun_azimuth_deg": 180.0, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0}}
+    _style, rec = B.apply_sun_modelling(m, plans, style, b)
+    assert rec["turn"]["accepted"] is True
+    old = log["sun"]["azimuth_deg"]
+    B.update_exterior_sun_log(log, rec, plans)
+    assert log["sun"]["azimuth_deg"] == rec["sun"]["azimuth_deg"] != old and log["sun_before_turn"] == old
+    assert log["sun"]["direction"] == [round(float(c), 4) for c in E.sun_vector(log["sun"])]
+    assert set(log["views_after_turn"]) <= set(log["kept"]) and log["views_after_turn"]
+    for name, v in log["views_after_turn"].items():
+        p = next(q for q in plans if q["name"] == name)
+        assert v["offset_deg"] == p["sun"]["offset_deg"] and v["sunlit_share"] == p["sun"]["sunlit_share"]
+    assert any("looks round L5: the sun turned" in n for n in log["notes"]) and K.check_exterior_sun(log) == []
+    broken = dict(log, views_after_turn={"ext_1": {"offset_deg": "x"}})
+    assert K.check_exterior_sun(broken)
+    # no accepted turn: the log stays as it is
+    before = dict(log)
+    assert B.update_exterior_sun_log(log, {"turn": {"accepted": False}}, plans) == before

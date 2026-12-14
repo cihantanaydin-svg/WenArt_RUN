@@ -2972,6 +2972,10 @@ def main(argv: list[str]) -> int:
                 style, sunny_rec = apply_sun_modelling(model, ext_plans, style, building, sun_applied)
                 sunny_log.update({k: v for k, v in sunny_rec.items()})
                 if sunny_rec["turn"]["accepted"]:
+                    if whole_info.get("exterior_sun"):
+                        from wenart.schema import contracts as K
+                        K.enforce(K.check_exterior_sun(update_exterior_sun_log(whole_info["exterior_sun"], sunny_rec, ext_plans)),
+                                  "exterior_sun after the sun's turn")
                     assumed.append({"object": "sun", "field": "azimuth_deg", "value": sunny_rec["sun"]["azimuth_deg"],
                                     "reason": sunny_rec["turn"]["reason"]})
                 if not sunny_rec["ok_views"]:
@@ -4008,6 +4012,32 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
                             "max_turn_deg": res["max_turn_deg"], "refused": res["refused"]},
                    "views": out_views, "ok_views": [n for n, r in out_views.items() if r["ok"]],
                    "bands": {"elevation_deg": list(SU.ELEVATION_DEG), "modelling_deg": list(SU.MODELLING_DEG)}}
+
+
+def update_exterior_sun_log(log: dict, sunny_rec: dict, plans: list[dict]) -> dict:
+    """The L2 ``exterior_sun`` log after an accepted turn of the sun (pure; looks round L5, review pass 1 item 4): the log was
+    written from ``plan_exterior`` under the sun the set was chosen with; a turn moves the sun, so its ``sun`` (azimuth and
+    ``direction``) follows, ``sun_before_turn`` keeps the old azimuth, ``views_after_turn`` holds each kept view's offset,
+    sunlit share and status under the new sun, and a note says so (the inspector prints the sun and the notes). A turn that
+    was not accepted leaves the log as it is. Returns the log."""
+    from wenart.blender import exterior as E
+
+    turn = (sunny_rec or {}).get("turn") or {}
+    if not log or not turn.get("accepted"):
+        return log
+    sun = dict(log.get("sun") or {})
+    new_az = float((sunny_rec.get("sun") or {}).get("azimuth_deg"))
+    before = sun.get("azimuth_deg")
+    vec = E.sun_vector({"azimuth_deg": new_az, "elevation_deg": sun.get("elevation_deg")})
+    log["sun"] = dict(sun, azimuth_deg=round(new_az, 3), direction=[round(float(c), 4) for c in vec])
+    log["sun_before_turn"] = before
+    kept = set(log.get("kept") or {})
+    log["views_after_turn"] = {p["name"]: {k: (p.get("sun") or {}).get(k) for k in ("offset_deg", "sunlit_share", "status")}
+                               for p in plans if p["name"] in kept and p.get("sun")}
+    log.setdefault("notes", []).append(f"looks round L5: the sun turned from {before} to {new_az:g} degrees ({turn.get('reason')}); "
+                                       f"the candidates above were judged under the sun of {before}, views_after_turn holds the "
+                                       f"kept views under the new sun")
+    return log
 
 
 def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
