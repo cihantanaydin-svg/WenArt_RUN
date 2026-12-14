@@ -278,11 +278,14 @@ def _storey_groups(levels: list, p: dict) -> list:
     return groups
 
 
-def _level_shape(vb: dict, level_id: str):
-    """The footprint of a level (its wall outline and its rooms, ``exposed_roof.covered_by``), or None."""
+def _level_shape(vb: dict, level_id: str, p: Optional[dict] = None):
+    """The footprint of a level (its wall outline and its rooms, ``exposed_roof.covered_by``), less its rooms that are open to the
+    floors (``is_open_to_floors``: a void, an eaves void, a light well, an air or lift shaft), or None. A void is no floor: it covers
+    nothing below it, and what stays open through both storeys (a light well) is no part of the storey below that needs a cover."""
     from wenart.blender import exposed_roof as ER
     from wenart.blender import geom2d
 
+    p = p or CO.params()
     walls = [w for w in vb.get("walls") or [] if w.get("level_id") == level_id and w.get("start") and w.get("end")]
     outline = []
     if walls:
@@ -290,7 +293,22 @@ def _level_shape(vb: dict, level_id: str):
             outline, _method = geom2d.wall_outline(walls)
         except Exception:  # noqa: BLE001 - an outline that cannot be traced: the rooms stand for the footprint
             outline = []
-    return ER.covered_by(vb, level_id, {level_id: outline} if len(outline or []) >= 3 else {})
+    voids, rooms = [], []
+    for r in vb.get("rooms") or []:
+        if not isinstance(r, dict) or r.get("level_id") != level_id:
+            rooms.append(r)
+        elif is_open_to_floors(r, p):
+            g = _poly(r.get("polygon") or []) if len(r.get("polygon") or []) >= 3 else None
+            if g is not None:
+                voids.append(g)
+        else:
+            rooms.append(r)
+    shape = ER.covered_by(dict(vb, rooms=rooms), level_id, {level_id: outline} if len(outline or []) >= 3 else {})
+    if shape is not None and voids:
+        shape = shape.difference(unary_union(voids)).buffer(0)
+        if shape.is_empty:
+            return None
+    return shape
 
 
 def _covers_of_storey_above(vb: dict, group: list, z_top: float, top: bool, shape_of) -> list:
@@ -366,7 +384,7 @@ def storey_cover(vb: dict, p: Optional[dict] = None) -> list:
 
     def shape_of(level_id: str):
         if level_id not in shapes:
-            shapes[level_id] = _level_shape(vb, level_id)
+            shapes[level_id] = _level_shape(vb, level_id, p)
         return shapes[level_id]
 
     from wenart.blender import finish_rules as FR
