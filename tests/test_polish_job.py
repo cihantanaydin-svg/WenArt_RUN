@@ -1175,5 +1175,5 @@ def test_the_documented_polish_ab_job_line_is_accepted_by_the_runner():
     assert line, "the A/B job line is not in the header of polish.sh"
     flat = re.sub(r"\\\n#\s*", " ", line.group(0))
     for item in ("--env POLISH_PHASES=polish", "--env POLISH_VIEWS=exterior", "--env POLISH_ALL_RUNGS=1",
-                 "--env POLISH_PROJECTS='real13 real19'", "--max-minutes 120"):
+                 "--env POLISH_PROJECTS='real13 real19'", "--max-minutes 160", "--over-5-ok"):
         assert item in flat, item

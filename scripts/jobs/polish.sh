@@ -36,7 +36,10 @@
 # results go to polish/<p>/<name>/; a name of letters, digits and _ only, so the A/B never touches polish/), POLISH_SHEETS=1
 # (default 1 when POLISH_OUT is set: `wenart.polish sheets` writes <cam>_ab_preview.jpg = Cycles | polished | gate overlay).
 # Example, real13 and real19 exteriors, phases 'polish' only (setup downloads the polish and gate models):
-#   scripts/gpu_run.py run --job scripts/jobs/polish.sh --gpu 'RTX PRO 6000' --disk 150 --grace 600 --max-minutes 120 \
+# 12 exterior views x (the presumed-bad probe + 3 rungs, every rung made) = 48 generations, each with its gate comparison:
+# the allowance of 3.3 min a generation (the 120 min of 36 attempts) is 160 min, worst case about $6.7 at $2.5/h, so the
+# line needs --over-5-ok and the user's OK for an action over $5 (the expected time is far below the allowance).
+#   scripts/gpu_run.py run --job scripts/jobs/polish.sh --gpu 'RTX PRO 6000' --disk 150 --grace 600 --max-minutes 160 --over-5-ok \
 #     --env POLISH_MODE=final --env POLISH_PHASES=polish --env POLISH_PROJECTS='real13 real19' \
 #     --env POLISH_VIEWS=exterior --env POLISH_ALL_RUNGS=1 --env POLISH_PREVIEWS=all --env POLISH_OUT=polish_ab
 #

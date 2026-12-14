@@ -3427,8 +3427,19 @@ class Orchestrator:
         else:
             self.finish(pr, "gate", "warning", f"gate decision {decision} (validate exit {rc2}){again}", **rec)
 
+    def probe_views(self, pr: ProjectRun) -> int:
+        """The exterior views of the project that make the phase-3 presumed-bad probe (one more generation each)."""
+        try:
+            from wenart.polish import config as PC
+            cfg = PC.load_config()
+            if not (PC.phase3_on(cfg) and PC.probe_attempt(cfg)):
+                return 0
+        except Exception:  # noqa: BLE001 - an unreadable polish config: no probe is counted
+            return 0
+        return len(exterior_cameras(read_json(pr.out / "scene" / "scene_manifest.json")))
+
     def stage_polish(self, pr: ProjectRun) -> None:
-        if not self.can_start(S.est_polish(pr.views)):
+        if not self.can_start(S.est_polish(pr.views, self.probe_views(pr))):
             self.not_started(pr, "polish")
             return
         rc = self.run_step(pr, "polish", "polish", S.polish(self.tools, pr.ref, force=self.forced("polish")),

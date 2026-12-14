@@ -907,6 +907,9 @@ EST_RENDER_FIXED_S = 60.0
 EST_CONTROL_PER_VIEW_S = 8.0
 EST_GATE_S = 150.0
 EST_POLISH_PER_VIEW_S = 20.0
+# Phase 3 (round P1, review pass 2): every exterior view first makes one presumed-bad polish (strength 0.75, 6 forwards: the
+# cost of rung 1) and one gate comparison, so an exterior view costs one generation more than ``EST_POLISH_PER_VIEW_S``.
+EST_PROBE_PER_VIEW_S = 20.0
 # The detector (M7 §8.1) is not timed by the prep pod: model load plus about two images per view, generous.
 EST_DETECT_FIXED_S = 60.0
 EST_DETECT_PER_VIEW_S = 3.0
@@ -933,8 +936,10 @@ def est_controls(views: int) -> float:
     return EST_CONTROL_PER_VIEW_S * max(0, views)
 
 
-def est_polish(views: int) -> float:
-    return EST_POLISH_PER_VIEW_S * max(0, views)
+def est_polish(views: int, probe_views: int = 0) -> float:
+    """Seconds of the polish stage: ``EST_POLISH_PER_VIEW_S`` a view, and ``EST_PROBE_PER_VIEW_S`` more for each of the
+    ``probe_views`` exterior views that make the phase-3 presumed-bad probe."""
+    return EST_POLISH_PER_VIEW_S * max(0, views) + EST_PROBE_PER_VIEW_S * max(0, probe_views)
 
 
 def est_server(key: str) -> float:

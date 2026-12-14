@@ -66,6 +66,9 @@ phase3:
   # A presumed-bad polish (strength 0.75, no control image: it is free to redraw the structure) is made once per exterior
   # view before the ladder; the walls gate must reject it, else it does not discriminate and the view keeps Cycles
   # (`phase3_gate_not_discriminating`). Until a phase-3 calibration exists the polished exteriors are A/B material.
+  # Cost: the probe is one more generation per exterior view (strength 0.75, 6 forwards: the cost of rung 1) plus one gate
+  # comparison, so +33 % on an A/B with every rung made (4 generations a view instead of 3) and about x2 on a run whose rung 1
+  # is accepted (2 instead of 1). The scheduler counts it (stages.EST_PROBE_PER_VIEW_S). Interior views make no probe.
   probe: {enabled: true, strength: 0.75}
   # Prompts (wenart/polish/prompt.py): the context words and the negative list. Z-Image-Turbo runs without guidance
   # (guidance_scale 0.0), so a negative prompt has no effect: the list is recorded in the manifest and its opposite is said

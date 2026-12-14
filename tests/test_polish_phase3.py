@@ -505,3 +505,20 @@ def test_ab_sheet_of_a_view_the_probe_held_never_shows_the_probe_as_the_polish(t
                       deps=phase3_deps(gate=Phase3Gate({"default": [0.0, 1e9]}))[0])
     rec3, label3 = chosen_attempt(view_of(allr, "cam_c"))
     assert rec3["role"] == "ladder" and label3.startswith("HELD: gate not discriminating") and "not final" in label3
+
+
+def test_the_probe_is_counted_in_the_polish_time_estimate():
+    """Review pass 2, finding 3: one more generation per exterior view in the scheduler's estimate."""
+    from types import SimpleNamespace
+    from wenart.run import scheduler as SC
+    from wenart.run import stages as ST
+    assert ST.est_polish(10) == 10 * ST.EST_POLISH_PER_VIEW_S
+    assert ST.est_polish(10, 6) == 10 * ST.EST_POLISH_PER_VIEW_S + 6 * ST.EST_PROBE_PER_VIEW_S
+    assert ST.EST_PROBE_PER_VIEW_S >= ST.EST_POLISH_PER_VIEW_S
+    o = SC.Orchestrator.__new__(SC.Orchestrator)
+    asked = []
+    o.can_start = lambda seconds: asked.append(seconds) or False
+    o.not_started = lambda pr, stage: None
+    o.probe_views = lambda pr: 6
+    SC.Orchestrator.stage_polish(o, SimpleNamespace(views=10))
+    assert asked == [ST.est_polish(10, 6)]
