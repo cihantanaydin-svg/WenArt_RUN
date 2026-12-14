@@ -251,7 +251,9 @@ def test_the_default_roof_builds_in_the_roof_model():
 
 
 # ---------------------------------------------------------------------------------------------------- the builder
-def _vault_building():
+def _vault_building(top_walls=True):
+    """A one-storey building under a vault; ``top_walls=False``: its walls belong to the storey under the roof's storey (L0) and the
+    roof's own storey L1 has none drawn, so the vault's ends stand open."""
     prof = []
     r = 19.078
     cy = 13.45 - r
@@ -261,11 +263,17 @@ def _vault_building():
     walls = [{"id": f"w{k}", "level_id": "L1", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7, "exterior": True}
              for k, (a, c) in enumerate([((0, 0), (17, 0)), ((17, 0), (17, 10)), ((17, 10), (0, 10)), ((0, 10), (0, 0))])]
     b = {"levels": [{"id": "L1", "elevation": 10.8, "ceiling_height": 2.7}], "walls": walls, "rooms": [], "openings": []}
+    if not top_walls:
+        for w in walls:
+            w["level_id"] = "L0"
+        b["levels"].insert(0, {"id": "L0", "elevation": 8.0, "ceiling_height": 2.7})
     roof = {"type": "vault", "type_source": "section", "over_level_id": "L1", "outline": None, "openings": [], "planes": [],
             "assumed": [], "eaves_height": {"value": 10.8, "method": "vector"}, "ridge_height": {"value": 13.45, "method": "vector"},
             "overhang": {"value": 1.075, "method": "derived"}, "thickness": {"value": 0.2, "method": "vector"},
             "vault": {"kind": "segmental", "span_axis": "x", "profile": prof, "chord_m": 19.4, "rise_m": 2.65,
                       "eaves_z": 10.8, "apex_z": 13.45}}
+    if not top_walls:
+        roof["footprint_levels"] = ["L0"]
     return b, roof
 
 
@@ -422,8 +430,8 @@ def _hit(verts, faces, a, b):
     return False
 
 
-def _with_spaces(spaces):
-    b, roof = _vault_building()
+def _with_spaces(spaces, top_walls=True):
+    b, roof = _vault_building(top_walls)
     b["site"] = {"outdoor_spaces": spaces}
     return b, roof
 
@@ -455,10 +463,10 @@ def test_the_vault_is_cut_by_the_open_terrace_of_its_storey():
     assert R.covers(R.roof_model(roof3, b3), 9.0, 2.0)
 
 
-def test_the_ends_of_the_vault_are_closed_by_a_wall_under_the_profile():
+def test_the_ends_of_the_vault_are_closed_by_a_wall_under_the_profile_where_no_wall_is_drawn():
     from wenart.blender import roof as R
 
-    b, roof = _vault_building()
+    b, roof = _vault_building(top_walls=False)
     m = R.roof_model(roof, b)
     runs = m["end_walls"]
     assert {r["kind"] for r in runs} == {"end"} and len(runs) == 2                   # the two gable ends, not the springing lines
@@ -470,12 +478,80 @@ def test_the_ends_of_the_vault_are_closed_by_a_wall_under_the_profile():
     assert not _hit(verts, faces, (8.5, -3.0, 14.5), (8.5, 3.0, 14.5))              # over the apex nothing stands
     assert min(v[2] for v in verts) == pytest.approx(10.8) and max(v[2] for v in verts) == pytest.approx(13.25, abs=0.02)
     assert any(a["field"].startswith("end_wall:") for a in m["assumed"])
-    # the terrace's cut edge gets a wall too
-    b2, roof2 = _with_spaces([_space("os_a", [[6, -3], [12, -3], [12, 4], [6, 4]])])
+    # the edge of a terrace gets no wall: the terrace is open to the sky, its edge is a drawn wall or a railing
+    b2, roof2 = _with_spaces([_space("os_a", [[6, -3], [12, -3], [12, 4], [6, 4]])], top_walls=False)
     m2 = R.roof_model(roof2, b2)
-    assert "cutout" in {r["kind"] for r in m2["end_walls"]}
+    assert {r["kind"] for r in m2["end_walls"]} == {"end"}
     v2, f2 = R.end_wall_solid(m2["end_walls"])
-    assert _hit(v2, f2, (9.0, 1.0, 12.0), (9.0, 6.0, 12.0))                          # a ray from the terrace into the roofed part
+    assert not _hit(v2, f2, (9.0, 1.0, 12.0), (9.0, 6.0, 12.0))                      # from the terrace into the roofed part: open
+
+
+def test_a_drawn_wall_of_the_storey_closes_the_end_and_no_end_wall_stands_in_front_of_it_or_its_openings():
+    """Pass 2, B1 (real13's top storey: the end walls stood 0.1 to 0.5 m in front of drawn windows and terrace doors)."""
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()                                      # the top storey's own walls stand at the ends (y = 0 and 10)
+    b["openings"] = [{"id": "w1", "level_id": "L1", "type": "window", "wall_id": "w0", "center": [8.5, 0.0], "width": 1.2,
+                      "sill_height": 0.9, "height": 1.2}]
+    m = R.roof_model(roof, b)
+    assert m["end_walls"] == []                                      # the drawn walls close both ends (cut to the underside by the build)
+    verts, faces = R.end_wall_solid(m["end_walls"])
+    assert faces == []
+    # a part of the end with no drawn wall gets one, but never within a drawn opening
+    b["walls"] = [w for w in b["walls"] if w["id"] != "w0"] + [
+        {"id": "wa", "level_id": "L1", "start": [0, 0], "end": [5, 0], "thickness": 0.25, "height": 2.7, "exterior": True}]
+    b["openings"][0].update({"wall_id": "wa", "center": [8.5, 0.0]})
+    m2 = R.roof_model(roof, b)
+    south = [r for r in m2["end_walls"] if r["path"][0][1] < 5]
+    assert south and all(min(p[0] for p in r["path"]) >= 5.0 - 0.01 for r in south)               # none along the drawn part
+    assert all(abs(p[0] - 8.5) > 0.6 + 0.3 - 0.01 for r in south for p in r["path"])                 # none within the window and its margin
+
+
+def test_a_drawn_wall_lower_than_the_roofs_underside_is_raised_to_it_and_a_railing_is_not():
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()
+    for w in b["walls"]:
+        w["height"] = 2.0 if w["id"] in ("w0", "w2") else 1.1          # the end walls 2.0 m, the side walls a 1.1 m railing
+    m = R.roof_model(roof, b)
+    raised = [r for r in m["end_walls"] if r["kind"] == "raised"]
+    assert raised and {r["wall_id"] for r in raised} == {"w0", "w2"}                       # the railings (w1, w3) are left as drawn
+    assert all(r["z0"] == pytest.approx(12.8) for r in raised)                              # the drawn height 2.0 m kept
+    assert all(r["max_h"] == pytest.approx(13.25 - 12.8, abs=0.06) for r in raised)
+    assert all(r["t"] == pytest.approx(0.25) for r in raised)
+    assert all(a["reason"].startswith(("the drawn wall", "the vault")) for a in m["assumed"] if a["field"].startswith("end_wall:"))
+
+
+def test_a_terrace_near_the_facade_is_a_notch_not_a_hole_and_leaves_no_strip_of_roof_outside_it():
+    from wenart.blender import roof as R
+
+    # the outline's edge stands 1.2 m outside the walls; a terrace 0.4 m inside the edge reaches the overhang band
+    b, roof = _with_spaces([_space("os_c", [[-0.8, 3.0], [4.0, 3.0], [4.0, 7.0], [-0.8, 7.0]])])
+    m = R.roof_model(roof, b)
+    assert m["openings"] == [] and not R.covers(m, -1.0, 5.0)                          # a notch: no roof outside the terrace's edge
+    assert not R.covers(m, -0.9, 5.0) and R.covers(m, 6.0, 5.0)
+    b2, roof2 = _with_spaces([_space("os_i", [[3.0, 3.0], [7.0, 3.0], [7.0, 7.0], [3.0, 7.0]])])     # well inside: a hole
+    m2 = R.roof_model(roof2, b2)
+    assert [o["id"] for o in m2["openings"]] == ["cut_os_i"] and R.covers(m2, 2.0, 5.0)
+
+
+def test_no_drawn_opening_of_the_storey_lies_behind_an_end_wall_on_a_set_back_penthouse():
+    """The reviewer's ray test as geometry: a facade 0.45 m behind the overhang line with windows and a terrace door."""
+    from shapely.geometry import LineString
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building(top_walls=False)                       # L0 is the wide storey (walls at y = 0 and 10)
+    top = [{"id": "s0", "level_id": "L1", "start": [1, 0.45], "end": [16, 0.45], "thickness": 0.3, "height": 2.7, "exterior": True},
+           {"id": "s1", "level_id": "L1", "start": [16, 9.55], "end": [1, 9.55], "thickness": 0.3, "height": 2.7, "exterior": True}]
+    b["walls"] += top
+    b["openings"] = [{"id": "ow", "level_id": "L1", "type": "window", "wall_id": "s0", "center": [4.0, 0.45], "width": 1.4},
+                     {"id": "od", "level_id": "L1", "type": "door", "wall_id": "s1", "center": [11.0, 9.55], "width": 1.0}]
+    m = R.roof_model(roof, b)
+    solids = [LineString([(x, y) for x, y, _z in r["path"]]).buffer(r["t"]) for r in m["end_walls"]]
+    for o in b["openings"]:
+        seg = LineString([(o["center"][0] - o["width"] / 2, o["center"][1]), (o["center"][0] + o["width"] / 2, o["center"][1])])
+        assert all(sd.distance(seg) > 0.3 for sd in solids), o["id"]
+    assert all(r["length"] >= R.VAULT_BUILTIN["vault_end_wall_min_run_m"] for r in m["end_walls"])
 
 
 def test_the_cutout_and_end_wall_thresholds_are_pinned_to_the_yaml():
@@ -878,7 +954,7 @@ def test_vault_fit_keeps_the_overhang_within_the_range_and_takes_the_wider_store
 def test_the_end_wall_stands_on_the_wall_line_and_a_sliver_of_an_open_area_cuts_nothing():
     from wenart.blender import roof as R
 
-    b, roof = _vault_building()
+    b, roof = _vault_building(top_walls=False)
     m = R.roof_model(roof, b)
     ys = sorted({round(p[1], 3) for r in m["end_walls"] for p in r["path"]})
     assert ys == [-0.125, 10.125] and all(r["inset"] == pytest.approx(1.075) for r in m["end_walls"])    # on the walls' outer faces, not on the overhang
@@ -929,3 +1005,17 @@ def test_rc17_roof_without_a_stored_outline_covers_by_the_storeys_it_stands_on()
     assert ST.slabs_beyond_walls(b) == []                                      # the building JSON holds no outline
     b["roof"]["footprint_levels"] = ["L2"]
     assert len(ST.slabs_beyond_walls(b)) == 1                                  # the notch is outside that storey's walls
+
+
+def test_the_end_walls_carry_an_inference_with_the_section_arc_as_evidence():
+    """Pass 2, S7: a completion where the drawing is silent is labelled inferred with evidence, like the other build completions."""
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building(top_walls=False)
+    roof["evidence"] = [{"file": "x.dwg", "method": "vector", "rule": "roof_curve", "entity": "ARC:1"}]
+    m = R.roof_model(roof, b)
+    ev = m["end_wall_evidence"]
+    assert len(ev) == 1 and ev[0]["method"] == "inferred" and ev[0]["rule"] == "vault_end_wall" and ev[0]["entity"] == "ARC:1"
+    assert ev[0]["confidence"] == R.VAULT_BUILTIN["vault_end_confidence"] and ev[0]["file"] == "x.dwg"
+    src = (ROOT / "wenart" / "blender" / "roof.py").read_text(encoding="utf-8")
+    assert '"method": "inferred",\n            "evidence": list(model.get("end_wall_evidence")' in src       # on the manifest object too

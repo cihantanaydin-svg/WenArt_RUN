@@ -282,6 +282,12 @@ roof:
   vault_end_wall_t_m: 0.20         # the closed ends of a vault (in the facade's look) are this thick
   vault_end_wall_min_h_m: 0.50     # review 1: an edge of the roof's outline whose underside stands this much over the storey's floor or less gets no end wall (the curve's springing)
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
+  vault_end_parallel_deg: 20.0     # a drawn wall within this angle of an outline edge stands along it and closes that end
+  vault_end_opening_margin_m: 0.30 # an end wall keeps this far from a drawn door or window (beside its width)
+  vault_notch_margin_m: 0.35       # an open area within the overhang and this much of the outline's edge (a wall's thickness) is a notch
+  vault_end_wall_min_run_m: 0.30   # an end wall run shorter than this is a sliver and not built
+  vault_raise_wall_min_h_m: 1.80   # a drawn wall this high or higher under the roof is raised to its underside (a railing is not)
+  vault_end_confidence: 0.5        # the confidence of an end wall's inference
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
   attic_tol_m: 0.30                # review 1 (S3): an attic word counts when it stands under the roof's line and at most this far under its lowest end
