@@ -4771,31 +4771,96 @@ def _fence_ring(ring: Sequence, roads=None) -> list[dict]:
 
 
 # 2 Nov 2026 (user request: houses on the neighbouring plots; the fenced plots around the project stood empty and no
-# neighbouring building stood anywhere): a simple house massing per neighbour plot (``neighbour_houses``): a box of a
-# typical house footprint, 1 or 2 storeys, a gabled or flat roof, set back ``front_m`` from the plot's front (the fence
-# edge with the gate, towards the road), in neutral plaster and roof tiles with dark window and door panes. Context,
-# not design: every house is inferred and labelled (site record, ``assumed``, manifest ``site_part``
-# ``neighbour_house``), hidden from shadow, diffuse and volume rays like the horizon context (``CONTEXT_HIDDEN_RAYS``:
-# it never darkens or tints our building; the camera, the panes and the reflections see it), an obstacle of the
-# exterior cameras (``exterior.build_model``, label ``neighbour``: no camera stands in or behind one) and never on our
-# plot (``keep_out``) or on a tree (``avoid``). Built with ``site: full`` and the ``sky`` lever (the context lever:
-# backdrop, haze, horizon trees); ``NEIGHBOUR_HOUSES["on"]`` or ``WENART_NEIGHBOUR_HOUSES=off`` switch them off.
-# Deterministic: the n-th plot takes the n-th entry of ``pattern``, ``colours`` and ``roofs``. Sizes are designer values
-# of a typical detached house (8-12 m wide, 7-10 m deep, 2.9 m a storey, a 35 degree roof).
+# neighbouring building stood anywhere): a house per neighbour plot (``neighbour_houses``), set back ``front_m`` from the
+# plot's front (the fence edge with the gate, towards the road). Context, not design: every house is inferred and
+# labelled (site record, ``assumed``, manifest ``site_part`` ``neighbour_house``), hidden from the haze's volume scatter only
+# (``hidden_rays``; looks round L6: a house casts its shadows and takes diffuse light like any building, so its reveals, sills
+# and canopies read; the planner's sun record already counts it as a shadow caster: ``exterior.SHADOW_SKIP`` has no
+# ``neighbour``; the far horizon trees keep ``CONTEXT_HIDDEN_RAYS``), an obstacle of the exterior cameras (``exterior.build_model``, label ``neighbour``: no
+# camera stands in or behind one) and never on our plot (``keep_out``) or on a tree (``avoid``). Built with
+# ``site: full`` and the ``sky`` lever (the context lever: backdrop, haze, horizon trees); ``NEIGHBOUR_HOUSES["on"]`` or
+# ``WENART_NEIGHBOUR_HOUSES=off`` switch them off. Deterministic: the n-th plot takes the n-th entry of the cycles below.
+#
+# Looks round L6 (14 Dec 2026, user: "Terrible renders continues you need to fix them"; the real13 and real19 renders of
+# 20261214-052813-full: the neighbours were grey boxes with black rectangles painted on): the houses are built like houses.
+# What. Three typical types (``types``: a detached house, a two-storey block, an apartment block), each with its own size
+# range, roof, window size and rhythm. The type follows the storeys, the storeys follow OUR building (``own_storeys``): a street
+# of a four-storey block has neighbours of 2 to 5 storeys (``storey_range``: half of ours rounded up to one more, at most
+# ``storeys_max``; a street of one or two storeys keeps 1 to 2), 3 storeys and more are an apartment block, 2 storeys
+# a block or a detached house, 1 a detached house; where the plot is too small for the type the next smaller one is built and
+# the reason says so. Every opening is a real opening (``neighbour_house_openings``): the wall is cut (``_wall_panels``), the
+# reveal is ``reveal_m`` deep, a frame of four bars (and a mullion over ``mullion_over_m``) stands in it with glass in the
+# frame and a dark back behind, a sill below and a lintel above; the door has a frame, a leaf set back, a canopy and a step; a
+# plinth runs round the foot. A gable roof has eaves, a fascia board, a ridge cap and (a detached house) a chimney, a flat
+# roof a parapet with a coping (an apartment block a stair head). The cladding is plaster (``render``) or, in a temperate
+# climate, a brick; the colour comes from the style family's palette (``palettes``, the first colour is the family's facade
+# scheme colour) one house after the other; the roof is a tile or a sheet by climate and family (``roofs``, ``family_roofs``).
+# The detailed parts (``neighbour_house_parts``) are what the render builds; the planner's model uses the plain massing
+# (``neighbour_house_shell``) so its ray casts stay cheap. Every house records its ``type`` and why (``type_reason``), and
+# is ``inferred``. Sizes are designer values of typical houses. ``NEIGHBOUR_HOUSES`` is a copy of the ``neighbour_houses:``
+# block of wenart/defaults.yaml (Blender's Python has no PyYAML; tests/test_looksL6_neighbours_20261214.py pins the two).
 NEIGHBOUR_HOUSES = {
-    "on": True, "front_m": 5.0, "side_m": 3.0, "rear_m": 4.0, "width_m": (8.0, 12.0), "depth_m": (7.0, 10.0),
-    "width_share": 0.5, "depth_share": 0.4, "shrink": (1.0, 0.85, 0.0), "storey_m": 2.9, "plinth_m": 0.3,
-    "sink_m": 0.3, "pitch_deg": 35.0, "eave_m": 0.4, "roof_t_m": 0.2, "parapet_m": 0.4, "parapet_w_m": 0.25,
-    "clear_m": 2.0, "tree_clear_m": 0.5,
-    "pattern": (("gable", 2), ("gable", 1), ("flat", 2), ("gable", 2), ("gable", 1), ("flat", 1), ("gable", 2),
-                ("flat", 2)),
-    "colours": ("off white", "light grey", "greige"), "roofs": ("clay_tiles", "concrete_tiles"),
-    "facade": "render", "flat_roof": "concrete_exposed", "window": "aluminium_anthracite",
-    "window_m": (1.2, 1.4), "window_pitch_m": 3.2, "sill_m": 0.9, "door_m": (1.0, 2.1), "pane_out_m": 0.03,
+    "on": True, "front_m": 5.0, "side_m": 3.0, "rear_m": 4.0, "width_share": 0.5, "depth_share": 0.4,
+    "shrink": [1.0, 0.85, 0.0], "storey_m": 2.9, "plinth_m": 0.3, "sink_m": 0.3, "eave_m": 0.4, "roof_t_m": 0.2,
+    "parapet_w_m": 0.25, "clear_m": 2.0, "tree_clear_m": 0.5, "hidden_rays": ["visible_volume_scatter"],
+    "storeys_max": 6, "storey_stride": 5, "storey_offset": 2,
+    "types": {
+        "detached": {"label": "detached house", "storeys": [1, 2], "width_m": [8.0, 12.0], "depth_m": [7.0, 10.0],
+                     "roofs": ["gable", "gable", "flat"], "pitch_deg": 35.0, "parapet_m": 0.4,
+                     "window_m": [1.2, 1.4], "window_pitch_m": 3.2, "sill_m": 0.9, "chimney": True,
+                     "stair_head": False},
+        "block_two": {"label": "two-storey block", "storeys": [2, 2], "width_m": [12.0, 18.0], "depth_m": [9.0, 12.0],
+                      "roofs": ["gable", "flat"], "pitch_deg": 22.0, "parapet_m": 0.5,
+                      "window_m": [1.2, 1.4], "window_pitch_m": 3.0, "sill_m": 0.9, "chimney": False,
+                      "stair_head": False},
+        "apartment": {"label": "apartment block", "storeys": [3, 6], "width_m": [14.0, 24.0], "depth_m": [11.0, 15.0],
+                      "roofs": ["flat"], "pitch_deg": 0.0, "parapet_m": 0.6,
+                      "window_m": [1.5, 1.5], "window_pitch_m": 3.0, "sill_m": 0.9, "chimney": False,
+                      "stair_head": True},
+    },
+    "facades": {"temperate": ["render", "render", "render", "brick_white", "brick_grey"], "mediterranean": ["render"]},
+    "palettes": {
+        "default": ["off white", "greige", "light grey", "ivory", "white"],
+        "modern": ["off white", "greige", "light grey", "ivory", "white"],
+        "modern minimal": ["white", "off white", "light grey", "greige"],
+        "minimal": ["white", "off white", "light grey", "greige"],
+        "scandinavian": ["white", "off white", "greige", "light grey"],
+        "japandi": ["off white", "greige", "ivory", "light grey"],
+        "industrial": ["light grey", "grey", "greige", "off white", "taupe"],
+        "mediterranean": ["cream", "ivory", "sand", "off white", "beige"],
+        "classic": ["ivory", "cream", "off white", "greige", "beige"],
+        "rustic": ["cream", "beige", "sand", "off white", "greige"],
+    },
+    "roofs": {"temperate": ["clay_tiles", "concrete_tiles", "slate"], "mediterranean": ["clay_tiles"]},
+    "family_roofs": {"modern": ["concrete_tiles", "standing_seam", "slate"],
+                     "modern minimal": ["standing_seam", "concrete_tiles", "slate"],
+                     "minimal": ["standing_seam", "concrete_tiles", "slate"],
+                     "scandinavian": ["slate", "standing_seam", "concrete_tiles"],
+                     "japandi": ["slate", "concrete_tiles"], "industrial": ["standing_seam", "concrete_tiles"],
+                     "classic": ["clay_tiles", "slate"], "rustic": ["clay_tiles"], "mediterranean": ["clay_tiles"]},
+    "flat_roof": "concrete_exposed",
+    "windows": {"default": "aluminium_anthracite", "classic": "pvc_white", "rustic": "pvc_white",
+                "mediterranean": "pvc_white", "scandinavian": "pvc_white"},
+    "doors": ["wood_oak_natural", "aluminium_anthracite", "wood_oak_smoked"],
+    "trim": {"material": "render", "colour": "white"}, "plinth": "concrete_exposed", "chimney": "brick_red",
+    "window_back": {"material": "lacquer_dark", "colour": None},
+    "reveal_m": 0.2, "frame_w_m": 0.06, "frame_d_m": 0.07, "mullion_over_m": 1.1,
+    "sill_proud_m": 0.07, "sill_t_m": 0.05, "sill_ears_m": 0.06, "lintel_h_m": 0.12, "lintel_ears_m": 0.08,
+    "lintel_proud_m": 0.025, "plinth_proud_m": 0.03, "plinth_inset_m": 0.01, "door_m": [1.0, 2.1], "door_set_m": 0.12,
+    "door_gap_m": 0.3, "canopy_m": [1.8, 0.9, 0.08], "canopy_gap_m": 0.25, "step_m": [1.6, 0.9],
+    "fascia_h_m": 0.18, "fascia_t_m": 0.03, "ridge_cap_m": [0.3, 0.1], "coping_proud_m": 0.04, "coping_t_m": 0.05,
+    "chimney_m": [0.55, 0.55, 0.9], "chimney_cap_m": [0.7, 0.06], "stair_head_m": [3.0, 3.2, 2.6], "gable_t_m": 0.25,
+    # designer numbers of the builder, named (review 1 of round L6)
+    "wall_margin_m": 1.0, "head_gap_m": 0.1, "chimney_edge_m": 1.6, "chimney_foot_m": 0.4, "stair_head_s_share": 0.2,
+    "stair_head_t_share": 0.55, "door_frame_extra_m": 0.01, "door_leaf_t_m": 0.05, "mullion_share": 0.4,
+    "sill_back_m": 0.02, "sill_lap_m": 0.005, "ridge_cap_sink_m": 0.02, "flat_roof_t_m": 0.02,
+    "type_order": {"apartment": ["apartment", "block_two", "detached"], "block_two": ["block_two", "detached"],
+                   "detached": ["detached"]},          # a type that does not fit its plot falls back down this list
 }
 NEIGHBOUR_HOUSES_ENV = "WENART_NEIGHBOUR_HOUSES"
 NEIGHBOUR_HOUSE_PART = "neighbour_house"
 NEIGHBOUR_HOUSES_NAME = "neighbour_houses"
+NEIGHBOUR_TYPE_ORDER = NEIGHBOUR_HOUSES["type_order"]
 
 
 def neighbour_houses_on(on: Optional[bool] = None) -> bool:
@@ -4829,16 +4894,102 @@ def _front_edge(nb: dict, keep_out: Sequence) -> int:
     return max(range(n), key=lambda i: ours.distance(Point(mids[i])))
 
 
+def own_storeys_of(levels: Sequence[dict], default_z: float = 0.0, cfg: Optional[dict] = None) -> int:
+    """The storeys of OUR building over the ground (pure; looks round L6): its height over ``default_z`` (the top of its
+    highest level, no roof allowance) over ``storey_m``, rounded, at least 1."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    return max(1, int(round(building_height(levels, default_z, roof_allowance=0.0) / float(c["storey_m"]))))
+
+
+def storey_range(own: Optional[int], cfg: Optional[dict] = None) -> tuple[int, int]:
+    """``(lowest, highest)`` storeys of the neighbouring houses of a street whose own building has ``own`` storeys (pure;
+    looks round L6): from half of ours rounded up to one more, at most ``storeys_max``: 4 storeys give 2 to 5, 3 give 2 to
+    4, 5 and more give 3 to 6; a street of one or two storeys (or none known) keeps 1 to 2."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    if own is None or int(own) < 3:
+        return 1, 2
+    own = int(own)
+    return max(1, -(-own // 2)), min(int(c["storeys_max"]), own + 1)
+
+
+def neighbour_type_for(storeys: int, k: int, own: Optional[int]) -> str:
+    """The house type that stands on the ``k``-th plot with ``storeys`` storeys (pure; looks round L6): 3 and more an
+    apartment block; 2 a two-storey block on every other plot of a street whose own building has 3 storeys or more, else a
+    detached house; 1 a detached house."""
+    if storeys >= 3:
+        return "apartment"
+    if storeys == 2 and own is not None and int(own) >= 3 and k % 2 == 0:
+        return "block_two"
+    return "detached"
+
+
+def neighbour_house_openings(house: dict, cfg: Optional[dict] = None) -> list[dict]:
+    """The openings of a neighbouring house (pure; looks round L6): ``[{"wall", "storey", "kind" (window | door), "a0",
+    "a1", "z0", "z1"}]`` with ``wall`` 0 the front, 1 the right, 2 the back, 3 the left wall (counter-clockwise, each seen
+    from outside; ``a`` the distance along the wall from its start, ``z`` absolute). ``window_pitch_m`` windows a wall per
+    storey, the door in the middle of the front's ground floor (the windows that would crowd it are left out)."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    tc = c["types"][house.get("type") or "detached"]
+    w, d = float(house["width_m"]), float(house["depth_m"])
+    ground = float(house["ground_z"])
+    ww, wh = (float(v) for v in tc["window_m"])
+    dw, dh = (float(v) for v in c["door_m"])
+    storey, floor0 = float(c["storey_m"]), ground + float(c["plinth_m"])
+    out: list = []
+    for wall, length in enumerate((w, d, w, d)):
+        count = max(1, int((length - float(c["wall_margin_m"])) // float(tc["window_pitch_m"])))
+        for st in range(int(house["storeys"])):
+            floor = floor0 + st * storey
+            for j in range(count):
+                a = length * (j + 0.5) / count
+                if wall == 0 and st == 0 and abs(a - length / 2.0) < dw / 2.0 + ww / 2.0 + float(c["door_gap_m"]):
+                    continue
+                z0 = floor + float(tc["sill_m"])
+                if z0 + wh + float(c["lintel_h_m"]) > floor + storey - float(c["head_gap_m"]):
+                    continue
+                out.append({"wall": wall, "storey": st, "kind": "window", "a0": round(a - ww / 2.0, 4),
+                            "a1": round(a + ww / 2.0, 4), "z0": round(z0, 4), "z1": round(z0 + wh, 4)})
+    out.append({"wall": 0, "storey": 0, "kind": "door", "a0": round(w / 2.0 - dw / 2.0, 4),
+                "a1": round(w / 2.0 + dw / 2.0, 4), "z0": round(floor0, 4), "z1": round(floor0 + dh, 4)})
+    return out
+
+
+def _house_top(roof: str, eave: float, d: float, tc: dict, c: dict, chimney: bool) -> float:
+    """The highest point of a neighbouring house (pure): a gable roof's ridge cap (a detached house's chimney with its
+    cap), a flat roof's coping (an apartment block's stair head with its coping)."""
+    if roof == "gable":
+        pitch = float(tc["pitch_deg"])
+        tv = float(c["roof_t_m"]) / math.cos(math.radians(pitch))
+        ridge = eave + d / 2.0 * math.tan(math.radians(pitch)) + tv
+        if chimney:
+            return ridge + float(c["chimney_m"][2]) + float(c["chimney_cap_m"][1])
+        return ridge + float(c["ridge_cap_m"][1])
+    top = eave + float(tc["parapet_m"]) + float(c["coping_t_m"])
+    if tc.get("stair_head"):
+        top = max(top, eave + float(c["stair_head_m"][2]) + float(c["coping_t_m"]))
+    return top
+
+
+def _with_article(label: str) -> str:
+    """``label`` with its indefinite article (pure): "an apartment block", "a detached house"."""
+    return ("an " if str(label)[:1].lower() in "aeiou" else "a ") + str(label)
+
+
 def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequence = (), avoid: Sequence = (),
-                     cfg: Optional[dict] = None, view_free: Sequence = ()) -> dict:
-    """The house massing on each neighbour plot (pure; the comment above ``NEIGHBOUR_HOUSES``): ``{"houses": [{"id",
-    "plot", "footprint" (4 corners, counter-clockwise), "front" [a, b], "facing" (unit, out of the front), "width_m",
-    "depth_m", "storeys", "roof" (gable | flat), "pitch_deg", "setback_m", "base_z", "ground_z", "eave_z", "top_z",
-    "axes" {"u", "n", "origin"}, "facade", "roof_look", "window", "inferred", "source", "context", "hidden_rays",
-    "reason"}], "skipped": [{"plot", "reason"}], "reason"}``. ``keep_out``: polygons no house comes within ``clear_m`` of
-    (our plot, the building, the copies); ``avoid``: polygons a house never covers (the trees' crowns);
-    ``view_free`` (13 Dec 2026, looks round L3: ``view_corridor``): polygons a house never covers, the strip the exterior
-    views look through (a house is moved along its plot's front or left out, with the reason)."""
+                     cfg: Optional[dict] = None, view_free: Sequence = (), own_storeys: Optional[int] = None,
+                     climate: str = "temperate", family: Optional[str] = None) -> dict:
+    """The house on each neighbour plot (pure; the comment above ``NEIGHBOUR_HOUSES``): ``{"houses": [{"id", "plot",
+    "type" (detached | block_two | apartment), "type_reason", "footprint" (4 corners, counter-clockwise), "front" [a, b],
+    "facing" (unit, out of the front), "width_m", "depth_m", "storeys", "roof" (gable | flat), "pitch_deg", "setback_m",
+    "base_z", "ground_z", "eave_z", "top_z", "axes" {"u", "n", "origin"}, "facade", "roof_look", "window", "window_back", "glass", "trim",
+    "plinth", "door", "chimney_look", "chimney" ({"s", "t"} or None), "stair_head" ({"s", "t"} or None), "inferred",
+    "source", "context", "hidden_rays", "reason"}], "skipped": [{"plot", "reason"}], "own_storeys", "storey_range",
+    "reason"}``. ``keep_out``: polygons no house comes within ``clear_m`` of (our plot, the building, the copies);
+    ``avoid``: polygons a house never covers (the trees' crowns); ``view_free`` (13 Dec 2026, looks round L3:
+    ``view_corridor``): polygons a house never covers, the strip the exterior views look through (a house is moved along
+    its plot's front or left out, with the reason). ``own_storeys`` (looks round L6): our building's storeys (the type and
+    the storeys of the neighbours follow it, ``storey_range``); ``climate`` and ``family`` choose the cladding, the roof and
+    the colours."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
@@ -4849,8 +5000,13 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     blocks_u = unary_union(blocks).buffer(float(c["tree_clear_m"])) if blocks else None
     free = [Polygon(p) for p in view_free if len(p or []) >= 3]
     free_u = unary_union(free) if free else None
+    lo, hi = storey_range(own_storeys, c)
+    span = hi - lo + 1
+    fam = str(family or "").strip().lower()
+    palette = c["palettes"].get(fam) or c["palettes"]["default"]
+    clim = climate if climate in c["roofs"] else "temperate"
+    tile_set = c["roofs"]["mediterranean"] if clim == "mediterranean" else (c["family_roofs"].get(fam) or c["roofs"][clim])
     houses, skipped = [], []
-    tan_p = math.tan(math.radians(float(c["pitch_deg"])))
     for k, nb in enumerate(neighbours):
         ring = [tuple(map(float, p[:2])) for p in nb.get("polygon") or []]
         if len(ring) < 3:
@@ -4871,96 +5027,143 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
         depth = max(t for _s, t in st)
         cen = plot.centroid
         s_mid = ((cen.x - a[0]) * u[0] + (cen.y - a[1]) * u[1])
-        w0 = min(max(float(c["width_share"]) * ln, c["width_m"][0]), c["width_m"][1])
-        d0 = min(max(float(c["depth_share"]) * depth, c["depth_m"][0]), c["depth_m"][1])
         t0 = float(c["front_m"])
 
         def world(s, t):
             return (a[0] + u[0] * s + n[0] * t, a[1] + u[1] * s + n[1] * t)
 
-        found = None
-        why = "the plot is too small for a house with its garden"
-        for f in c["shrink"]:
-            w = max(c["width_m"][0], w0 * f) if f > 0 else c["width_m"][0]
-            d = max(c["depth_m"][0], d0 * f) if f > 0 else c["depth_m"][0]
-            for sc in (s_mid, ln / 2.0):
-                rect = [world(sc - w / 2, t0), world(sc + w / 2, t0), world(sc + w / 2, t0 + d), world(sc - w / 2, t0 + d)]
-                lot = Polygon([world(sc - w / 2 - c["side_m"], t0), world(sc + w / 2 + c["side_m"], t0),
-                               world(sc + w / 2 + c["side_m"], t0 + d + c["rear_m"]),
-                               world(sc - w / 2 - c["side_m"], t0 + d + c["rear_m"])])
-                if not plot.buffer(1e-6).contains(lot):
-                    continue
-                foot = Polygon(rect)
-                if ours_u is not None and ours_u.intersects(foot):
-                    why = "it would come within the clearance of our plot"
-                    continue
-                if blocks_u is not None and blocks_u.intersects(foot):
-                    why = "a tree stands where the house would go"
-                    continue
-                if free_u is not None and free_u.intersects(foot):
-                    why = "it would stand in the strip in front of the main facade that the exterior views look through"
-                    continue
-                found = (rect, w, d, sc)
-                break
+        want_storeys = lo + (k * int(c["storey_stride"]) + int(c["storey_offset"])) % span
+        want = neighbour_type_for(want_storeys, k, own_storeys)
+        found, typ = None, want
+        whys: dict = {}
+        for typ in c["type_order"][want]:
+            whys[typ] = "the plot is too small for a house with its garden"
+            tc = c["types"][typ]
+            w0 = min(max(float(c["width_share"]) * ln, tc["width_m"][0]), tc["width_m"][1])
+            d0 = min(max(float(c["depth_share"]) * depth, tc["depth_m"][0]), tc["depth_m"][1])
+            for f in c["shrink"]:
+                w = max(tc["width_m"][0], w0 * f) if f > 0 else tc["width_m"][0]
+                d = max(tc["depth_m"][0], d0 * f) if f > 0 else tc["depth_m"][0]
+                for sc in (s_mid, ln / 2.0):
+                    rect = [world(sc - w / 2, t0), world(sc + w / 2, t0), world(sc + w / 2, t0 + d),
+                            world(sc - w / 2, t0 + d)]
+                    lot = Polygon([world(sc - w / 2 - c["side_m"], t0), world(sc + w / 2 + c["side_m"], t0),
+                                   world(sc + w / 2 + c["side_m"], t0 + d + c["rear_m"]),
+                                   world(sc - w / 2 - c["side_m"], t0 + d + c["rear_m"])])
+                    if not plot.buffer(1e-6).contains(lot):
+                        continue
+                    foot = Polygon(rect)
+                    if ours_u is not None and ours_u.intersects(foot):
+                        whys[typ] = "it would come within the clearance of our plot"
+                        continue
+                    if blocks_u is not None and blocks_u.intersects(foot):
+                        whys[typ] = "a tree stands where the house would go"
+                        continue
+                    if free_u is not None and free_u.intersects(foot):
+                        whys[typ] = ("it would stand in the strip in front of the main facade that the exterior views "
+                                     "look through")
+                        continue
+                    found = (rect, w, d, sc)
+                    break
+                if found:
+                    break
             if found:
                 break
         if found is None:
-            skipped.append({"plot": nb.get("id"), "reason": why})
+            skipped.append({"plot": nb.get("id"), "reason": whys[typ]})
             continue
         rect, w, d, sc = found
-        roof, storeys = c["pattern"][k % len(c["pattern"])]
+        tc = c["types"][typ]
+        storeys = min(max(int(want_storeys), int(tc["storeys"][0])), int(tc["storeys"][1]))
+        roof = tc["roofs"][k % len(tc["roofs"])]
         zs = [ground_z(terrain, x, y) for x, y in rect]
         ground_top = max(zs)
         base = min(zs) - float(c["sink_m"])
         eave = ground_top + float(c["plinth_m"]) + int(storeys) * float(c["storey_m"])
-        roof_tv = float(c["roof_t_m"]) / math.cos(math.radians(float(c["pitch_deg"])))
-        top = eave + d / 2.0 * tan_p + roof_tv if roof == "gable" else eave + float(c["parapet_m"])
-        colour = c["colours"][k % len(c["colours"])]
-        roof_slug = c["roofs"][k % len(c["roofs"])] if roof == "gable" else c["flat_roof"]
+        chimney = bool(tc.get("chimney")) and roof == "gable"
+        top = _house_top(roof, eave, d, tc, c, chimney)
+        colour = palette[k % len(palette)]
+        facade_mat = "render" if typ != "detached" else c["facades"][clim][k % len(c["facades"][clim])]
+        facade = {"material": facade_mat, "colour": colour if facade_mat == "render" else None}
+        roof_slug = tile_set[k % len(tile_set)] if roof == "gable" else c["flat_roof"]
+        window_slug = c["windows"].get(fam) or c["windows"]["default"]
         foot = geom2d.ccw(rect)
+        side = 1.0 if k % 2 == 0 else -1.0
+        if own_storeys is None:
+            storeys_why = "our building's height is not known: 1 to 2 storeys"
+        else:
+            storeys_why = f"our building has {int(own_storeys)} storeys: its neighbours have {lo} to {hi}"
+        want_label = c["types"][want]["label"]
+        if typ == want:
+            type_reason = (f"{storeys} storeys (street range {lo}-{hi}; {storeys_why}), the plot's {w:.1f} x {d:.1f} m "
+                           f"footprint")
+        else:
+            most = int(storeys) == int(tc["storeys"][1]) and int(want_storeys) > int(storeys)
+            type_reason = (f"wanted {int(want_storeys)} storeys (street range {lo}-{hi}; {storeys_why}); "
+                           f"{_with_article(want_label)} does not fit this plot ({whys[want]}): "
+                           f"{_with_article(tc['label'])} of {storeys} storeys{' (its most)' if most else ''} is built, "
+                           f"the plot's {w:.1f} x {d:.1f} m footprint")
         houses.append({
-            "id": f"{nb.get('id')}_house", "plot": nb.get("id"), "footprint": [[round(x, 4), round(y, 4)] for x, y in foot],
+            "id": f"{nb.get('id')}_house", "plot": nb.get("id"), "type": typ, "type_reason": type_reason,
+            "footprint": [[round(x, 4), round(y, 4)] for x, y in foot],
             "front": [list(a), list(b)], "facing": [round(-n[0], 6), round(-n[1], 6)],
             "width_m": round(w, 3), "depth_m": round(d, 3), "storeys": int(storeys), "roof": roof,
-            "pitch_deg": float(c["pitch_deg"]) if roof == "gable" else None, "setback_m": t0,
+            "pitch_deg": float(tc["pitch_deg"]) if roof == "gable" else None, "setback_m": t0,
             "base_z": round(base, 4), "ground_z": round(ground_top, 4), "eave_z": round(eave, 4), "top_z": round(top, 4),
             "axes": {"u": [round(u[0], 9), round(u[1], 9)], "n": [round(n[0], 9), round(n[1], 9)],
                      "origin": [round(v, 6) for v in world(sc, t0)]},
-            "facade": {"material": c["facade"], "colour": colour},
-            "roof_look": {"material": roof_slug, "colour": None}, "window": {"material": c["window"], "colour": None},
-            "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(CONTEXT_HIDDEN_RAYS),
-            "reason": (f"a neighbouring house on {nb.get('id')}: a {int(storeys)}-storey massing with a {roof} roof, "
-                       f"{w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with the gate, towards "
-                       f"the road), {c['facade']} in {colour} and {roof_slug} (no neighbours drawn; site context, "
-                       f"hidden from shadow and diffuse light; inferred)")})
+            "facade": facade, "roof_look": {"material": roof_slug, "colour": None},
+            "window": {"material": window_slug, "colour": None}, "window_back": dict(c["window_back"]), "glass": {"material": "glass", "colour": None},
+            "trim": dict(c["trim"]), "plinth": {"material": c["plinth"], "colour": None},
+            "door": {"material": c["doors"][k % len(c["doors"])], "colour": None},
+            "chimney_look": {"material": c["chimney"], "colour": None},
+            "chimney": {"s": round(side * (w / 2.0 - float(c["chimney_edge_m"])), 3), "t": round(d / 2.0, 3)} if chimney else None,
+            "stair_head": {"s": round(-side * w * float(c["stair_head_s_share"]), 3),
+                           "t": round(d * float(c["stair_head_t_share"]), 3)} if tc.get("stair_head") else None,
+            "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(c["hidden_rays"]),
+            "reason": (f"a neighbouring house on {nb.get('id')}: a {int(storeys)}-storey {tc['label']} ({type_reason}) "
+                       f"with a {roof} roof, {w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with "
+                       f"the gate, towards the road), {facade_mat} in {colour} and {roof_slug}, windows with reveals, "
+                       f"frames, sills and lintels, a door with a frame and a canopy, a plinth (no neighbours drawn; "
+                       f"site context, hidden from the haze volume only; inferred)")})
     reason = (f"{len(houses)} neighbouring house(s) on the {len(neighbours)} fenced neighbour plot(s), "
               f"{len(skipped)} plot(s) left empty (no neighbours drawn; site context; inferred)")
-    return {"houses": houses, "skipped": skipped, "reason": reason}
+    return {"houses": houses, "skipped": skipped, "own_storeys": own_storeys, "storey_range": [lo, hi], "reason": reason}
 
 
-def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list, list, list[str]]:
-    """``(verts, faces, slots)`` of one neighbouring house (pure; ``neighbour_houses``): the walls (a box, with the two
-    gable triangles for a ``gable`` roof), the roof (two slabs over the eaves with ``eave_m`` overhang, or a flat roof
-    face and a parapet), and thin dark panes ``pane_out_m`` proud of every wall: ``window_m`` windows every
-    ``window_pitch_m`` per storey, a ``door_m`` door in the middle of the front's ground floor. ``slots`` per face:
-    ``facade``, ``roof``, ``flat_roof`` or ``window``."""
-    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+def _house_frame(house: dict):
+    """``(world, w, d, base, eave, ground)`` of a neighbouring house: ``world(s, t)`` maps its (along the front, into the
+    plot) plan coordinates to the plan."""
     u, n = house["axes"]["u"], house["axes"]["n"]
     o = house["axes"]["origin"]                       # the middle of the front wall at ground level, plan only
-    w, d = float(house["width_m"]), float(house["depth_m"])
-    base, eave, ground = float(house["base_z"]), float(house["eave_z"]), float(house["ground_z"])
-    parts: list = []
 
     def world(s, t):
         return (o[0] + u[0] * s + n[0] * t, o[1] + u[1] * s + n[1] * t)
+
+    return (world, float(house["width_m"]), float(house["depth_m"]), float(house["base_z"]), float(house["eave_z"]),
+            float(house["ground_z"]))
+
+
+def neighbour_house_shell(house: dict, cfg: Optional[dict] = None) -> tuple[list, list, list[str]]:
+    """``(verts, faces, slots)`` of one neighbouring house's plain massing (pure; the planner's model, looks round L6): the
+    body (a box, with the two gable triangles for a ``gable`` roof), the roof (two slabs over the eaves with ``eave_m``
+    overhang, or a flat roof face and a parapet). No openings and no details; the same outline, eaves and height as
+    ``neighbour_house_parts`` (the ray casts of the exterior views stay cheap). ``slots`` per face: ``facade``, ``roof`` or
+    ``flat_roof``."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    tc = c["types"][house.get("type") or "detached"]
+    world, w, d, base, eave, _ground = _house_frame(house)
+    u, n, o = house["axes"]["u"], house["axes"]["n"], house["axes"]["origin"]
+    parts: list = []
 
     def add(vf, slot):
         parts.append((vf[0], vf[1], slot))
 
     rect = [world(-w / 2, 0.0), world(w / 2, 0.0), world(w / 2, d), world(-w / 2, d)]
     if house["roof"] == "gable":
-        tan_p = math.tan(math.radians(float(house.get("pitch_deg") or c["pitch_deg"])))
-        tv = float(c["roof_t_m"]) / math.cos(math.radians(float(house.get("pitch_deg") or c["pitch_deg"])))
+        pitch = float(house.get("pitch_deg") or tc["pitch_deg"])
+        tan_p = math.tan(math.radians(pitch))
+        tv = float(c["roof_t_m"]) / math.cos(math.radians(pitch))
         ridge = eave + d / 2.0 * tan_p
         # the walls with their gables: the pentagon in the (t, z) plane, pushed along the front (``along`` = n)
         add(geom2d.extrude_profile([(0.0, base), (d, base), (d, eave), (d / 2.0, ridge), (0.0, eave)], o, n, w),
@@ -4971,38 +5174,216 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
             add(geom2d.extrude_profile(prof, o, n, w + 2.0 * e), "roof")
     else:
         add(geom2d.prism(rect, base, eave), "facade")
-        pw, ph = float(c["parapet_w_m"]), float(c["parapet_m"])
+        pw, ph = float(c["parapet_w_m"]), float(tc["parapet_m"])
         add(geom2d.prism([world(-w / 2 + pw, pw), world(w / 2 - pw, pw), world(w / 2 - pw, d - pw),
-                          world(-w / 2 + pw, d - pw)], eave, eave + 0.02), "flat_roof")
+                          world(-w / 2 + pw, d - pw)], eave, eave + float(c["flat_roof_t_m"])), "flat_roof")
         for strip in ([(-w / 2, 0.0), (w / 2, 0.0), (w / 2, pw), (-w / 2, pw)],
                       [(-w / 2, d - pw), (w / 2, d - pw), (w / 2, d), (-w / 2, d)],
                       [(-w / 2, pw), (-w / 2 + pw, pw), (-w / 2 + pw, d - pw), (-w / 2, d - pw)],
                       [(w / 2 - pw, pw), (w / 2, pw), (w / 2, d - pw), (w / 2 - pw, d - pw)]):
             add(geom2d.prism([world(s, t) for s, t in strip], eave, eave + ph), "facade")
-    # the panes: per wall (its start and end in (s, t), its outward normal in (s, t)), per storey
-    ww, wh = (float(v) for v in c["window_m"])
-    dw, dh = (float(v) for v in c["door_m"])
-    out = float(c["pane_out_m"])
-    walls = (((-w / 2, 0.0), (w / 2, 0.0), (0.0, -1.0), True), ((w / 2, d), (-w / 2, d), (0.0, 1.0), False),
-             ((w / 2, 0.0), (w / 2, d), (1.0, 0.0), False), ((-w / 2, d), (-w / 2, 0.0), (-1.0, 0.0), False))
-    for (s0, t0), (s1, t1), (ms, mt), front in walls:
-        length = math.hypot(s1 - s0, t1 - t0)
-        es, et = (s1 - s0) / length, (t1 - t0) / length
-        count = max(1, int((length - 1.0) // float(c["window_pitch_m"])))
-        for storey in range(int(house["storeys"])):
-            floor = ground + float(c["plinth_m"]) + storey * float(c["storey_m"])
-            door_at = count // 2 if front and storey == 0 else None
-            for j in range(count):
-                cs = s0 + es * length * (j + 0.5) / count
-                ct = t0 + et * length * (j + 0.5) / count
-                half, z0, z1 = (dw / 2.0, floor, floor + dh) if j == door_at else \
-                    (ww / 2.0, floor + float(c["sill_m"]), floor + float(c["sill_m"]) + wh)
-                if z1 > eave - 0.15:
-                    continue
-                pane = [(cs - es * half, ct - et * half), (cs + es * half, ct + et * half),
-                        (cs + es * half + ms * out, ct + et * half + mt * out),
-                        (cs - es * half + ms * out, ct - et * half + mt * out)]
-                add(geom2d.prism([world(s, t) for s, t in pane], z0, z1), "window")
+        if house.get("stair_head"):
+            sh = house["stair_head"]
+            sw, sd, shh = (float(v) for v in c["stair_head_m"])
+            add(geom2d.prism([world(sh["s"] - sw / 2, sh["t"] - sd / 2), world(sh["s"] + sw / 2, sh["t"] - sd / 2),
+                              world(sh["s"] + sw / 2, sh["t"] + sd / 2), world(sh["s"] - sw / 2, sh["t"] + sd / 2)],
+                             eave, eave + shh), "facade")
+    verts, faces, slots = [], [], []
+    for v, f, slot in parts:
+        k = len(verts)
+        verts.extend(v)
+        faces.extend([[k + i for i in face] for face in f])
+        slots.extend([slot] * len(f))
+    return verts, faces, slots
+
+
+def _normal_of(pts: Sequence[Sequence[float]]) -> tuple[float, float, float]:
+    """The (Newell) normal of a planar polygon of 3D points (pure; not normalised)."""
+    nx = ny = nz = 0.0
+    for i in range(len(pts)):
+        x0, y0, z0 = pts[i]
+        x1, y1, z1 = pts[(i + 1) % len(pts)]
+        nx += (y0 - y1) * (z0 + z1)
+        ny += (z0 - z1) * (x0 + x1)
+        nz += (x0 - x1) * (y0 + y1)
+    return nx, ny, nz
+
+
+def _facing(pts: Sequence[Sequence[float]], hint: Sequence[float]) -> list:
+    """The polygon ``pts`` wound so its normal points along ``hint`` (pure)."""
+    nx, ny, nz = _normal_of(pts)
+    return list(pts) if nx * hint[0] + ny * hint[1] + nz * hint[2] >= 0.0 else list(reversed(pts))
+
+
+def _wall_panels(length: float, z0: float, z1: float, holes: Sequence[tuple]) -> list[tuple]:
+    """``[(a0, a1, za, zb)]`` rectangles that tile the wall ``[0, length] x [z0, z1]`` minus the ``holes`` ``(a0, a1, za, zb)``
+    (pure; looks round L6): the wall is cut at every hole's heights; in each band the intervals between the holes that span
+    it are walls."""
+    zs = sorted({z0, z1, *[min(max(h[2], z0), z1) for h in holes], *[min(max(h[3], z0), z1) for h in holes]})
+    out: list = []
+    for za, zb in zip(zs, zs[1:]):
+        if zb - za < 1e-6:
+            continue
+        spans = sorted((max(0.0, h[0]), min(length, h[1])) for h in holes if h[2] <= za + 1e-6 and h[3] >= zb - 1e-6)
+        at = 0.0
+        for s0, s1 in spans:
+            if s0 > at + 1e-6:
+                out.append((at, s0, za, zb))
+            at = max(at, s1)
+        if length > at + 1e-6:
+            out.append((at, length, za, zb))
+    return out
+
+
+def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list, list, list[str]]:
+    """``(verts, faces, slots)`` of one neighbouring house as it is built (pure; looks round L6, the comment above
+    ``NEIGHBOUR_HOUSES``): the outer walls cut at every opening of ``neighbour_house_openings`` (a reveal of ``reveal_m``
+    round each, a dark back in the reveal, a frame of four bars and a mullion, the glass in the frame, a sill below and a
+    lintel above; the door with its frame, its leaf set back, a canopy and a step), a plinth round the foot, the floor and the
+    top cap that close the skin, and the roof: a gable roof (slabs with ``eave_m`` overhang, the two gable triangles, a fascia
+    board along each eave, a ridge cap, a detached house's chimney) or a flat roof (a roof face, a parapet with a coping, an
+    apartment block's stair head). ``slots`` per face: ``facade``, ``roof``, ``flat_roof``, ``window`` (the frames), ``window_back`` (the dark room behind the glass: its own dark look, never the frame's), ``glass``, ``trim`` (sills, lintels, canopy, fascia, coping, caps), ``plinth`` (and the step), ``door`` or
+    ``chimney``."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    tc = c["types"][house.get("type") or "detached"]
+    world, w, d, base, eave, ground = _house_frame(house)
+    u, n, o = house["axes"]["u"], house["axes"]["n"], house["axes"]["origin"]
+    parts: list = []
+
+    def add(vf, slot):
+        parts.append((vf[0], vf[1], slot))
+
+    def quad(pts, hint, slot):
+        add((_facing(pts, hint), [[0, 1, 2, 3]]), slot)
+
+    # the walls, counter-clockwise from outside: front, right, back, left (their start in (s, t) plan coordinates)
+    corners = ((-w / 2, 0.0), (w / 2, 0.0), (w / 2, d), (-w / 2, d))
+    openings = neighbour_house_openings(house, c)
+    reveal, fw, fd = float(c["reveal_m"]), float(c["frame_w_m"]), float(c["frame_d_m"])
+    plinth_top = ground + float(c["plinth_m"])
+    for wi in range(4):
+        (s0, t0), (s1, t1) = corners[wi], corners[(wi + 1) % 4]
+        p0, p1 = world(s0, t0), world(s1, t1)
+        length = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        e = ((p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length)
+        m = (e[1], -e[0])                              # outward: to the right of the wall's direction
+
+        def W(a, z, dd, p0=p0, e=e, m=m):
+            return (p0[0] + e[0] * a + m[0] * dd, p0[1] + e[1] * a + m[1] * dd, z)
+
+        def box(a0, a1, d0, d1, z0, z1, slot, p0=p0, e=e, m=m):
+            ring = [(p0[0] + e[0] * a + m[0] * dd, p0[1] + e[1] * a + m[1] * dd) for a, dd in
+                    ((a0, d0), (a1, d0), (a1, d1), (a0, d1))]
+            add(geom2d.prism(ring, z0, z1), slot)
+
+        e3, m3 = (e[0], e[1], 0.0), (m[0], m[1], 0.0)
+        mine = [op for op in openings if op["wall"] == wi]
+        for a0, a1, za, zb in _wall_panels(length, base, eave, [(op["a0"], op["a1"], op["z0"], op["z1"]) for op in mine]):
+            quad([W(a0, za, 0.0), W(a1, za, 0.0), W(a1, zb, 0.0), W(a0, zb, 0.0)], m3, "facade")
+        for op in mine:
+            a0, a1, z0, z1 = op["a0"], op["a1"], op["z0"], op["z1"]
+            quad([W(a0, z0, 0.0), W(a0, z0, -reveal), W(a0, z1, -reveal), W(a0, z1, 0.0)], e3, "facade")      # jambs
+            quad([W(a1, z0, 0.0), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a1, z1, 0.0)], (-e[0], -e[1], 0.0), "facade")
+            quad([W(a0, z1, 0.0), W(a1, z1, 0.0), W(a1, z1, -reveal), W(a0, z1, -reveal)], (0.0, 0.0, -1.0), "facade")
+            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z0, 0.0), W(a0, z0, 0.0)], (0.0, 0.0, 1.0),
+                 "plinth" if op["kind"] == "door" else "facade")                            # the door's threshold: the plinth look
+            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a0, z1, -reveal)], m3, "window_back")  # the dark room behind
+            lintel = [a0 - float(c["lintel_ears_m"]), a1 + float(c["lintel_ears_m"])]
+            box(lintel[0], lintel[1], 0.0, float(c["lintel_proud_m"]), z1, z1 + float(c["lintel_h_m"]), "trim")
+            if op["kind"] == "window":
+                box(a0, a1, -reveal, -reveal + fd, z0, z0 + fw, "window")                                       # the frame
+                box(a0, a1, -reveal, -reveal + fd, z1 - fw, z1, "window")
+                box(a0, a0 + fw, -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
+                box(a1 - fw, a1, -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
+                if a1 - a0 > float(c["mullion_over_m"]):
+                    mid = (a0 + a1) / 2.0
+                    box(mid - fw * float(c["mullion_share"]), mid + fw * float(c["mullion_share"]), -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
+                quad([W(a0 + fw, z0 + fw, -reveal + fd / 2), W(a1 - fw, z0 + fw, -reveal + fd / 2),
+                      W(a1 - fw, z1 - fw, -reveal + fd / 2), W(a0 + fw, z1 - fw, -reveal + fd / 2)], m3, "glass")
+                ears = float(c["sill_ears_m"])
+                box(a0 - ears, a1 + ears, -float(c["sill_back_m"]), float(c["sill_proud_m"]), z0 - float(c["sill_t_m"]),
+                    z0 + float(c["sill_lap_m"]), "trim")
+            else:                                                                                               # the door
+                dfw = fw + float(c["door_frame_extra_m"])
+                box(a0, a0 + dfw, -reveal, -reveal + fd, z0, z1, "window")
+                box(a1 - dfw, a1, -reveal, -reveal + fd, z0, z1, "window")
+                box(a0 + dfw, a1 - dfw, -reveal, -reveal + fd, z1 - dfw, z1, "window")
+                leaf = -reveal + float(c["door_set_m"])
+                box(a0 + dfw, a1 - dfw, leaf, leaf + float(c["door_leaf_t_m"]), z0, z1 - dfw, "door")
+                cw, cdp, ct = (float(v) for v in c["canopy_m"])
+                mid = (a0 + a1) / 2.0
+                zc = z1 + float(c["canopy_gap_m"])
+                box(mid - cw / 2, mid + cw / 2, 0.0, cdp, zc, zc + ct, "trim")
+                sw, sdp = (float(v) for v in c["step_m"])
+                box(mid - sw / 2, mid + sw / 2, 0.0, sdp, base, z0, "plinth")
+    # the plinth: four strips outside the walls (``plinth_proud_m`` thick, ``plinth_inset_m`` into the wall line so no face
+    # lies on a wall quad; none stands inside the footprint, so the door's threshold is no coplanar pair), then the floor and
+    # the top cap that close the skin
+    pp, pi = float(c["plinth_proud_m"]), float(c["plinth_inset_m"])
+    for strip in ([(-w / 2 - pp, -pp), (w / 2 + pp, -pp), (w / 2 + pp, pi), (-w / 2 - pp, pi)],
+                  [(-w / 2 - pp, d - pi), (w / 2 + pp, d - pi), (w / 2 + pp, d + pp), (-w / 2 - pp, d + pp)],
+                  [(-w / 2 - pp, pi), (-w / 2 + pi, pi), (-w / 2 + pi, d - pi), (-w / 2 - pp, d - pi)],
+                  [(w / 2 - pi, pi), (w / 2 + pp, pi), (w / 2 + pp, d - pi), (w / 2 - pi, d - pi)]):
+        add(geom2d.prism([world(s_, t_) for s_, t_ in strip], base, plinth_top), "plinth")
+    rect3 = [world(-w / 2, 0.0), world(w / 2, 0.0), world(w / 2, d), world(-w / 2, d)]
+    add(([(x, y, base) for x, y in reversed(rect3)], [[0, 1, 2, 3]]), "facade")
+    add(([(x, y, eave) for x, y in rect3], [[0, 1, 2, 3]]), "roof" if house["roof"] == "gable" else "flat_roof")
+    if house["roof"] == "gable":
+        pitch = float(house.get("pitch_deg") or tc["pitch_deg"])
+        tan_p = math.tan(math.radians(pitch))
+        tv = float(c["roof_t_m"]) / math.cos(math.radians(pitch))
+        ridge = eave + d / 2.0 * tan_p
+        gt = float(c["gable_t_m"])
+        for sgn in (-1.0, 1.0):                         # the gable triangles on the two end walls
+            add(geom2d.extrude_profile([(0.0, eave), (d, eave), (d / 2.0, ridge)], world(sgn * (w / 2 - gt / 2), 0.0), n, gt),
+                "facade")
+        e = float(c["eave_m"])
+        for prof in ([(-e, eave - e * tan_p), (d / 2.0, ridge), (d / 2.0, ridge + tv), (-e, eave - e * tan_p + tv)],
+                     [(d / 2.0, ridge), (d + e, eave - e * tan_p), (d + e, eave - e * tan_p + tv), (d / 2.0, ridge + tv)]):
+            add(geom2d.extrude_profile(prof, o, n, w + 2.0 * e), "roof")
+        fh, ft = float(c["fascia_h_m"]), float(c["fascia_t_m"])
+        zf1 = eave - e * tan_p + tv
+        for t0_, t1_ in ((-e - ft, -e), (d + e, d + e + ft)):          # the fascia board along each eave
+            add(geom2d.prism([world(-w / 2 - e, t0_), world(w / 2 + e, t0_), world(w / 2 + e, t1_), world(-w / 2 - e, t1_)],
+                             zf1 - fh, zf1), "trim")
+        rw, rh = (float(v) for v in c["ridge_cap_m"])
+        add(geom2d.prism([world(-w / 2 - e, d / 2 - rw / 2), world(w / 2 + e, d / 2 - rw / 2),
+                          world(w / 2 + e, d / 2 + rw / 2), world(-w / 2 - e, d / 2 + rw / 2)],
+                         ridge + tv - float(c["ridge_cap_sink_m"]), ridge + tv + rh), "roof")
+        ch = house.get("chimney")
+        if ch:
+            cs, ct_, chh = (float(v) for v in c["chimney_m"])
+            cap_w, cap_t = (float(v) for v in c["chimney_cap_m"])
+            stack_top = ridge + tv + chh
+            add(geom2d.prism([world(ch["s"] - cs / 2, ch["t"] - ct_ / 2), world(ch["s"] + cs / 2, ch["t"] - ct_ / 2),
+                              world(ch["s"] + cs / 2, ch["t"] + ct_ / 2), world(ch["s"] - cs / 2, ch["t"] + ct_ / 2)],
+                             ridge - float(c["chimney_foot_m"]), stack_top), "chimney")
+            add(geom2d.prism([world(ch["s"] - cap_w / 2, ch["t"] - cap_w / 2), world(ch["s"] + cap_w / 2, ch["t"] - cap_w / 2),
+                              world(ch["s"] + cap_w / 2, ch["t"] + cap_w / 2), world(ch["s"] - cap_w / 2, ch["t"] + cap_w / 2)],
+                             stack_top, stack_top + cap_t), "trim")
+    else:
+        pw, ph = float(c["parapet_w_m"]), float(tc["parapet_m"])
+        cp, ct = float(c["coping_proud_m"]), float(c["coping_t_m"])
+        for strip in ([(-w / 2, 0.0), (w / 2, 0.0), (w / 2, pw), (-w / 2, pw)],
+                      [(-w / 2, d - pw), (w / 2, d - pw), (w / 2, d), (-w / 2, d)],
+                      [(-w / 2, pw), (-w / 2 + pw, pw), (-w / 2 + pw, d - pw), (-w / 2, d - pw)],
+                      [(w / 2 - pw, pw), (w / 2, pw), (w / 2, d - pw), (w / 2 - pw, d - pw)]):
+            add(geom2d.prism([world(s, t) for s, t in strip], eave, eave + ph), "facade")
+        for strip in ([(-w / 2 - cp, -cp), (w / 2 + cp, -cp), (w / 2 + cp, pw + cp), (-w / 2 - cp, pw + cp)],
+                      [(-w / 2 - cp, d - pw - cp), (w / 2 + cp, d - pw - cp), (w / 2 + cp, d + cp), (-w / 2 - cp, d + cp)],
+                      [(-w / 2 - cp, pw), (-w / 2 + pw + cp, pw), (-w / 2 + pw + cp, d - pw), (-w / 2 - cp, d - pw)],
+                      [(w / 2 - pw - cp, pw), (w / 2 + cp, pw), (w / 2 + cp, d - pw), (w / 2 - pw - cp, d - pw)]):
+            add(geom2d.prism([world(s, t) for s, t in strip], eave + ph, eave + ph + ct), "trim")
+        sh = house.get("stair_head")
+        if sh:
+            sw, sd, shh = (float(v) for v in c["stair_head_m"])
+            add(geom2d.prism([world(sh["s"] - sw / 2, sh["t"] - sd / 2), world(sh["s"] + sw / 2, sh["t"] - sd / 2),
+                              world(sh["s"] + sw / 2, sh["t"] + sd / 2), world(sh["s"] - sw / 2, sh["t"] + sd / 2)],
+                             eave, eave + shh), "facade")
+            add(geom2d.prism([world(sh["s"] - sw / 2 - cp, sh["t"] - sd / 2 - cp),
+                              world(sh["s"] + sw / 2 + cp, sh["t"] - sd / 2 - cp),
+                              world(sh["s"] + sw / 2 + cp, sh["t"] + sd / 2 + cp),
+                              world(sh["s"] - sw / 2 - cp, sh["t"] + sd / 2 + cp)], eave + shh, eave + shh + ct), "trim")
     verts, faces, slots = [], [], []
     for v, f, slot in parts:
         k = len(verts)
@@ -7928,14 +8309,22 @@ def build_context(ctx: dict, collection, entry, scans: Optional[bool] = None) ->
     return rec
 
 
+NEIGHBOUR_LOOK_KEYS = (("facade", "facade"), ("roof", "roof_look"), ("window", "window"), ("window_back", "window_back"), ("trim", "trim"),
+                       ("plinth", "plinth"), ("door", "door"), ("chimney", "chimney_look"))   # slot -> the house's look
+
+
 def neighbour_house_looks(houses: Sequence[dict]) -> list[tuple[str, dict]]:
     """``[(key, look)]``: the distinct looks of the neighbouring houses' parts in first-use order (pure): per house its
-    ``facade``, its ``roof_look`` (the roof slabs, or the flat roof's face) and its ``window``; the key is
-    ``material|colour``. ``build_neighbour_houses`` makes one material per key."""
+    ``facade``, ``roof_look`` (the roof slabs, or the flat roof's face), ``window`` (the frames), ``window_back`` (the dark room behind the glass) and, from
+    looks round L6, its ``trim``, ``plinth``, ``door`` and ``chimney_look``; the key is ``material|colour``. The glass is no
+    entry (``build_neighbour_houses`` takes the build's glass). ``build_neighbour_houses`` makes one material per key."""
     out: list = []
     seen: set = set()
     for h in houses:
-        for look in (h["facade"], h["roof_look"], h["window"]):
+        for _slot, field in NEIGHBOUR_LOOK_KEYS:
+            look = h.get(field)
+            if not look:
+                continue
             key = f"{look['material']}|{look.get('colour') or ''}"
             if key not in seen:
                 seen.add(key)
@@ -7943,39 +8332,92 @@ def neighbour_house_looks(houses: Sequence[dict]) -> list[tuple[str, dict]]:
     return out
 
 
-def build_neighbour_houses(houses: Sequence[dict], collection, make_material, entry) -> dict:
+def neighbour_house_slugs(cfg: Optional[dict] = None) -> list[tuple[str, str]]:
+    """``[(slug, part)]``: every vocabulary slug a neighbouring house can take (pure; looks round L6): the cladding, the
+    roofs of every climate and family, the flat roof, the windows, the doors, the plinth, the chimney and the trim; the assets
+    stage fetches their texture sets (``exterior.build_finish_slugs``)."""
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    rows = [(slug, "neighbour_facade") for slug in sorted({s for v in c["facades"].values() for s in v} | {"render"})]
+    roofs = [s for v in c["roofs"].values() for s in v] + [s for v in c["family_roofs"].values() for s in v]
+    rows += [(slug, "neighbour_roof") for slug in dict.fromkeys(roofs)]
+    rows += [(c["flat_roof"], "neighbour_flat_roof")]
+    rows += [(slug, "neighbour_window") for slug in dict.fromkeys(c["windows"].values())]
+    rows += [(slug, "neighbour_door") for slug in c["doors"]]
+    rows += [(c["window_back"]["material"], "neighbour_window_back")]
+    rows += [(c["plinth"], "neighbour_plinth"), (c["chimney"], "neighbour_chimney"), (c["trim"]["material"], "neighbour_trim")]
+    return rows
+
+
+def neighbour_slot_looks(h: dict) -> dict:
+    """The look of every part slot of a neighbouring house (pure; looks round L6): ``{slot: look}`` for the slots of
+    ``neighbour_house_parts`` except ``glass`` (the build's glass). The dark back of a window has its own look."""
+    return {"facade": h["facade"], "roof": h["roof_look"], "flat_roof": h["roof_look"], "window": h["window"],
+            "window_back": h.get("window_back") or h["window"],
+            "trim": h.get("trim") or h["facade"], "plinth": h.get("plinth") or h["facade"],
+            "door": h.get("door") or h["window"], "chimney": h.get("chimney_look") or h["facade"]}
+
+
+def neighbour_hidden_rays(houses: Sequence[dict]) -> list:
+    """The ray kinds the neighbouring houses' object is hidden from (pure; review 2 of round L6, N5): the union, in order, of
+    the ``hidden_rays`` every house record carries (the list of the cfg ``neighbour_houses`` was given, so a test or an
+    override that passes its own list is the one applied; an empty list means hide from nothing, review 3 P3); the module's
+    ``NEIGHBOUR_HOUSES["hidden_rays"]`` only when no house record carries the key at all."""
+    out: list = []
+    for h in houses:
+        for r in h.get("hidden_rays") or []:
+            if r not in out:
+                out.append(r)
+    if any("hidden_rays" in h for h in houses):
+        return out
+    return list(NEIGHBOUR_HOUSES["hidden_rays"])
+
+
+def build_neighbour_houses(houses: Sequence[dict], collection, make_material, entry, glass=None) -> dict:
     """The neighbouring houses of ``neighbour_houses`` (bpy; 2 Nov 2026, the comment above ``NEIGHBOUR_HOUSES``): one
     mesh object ``neighbour_houses`` (kind ``site_decor``, ``site_part`` ``neighbour_house``) of every house's
     ``neighbour_house_parts``, one material per look (``neighbour_house_looks`` through ``make_material``), hidden from
-    ``CONTEXT_HIDDEN_RAYS`` (no shadow on our building, no light from it). Returns the site record ``{"built",
-    "houses", "faces", "hidden_rays", "looks", "inferred", "context", "records" (per house: id, plot, footprint, size,
-    storeys, roof, setback, top, inferred, source, reason)}``; a failure builds nothing and is recorded as
-    ``error``."""
+    ``neighbour_hidden_rays`` (the houses' own ``hidden_rays``, by default those of ``NEIGHBOUR_HOUSES``: the haze volume only: the houses cast shadows and take diffuse light; the far
+    horizon trees keep ``CONTEXT_HIDDEN_RAYS``). Looks round L6: ``glass`` (the build's glass
+    material, as ``build_site`` gets it) is the material of the panes; without it the panes take the window look (a dark
+    pane, as before). Returns the site record ``{"built", "houses", "faces", "hidden_rays", "looks", "inferred", "context",
+    "records" (per house: id, plot, type, footprint, size, storeys, roof, setback, top, inferred, source, reason)}``; a
+    failure builds nothing and is recorded as ``error``."""
     from wenart.blender import common
 
     looks = neighbour_house_looks(houses)
     rec = {"built": False, "houses": [h["id"] for h in houses], "looks": [k for k, _ in looks],
            "inferred": True, "context": True,
-           "records": [{k: h[k] for k in ("id", "plot", "footprint", "width_m", "depth_m", "storeys", "roof",
-                                          "setback_m", "top_z", "inferred", "source", "reason")} for h in houses]}
+           "records": [{k: h.get(k) for k in ("id", "plot", "type", "type_reason", "footprint", "width_m", "depth_m",
+                                              "storeys", "roof", "setback_m", "top_z", "inferred", "source", "reason")}
+                       for h in houses]}
     ob = None
     try:
         index = {k: i for i, (k, _look) in enumerate(looks)}
         mats = [make_material(dict(look, source="build", assumed=True,
                                    reason="a neighbouring house (site context; inferred)")) for _k, look in looks]
+        glass_at = None
+        if glass is not None:
+            mats.append(glass)
+            glass_at = len(mats) - 1
+            rec["glass"] = True
         verts, faces, slots = [], [], []
         for h in houses:
             v, f, s = neighbour_house_parts(h)
-            keys = {"facade": h["facade"], "roof": h["roof_look"], "flat_roof": h["roof_look"], "window": h["window"]}
+            keys = neighbour_slot_looks(h)
             k0 = len(verts)
             verts.extend(v)
             faces.extend([[k0 + i for i in face] for face in f])
-            slots.extend(index[f"{keys[x]['material']}|{keys[x].get('colour') or ''}"] for x in s)
+            for x in s:
+                if x == "glass":
+                    slots.append(glass_at if glass_at is not None else index[f"{keys['window']['material']}|"
+                                                                           f"{keys['window'].get('colour') or ''}"])
+                else:
+                    slots.append(index[f"{keys[x]['material']}|{keys[x].get('colour') or ''}"])
         ob = common.new_mesh_object(NEIGHBOUR_HOUSES_NAME, verts, faces, collection=collection,
                                     wenart_id=NEIGHBOUR_HOUSES_NAME, kind="site_decor", status="assumed",
                                     materials=mats, face_material_indices=slots)
         hidden = []
-        for attr in CONTEXT_HIDDEN_RAYS:
+        for attr in neighbour_hidden_rays(houses):
             if hasattr(ob, attr):
                 setattr(ob, attr, False)
                 hidden.append(attr)
@@ -7984,7 +8426,8 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
         entry(ob.name, NEIGHBOUR_HOUSES_NAME, "site_decor", mats[0] if mats else None, "assumed",
               {"site_part": NEIGHBOUR_HOUSE_PART, "inferred": True, "context": True, "houses": rec["houses"],
                "faces": len(faces), "hidden_rays": hidden, "looks": rec["looks"],
-               "assumed": {"reason": f"{len(houses)} neighbouring house massing(s) on the fenced neighbour plots: "
+               "types": {h["id"]: h.get("type") for h in houses},
+               "assumed": {"reason": f"{len(houses)} neighbouring house(s) on the fenced neighbour plots: "
                                      + "; ".join(h["reason"] for h in houses)}})
     except Exception as exc:  # noqa: BLE001 - the site builds without them; the reason is in the manifest
         rec.update(built=False, error=f"{type(exc).__name__}: {exc}")
@@ -8353,7 +8796,9 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
         keep_out = ([geom2d.ccw(own)] if len(own) >= 3 else []) + [geom2d.ccw(outline)] + list(copy_holes)
         crowns = [disc_polygon(t["center"], max(0.3, max(float(v) for v in (t.get("size") or [1.0, 1.0])[:2])) / 2.0)
                   for t in trees if t.get("center")]
-        houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns, view_free=free)
+        houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns, view_free=free,
+                                  own_storeys=own_storeys_of(levels, default_z), climate=climate["climate"],
+                                  family=(options or {}).get("style_family"))
         for h in houses["houses"]:
             assumed.append({"field": f"neighbour_house:{h['id']}", "value": h["footprint"], "reason": h["reason"]})
         for s in houses["skipped"]:
@@ -8756,7 +9201,7 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
     # 2 Nov 2026: the neighbouring houses on those plots (neighbour_houses; site context, inferred)
     houses = ((plan.get("neighbour_houses") or {}).get("houses") or []) if plan["mode"] == "full" else []
     if houses:
-        summary["neighbour_houses"] = build_neighbour_houses(houses, collection, make_material, entry)
+        summary["neighbour_houses"] = build_neighbour_houses(houses, collection, make_material, entry, glass=glass)
         if summary["neighbour_houses"].get("error"):
             summary["warnings"].append(f"neighbouring houses not built: {summary['neighbour_houses']['error']}")
     outer_rect = list(plan["extent"])

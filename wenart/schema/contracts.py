@@ -1844,7 +1844,7 @@ def check_upper_storey(rec, where: str = "upper_storey") -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- exterior sun (looks round L2)
-SUN_VIEW_STATUSES = ("sunlit", "shaded", "into_sun", "dropped")
+SUN_VIEW_STATUSES = ("sunlit", "shaded", "into_sun", "dropped", "refused_composition")   # the last: looks round L6 (review 1)
 
 
 def check_exterior_sun(rec) -> list:
@@ -1853,7 +1853,7 @@ def check_exterior_sun(rec) -> list:
     which lists one line per kept view in ``orchestrator/inspector.md``): the ``sun`` (``azimuth_deg``
     in the building frame, ``elevation_deg``, a unit ``direction`` of three numbers), the ``thresholds``, the main facade
     the views were framed on (``main_facade.axis``), every candidate view (``candidate`` text, ``status`` one of
-    ``SUN_VIEW_STATUSES``, ``outcome`` a non-empty text; a candidate that was not dropped also its ``offset_deg`` and
+    ``SUN_VIEW_STATUSES`` (``refused_composition``: every place refused by the composition rule), ``outcome`` a non-empty text; a candidate that was not dropped also its ``offset_deg`` and
     ``sunlit_share``) and, per kept view, the ``kept`` decision text; optional: ``notes`` (texts: a fixed view that is shaded beyond the allowance), ``elapsed_s`` and
     ``candidates_planned`` (numbers). An empty record (no sun: the set was chosen as
     before) holds."""
@@ -1885,7 +1885,7 @@ def check_exterior_sun(rec) -> list:
             out.append(f"{where}: candidate is missing")
         if c.get("status") not in SUN_VIEW_STATUSES:
             out.append(f"{where} {c.get('candidate')}: status {c.get('status')!r} is none of {', '.join(SUN_VIEW_STATUSES)}")
-        elif c["status"] != "dropped" and not (_num(c.get("offset_deg")) and _num(c.get("sunlit_share"))):
+        elif c["status"] not in ("dropped", "refused_composition") and not (_num(c.get("offset_deg")) and _num(c.get("sunlit_share"))):
             out.append(f"{where} {c.get('candidate')}: offset_deg and sunlit_share are missing")
         if not _text(c.get("outcome")):
             out.append(f"{where} {c.get('candidate')}: outcome (why it was kept or not) is missing")

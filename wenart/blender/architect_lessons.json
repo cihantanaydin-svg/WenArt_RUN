@@ -8793,6 +8793,29 @@
    "request": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "lesson": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "question": null
+  },
+  {
+   "id": "UL854",
+   "date": "2026-12-14",
+   "area": "site",
+   "status": "open",
+   "checks": [
+    "test:tests/test_looksL6_neighbours_20261214.py::test_openings_are_real_windows_with_reveal_frame_glass_sill_and_lintel",
+    "test:tests/test_looksL6_neighbours_20261214.py::test_a_street_of_a_four_storey_block_has_neighbours_of_two_to_five_storeys",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_neighbour_two_metres_away_filling_the_frame_is_rejected_with_the_reason",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_fence_across_the_lower_band_nearer_than_the_named_distance_is_rejected",
+    "test:tests/test_looksL6_composition_20261214.py::test_when_every_candidate_breaks_it_the_camera_moves_along_the_facade_and_the_plan_says_so",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_low_neighbour_at_half_the_distance_that_hides_none_of_the_building_is_kept",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_corner_slot_left_empty_searches_its_own_ring_up_to_the_far_pavement",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_view_lost_to_the_composition_rule_says_so_and_the_sun_log_status_is_refused_composition",
+    "test:tests/test_looksL6_neighbours_20261214.py::test_the_dark_back_behind_the_glass_is_never_the_white_frame_look",
+    "test:tests/test_looksL6_composition_20261214.py::test_a_place_between_a_refused_and_a_shaded_neighbour_is_found_by_bisection",
+    "test:tests/test_looksL6_composition_20261214.py::test_the_ring_never_takes_a_place_that_does_not_fit_the_frame",
+    "test:tests/test_looksL6_neighbours_20261214.py::test_the_object_is_hidden_from_the_rays_the_house_records_carry_not_from_a_second_list"
+   ],
+   "request": "Looks round L6 (14 Dec 2026): the neighbour houses are grey boxes with black rectangles, and in real13 ext_1/ext_2 a neighbour box fills a third of the frame behind a tall slat fence.",
+   "lesson": "Neighbour houses are built like houses: wall openings with reveals, frames, glass, sill and lintel, a door with frame, canopy and step, a plinth band, a roof with eaves, fascia and ridge cap (or a flat roof with parapet and coping and a stair head), a chimney on pitched houses, plaster or regional cladding from the project style's palette. Their type and storeys follow our own building (a four-storey block has neighbours of 2 to 5 storeys), chosen by plot size and logged inferred with the type and the reason. In an eye-level exterior view a neighbour house or fence may frame the building but never dominate it: at most 15 % of the frame is neighbour, nothing of a neighbour nearer than 0.6 of the building's distance in the centre band, no neighbour fence across the lower band nearer than 10 m. A candidate that breaks it is refused with the reason and the next is taken; when all break it, the camera moves along the facade or in towards the building by named steps and the plan says so; a view that cannot be framed cleanly is dropped or, for a policy view, kept with a warning. A near neighbour counts only when its rays are at least 3 % of the frame and hide the building; a slot lost to the rule says so (not 'no sunlit view') and searches its own ring before it is dropped: the view's nearest, middle and farthest distance of the sorted list and the far pavement, turned round the corner by 0, +-10 and +-20 degrees, a place needs the composition check, the view check, a building that fits the frame, and the sun; where two neighbouring angles at one distance fail for opposite reasons (one refused by the composition rule, one shaded) the midpoint is bisected (ring_refine_steps), because a clean sunlit band can be a few degrees wide. A refused place is quoted by one lost slot only. The houses cast shadows and take diffuse light like any building (only the haze volume skips them), so the planner's sun record and the render agree. Measured on the exterior model, never on a guess.",
+   "question": null
   }
  ]
 }

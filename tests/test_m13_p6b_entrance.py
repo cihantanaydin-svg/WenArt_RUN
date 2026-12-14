@@ -107,6 +107,8 @@ def _stubbed(monkeypatch, shift, door_seen, sky):
     monkeypatch.setattr(E, "visible_openings", lambda model, b, lv, pos, tgt, lens, s: ["d1"] if door_seen(pos, s)
                         else ["w1"])
     monkeypatch.setattr(E, "sky_share", lambda model, pos, tgt, lens, s=0.0: sky(pos, s))
+    # the composition rule (looks round L6) has its own tests; here every place passes it
+    monkeypatch.setattr(E, "composition_check", lambda *a, **k: {"ok": True, "why": None, "score": 0.0})
     return SimpleNamespace(inside=lambda pos: None)
 
 
