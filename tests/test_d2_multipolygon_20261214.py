@@ -56,7 +56,7 @@ def test_largest_polygon_and_parts():
 def test_valid_outline_reports_the_dropped_part():
     best, rec = RB.valid_outline(Polygon(BOWTIE))
     assert best.geom_type == "Polygon" and best.is_valid
-    assert rec["kind"] == "invalid" and rec["dropped_m2"] < 0.01 and not rec["suspect"]
+    assert rec["kind"] == "invalid" and rec["dropped_m2"] < 0.01 and not rec["suspect"] and rec["level"] == "sliver"
     assert rec["reason"] and len(rec["parts_m2"]) >= 2
     best, rec = RB.valid_outline(multi())
     assert best.area == 12.0 and rec["kind"] == "multipolygon" and rec["dropped_m2"] == 1.0
@@ -67,7 +67,8 @@ def test_valid_outline_reports_the_dropped_part():
 def test_two_rooms_read_as_one_is_flagged_suspect():
     two = Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])                  # a bowtie of two equal triangles
     best, rec = RB.valid_outline(two)
-    assert rec["suspect"] and "MORE THAN A SLIVER" in rec["reason"]
+    assert rec["suspect"] and rec["level"] == "split" and "second room labelled inferred" in rec["reason"]
+    assert rec["kept_rings"] and Polygon(rec["kept_rings"][0]).area == pytest.approx(4.0)
 
 
 def test_round_outline_is_valid_after_rounding():
@@ -86,6 +87,7 @@ def test_sanitise_room_outlines_records_the_reduction_on_the_room():
     r = b["rooms"][0]
     assert Polygon(r["polygon"]).is_valid and r["drawn_polygon"] == BOWTIE
     assert r["adjusted_by_ai"]["by"] == "code" and "dropped" in r["adjusted_by_ai"]["reason"]
+    assert out[0]["where"] == "test"
     assert r["outline_reduced"]["dropped_m2"] < 0.01 and b["outline_reductions"][0]["room_id"] == "r_L0_oda_2"
     assert RB.sanitise_room_outlines(b, "again") == []               # idempotent
 
@@ -94,7 +96,7 @@ def test_sanitise_keeps_an_existing_adjustment_and_adds_the_rule():
     b = building([room(adjusted_by_ai={"by": "code", "rule": "ground_cut", "reason": "cut"})])
     RB.sanitise_room_outlines(b, "test")
     a = b["rooms"][0]["adjusted_by_ai"]
-    assert a["rule"] == "ground_cut" and "d2_outline_largest_part" in a["rules"] and a["outline_reason"]
+    assert a["rule"] == "ground_cut" and a["rules"] == ["ground_cut", "d2_outline_largest_part"] and a["outline_reason"]
 
 
 # -- one test per consumer -------------------------------------------------------------------------------------------

@@ -689,7 +689,7 @@ def room_context(building: dict, room: dict, mates: list, missing: Optional[set]
     from shapely.geometry import Polygon
 
     try:
-        poly = RB.outline_polygon(room)
+        poly = RB.outline_polygon(room, "wet_fixtures.room_context")
     except (KeyError, TypeError, ValueError):
         poly = None
     filled = {role for role, types in ROLE_TYPES.items()

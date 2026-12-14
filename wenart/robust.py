@@ -97,7 +97,17 @@ def run_stage(stage: str, fn: Callable, record: dict, warnings: list, default=No
 # Round D2 (14 Dec 2026): polygons that may be several parts
 # --------------------------------------------------------------------------
 
-OUTLINE_DROP_SUSPECT = 0.10      # a dropped part larger than this share of the outline: two rooms read as one, reported
+# The thresholds are defaults.yaml ``room_outline:`` (a copy is BUILTIN here, Blender has no PyYAML;
+# tests/test_d2_review1_20261214.py pins the two). ``drop_suspect_share``: a dropped part larger than this share of the
+# whole outline is a second room read as one (kept as a second room labelled ``inferred``, a major finding of the
+# reading check, never a stop); ``outline_drop_sliver_m2``: a dropped total under this area is a sliver (recorded, called
+# one); between the two it is a part dropped, recorded with its area and share, never called a sliver (lesson UL850: a
+# share is the second guard, the named situation is the rule).
+OUTLINE = {"drop_suspect_share": 0.10, "outline_drop_sliver_m2": 0.05}
+OUTLINE_DROP_SUSPECT = OUTLINE["drop_suspect_share"]
+OUTLINE_DROP_SLIVER_M2 = OUTLINE["outline_drop_sliver_m2"]
+RULE_REDUCED = "d2_outline_largest_part"
+RULE_SPLIT = "d2_outline_split"
 
 
 def polygon_parts(geom) -> list:
@@ -133,11 +143,55 @@ def exterior_distance(geom, other) -> float:
     return min((part.exterior.distance(other) for part in polygon_parts(geom)), default=float("inf"))
 
 
-def valid_outline(geom, tol_share: float = OUTLINE_DROP_SUSPECT):
+def keep_part_share(share: Optional[float] = None) -> Callable:
+    """The default keep rule of ``valid_outline``: a dropped part larger than ``share`` of the whole outline."""
+    share = OUTLINE_DROP_SUSPECT if share is None else share
+    return lambda area, total: total > 0 and area > share * total
+
+
+def _ring(part, digits: int = 4) -> list:
+    return [[round(x, digits), round(y, digits)] for x, y in list(part.exterior.coords)[:-1]]
+
+
+def _classify(parts: list, keep: Optional[Callable], sliver_m2: Optional[float], kind: str) -> dict:
+    """The record of a reduction to ``parts[0]`` (parts sorted largest first)."""
+    sliver_m2 = OUTLINE_DROP_SLIVER_M2 if sliver_m2 is None else sliver_m2
+    keep = keep or keep_part_share()
+    best, rest = parts[0], parts[1:]
+    dropped = sum(g.area for g in rest)
+    total = best.area + dropped
+    kept = [g for g in rest if g.area >= sliver_m2 and keep(g.area, total)]
+    gone = [g for g in rest if g not in kept]
+    dropped_gone = sum(g.area for g in gone)
+    share = dropped / total if total > 0 else 0.0
+    areas = [round(g.area, 4) for g in parts]
+    what = "a self-crossing ring" if kind == "invalid" else "several parts"
+    head = f"the outline was {what} ({len(parts)} part(s), {', '.join(f'{a:.4f}' for a in areas)} m2)"
+    if kept:
+        level = "split"
+        reason = (f"{head}: the largest part, {best.area:.2f} m2, stays the room; "
+                  f"{', '.join(f'{g.area:.2f}' for g in kept)} m2 ({sum(g.area for g in kept) / total:.0%} of the outline) "
+                  f"is another part: kept as a second room labelled inferred (the room was read as one)"
+                  + (f"; {dropped_gone:.4f} m2 more dropped" if gone else ""))
+    elif dropped < sliver_m2:
+        level = "sliver"
+        reason = f"{head}: reduced to its largest part, {dropped:.4f} m2 dropped (a sliver: under {sliver_m2:g} m2)"
+    else:
+        level = "part"
+        reason = (f"{head}: reduced to its largest part, part dropped ({dropped:.2f} m2, {share:.1%} of the outline)")
+    return {"kind": kind, "level": level, "suspect": level == "split", "parts_m2": areas,
+            "dropped_m2": round(dropped_gone if kept else dropped, 4), "dropped_share": round(share, 4),
+            "kept_m2": round(best.area, 4), "kept_rings": [_ring(g) for g in kept],
+            "kept_parts_m2": [round(g.area, 4) for g in kept], "reason": reason}
+
+
+def valid_outline(geom, keep: Optional[Callable] = None, sliver_m2: Optional[float] = None):
     """``(polygon, record)``: the outline ``geom`` made one valid Polygon. A valid Polygon is returned unchanged with
     ``record`` None. Else the invalid or multi-part area is repaired (``make_valid``, its areas kept) and reduced to its
-    largest part; ``record`` = ``{"kind", "parts_m2", "dropped_m2", "kept_m2", "suspect", "reason"}``
-    (``suspect``: the dropped area is more than ``tol_share`` of the whole: more than a sliver, a reading to review)."""
+    largest part. ``keep(part_m2, total_m2)`` says which dropped parts are kept as rooms (default: larger than
+    ``OUTLINE_DROP_SUSPECT`` of the whole). ``record``: ``{"kind", "level": sliver | part | split, "suspect",
+    "parts_m2", "dropped_m2", "dropped_share", "kept_m2", "kept_rings", "reason"}``; ``dropped_m2`` is what is lost (the
+    kept parts are not)."""
     from shapely.geometry import Polygon
 
     if geom is None or geom.is_empty:
@@ -147,37 +201,31 @@ def valid_outline(geom, tol_share: float = OUTLINE_DROP_SUSPECT):
     fixed = polygonal(geom)
     parts = sorted(polygon_parts(fixed), key=lambda g: -g.area)
     if not parts:
-        return Polygon(), {"kind": "empty", "parts_m2": [], "dropped_m2": 0.0, "kept_m2": 0.0, "suspect": False,
+        return Polygon(), {"kind": "empty", "level": "sliver", "suspect": False, "parts_m2": [], "dropped_m2": 0.0,
+                           "dropped_share": 0.0, "kept_m2": 0.0, "kept_rings": [], "kept_parts_m2": [],
                            "reason": "the outline has no area once repaired"}
-    best = parts[0]
-    dropped = sum(g.area for g in parts[1:])
-    total = best.area + dropped
-    kind = "invalid" if geom.geom_type == "Polygon" else "multipolygon"
-    suspect = bool(total > 0 and dropped > tol_share * total)
-    areas = [round(g.area, 4) for g in parts]
-    reason = (f"the outline was {'a self-crossing ring' if kind == 'invalid' else 'several parts'} "
-              f"({len(parts)} part(s), {', '.join(f'{a:.4f}' for a in areas)} m2): reduced to its largest part, "
-              f"{dropped:.4f} m2 dropped" + ("; MORE THAN A SLIVER: two rooms read as one? (a reading to review)"
-                                             if suspect else " (a sliver)"))
-    return best, {"kind": kind, "parts_m2": areas, "dropped_m2": round(dropped, 4), "kept_m2": round(best.area, 4),
-                  "suspect": suspect, "reason": reason}
+    return parts[0], _classify(parts, keep, sliver_m2, "invalid" if geom.geom_type == "Polygon" else "multipolygon")
 
 
-def outline_polygon(room_or_coords):
-    """The valid single Polygon of a room's outline (``room["polygon"]`` or the coordinates): the one rule every
-    consumer takes instead of ``Polygon(...).buffer(0)`` followed by ``.exterior``. An empty Polygon for an outline
-    that has no area."""
-    from shapely.geometry import Polygon
+def _merge(a: Optional[dict], b: Optional[dict]) -> Optional[dict]:
+    """Two records of one reduction (the repair, then the repair after the rounding)."""
+    if a is None or b is None:
+        return a or b
+    out = dict(b)
+    out["dropped_m2"] = round(a["dropped_m2"] + b["dropped_m2"], 4)
+    out["kept_rings"] = list(a.get("kept_rings") or []) + list(b.get("kept_rings") or [])
+    out["kept_parts_m2"] = list(a.get("kept_parts_m2") or []) + list(b.get("kept_parts_m2") or [])
+    out["suspect"] = bool(out["kept_rings"])
+    out["level"] = "split" if out["suspect"] else ("part" if out["dropped_m2"] >= OUTLINE_DROP_SLIVER_M2 else "sliver")
+    out["reason"] = f"{a['reason']}; then {b['reason']}"
+    return out
 
-    coords = room_or_coords.get("polygon") if isinstance(room_or_coords, dict) else room_or_coords
-    return valid_outline(Polygon([tuple(p[:2]) for p in coords or []]))[0] if len(coords or []) >= 3 else Polygon()
 
-
-def round_outline(geom, digits: int = 4):
-    """``(coords, record)``: the exterior ring of ``geom`` as rounded ``[x, y]`` lists (closing vertex dropped), valid
-    after the rounding: rounding a cut outline can fold a hairline spike over itself (real20, ``r_L0_oda_2``: 14.3519 and
-    14.3518), the ring is then repaired and reduced to its largest part (``valid_outline``). ``record`` None when
-    nothing changed beyond the rounding."""
+def round_outline(geom, digits: int = 4, keep: Optional[Callable] = None):
+    """``(coords, record)``: the exterior ring of the largest part of ``geom`` as rounded ``[x, y]`` lists (closing
+    vertex dropped), valid after the rounding: rounding a cut outline can fold a hairline spike over itself (real20,
+    ``r_L0_oda_2``: 14.3519 and 14.3518), the ring is then repaired and reduced to its largest part (``valid_outline``).
+    ``record`` None when nothing changed beyond the rounding."""
     from shapely.geometry import Polygon
 
     part = largest_polygon(geom)
@@ -194,57 +242,166 @@ def round_outline(geom, digits: int = 4):
     for _ in range(3):
         if len(ring) < 3:
             return ring, record
-        poly, rec = valid_outline(Polygon(ring))
+        poly, rec = valid_outline(Polygon(ring), keep=keep)
         if rec is None:
             return ring, record
-        record = rec if record is None else dict(rec, dropped_m2=round(rec["dropped_m2"] + record["dropped_m2"], 4),
-                                                 suspect=rec["suspect"] or record["suspect"])
+        record = _merge(record, rec)
         ring = [[round(x, digits), round(y, digits)] for x, y in list(poly.exterior.coords)[:-1]]
     return ring, record
 
 
+def _log_reduction(room_id, record: dict, where: str, building: Optional[dict] = None) -> str:
+    """The warning of a reduction: the python log always, the building's warnings when it is given (nothing changes
+    silently)."""
+    import logging
+
+    text = f"{room_id}: {record['reason']} ({where})"
+    logging.getLogger("wenart.robust").warning("room outline reduced: %s", text)
+    if building is not None:
+        warnings = building.setdefault("warnings", [])
+        if text not in warnings:
+            warnings.append(text)
+    return text
+
+
 def record_outline_reduction(room: dict, record: dict, where: str) -> None:
-    """Writes the reduction on the room (nothing changes silently): ``outline_reduced`` (the record) and, when the
-    room carries no other change, ``adjusted_by_ai`` by code with the reason and the dropped area; the drawn outline is
-    kept in ``drawn_polygon``."""
-    room["outline_reduced"] = dict(record, where=where, rule="d2_outline_largest_part")
-    if not isinstance(room.get("adjusted_by_ai"), dict):
-        room["adjusted_by_ai"] = {"by": "code", "rule": "d2_outline_largest_part",
-                                  "reason": f"{room.get('id')}: {record['reason']} ({where})",
+    """Writes the reduction on the room (nothing changes silently): ``outline_reduced`` (the record, ``where``, the rule)
+    and ``adjusted_by_ai`` by code with the reason and the dropped area. A room that already carries another label keeps
+    it: its ``rule`` joins ``rules`` (the convention of ``furniture.fit``: the earlier rule first, then this one) and
+    the reason is chained in ``outline_reason`` (each reduction after the first adds to it, never replaces it)."""
+    from wenart.drawn import keep_drawn
+
+    rule = RULE_SPLIT if record.get("kept_rings") else RULE_REDUCED
+    old = room.get("outline_reduced") if isinstance(room.get("outline_reduced"), dict) else None
+    room["outline_reduced"] = dict(record, where=where, rule=rule,
+                                   **({"previous": old.get("previous", []) + [{k: old.get(k) for k in
+                                                                                ("where", "reason", "dropped_m2")}]}
+                                      if old else {}))
+    text = f"{record['reason']} ({where})"
+    label = room.get("adjusted_by_ai")
+    if not isinstance(label, dict):
+        room["adjusted_by_ai"] = {"by": "code", "rule": rule, "reason": f"{room.get('id')}: {text}",
                                   "changed": {"dropped_m2": record["dropped_m2"]}}
-    else:
-        room["adjusted_by_ai"].setdefault("rules", []).append("d2_outline_largest_part")
-        room["adjusted_by_ai"]["outline_reason"] = f"{record['reason']} ({where})"
+        return
+    if label.get("rule") != rule or label.get("rules"):
+        rules = list(label.get("rules") or ([label["rule"]] if label.get("rule") else []))
+        if rule not in rules:
+            rules.append(rule)
+        label["rules"] = rules
+    label["outline_reason"] = f"{label['outline_reason']}; {text}" if label.get("outline_reason") else text
+
+
+def outline_polygon(room_or_coords, where: Optional[str] = None):
+    """The valid single Polygon of a room's outline (``room["polygon"]`` or the coordinates): the one rule every
+    consumer takes instead of ``Polygon(...).buffer(0)`` followed by ``.exterior``. An empty Polygon for an outline
+    that has no area. A consumer that passes a room dict and ``where`` and reduces an outline that carries no
+    ``outline_reduced`` yet records the reduction on the room and logs a warning (the reading's end already did it for
+    every room it wrote; rooms made after it are caught here)."""
+    from shapely.geometry import Polygon
+
+    room = room_or_coords if isinstance(room_or_coords, dict) else None
+    coords = room.get("polygon") if room is not None else room_or_coords
+    if len(coords or []) < 3:
+        return Polygon()
+    poly, rec = valid_outline(Polygon([tuple(p[:2]) for p in coords]))
+    if rec is not None and room is not None and where and not room.get("outline_reduced"):
+        record_outline_reduction(room, rec, where)
+        _log_reduction(room.get("id"), rec, where)
+    return poly
+
+
+def _second_room(building: dict, room: dict, ring: list, area: float, record: dict, where: str) -> dict:
+    """The part a room was read together with, kept as its own room labelled ``inferred`` (CLAUDE.md: what the
+    drawing does not contradict is built and labelled inferred): same label and type as the room it was read with, its
+    evidence the part areas and the plan crop of the room, ``adjusted_by_ai`` by code, ``drawn_polygon`` kept."""
+    import copy
+
+    from wenart.drawn import keep_drawn
+
+    ids = {r.get("id") for r in building.get("rooms") or []}
+    n = 2
+    while f"{room['id']}_part{n}" in ids:
+        n += 1
+    rid = f"{room['id']}_part{n}"
+    ev0 = next((e for e in room.get("evidence") or [] if isinstance(e, dict) and e.get("file")), {})
+    reason = f"part of {room['id']} read as one room ({area:.2f} m2 of {sum(record['parts_m2']):.2f} m2)"
+    new = {"id": rid, "level_id": room.get("level_id"), "label": room.get("label"), "label_raw": room.get("label_raw"),
+           "room_type": room.get("room_type"), "polygon": [list(p) for p in ring], "area_computed": round(area, 3),
+           "area_label": None, "has_documented_furniture": False, "status": "unverified", "inferred": True,
+           "part_of": room["id"], "twin_of": None, "same_as": None, "style_override": None,
+           "floor_offset_m": room.get("floor_offset_m", 0.0), "floor_source": room.get("floor_source", "level"),
+           "floor_evidence": copy.deepcopy(room.get("floor_evidence") or []),
+           "evidence": [{"file": ev0.get("file") or "building", "page": ev0.get("page"), "layer": ev0.get("layer"),
+                         "method": "inferred", "confidence": 0.5, "reason": reason, "part_of": room["id"],
+                         "parts_m2": record["parts_m2"], "plan_crop": {"room_id": room["id"], "polygon": ring}}]}
+    if room.get("room_subtype"):
+        new["room_subtype"] = room["room_subtype"]
+    keep_drawn(new, "polygon", copy.deepcopy(room.get("drawn_polygon") or room.get("polygon")))
+    new["adjusted_by_ai"] = {"by": "code", "rule": RULE_SPLIT, "reason": f"{rid}: {reason} ({where})",
+                             "changed": {"area": round(area, 3)}}
+    new["outline_reduced"] = dict(record, where=where, rule=RULE_SPLIT, part_of=room["id"])
+    return new
+
+
+def reduce_room(building: dict, room: dict, geom, where: str, keep: Optional[Callable] = None,
+                digits: int = 4) -> Optional[dict]:
+    """The one reduction of a room to one valid polygon: ``geom`` (the room's new outline, a Polygon, a MultiPolygon or
+    a self-crossing ring) becomes the largest part, rounded to ``digits`` and valid; the room's outline before is kept
+    (``drawn_polygon``); a dropped part ``keep`` names (default: over ``OUTLINE_DROP_SUSPECT`` of the outline) is kept
+    as a second room labelled inferred (``_second_room``). Everything is recorded on the room(s)
+    (``record_outline_reduction``), in ``building["outline_reductions"]`` and in the warnings. Returns the record
+    (None when ``geom`` is one valid polygon and rounding changed nothing)."""
+    from shapely.geometry import Polygon
+
+    from wenart.drawn import keep_drawn
+
+    best, rec = valid_outline(geom, keep=keep)
+    ring, rec2 = round_outline(best, digits, keep=keep)
+    rec = _merge(rec, rec2)
+    if len(ring) < 3:
+        return None
+    area = Polygon(ring).area
+    keep_drawn(room, "polygon", [list(p[:2]) for p in room.get("polygon") or []])
+    room["polygon"] = ring
+    room["area_computed"] = round(area, 3)
+    if rec is None:
+        return None
+    record_outline_reduction(room, rec, where)
+    entry = dict(rec, room_id=room.get("id"), level_id=room.get("level_id"), where=where)
+    building.setdefault("outline_reductions", []).append(entry)
+    _log_reduction(room.get("id"), rec, where, building)
+    added = []
+    for part_ring, part_area in zip(rec.get("kept_rings") or [], rec.get("kept_parts_m2") or []):
+        new = _second_room(building, room, part_ring, part_area, rec, where)
+        building.setdefault("rooms", []).append(new)
+        added.append(new["id"])
+        building["outline_reductions"].append(dict(rec, room_id=new["id"], level_id=new.get("level_id"), where=where,
+                                                    part_of=room.get("id")))
+        _log_reduction(new["id"], rec, where, building)
+    if added:
+        entry["second_rooms"] = added
+        room["outline_reduced"]["second_rooms"] = added
+    return rec
 
 
 def sanitise_room_outlines(building: dict, where: str = "") -> list:
-    """Every room whose outline is not one valid Polygon is reduced to its largest part (``valid_outline``), the old
-    outline kept in ``drawn_polygon`` when none is kept yet, the change recorded on the room
-    (``record_outline_reduction``). Returns the records ``{"room_id", "level_id", ...}`` (also in
-    ``building["outline_reductions"]`` for the report); a room that has no area left stays as it is (a finding of the
-    reading check, never a crash)."""
+    """Every room whose outline is not one valid Polygon is reduced to its largest part (``reduce_room``): the outline
+    before is kept in ``drawn_polygon``, a part over the suspect share is kept as a second room labelled inferred, the
+    change is recorded on the room, in ``building["outline_reductions"]`` (read by the report and the reading check)
+    and in the warnings. Returns the records ``{"room_id", "level_id", "where", ...}``; a room that has no area left stays
+    as it is (a finding of the reading check, never a crash)."""
     from shapely.geometry import Polygon
 
     out = []
-    for room in building.get("rooms") or []:
+    for room in list(building.get("rooms") or []):
         coords = room.get("polygon") or []
         if len(coords) < 3:
             continue
         poly = Polygon([tuple(p[:2]) for p in coords])
         if poly.is_valid:
             continue
-        best, rec = valid_outline(poly)
-        if rec is None or best.is_empty:
-            continue
-        ring, rec2 = round_outline(best, 4)
-        if len(ring) < 3:
-            continue
-        rec = dict(rec, dropped_m2=round(rec["dropped_m2"] + (rec2 or {}).get("dropped_m2", 0.0), 4))
-        room.setdefault("drawn_polygon", [list(p[:2]) for p in coords])
-        room["polygon"] = ring
-        room["area_computed"] = round(Polygon(ring).area, 3)
-        record_outline_reduction(room, rec, where or "building")
-        out.append(dict(rec, room_id=room.get("id"), level_id=room.get("level_id")))
-    if out:
-        building.setdefault("outline_reductions", []).extend(out)
+        before = len(building.get("outline_reductions") or [])
+        rec = reduce_room(building, room, poly, where or "building")
+        if rec is not None:
+            out += (building.get("outline_reductions") or [])[before:]
     return out

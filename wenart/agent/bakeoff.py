@@ -138,7 +138,7 @@ def room_polygon(room: dict):
     from shapely.geometry import Polygon
     from shapely.geometry.polygon import orient
     from wenart import robust as RB
-    return orient(RB.outline_polygon(room), 1.0)
+    return orient(RB.outline_polygon(room, "bakeoff.room_polygon"), 1.0)
 
 
 def center(piece: dict) -> tuple[float, float]:

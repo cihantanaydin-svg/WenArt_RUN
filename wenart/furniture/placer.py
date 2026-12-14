@@ -591,8 +591,8 @@ def room_context(building: dict, room: dict, walkways: bool = True) -> RoomConte
     polygon = orient(Polygon(room["polygon"]), 1.0)   # CCW: left normal points inward
     if not polygon.is_valid:
         # round D2 (14 Dec 2026, real20): a self-crossing outline is made valid and reduced to its largest part (a
-        # MultiPolygon has no exterior); the stage that wrote it records the reduction on the room
-        polygon = orient(RB.valid_outline(polygon)[0], 1.0)
+        # MultiPolygon has no exterior); the reading records it, a room made later is recorded by outline_polygon
+        polygon = orient(RB.outline_polygon(room, "placer.room_context"), 1.0)
     ring = list(polygon.exterior.coords)
     segments = [(tuple(ring[i]), tuple(ring[i + 1])) for i in range(len(ring) - 1)
                 if G.distance(ring[i], ring[i + 1]) > 1e-6]

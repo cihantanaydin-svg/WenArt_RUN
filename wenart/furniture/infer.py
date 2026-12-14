@@ -1233,7 +1233,7 @@ def _seat_on_part(building: dict, room: dict, f: dict, ftype: str, part: dict, m
 def _room_poly(room: dict):
     try:
         from shapely.geometry import Polygon
-        p = RB.outline_polygon(room)
+        p = RB.outline_polygon(room, "infer._room_poly")
         return p if not p.is_empty else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -2619,7 +2619,7 @@ def _room_ring(room: dict):
     from shapely.geometry import Polygon
     from shapely.geometry.polygon import orient
 
-    poly = orient(RB.outline_polygon(room), 1.0)
+    poly = orient(RB.outline_polygon(room, "infer._room_ring"), 1.0)
     return poly.exterior
 
 

@@ -768,7 +768,7 @@ def room_program(building: dict, room_id: str, brief: Optional[dict] = None, cho
     if rtype in NOT_FURNISHED or rtype in schemas.NOT_FURNISHED_ROOM_TYPES:
         out["reason"] = f"{rtype} room: no furniture groups"
         return out
-    polygon = RB.outline_polygon(room)
+    polygon = RB.outline_polygon(room, "program.room_program")
     area = _area(room)
     subtype = room.get("room_subtype")
     # 1. Groups by zone (or the room as one zone).
