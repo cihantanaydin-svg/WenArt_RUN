@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import yaml
 from conftest import START_THRESHOLDS
-from test_gate import DOOR, SOFA, WINDOW, FakeModels, scene_manifest, texture, write_project, write_view
+from test_gate import CHAIR, DOOR, SOFA, WINDOW, FakeModels, scene_manifest, texture, write_project, write_view
 
 from wenart import views as V
 from wenart.gate import api, debug
@@ -509,9 +509,13 @@ def test_geometry_control_is_cut_to_the_building(room):
     mask = RG.control_mask(regs, index, depth, normal)
     full = CT.make_control("geometry", rgb, index, depth, normal)
     cut = CT.make_control("geometry", rgb, index, depth, normal, region=mask)
-    assert cut.shape == full.shape and (cut > 0).sum() <= (full > 0).sum()
+    assert cut.shape == full.shape and (cut > 0).sum() < (full > 0).sum()
     near = cv2.dilate(mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0   # the 2 px line width
     assert not (cut[~near] > 0).any()
+    for obj in (SOFA, CHAIR):                                # furniture is free over its pixels, not only inside its outline
+        on = index == obj
+        assert not mask[on].any() and (full[on] > 0).sum() > 100
+        assert (cut[on] > 0).sum() < 0.25 * (full[on] > 0).sum(), obj   # only the 2 px line width of the kept wall is left
     d_full = CT.make_control("depth", rgb, index, depth, normal)
     d_cut = CT.make_control("depth", rgb, index, depth, normal, region=mask)
     assert np.array_equal(d_full, d_cut)                     # the depth control stays whole

@@ -233,8 +233,19 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
 
 def control_mask(regs: V.Regions, index, depth_mm, normal, params: Optional[dict] = None,
                  region: Optional[dict] = None) -> np.ndarray:
-    """The grown control-region mask (bool H x W) of a view: the building as the rung-1 geometry control draws it."""
-    return structure_region(regs, index, depth_mm, normal, control_params_of(params, region))["grown"]
+    """The grown control-region mask (bool H x W) of a view: the building as the rung-1 geometry control draws it.
+
+    The growth puts the outline of the kept surfaces back, which would also give back the rim of a dropped object (a sofa
+    against the wall), so the masks of the dropped object kinds are cut out of the grown mask: furniture, decor and unknown
+    objects are free over their whole pixels, as ``phase3.control_region`` says."""
+    p = control_params_of(params, region)
+    grown = structure_region(regs, index, depth_mm, normal, p)["grown"]
+    if "objects" in p["kinds"]:
+        keep = set(_object_ids(regs, p))
+        for rid in regs.object_ids():
+            if rid not in keep and regs.kinds.get(rid) in set(p["drop_object_kinds"]):
+                grown = grown & ~regs.masks[rid]
+    return grown
 
 
 def restrict(regs: V.Regions, valid, index, depth_mm, normal, params: Optional[dict] = None) \
