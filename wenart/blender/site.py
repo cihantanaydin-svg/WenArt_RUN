@@ -4843,6 +4843,7 @@ NEIGHBOUR_HOUSES = {
                 "mediterranean": "pvc_white", "scandinavian": "pvc_white"},
     "doors": ["wood_oak_natural", "aluminium_anthracite", "wood_oak_smoked"],
     "trim": {"material": "render", "colour": "white"}, "plinth": "concrete_exposed", "chimney": "brick_red",
+    "window_back": {"material": "lacquer_dark", "colour": None},
     "reveal_m": 0.2, "frame_w_m": 0.06, "frame_d_m": 0.07, "mullion_over_m": 1.1,
     "sill_proud_m": 0.07, "sill_t_m": 0.05, "sill_ears_m": 0.06, "lintel_h_m": 0.12, "lintel_ears_m": 0.08,
     "lintel_proud_m": 0.025, "plinth_proud_m": 0.03, "door_m": [1.0, 2.1], "door_set_m": 0.12,
@@ -4970,7 +4971,7 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     """The house on each neighbour plot (pure; the comment above ``NEIGHBOUR_HOUSES``): ``{"houses": [{"id", "plot",
     "type" (detached | block_two | apartment), "type_reason", "footprint" (4 corners, counter-clockwise), "front" [a, b],
     "facing" (unit, out of the front), "width_m", "depth_m", "storeys", "roof" (gable | flat), "pitch_deg", "setback_m",
-    "base_z", "ground_z", "eave_z", "top_z", "axes" {"u", "n", "origin"}, "facade", "roof_look", "window", "glass", "trim",
+    "base_z", "ground_z", "eave_z", "top_z", "axes" {"u", "n", "origin"}, "facade", "roof_look", "window", "window_back", "glass", "trim",
     "plinth", "door", "chimney_look", "chimney" ({"s", "t"} or None), "stair_head" ({"s", "t"} or None), "inferred",
     "source", "context", "hidden_rays", "reason"}], "skipped": [{"plot", "reason"}], "own_storeys", "storey_range",
     "reason"}``. ``keep_out``: polygons no house comes within ``clear_m`` of (our plot, the building, the copies);
@@ -5095,7 +5096,7 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             "axes": {"u": [round(u[0], 9), round(u[1], 9)], "n": [round(n[0], 9), round(n[1], 9)],
                      "origin": [round(v, 6) for v in world(sc, t0)]},
             "facade": facade, "roof_look": {"material": roof_slug, "colour": None},
-            "window": {"material": window_slug, "colour": None}, "glass": {"material": "glass", "colour": None},
+            "window": {"material": window_slug, "colour": None}, "window_back": dict(c["window_back"]), "glass": {"material": "glass", "colour": None},
             "trim": dict(c["trim"]), "plinth": {"material": c["plinth"], "colour": None},
             "door": {"material": c["doors"][k % len(c["doors"])], "colour": None},
             "chimney_look": {"material": c["chimney"], "colour": None},
@@ -5223,8 +5224,7 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
     lintel above; the door with its frame, its leaf set back, a canopy and a step), a plinth round the foot, the floor and the
     top cap that close the skin, and the roof: a gable roof (slabs with ``eave_m`` overhang, the two gable triangles, a fascia
     board along each eave, a ridge cap, a detached house's chimney) or a flat roof (a roof face, a parapet with a coping, an
-    apartment block's stair head). ``slots`` per face: ``facade``, ``roof``, ``flat_roof``, ``window`` (frames and the dark
-    back), ``glass``, ``trim`` (sills, lintels, canopy, fascia, coping, caps), ``plinth`` (and the step), ``door`` or
+    apartment block's stair head). ``slots`` per face: ``facade``, ``roof``, ``flat_roof``, ``window`` (the frames), ``window_back`` (the dark room behind the glass: its own dark look, never the frame's), ``glass``, ``trim`` (sills, lintels, canopy, fascia, coping, caps), ``plinth`` (and the step), ``door`` or
     ``chimney``."""
     c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
     tc = c["types"][house.get("type") or "detached"]
@@ -5268,7 +5268,7 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
             quad([W(a1, z0, 0.0), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a1, z1, 0.0)], (-e[0], -e[1], 0.0), "facade")
             quad([W(a0, z1, 0.0), W(a1, z1, 0.0), W(a1, z1, -reveal), W(a0, z1, -reveal)], (0.0, 0.0, -1.0), "facade")
             quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z0, 0.0), W(a0, z0, 0.0)], (0.0, 0.0, 1.0), "facade")
-            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a0, z1, -reveal)], m3, "window")  # the dark back
+            quad([W(a0, z0, -reveal), W(a1, z0, -reveal), W(a1, z1, -reveal), W(a0, z1, -reveal)], m3, "window_back")  # the dark room behind
             lintel = [a0 - float(c["lintel_ears_m"]), a1 + float(c["lintel_ears_m"])]
             box(lintel[0], lintel[1], 0.0, float(c["lintel_proud_m"]), z1, z1 + float(c["lintel_h_m"]), "trim")
             if op["kind"] == "window":
@@ -8168,13 +8168,13 @@ def build_context(ctx: dict, collection, entry, scans: Optional[bool] = None) ->
     return rec
 
 
-NEIGHBOUR_LOOK_KEYS = (("facade", "facade"), ("roof", "roof_look"), ("window", "window"), ("trim", "trim"),
+NEIGHBOUR_LOOK_KEYS = (("facade", "facade"), ("roof", "roof_look"), ("window", "window"), ("window_back", "window_back"), ("trim", "trim"),
                        ("plinth", "plinth"), ("door", "door"), ("chimney", "chimney_look"))   # slot -> the house's look
 
 
 def neighbour_house_looks(houses: Sequence[dict]) -> list[tuple[str, dict]]:
     """``[(key, look)]``: the distinct looks of the neighbouring houses' parts in first-use order (pure): per house its
-    ``facade``, ``roof_look`` (the roof slabs, or the flat roof's face), ``window`` (frames and the dark back) and, from
+    ``facade``, ``roof_look`` (the roof slabs, or the flat roof's face), ``window`` (the frames), ``window_back`` (the dark room behind the glass) and, from
     looks round L6, its ``trim``, ``plinth``, ``door`` and ``chimney_look``; the key is ``material|colour``. The glass is no
     entry (``build_neighbour_houses`` takes the build's glass). ``build_neighbour_houses`` makes one material per key."""
     out: list = []
@@ -8202,8 +8202,18 @@ def neighbour_house_slugs(cfg: Optional[dict] = None) -> list[tuple[str, str]]:
     rows += [(c["flat_roof"], "neighbour_flat_roof")]
     rows += [(slug, "neighbour_window") for slug in dict.fromkeys(c["windows"].values())]
     rows += [(slug, "neighbour_door") for slug in c["doors"]]
+    rows += [(c["window_back"]["material"], "neighbour_window_back")]
     rows += [(c["plinth"], "neighbour_plinth"), (c["chimney"], "neighbour_chimney"), (c["trim"]["material"], "neighbour_trim")]
     return rows
+
+
+def neighbour_slot_looks(h: dict) -> dict:
+    """The look of every part slot of a neighbouring house (pure; looks round L6): ``{slot: look}`` for the slots of
+    ``neighbour_house_parts`` except ``glass`` (the build's glass). The dark back of a window has its own look."""
+    return {"facade": h["facade"], "roof": h["roof_look"], "flat_roof": h["roof_look"], "window": h["window"],
+            "window_back": h.get("window_back") or h["window"],
+            "trim": h.get("trim") or h["facade"], "plinth": h.get("plinth") or h["facade"],
+            "door": h.get("door") or h["window"], "chimney": h.get("chimney_look") or h["facade"]}
 
 
 def build_neighbour_houses(houses: Sequence[dict], collection, make_material, entry, glass=None) -> dict:
@@ -8237,9 +8247,7 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
         verts, faces, slots = [], [], []
         for h in houses:
             v, f, s = neighbour_house_parts(h)
-            keys = {"facade": h["facade"], "roof": h["roof_look"], "flat_roof": h["roof_look"], "window": h["window"],
-                    "trim": h.get("trim") or h["facade"], "plinth": h.get("plinth") or h["facade"],
-                    "door": h.get("door") or h["window"], "chimney": h.get("chimney_look") or h["facade"]}
+            keys = neighbour_slot_looks(h)
             k0 = len(verts)
             verts.extend(v)
             faces.extend([[k0 + i for i in face] for face in f])

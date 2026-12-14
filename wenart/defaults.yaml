@@ -477,6 +477,7 @@ neighbour_houses:
     "mediterranean": "pvc_white"
     "scandinavian": "pvc_white"
   trim: {"material": "render", "colour": "white"}
+  window_back: {"material": "lacquer_dark", "colour": null}   # the dark room behind the glass (never the frame look: a white PVC frame made a white window)
 
 # Looks round L6 (14 Dec 2026): the composition of an eye-level exterior view (wenart/blender/exterior.py; a copy is COMPOSITION there; the
 # same test pins the two). The building is the subject: a neighbour's house or fence may frame it, never dominate it.

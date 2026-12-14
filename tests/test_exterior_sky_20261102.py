@@ -335,7 +335,7 @@ def test_house_parts_are_closed_solids_with_roof_and_panes():
     houses = S.neighbour_houses(_neighbours()["neighbours"], FLAT, keep_out=[PLOT])["houses"]
     for h in houses[:3]:
         v, f, slots = S.neighbour_house_parts(h)
-        assert len(f) == len(slots) and set(slots) <= {"facade", "roof", "flat_roof", "window", "glass", "trim", "plinth",
+        assert len(f) == len(slots) and set(slots) <= {"facade", "roof", "flat_roof", "window", "window_back", "glass", "trim", "plinth",
                                                        "door", "chimney"}
         assert "window" in slots and "glass" in slots and ("roof" in slots if h["roof"] == "gable" else "flat_roof" in slots)
         vol = 0.0

@@ -127,7 +127,8 @@ def test_openings_are_real_windows_with_reveal_frame_glass_sill_and_lintel():
         v, f, slots = S.neighbour_house_parts(h)
         n_glass = slots.count("glass")
         assert n_glass == len(windows)                                   # one pane per window
-        assert slots.count("window") >= 11 * len(windows)               # back (1 face) + frame bars (4-5 boxes of 6 faces)
+        assert slots.count("window_back") == len(ops)                    # one dark back in every reveal (windows and the door)
+        assert slots.count("window") >= 24 * len(windows)               # the frame bars (4-5 boxes of 6 faces)
         assert slots.count("trim") >= 12 * len(windows)                 # a sill and a lintel (2 boxes of 6 faces) each
         assert slots.count("door") == 6 and slots.count("plinth") == 12      # the leaf; the plinth band and the step
         # the glass stands in the reveal: behind the wall plane by reveal - frame_d/2, on the front wall
@@ -252,7 +253,8 @@ def test_every_look_has_a_material_and_the_glass_is_the_builds_glass():
     houses = _street(4, climate="temperate", family="modern")["houses"]
     looks = S.neighbour_house_looks(houses)
     keys = [k for k, _ in looks]
-    assert keys[:3] == ["render|off white", "concrete_exposed|", "aluminium_anthracite|"] or "aluminium_anthracite|" in keys
+    assert keys[:7] == ["render|off white", "concrete_exposed|", "aluminium_anthracite|", "lacquer_dark|", "render|white",
+                        "wood_oak_natural|", "brick_red|"]          # the fixed street: facade, roof, frames, dark back, trim, door, chimney
     assert len(keys) == len(set(keys)) and not any(k.startswith("glass|") for k in keys)
     for h in houses:
         assert h["glass"]["material"] == "glass"
@@ -274,3 +276,20 @@ def test_the_exterior_model_takes_the_plain_massing_and_the_fence_label():
     assert m.labels.count(E.LABELS["neighbour"]) == tris                # the model holds the plain massing (cheap casts)
     detail = sum(len(face) - 2 for h in res["houses"] for face in S.neighbour_house_parts(h)[1])
     assert tris < detail / 10
+
+
+def test_the_dark_back_behind_the_glass_is_never_the_white_frame_look():
+    """Review 1 of round L6: the back took the frame material, so a family with white PVC frames got blank white windows."""
+    for family in ("scandinavian", "classic", "rustic", "mediterranean"):
+        houses = _street(4, climate="temperate", family=family)["houses"]
+        assert all(h["window"]["material"] == "pvc_white" for h in houses)
+        for h in houses:
+            assert h["window_back"] == {"material": "lacquer_dark", "colour": None}
+        looks = dict(S.neighbour_house_looks(houses))
+        assert "lacquer_dark|" in looks and "pvc_white|" in looks
+        slots = S.neighbour_house_parts(houses[0])[2]
+        assert "window_back" in slots
+        slot_looks = S.neighbour_slot_looks(houses[0])
+        assert slot_looks["window"]["material"] == "pvc_white" and slot_looks["window_back"]["material"] == "lacquer_dark"
+        assert set(slots) - {"glass"} <= set(slot_looks)                  # every slot of the parts has a look
+    assert ("lacquer_dark", "neighbour_window_back") in S.neighbour_house_slugs()
