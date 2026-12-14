@@ -633,7 +633,8 @@ def test_the_covering_names_of_the_defaults_are_finishes_of_the_table():
 
 # ---------------------------------------------------------------------------------------------------- review 1: S2, S9b
 def test_four_balcony_parapet_stubs_never_make_a_flat_roof_whichever_reading_finds_them():
-    """real20 and real21 are one drawing: a reading with four 0.15 m parapet stubs and one without give the same (hipped) roof."""
+    """real20 and real21 are one drawing: a reading with four 0.15 m parapet stubs and one without give the same roof: the default roof
+    of a low building (hipped, labelled inferred; with a storey limit of four or more storeys it would be flat in both)."""
     from wenart.blender.complete import roofs as CR
 
     plain = _plain_house()
@@ -1188,3 +1189,161 @@ def test_the_footprint_comes_from_shapely_outlines_and_the_storey_outlines_so_th
                             EX._footprint_short_m(Polygon([(0, 0), (30, 0), (30, 12), (0, 12)])))
     assert out is None or out.get("type") != "vault"
     assert any("no roof over the building" in x for x in w)
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: S4 and S5
+def _view_dxf(tmp_path, blocks, model_inserts=(), name="v.dxf"):
+    """``blocks``: ``{name: {"lines": [(x0, y0, x1, y1)], "texts": [(text, x, y)]}}``; ``model_inserts``: block names the model space
+    inserts (the plan's blocks, whose name prefix gives the building)."""
+    import ezdxf
+
+    doc = ezdxf.new()
+    for bname, spec in blocks.items():
+        blk = doc.blocks.new(bname)
+        for x0, y0, x1, y1 in spec.get("lines", []):
+            blk.add_line((x0, y0), (x1, y1))
+        for text, x, y in spec.get("texts", []):
+            blk.add_text(text, dxfattribs={"insert": (x, y), "height": 20})
+    for n in model_inserts:
+        doc.blocks.new(n)
+        doc.modelspace().add_blockref(n, (0, 0))
+    path = tmp_path / name
+    doc.saveas(path)
+    return path
+
+
+def _elevation(rim=None, slope=None, storeys=6, spacing=320.0, width=2300.0):
+    lines = [(0.0, k * spacing, width, k * spacing) for k in range(storeys + 1)]
+    lines += [(0.0, 0.0, 0.0, storeys * spacing), (width, 0.0, width, storeys * spacing)]
+    top = storeys * spacing
+    if rim is not None:
+        lines += [(0.0, top + rim, width * 0.5, top + rim), (width * 0.1, top, width * 0.1, top + rim)]
+    if slope is not None:
+        lines += [(0.0, top, width / 2.0, top + slope), (width, top, width / 2.0, top + slope)]
+    texts = [(f"{k * spacing / 100.0:+.2f}", width + 10, k * spacing) for k in range(storeys + 1)]
+    return {"lines": lines, "texts": texts}
+
+
+def test_the_roof_line_of_a_view_reads_flat_with_a_parapet_and_the_scale_from_its_level_marks(tmp_path):
+    """Pass 2, S4: real03's unused elevation draws a flat top line 2.2 m over its last storey line and no roof word."""
+    from wenart.sheets import dwg_blocks as DB
+
+    got = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=90.0)}, ["D BLOK_ZK"]))
+    assert got["kind"] == "flat" and got["owner"] == "D BLOK" and got["words"] == {}
+    assert got["parapet"]["rim_m"] == 0.9 and got["parapet"]["height_m"] == 0.9 and got["geometry"][0]["scale_m_per_unit"] == 0.01
+    tall = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=220.0)}, ["D BLOK_ZK"], "t.dxf"))
+    assert tall["kind"] == "flat" and tall["parapet"]["height_m"] is None and tall["parapet"]["rim_m"] == 2.2     # taller than a parapet
+    plain = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation()}, ["D BLOK_ZK"], "p.dxf"))
+    assert plain["kind"] == "flat" and plain["parapet"] is None
+
+
+def test_the_roof_line_of_a_view_reads_pitched_with_its_slope_and_a_housing_is_no_parapet(tmp_path):
+    from wenart.sheets import dwg_blocks as DB
+
+    got = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(slope=400.0)}, ["D BLOK_ZK"]))
+    assert got["kind"] == "pitched" and 30.0 < got["pitch_pct"] < 40.0 and got["parapet"] is None      # 400 over 1150: 34.8 %
+    housing = DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=400.0)}, ["D BLOK_ZK"], "h.dxf"))
+    assert housing["geometry"][0]["housing"] is True and housing["parapet"] is None
+
+
+def test_views_of_several_buildings_are_never_pooled_and_a_staircase_word_is_no_roof_word(tmp_path):
+    from wenart.sheets import dwg_blocks as DB
+    from wenart.sheets import titles as T
+
+    two = {"A BLOK GORUNUSLER": _elevation(slope=400.0), "B BLOK GORUNUSLER": _elevation(rim=90.0)}
+    got = DB.roof_read(_view_dxf(tmp_path, two, ["B BLOK_ZK"]))
+    assert got["owner"] == "B BLOK" and got["kind"] == "flat" and got["other_owners"] == {"A BLOK": 1}
+    nobody = DB.roof_read(_view_dxf(tmp_path, two, ["C BLOK_ZK"], "n.dxf"))
+    assert nobody["kind"] is None and nobody["blocks"] == [] and "A BLOK" in nobody["other_owners"]
+    assert not [w for w in T.roof_words("TREPPENHAUS") if w["class"] == "roof_housing"]
+    assert DB.owner_prefix("OTOPARK_KESITLER") == "OTOPARK" and DB.owner_prefix("X$0$KESIT") is None
+
+
+def test_the_block_thresholds_are_pinned_to_the_yaml():
+    import yaml
+    from wenart.sheets import dwg_blocks as DB
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    for key, value in DB.BLOCK_BUILTIN.items():
+        assert block[key] == value, key
+    assert DB.ROOF_BLOCK_CONFIDENCE == block["roof_block_confidence"]
+
+
+def test_a_tall_block_whose_views_draw_a_flat_top_line_decides_by_block_definitions_not_by_storey_count(tmp_path):
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import dwg_blocks as DB
+    from wenart.sheets import roof_hint as RH
+
+    b = _plain_house()
+    b["roof_hint"] = dict(RH.build([], []), blocks=DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=220.0)}, ["D BLOK_ZK"])))
+    rec = CR.default_roof(b)
+    assert rec["type"] == "flat" and rec["decision"]["chosen"] == "block_definitions"
+    assert rec["parapet_height"]["value"] == 0.9 and rec["parapet_height"]["method"] == "inferred"      # the rim is no parapet
+
+
+def test_a_flat_default_roof_is_built_with_a_parapet_drawn_stubs_height_or_the_named_default():
+    """Pass 2, S5: 'flat with a parapet' builds the parapet (real03 and real20 had parapet 0)."""
+    import yaml
+    from wenart.blender import complete as CO, roof as R
+    from wenart.blender.complete import roofs as CR
+
+    b = _plain_house()
+    rec = CR.default_roof(b, "flat")
+    assert rec["parapet_height"]["value"] == CR.ROOF_BUILTIN["roof_default_parapet_m"] == 0.9 and rec["parapet_height"]["method"] == "inferred"
+    b["roof"] = rec
+    model = R.roof_model(rec, b)
+    assert model["type"] == "flat" and model["parapet"] == 0.9 and any(a["field"] == "flat_parapet" for a in model["assumed"])
+    ring = R.parapet_ring(model)
+    assert len(ring) == len(model["outline"]) and max(v[2] for verts, _f in ring for v in verts) > model["eaves_z"] + 0.85
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block["roof_default_parapet_m"] == 0.9
+    # a roof drawn flat (no parapet_height on its record) and a top storey that draws its own parapet get no ring
+    drawn = dict(rec)
+    drawn.pop("parapet_height")
+    assert R.roof_model(drawn, b)["parapet"] == 0.0 and R.parapet_ring(R.roof_model(drawn, b)) == []
+    stub = next(w for w in b["walls"] if w["level_id"] == rec["over_level_id"])
+    stub.update(parapet=True, height=0.9)
+    assert "parapet_height" not in CR.default_roof(b, "flat")
+    # a view's rim up to a parapet's height gives the height
+    c = _plain_house()
+    c["roof_hint"] = {"blocks": {"kind": "flat", "note": "x", "confidence": 0.4, "parapet": {"height_m": 0.8, "rim_m": 0.8}}}
+    assert CR.default_roof(c, "flat")["parapet_height"]["value"] == 0.8
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: m1, m2, m3
+def test_the_vault_covering_text_names_the_default_covering_not_none():
+    """m1: 'covering (None: ...)' when the vault's covering is the default."""
+    from wenart.sheets import to_building as TB
+
+    sheets = _vault_sheets()
+    walls = [{"id": f"w{k}", "level_id": "L0", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7, "exterior": True}
+             for k, (a, c) in enumerate([((0, 0), (18, 0)), ((18, 0), (18, 9)), ((18, 9), (0, 9)), ((0, 9), (0, 0))])]
+    roof = TB.roof_block(sheets, [{"id": "L0", "order": 0, "elevation": 0.0, "ceiling_height": 2.7}], [], walls)
+    texts = [a for a in roof["assumed"] if str(a).startswith("covering (")]
+    assert texts and "None" not in texts[0] and roof["covering_default"] in texts[0]
+
+
+def test_the_facade_axis_says_whether_its_north_was_drawn_or_assumed():
+    """m2."""
+    from wenart.sheets import exterior as EX
+
+    sec, elev = section(), section(region_id="r2")
+    elev.title = {"text": "KUZEY   CEPHESİ  Ö: 1/50"}
+    heights = {"datum": {"relative": None, "value": None}, "roof": {}}
+    out = EX.vault_decision(None, None, [sec], [elev], {"axis": "x", "flipped": None}, heights, None, None, [], lambda *a: None, None)
+    assert [e["north_source"] for e in out["vault"]["seen_in"] if e.get("facade_axis")] == ["assumed"]
+    out = EX.vault_decision(None, None, [sec], [elev], {"axis": "x", "flipped": None}, heights, 0.0, None, [], lambda *a: None, None)
+    assert [e["north_source"] for e in out["vault"]["seen_in"] if e.get("facade_axis")] == ["drawn"]
+
+
+def test_the_word_table_has_no_german_word_under_en_no_double_entry_and_the_rc17_overhang_is_pinned():
+    import yaml
+    from wenart.reading_check import structure as S
+    from wenart.sheets import titles as T
+
+    rows = [(c, p) for c, p, _l in T.ROOF_WORDS]
+    assert len(rows) == len(set(rows))
+    assert not [r for r in T.ROOF_WORDS if "BRUESTUNG" in r[1] and r[2] != "de"]
+    assert [w["class"] for w in T.roof_words("PARAPET +41.70")].count("parapet") == 1
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block["roof_cover_overhang_fallback_m"] == S.ROOF_OVERHANG_FALLBACK_M == 0.5

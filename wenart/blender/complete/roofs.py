@@ -34,6 +34,7 @@ ROOF_BUILTIN = {
     },
     "roof_default_parapet_share": 0.5,   # a top storey whose parapet walls make at least this share of its outer walls' length has a flat roof
     "roof_parapet_height_max_m": 1.5,    # ... a wall flagged parapet counts at this height or less (a taller wall is a wall, not a parapet)
+    "roof_default_parapet_m": 0.9,       # a flat default roof is built with a parapet this high (inferred) where no drawn parapet or block rim gives its height
     "roof_default_max_storeys": 4,       # the hipped default is for buildings of at most this many storeys above the ground; a taller one is flat with a parapet
     "language_word_min": 2,              # a language is the drawing's when this many of its room words are in the labels
 }
@@ -146,6 +147,30 @@ def parapet_evidence(vb: dict, top: dict, p: Optional[dict] = None) -> dict:
             "decides": bool(para) and share >= thr - 1e-9}
 
 
+def flat_parapet(vb: dict, top: Optional[dict], blocks: dict, chosen: str, p: Optional[dict] = None) -> Optional[dict]:
+    """The parapet of a flat default roof (round S8 pass 2, S5; pure): ``{"value", "method": "inferred", "confidence", "evidence",
+    "note"}`` or None when the top storey draws its own parapet (parapet walls flagged on it or a roof terrace floor: they are walls
+    of the build). The height is the rim the unused section and elevation views draw above the last storey line when it is no
+    taller than ``roof_parapet_height_max_m``, else ``roof_default_parapet_m``; both inferred, the reason said."""
+    p = p or roof_params()
+    if top is not None and (top.get("roof_terrace") or chosen == "terrace_plan" or parapet_evidence(vb, top, p)["count"] > 0):
+        return None
+    par = blocks.get("parapet") if isinstance(blocks.get("parapet"), dict) else None
+    drawn = par.get("height_m") if par else None
+    hmax = float(p["roof_parapet_height_max_m"])
+    if drawn is not None and 0.0 < float(drawn) <= hmax:
+        h, why = round(float(drawn), 3), (f"the unused section and elevation views draw a rim of {float(drawn):.2f} m over the last storey "
+                                          f"line ({blocks.get('note')})")
+        conf = float(blocks.get("confidence") or 0.4)
+    else:
+        h = float(p["roof_default_parapet_m"])
+        why = (f"no parapet is drawn on the top storey; a flat roof gets a parapet of the default {h:g} m (roof_default_parapet_m)"
+               + (f"; the views' rim of {par['rim_m']:.2f} m is taller than a parapet ({hmax:g} m), a housing or a rim of something else"
+                  if par and par.get("rim_m") else ""))
+        conf = 0.0
+    return {"value": h, "method": "inferred", "confidence": conf, "evidence": [C.evidence(RULE, why)], "note": why}
+
+
 def storeys_above_ground(vb: dict) -> int:
     """The number of storeys of the building from the ground up (levels of order 0 or more that stand on their own; pure)."""
     return len([lv for lv in vb.get("levels") or [] if not lv.get("base_level_id") and (lv.get("order") is None or lv.get("order") >= 0)])
@@ -218,6 +243,9 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
         rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat",
                             "parapet_evidence": parapet_evidence(vb, top, p) if top else None, "storeys": storeys}
         rec["decision"] = {"order": DECISION_ORDER, "chosen": chosen if flat_why else "region_default", "reason": reason}
+        ph = flat_parapet(vb, top, blocks, chosen if flat_why else "region_default", p)
+        if ph is not None:
+            rec["parapet_height"] = ph
         rec["evidence"] = [C.evidence(RULE, reason)]
         return rec
     pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)

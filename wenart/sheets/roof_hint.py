@@ -7,9 +7,9 @@ slope text, a lift or stair housing, a parapet, a vault word) whatever the regio
 another region (a section's) or titled like an attic floor is still a roof drawing. The pitch is the first roof slope text
 (``titles.slope_reading``) in a region that also holds a roof-plan or ridge word, else the first anywhere.
 
-Why: real11's 'ÇATI KAT PLANI' (a roof plan) prints 'MAHYA +26.56' and 'ÇATI EĞİMİ %35' and was read as a site plan: the default
-roof then used the convention's 30 % and its reason said nothing was drawn; real13's roof plan sits unsplit in the section's
-region and its decision said 'no roof plan'.
+Why: a roof plan (a Turkish 'ÇATI KAT PLANI') that prints a ridge mark ('MAHYA +26.56') and a slope text ('ÇATI EĞİMİ %35') may be
+read as a site plan: the default roof then used the convention's 30 % and its reason said nothing was drawn; a roof plan that sits
+unsplit in the section's region made the decision say 'no roof plan'. (The test cases were two real projects.)
 
 How: no word list of its own (``titles.ROOF_WORDS``); the building carries the record as ``roof_hint`` (read by
 ``blender.complete.roofs.default_roof``, the vault decision and the self-check); it never draws or moves geometry.

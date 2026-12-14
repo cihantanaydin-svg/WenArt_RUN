@@ -1724,6 +1724,9 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     if found is None:
         return roof
     vault = found["vault"]
+    for e in vault.get("seen_in") or []:
+        if e.get("facade_axis"):
+            e["north_source"] = "assumed" if north_assumed else "drawn"      # pass 2 (m2): the facade axis was read against this north
     from wenart.sheets.roof_hint import DECISION_ORDER as order
     source = found["role"]
     ridge = ((heights.get("roof") or {}).get("ridge_z") or {}).get("value")

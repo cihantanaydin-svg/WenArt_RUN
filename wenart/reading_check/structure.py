@@ -65,6 +65,7 @@ ANGLED_MIN_M = 2.0            # this much angled drawn wall on a level before it
 ANGLE_SAME_DEG = 2.0          # a model wall within this angle of a drawn stroke follows it ...
 FOLLOW_M = 0.25               # ... when the stroke lies within this distance of its centre line plus half its thickness
 FOLLOW_SHARE = 0.5            # under this share of the angled drawn length followed, the finding is written
+ROOF_OVERHANG_FALLBACK_M = 0.5  # a roof cover with no overhang on its record is grown by this much (pinned to defaults.yaml roof.roof_cover_overhang_fallback_m)
 OPEN_AIR_TYPES = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden",
                   "porch")                    # 28 Nov 2026 (round 5a fix-up, ENTRANCES-12): the open porch (R08)
 
@@ -143,7 +144,7 @@ def _roof_cover(building: dict, lid: str, shapes: Optional[dict] = None):
         return None
     ov = roof.get("overhang")
     ov = ov.get("value") if isinstance(ov, dict) else ov
-    return unary_union(parts).buffer(max(float(ov), 0.0) if isinstance(ov, (int, float)) else 0.5)
+    return unary_union(parts).buffer(max(float(ov), 0.0) if isinstance(ov, (int, float)) else ROOF_OVERHANG_FALLBACK_M)
 
 
 def doors_into_air(building: dict, shapes: Optional[dict] = None) -> list:

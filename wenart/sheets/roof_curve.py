@@ -6,10 +6,10 @@ ELLIPSE that a circle fits, a polyline with bulges: the generic DXF reader gives
 elevations' curves into one roof record (``vault``: chord, rise, eaves and apex heights, the thickness, the axis it
 spans, a profile of ``roof_curve_segments`` named segments), every value with its evidence.
 
-Why: real13's section A-A and four elevations draw a segmental vault (rise 0.14 of the chord; a barrel
-only from 0.45) over the building (level marks +13.30 at the eaves,
-+15.95 at the apex, 'ÇATI ARASI' under it); the reader only knew straight roof lines, saw no roof, and the terrace
-plan's title made it flat (the user, 14 Dec 2026: "why the roofs are missing why?").
+Why: a section and elevations may draw a segmental vault (rise 0.14 of the chord; a barrel only from 0.45) over the
+building (level marks at the eaves and the apex, an attic word under it); a reader that only knows straight roof lines saw no
+roof, and the terrace plan's title made it flat (the user, 14 Dec 2026: "why the roofs are missing why?"; the test case was one
+real project).
 
 How: the rules are general (no project, layer or block name):
 - an arc counts as a roof curve when its radius is at least ``curve_radius_min_m``, it sweeps at least

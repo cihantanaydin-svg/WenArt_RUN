@@ -3337,7 +3337,8 @@ def roof_slot_looks(roof: dict, looks: dict) -> tuple[dict, dict, dict | None]:
     a wall; ``facade.py`` adds the coping on top) and the build lists it as assumed with the reason; every other roof
     (real02 pitched, real04 mansard) keeps the roof look on both slots."""
     covering = looks["roof"]
-    if roof.get("kind") == "flat_cut" and isinstance(looks.get("facade"), dict):
+    if (roof.get("kind") == "flat_cut" or (roof.get("type") == "flat" and float(roof.get("parapet") or 0.0) > 0.0)) \
+            and isinstance(looks.get("facade"), dict):
         facade = looks["facade"]
         note = {"object": "roof", "field": "parapet_material", "value": facade.get("material"),
                 "reason": FLAT_CUT_FASCIA_REASON.format(h=float(roof.get("parapet") or 0.0),

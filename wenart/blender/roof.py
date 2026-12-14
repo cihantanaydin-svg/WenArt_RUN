@@ -2848,13 +2848,15 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
             if low[1] - low[0] >= CEILING_CLASH_TOL_M - 1e-9:
                 model["ceiling_clash"] = {"level_id": level["id"], "flat": round(low[1], 3),
                                           "underside": round(low[0], 3)}
-    if roof.get("kind") == "flat_cut":
+    if roof.get("kind") == "flat_cut" or (roof.get("type") == "flat" and _value(roof.get("parapet_height")) is not None):
+        # round S8 pass 2 (S5): a flat roof whose record carries a parapet height (the default roof's) is built with its parapet
         # Milestone 12 (docs/milestone12.md §3.4, U2): a single drawn ground floor ends with a flat roof slab and a
         # low parapet on its outer walls (inferred, "upper floors not drawn").
         ph = _value(roof.get("parapet_height"))
         model["parapet"] = DEFAULTS["flat_cut_parapet"] if ph is None else max(0.0, ph)
-        assumed.append({"field": "flat_cut", "value": model["parapet"],
-                        "reason": roof.get("note") or "upper floors not drawn: a flat roof slab with a parapet"})
+        pnote = roof.get("parapet_height", {}).get("note") if isinstance(roof.get("parapet_height"), dict) else None
+        assumed.append({"field": "flat_cut" if roof.get("kind") == "flat_cut" else "flat_parapet", "value": model["parapet"],
+                        "reason": roof.get("note") or pnote or "upper floors not drawn: a flat roof slab with a parapet"})
     # 31 Oct 2026: the dormers the build raised (dormers.raise_dormers keeps them on the building's roof record, so a
     # check that rebuilds the roof from building_built.json sees them; a new plan starts from the bare roof again)
     if isinstance(roof.get("dormers"), list) and model["convex"]:
@@ -3402,7 +3404,7 @@ def parapet_ring(model: dict) -> list[tuple[list, list]]:
     """The parapet of a ``flat_cut`` roof (Milestone 12, pure): one box per outline edge, ``parapet_thickness``
     inside the outline, from the roof top up by ``model["parapet"]``; [] for any other roof."""
     h = float(model.get("parapet") or 0.0)
-    if model.get("kind") != "flat_cut" or h <= 0 or not model.get("equations"):
+    if h <= 0 or not model.get("equations") or not (model.get("kind") == "flat_cut" or model.get("type") == "flat"):
         return []
     t = DEFAULTS["parapet_thickness"]
     pts = geom2d.ccw(model["outline"])

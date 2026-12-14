@@ -288,6 +288,16 @@ roof:
   vault_end_wall_min_run_m: 0.30   # an end wall run shorter than this is a sliver and not built
   vault_raise_wall_min_h_m: 1.80   # a drawn wall this high or higher under the roof is raised to its underside (a railing is not)
   vault_end_confidence: 0.5        # the confidence of an end wall's inference
+  roof_block_confidence: 0.4       # the confidence of what the unused section and elevation blocks say about the roof
+  roof_block_regular_share: 0.5    # a horizontal line at least this share of the longest one's total length is a storey line of a view
+  roof_block_spacing_tol: 0.15     # storey lines of a view are one storey spacing apart within this fraction
+  roof_block_rim_share: 0.15       # ... and a rim line at least this share
+  roof_block_rim_max_storeys: 0.9  # a rim above the last storey line up to this fraction of the storey spacing is a parapet, more a housing
+  roof_block_slope_min_deg: 3.0    # a roof slope line stands at least this far off horizontal ...
+  roof_block_slope_max_deg: 70.0   # ... and at most this far
+  roof_block_slope_len_share: 0.05 # ... and is at least this share of the view's width long (two of them, or one of three times that)
+  roof_block_max_segments: 400000  # a view with more strokes is not read (listed)
+  roof_block_scale_marks: 3        # level marks needed to give a view's scale (metres per unit)
   roof_slope_join_heights: 6.0     # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
@@ -301,6 +311,8 @@ roof:
   vault_chord_note_tol_m: 0.05     # review 1: the footprint and the vault's chord differ by more than this: noted (the vault runs on or is cut)
   roof_default_parapet_share: 0.5  # review 1 (S2): the top storey's parapet walls make at least this share of its outer walls' length: its roof is flat (the parapet evidence, before the default)
   roof_parapet_height_max_m: 1.5   # review 1 (S2): a wall flagged parapet counts as one at this height or less
+  roof_cover_overhang_fallback_m: 0.5  # pass 2 (m3): RC17 grows a roof cover whose record has no overhang by this much (reading_check.structure)
+  roof_default_parapet_m: 0.9      # pass 2 (S5): a flat default roof is built with a parapet this high (inferred) where no drawn parapet or block rim gives its height
   roof_default_max_storeys: 4      # review 1 (S9): the hipped default is for buildings of at most this many storeys above the ground; a taller one is flat with a parapet (inferred, a default to put to the user)
   language_word_min: 2             # review 1: a language is the drawing's when this many of its room words are in the labels (region of the default roof)
   roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred

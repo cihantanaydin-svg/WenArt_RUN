@@ -1182,7 +1182,7 @@ def _vault_fields(roof: dict, ex: dict, top: Optional[dict], walls: Optional[lis
                                    f"{p['vault_overhang_max_m']:.1f} m: the default)")
     if not roof.get("covering"):
         roof["covering_default"], roof["covering_source"] = _vault_covering(), "inferred"
-        roof["assumed"].append(f"covering ({roof['covering']}: the vault's covering when no drawing names one)")
+        roof["assumed"].append(f"covering ({roof['covering_default']}: the vault's covering when no drawing names one)")
 
 
 def _vault_covering() -> str:
