@@ -1079,3 +1079,38 @@ def test_a_drawn_roof_plan_or_ridge_mark_makes_a_pitched_roof_over_a_tall_block_
     assert CR.default_roof(b, "flat")["type"] == "flat"                                 # the brief still decides
     b["roof_hint"]["blocks"] = {"kind": "flat", "note": "blocks draw a parapet", "confidence": 0.4}
     assert CR.default_roof(b)["type"] == "hip"                                          # a placed roof word beats an unused block
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: S6
+def test_decision_chosen_names_the_step_that_decided_one_test_per_step():
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import roof_hint as RH
+
+    def tall(n=6):
+        b = _plain_house()
+        b["levels"] = [{"id": f"L{k}", "elevation": 3.0 * k, "ceiling_height": 2.7, "order": k} for k in range(n)]
+        b["walls"] = [{"id": f"w{k}{i}", "level_id": f"L{k}", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7}
+                      for k in range(n) for i, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])]
+        return b
+
+    chosen = lambda rec: rec["decision"]["chosen"]
+    assert chosen(CR.default_roof(_plain_house(), "flat")) == "brief" and chosen(CR.default_roof(_plain_house(), "pitched")) == "brief"
+    assert chosen(CR.default_roof(_plain_house())) == "region_default"
+    terrace = _plain_house()
+    terrace["levels"][1]["roof_terrace"] = True
+    assert chosen(CR.default_roof(terrace)) == "terrace_plan"
+    para = _plain_house()
+    for w in para["walls"]:
+        w["parapet"], w["height"] = w["level_id"] == "L1", 1.1
+    assert chosen(CR.default_roof(para)) == "parapet_evidence"
+    assert chosen(CR.default_roof(tall())) == "storey_limit"
+    blocks = _plain_house()
+    blocks["roof_hint"] = {"blocks": {"kind": "flat", "note": "blocks draw a parapet", "confidence": 0.4}}
+    assert chosen(CR.default_roof(blocks)) == "block_definitions"
+    words = tall()
+    words["roof_hint"] = RH.build([_split_slope_region()], [])
+    assert chosen(CR.default_roof(words)) == "roof_words"
+    for rec in (CR.default_roof(words), CR.default_roof(blocks), CR.default_roof(tall())):
+        assert rec["decision"]["chosen"] in rec["decision"]["order"] and rec["decision"]["order"] == RH.DECISION_ORDER
+    out, _w, _c = _decision(None, [section(arc=True)])
+    assert out["decision"]["chosen"] == "section" and out["decision"]["order"] == RH.DECISION_ORDER
