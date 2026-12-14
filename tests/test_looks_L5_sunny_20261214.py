@@ -95,3 +95,140 @@ def test_the_hdri_sun_and_the_lamp_agree_in_azimuth_within_the_named_tolerance()
         assert plan["azimuth_error_deg"] <= tol and plan["azimuth_error_deg"] == pytest.approx(0.0, abs=1e-4)
         assert plan["hdri_sun_world_azimuth_deg"] == pytest.approx(az % 360.0, abs=1e-4)
     assert plan["sun_elevation_offset_deg"] == pytest.approx(13.0)
+
+
+# --------------------------------------------------------------------------
+# 2. the sun on the seen facades
+# --------------------------------------------------------------------------
+
+from wenart.blender import build as B          # noqa: E402
+from wenart.blender import exterior as E       # noqa: E402
+from wenart.blender import geom2d              # noqa: E402
+from wenart.blender import site as S           # noqa: E402
+from wenart.blender import sunny as SU         # noqa: E402
+
+
+def test_the_sunny_block_and_the_builtin_copy_are_one():
+    assert DEFAULTS["sunny"] == SU.BUILTIN
+    assert SU.ELEVATION_DEG == (30.0, 50.0) and SU.MODELLING_DEG == (30.0, 60.0)
+
+
+def test_a_facade_state_follows_the_angle_between_the_sun_and_its_normal():
+    assert SU.facade_offset_deg(45.0, 0.0) == 45.0 and SU.facade_offset_deg(350.0, 10.0) == 20.0
+    states = [(SU.facade_state(o)) for o in (0, 29.9, 30, 45, 60, 60.1, 89.9, 90, 135, 180)]
+    assert states == ["frontal", "frontal", "modelled", "modelled", "modelled", "grazing", "grazing", "behind", "behind",
+                      "behind"]
+
+
+def test_the_sun_elevation_is_moved_into_the_band_only_where_the_brief_named_no_mood():
+    assert SU.sun_elevation(35.0, False)["changed"] is False and SU.sun_elevation(35.0, False)["in_band"]
+    moved = SU.sun_elevation(65.0, False)
+    assert moved["changed"] and moved["elevation_deg"] == 50.0 and moved["from_deg"] == 65.0 and moved["inferred"]
+    assert SU.sun_elevation(12.0, False)["elevation_deg"] == 30.0
+    named = SU.sun_elevation(65.0, True)
+    assert named["changed"] is False and named["elevation_deg"] == 65.0 and not named["in_band"] and "names the mood" in named["reason"]
+    # the build's step: a default mood is moved, a named one and a sunless one are not
+    style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0},
+             "warnings": ["assumed: light bright noon from the style family 'x' (no light word in the brief)"]}
+    assert B.mood_is_default(style) is True
+    moved_style, rec = B.apply_sun_elevation(style)
+    assert moved_style["lighting"]["sun_elevation_deg"] == 50.0 and rec["changed"] and rec["mood_named"] is False
+    named_style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0}, "warnings": []}
+    same, rec = B.apply_sun_elevation(named_style)
+    assert same is named_style and rec["changed"] is False and rec["mood_named"] is True
+    night = {"lighting": {"mood": "night", "sun_elevation_deg": -10, "sun_strength": 0.0}, "warnings": ["assumed: light night"]}
+    assert B.apply_sun_elevation(night) == (night, None)
+
+
+def _facades(*pairs):
+    return [{"normal_az": az, "share": sh} for az, sh in pairs]
+
+
+def test_a_sun_behind_the_seen_facade_is_turned_and_a_drawn_north_is_not():
+    # a view looking north (azimuth 0) at a south-facing wall (normal 180): sun at 100 is 80 degrees off that normal
+    # (grazing); sun at 150 is 30 off (modelled). The view stands south of its wall, so the sun is on its side when it is south.
+    views = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0}}
+    behind = 10.0                                              # the sun is north of the wall: 170 degrees off its normal
+    res = SU.turn_sun(views, behind, north_drawn=False)
+    assert res["turned"] is False and res["ok_views"] == [] and "no turn of at most 30" in res["reason"]   # 30 degrees is not enough
+    close = 120.0                                              # 60 off the normal... edge of the band: models, stays
+    assert SU.turn_sun(views, close, False)["turned"] is False and SU.turn_sun(views, close, False)["ok_views"] == ["ext_1"]
+    grazing = 100.0                                            # 80 off the normal: grazing, no view models it
+    res = SU.turn_sun(views, grazing, north_drawn=False)
+    assert res["turned"] is True and res["ok_views"] == ["ext_1"]
+    assert SU.facade_offset_deg(res["azimuth_deg"], 180.0) <= 60.0 and abs(res["azimuth_deg"] - grazing) <= SU.TURN_MAX_DEG
+    assert res["azimuth_deg"] == 105.0 or res["azimuth_deg"] == 95.0 or res["azimuth_deg"] > 100.0   # the smaller turn first
+    # a drawn north keeps its weight: the same sun is only logged
+    drawn = SU.turn_sun(views, grazing, north_drawn=True)
+    assert drawn["turned"] is False and drawn["azimuth_deg"] == grazing and "drawn sun keeps its weight" in drawn["reason"]
+    assert all(r["inferred"] is True for r in drawn["views"].values())
+
+
+def test_a_turn_never_puts_a_view_into_the_sun_or_the_sun_behind_the_camera_side():
+    # the wall faces 180; the view looks along 130 (an oblique view): the candidate sun az 130+-45 would be into the sun
+    views = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 130.0}}
+    res = SU.turn_sun(views, 100.0, False)
+    for az in (res["azimuth_deg"],):
+        assert SU.angle_diff_deg(az, 130.0) > 45.0 or res["turned"] is False
+    rec = SU.modelling_record(views["ext_1"]["facades"], 130.0, 140.0)
+    assert rec["camera_side"] is False and rec["ok"] is False      # a sun 10 degrees off the view looks into it
+    far = SU.modelling_record(views["ext_1"]["facades"], 0.0, 130.0)
+    assert far["camera_side"] is True and far["modelled_share"] == 1.0 and far["ok"] is True
+
+
+def test_the_facade_groups_share_the_wall_rays_and_ignore_nothing_else():
+    rays = [(0.0, -1.0)] * 6 + [(1.0, 0.0)] * 3 + [(0.0, 0.0)]            # south x6, east x3, a vertical hit
+    g = SU.facade_groups(rays)
+    assert [x["normal_az"] for x in g] == [180.0, 90.0] and g[0]["share"] == 0.6 and g[1]["share"] == 0.3
+    assert SU.facade_groups([]) == []
+
+
+def _box(length=20.0, depth=12.0, ceiling=2.8, levels=3):
+    pts = [(0, 0), (length, 0), (length, depth), (0, depth)]
+    lvs = [{"id": f"L{k}", "elevation": round(k * (ceiling + 0.3), 3), "ceiling_height": ceiling} for k in range(levels)]
+    walls = [{"id": f"w{k}_{i}", "level_id": lv["id"], "start": list(pts[i]), "end": list(pts[(i + 1) % 4]),
+              "thickness": 0.25, "exterior": True} for k, lv in enumerate(lvs) for i in range(4)]
+    site = {"ground": {"levels": [{"side": "all", "z": {"value": 0.0, "method": "vector"}}]}, "decor": [],
+            "boundary_walls": []}
+    return {"levels": lvs, "walls": walls, "openings": [], "rooms": [], "slabs": [], "site": site, "facade": {}}
+
+
+@pytest.fixture(scope="module")
+def box_model():
+    b = _box()
+    outline, _ = geom2d.wall_outline([w for w in b["walls"] if w["level_id"] == b["levels"][0]["id"]])
+    plan = S.site_plan(b, b["levels"], outline, "full")
+    return b, E.build_model(b, b["levels"], None, plan), plan
+
+
+def test_the_facades_of_a_real_view_and_the_build_step_on_a_box(box_model):
+    b, m, plan = box_model
+    sun = {"azimuth_deg": 225.0, "elevation_deg": 35.0}
+    plans, _dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=sun, log={})
+    assert plans
+    for p in plans:
+        fac = SU.view_facades(m, p)
+        assert fac and abs(sum(f["share"] for f in fac) - 1.0) < 0.35 and all(0 <= f["normal_az"] < 360 for f in fac)
+    style = {"lighting": {"sun_azimuth_deg": 225.0, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0}}
+    out_style, rec = B.apply_sun_modelling(m, plans, style, b)
+    assert rec["inferred"] is True and rec["north_drawn"] is False and set(rec["views"]) == {p["name"] for p in plans}
+    assert rec["sun"]["elevation_deg"] == 35.0 and rec["bands"]["modelling_deg"] == [30.0, 60.0]
+    assert rec["ok_views"], "a set chosen with a sun 45 degrees off the main facade shows a facade the sun models"
+    assert rec["turn"]["turned"] is False and out_style["lighting"]["sun_azimuth_deg"] == 225.0
+    for r in rec["views"].values():
+        assert {"modelled_share", "camera_side", "ok", "facades", "status", "inferred"} <= set(r)
+
+
+def test_a_view_that_already_looks_into_the_sun_does_not_stop_a_turn_for_the_others():
+    views = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0},          # models at 120, not at 100
+             "ext_2": {"facades": _facades((90.0, 1.0)), "view_az": 95.0}}           # looks 5 degrees off the sun at 100 (exempt)
+    res = SU.turn_sun(views, 100.0, False)
+    assert res["turned"] is True and "ext_1" in res["ok_views"]
+    # a candidate that would put the exempt view's neighbour into the sun is still refused
+    views2 = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0},
+              "ext_3": {"facades": _facades((0.0, 1.0)), "view_az": 200.0}}          # 100 off the sun now; 80 at 120 is fine
+    assert SU.turn_sun(views2, 100.0, False)["turned"] is True
+    views3 = {"ext_1": {"facades": _facades((180.0, 1.0)), "view_az": 0.0},
+              "ext_3": {"facades": _facades((0.0, 1.0)), "view_az": 165.0}}          # 65 off the sun now; 45 at 120: refused
+    res3 = SU.turn_sun(views3, 100.0, False)
+    assert res3["turned"] is False or SU.angle_diff_deg(res3["azimuth_deg"], 165.0) > 45.0

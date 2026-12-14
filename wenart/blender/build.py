@@ -2404,6 +2404,15 @@ def main(argv: list[str]) -> int:
         if sun_rule:
             assumed.append({"object": "sun", "field": "azimuth_deg", "value": sun_rule["azimuth_deg"],
                             "reason": sun_rule["reason"]})
+    sunny_log: dict = {}
+    if whole:
+        # looks round L5: the sun stands 30-50 degrees up where the brief named no mood (a sun that models a facade)
+        style, elev_rec = apply_sun_elevation(style)
+        if elev_rec is not None:
+            sunny_log["elevation"] = elev_rec
+            if elev_rec["changed"]:
+                assumed.append({"object": "sun", "field": "elevation_deg", "value": elev_rec["elevation_deg"],
+                                "reason": elev_rec["reason"]})
     # 29 Oct 2026 (lessons UL116, UL117, UL120, UL122, UL125): the doors' sizes by role and family, the see-through
     # wardrobes and walk-in dressing rooms, then every door's leaf (open by default), before any geometry is made
     doors = doors_as_designed(building, style, replay["plans"])
@@ -2958,6 +2967,17 @@ def main(argv: list[str]) -> int:
             for line in dedupe_camera_names(ext_plans, {p["name"] for p in camera_plans}):
                 print(f"camera name: {line}")
                 warnings.append(line)
+            if ext_plans:
+                # looks round L5: how the sun stands on the facades each view shows; turned where none is modelled
+                style, sunny_rec = apply_sun_modelling(model, ext_plans, style, building)
+                sunny_log.update({k: v for k, v in sunny_rec.items()})
+                if sunny_rec["turn"]["accepted"]:
+                    assumed.append({"object": "sun", "field": "azimuth_deg", "value": sunny_rec["sun"]["azimuth_deg"],
+                                    "reason": sunny_rec["turn"]["reason"]})
+                if not sunny_rec["ok_views"]:
+                    warnings.append(f"exterior light: {sunny_rec['turn']['reason']}")
+                print(f"EXTERIOR_SUN_MODELLING {len(sunny_rec['ok_views'])} of {len(sunny_rec['views'])} view(s) show a "
+                      f"facade the sun models; turn: {sunny_rec['turn']['reason']}", flush=True)
             created = E.create_cameras(ext_plans, ext_col, manifest_objects)
             check_camera_objects(created, ext_plans)
             for p, ob in zip(ext_plans, created):      # each camera's source, as for the interior cameras
@@ -2969,6 +2989,7 @@ def main(argv: list[str]) -> int:
                 if p.get("warning"):
                     warnings.append(f"{p['name']}: {p['warning']}")
         cameras_dropped.extend(dropped)
+        whole_info["exterior_light"] = sunny_log           # looks round L5: the sun on the seen facades (inferred)
         whole_info["exterior_cameras"] = {"planned": [p["name"] for p in camera_plans if p.get("kind") == E.KIND],
                                           "dropped": [d["name"] for d in dropped], "reason": views["exterior_reason"],
                                           "from": views["exterior_from"]}
@@ -3889,6 +3910,79 @@ def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tupl
         "azimuth_deg": az, "reason": f"no north arrow: the sun {E.SUN_TO_MAIN_FACADE_DEG:g} degrees off the main "
                                      f"({main['axis']}) facade, so the views of it show light and shadows "
                                      f"(docs/milestone11.md §4.1 X7; was {(style.get('lighting') or {}).get('sun_azimuth_deg')})"}
+
+
+def mood_is_default(style: dict) -> bool:
+    """True when the brief named no lighting mood (pure; looks round L5): the style profile wrote ``assumed: light ...``
+    (``profile.build_profile``'s ``pick``) when it took the mood from the style family or the defaults."""
+    return any(str(w).startswith("assumed: light ") for w in (style or {}).get("warnings") or [])
+
+
+def apply_sun_elevation(style: dict) -> tuple[dict, dict | None]:
+    """``(style, record)`` (pure; looks round L5): a style whose brief named no mood has its sun elevation moved into the
+    band that models a facade (``sunny.sun_elevation``, 30-50 degrees); a named mood and a sunless style keep theirs.
+    ``record`` is the ``sunny.sun_elevation`` record with ``mood_named``, or None for a style without a daytime sun."""
+    from wenart.blender import sunny as SU
+
+    light = (style or {}).get("lighting") or {}
+    el = light.get("sun_elevation_deg")
+    if el is None or float(el) <= 0.0 or float(light.get("sun_strength", 1.0) or 0.0) <= 0.0:
+        return style, None
+    named = not mood_is_default(style)
+    rec = dict(SU.sun_elevation(float(el), named), mood_named=named)
+    if not rec["changed"]:
+        return style, rec
+    return dict(style, lighting=dict(light, sun_elevation_deg=rec["elevation_deg"])), rec
+
+
+def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -> tuple[dict, dict]:
+    """``(style, record)`` (looks round L5): how the sun stands on the facades each exterior view shows
+    (``sunny.view_facades`` / ``modelling_record``) and, where no view of the set shows a facade the sun models and the
+    north is not drawn, the sun turned the least angle that does (``sunny.turn_sun``); the turn is kept only when every view
+    that was sunlit stays sunlit (``exterior.sun_view_record``, the L2 check). The record (``inferred``): ``north_drawn``,
+    ``sun`` (building-frame azimuth, elevation), ``turn`` (``turn_sun``'s reason, ``accepted``), ``views`` {name: the
+    view's modelling record with its ``status`` and ``sunlit_share``}. The style's compass azimuth follows a turn."""
+    from wenart.blender import exterior as E
+    from wenart.blender import lighting as LI
+    from wenart.blender import site as S
+    from wenart.blender import sunny as SU
+
+    north, source = S.north_deg(building)
+    drawn = not source.startswith("assumed")
+    light = (style or {}).get("lighting") or {}
+    elevation = float(light.get("sun_elevation_deg", 35.0))
+    az = LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north)
+    views = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in plans
+             if p.get("position") is not None and p.get("target") is not None}
+    res = SU.turn_sun(views, az, drawn, min_offset_deg=E.SUN_MIN_OFFSET_DEG)
+    accepted = False
+    final_az = az
+    records = res["views"]
+    if res["turned"]:
+        new_sun = {"azimuth_deg": res["azimuth_deg"], "elevation_deg": elevation}
+        checks = {p["name"]: E.sun_view_record(model, p, new_sun) for p in plans if p["name"] in views}
+        worse = [n for n, r in checks.items()
+                 if ((next(q for q in plans if q["name"] == n).get("sun") or {}).get("status") == "sunlit")
+                 and r["status"] != "sunlit"]
+        if worse:
+            res = dict(res, reason=res["reason"] + f"; refused: {', '.join(worse)} would no longer be sunlit")
+            records = {n: SU.modelling_record(v["facades"], v["view_az"], az) for n, v in views.items()}
+        else:
+            accepted, final_az = True, float(res["azimuth_deg"])
+            for p in plans:
+                if p["name"] in checks:
+                    p["sun"] = dict(p.get("sun") or {}, **{k: checks[p["name"]][k] for k in
+                                                          ("azimuth_deg", "offset_deg", "sunlit_share", "status")})
+            style = dict(style, lighting=dict(light, sun_azimuth_deg=round((final_az + north) % 360.0, 3)))
+    lit = {p["name"]: p.get("sun") or {} for p in plans}
+    out_views = {n: dict(r, status=lit.get(n, {}).get("status"), sunlit_share=lit.get(n, {}).get("sunlit_share"))
+                 for n, r in records.items()}
+    return style, {"inferred": True, "north_drawn": drawn, "north_source": source,
+                   "sun": {"azimuth_deg": round(final_az, 3), "elevation_deg": elevation},
+                   "turn": {"turned": bool(res["turned"]) and accepted, "accepted": accepted, "from_deg": res["from_deg"],
+                            "reason": res["reason"]},
+                   "views": out_views, "ok_views": [n for n, r in out_views.items() if r["ok"]],
+                   "bands": {"elevation_deg": list(SU.ELEVATION_DEG), "modelling_deg": list(SU.MODELLING_DEG)}}
 
 
 def unverified_items(building: dict) -> list[dict]:
