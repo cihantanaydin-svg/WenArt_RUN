@@ -34,6 +34,10 @@ def test_the_outline_thresholds_are_pinned_between_defaults_yaml_and_the_module(
     assert data["room_outline"] == RB.OUTLINE
     assert RB.OUTLINE_DROP_SUSPECT == RB.OUTLINE["drop_suspect_share"] == 0.10
     assert RB.OUTLINE_DROP_SLIVER_M2 == RB.OUTLINE["outline_drop_sliver_m2"] == 0.05
+    # review pass 2: a room part has a room's area (the one of the ground-floor cut) and a passable width
+    from wenart.ingest import ground_floor
+    assert RB.OUTLINE_PART_MIN_M2 == RB.OUTLINE["outline_part_min_m2"] == ground_floor.ROOM_MIN_M2
+    assert RB.OUTLINE_PART_MIN_WIDTH_M == RB.OUTLINE["outline_part_min_width_m"] == 0.9
 
 
 def test_a_hairline_is_a_sliver_a_real_part_is_a_part_and_a_second_room_is_a_split():

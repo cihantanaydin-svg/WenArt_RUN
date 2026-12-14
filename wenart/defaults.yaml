@@ -397,14 +397,19 @@ site_note:
   sheet_same_m: 0.5
   reach_m: 15.0
 
-# Round D2 (14 Dec 2026, review pass 1; a copy is BUILTIN as ``OUTLINE`` in wenart/robust.py; tests/test_d2_review1_20261214.py pins
-# the two): a room outline that is not one valid polygon (a self-crossing ring, several parts) is reduced to its largest part.
-# ``outline_drop_sliver_m2``: a dropped total under this area is a sliver (recorded, called one); above it and under the share it
-# is a part dropped (recorded with its area and share); ``drop_suspect_share``: a dropped part larger than this share of the
-# whole outline is a second room read as one, kept as a second room labelled inferred, a major finding of the reading check.
+# Round D2 (14 Dec 2026, review passes 1 and 2; a copy is BUILTIN as ``OUTLINE`` in wenart/robust.py; tests/test_d2_review1a_20261214.py
+# pins the two): a room outline that is not one valid polygon (a self-crossing ring, several parts) is reduced to its largest part.
+# ONE keep rule, ``robust.keep_part``, for the ground-floor cut and the reading's net: a part becomes a room (kept as a second room
+# labelled inferred, a major finding of the reading check) only when it has ``outline_part_min_m2`` (= ``ROOM_MIN_M2`` of
+# wenart/ingest/ground_floor.py, pinned) AND ``outline_part_min_width_m`` of width (twice its largest inscribed disc: a 0.2 m strip
+# is not a room however long); the net also asks the part to be larger than ``drop_suspect_share`` of the whole outline (the cut
+# asks share 0). ``outline_drop_sliver_m2``: a dropped total under this area is a sliver (recorded, called one); any other part that
+# is not a room is a part dropped (recorded with its area, width and share, never called a sliver).
 room_outline:
   drop_suspect_share: 0.10
   outline_drop_sliver_m2: 0.05
+  outline_part_min_m2: 1.0
+  outline_part_min_width_m: 0.9
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;

@@ -291,7 +291,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
         # spikes that fold over themselves once rounded to 4 decimals (an invalid ring that buffer(0) made two polygons).
         # The room becomes its largest part, every other part of a room's size inside the footprint its own room labelled
         # inferred, every dropped part recorded (``wenart.robust.reduce_room``); never one part silently lost.
-        red = RB.reduce_room(b, r, cut_geom, "ground_floor.cut", keep=lambda a, total: a >= ROOM_MIN_M2)
+        red = RB.reduce_room(b, r, cut_geom, "ground_floor.cut", keep=RB.keep_part(0.0))
         if red is not None and red.get("kept_rings"):
             rec.setdefault("rooms_split", []).extend(r2["id"] for r2 in b["rooms"] if r2.get("part_of") == r["id"])
         rec["rooms_cut"].append(r["id"])

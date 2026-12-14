@@ -98,14 +98,21 @@ def run_stage(stage: str, fn: Callable, record: dict, warnings: list, default=No
 # --------------------------------------------------------------------------
 
 # The thresholds are defaults.yaml ``room_outline:`` (a copy is BUILTIN here, Blender has no PyYAML;
-# tests/test_d2_review1_20261214.py pins the two). ``drop_suspect_share``: a dropped part larger than this share of the
-# whole outline is a second room read as one (kept as a second room labelled ``inferred``, a major finding of the
-# reading check, never a stop); ``outline_drop_sliver_m2``: a dropped total under this area is a sliver (recorded, called
-# one); between the two it is a part dropped, recorded with its area and share, never called a sliver (lesson UL850: a
-# share is the second guard, the named situation is the rule).
-OUTLINE = {"drop_suspect_share": 0.10, "outline_drop_sliver_m2": 0.05}
+# tests/test_d2_review1a_20261214.py pins the two). ``drop_suspect_share``: a dropped part larger than this share of the
+# whole outline may be a second room read as one; ``outline_part_min_m2`` (= ``ingest.ground_floor.ROOM_MIN_M2``, pinned)
+# and ``outline_part_min_width_m`` (a passable width: twice the largest inscribed disc): a part is a room only when it has
+# both (one rule, ``keep_part``, for the ground-floor cut and the reading's net; lesson UL850: the share is the second
+# guard, the named situation "a room" is the rule). A room part is kept as a second room labelled ``inferred`` (a major
+# finding of the reading check, never a stop); ``outline_drop_sliver_m2``: a dropped total under this area is a sliver
+# (recorded, called one); any other dropped part is a part dropped (recorded with its area, width and share, never called a
+# sliver). ``OUTLINE_NOISE_M2``: a part of this area or less is a GEOS artefact, not a part (no record).
+OUTLINE = {"drop_suspect_share": 0.10, "outline_drop_sliver_m2": 0.05, "outline_part_min_m2": 1.0,
+           "outline_part_min_width_m": 0.9}
+OUTLINE_NOISE_M2 = 1e-6
 OUTLINE_DROP_SUSPECT = OUTLINE["drop_suspect_share"]
 OUTLINE_DROP_SLIVER_M2 = OUTLINE["outline_drop_sliver_m2"]
+OUTLINE_PART_MIN_M2 = OUTLINE["outline_part_min_m2"]
+OUTLINE_PART_MIN_WIDTH_M = OUTLINE["outline_part_min_width_m"]
 RULE_REDUCED = "d2_outline_largest_part"
 RULE_SPLIT = "d2_outline_split"
 
@@ -143,10 +150,29 @@ def exterior_distance(geom, other) -> float:
     return min((part.exterior.distance(other) for part in polygon_parts(geom)), default=float("inf"))
 
 
-def keep_part_share(share: Optional[float] = None) -> Callable:
-    """The default keep rule of ``valid_outline``: a dropped part larger than ``share`` of the whole outline."""
+def part_width(part, steps: int = 24) -> float:
+    """The width of a part: twice the radius of the largest disc inside it (found by halving on ``buffer(-r)``); a
+    0.2 m strip is 0.2 m wide however long it is."""
+    if part is None or part.is_empty or part.area <= 1e-9:
+        return 0.0
+    lo, hi = 0.0, max(part.bounds[2] - part.bounds[0], part.bounds[3] - part.bounds[1]) / 2.0
+    for _ in range(steps):
+        mid = (lo + hi) / 2.0
+        if part.buffer(-mid).is_empty:
+            hi = mid
+        else:
+            lo = mid
+    return 2.0 * lo
+
+
+def keep_part(share: Optional[float] = None) -> Callable:
+    """The one rule that makes a dropped part a room (the ground-floor cut and the reading's net): it has at least
+    ``OUTLINE_PART_MIN_M2`` and ``OUTLINE_PART_MIN_WIDTH_M`` (``part_width``) and, when ``share`` is not 0, is larger than
+    ``share`` (default ``OUTLINE_DROP_SUSPECT``) of the whole outline. The cut passes ``share=0``: a footprint line
+    through a room leaves rooms, whatever their share."""
     share = OUTLINE_DROP_SUSPECT if share is None else share
-    return lambda area, total: total > 0 and area > share * total
+    return lambda part, total: (part.area >= OUTLINE_PART_MIN_M2 and part.area > share * total
+                                and part_width(part) >= OUTLINE_PART_MIN_WIDTH_M)
 
 
 def _ring(part, digits: int = 4) -> list:
@@ -156,40 +182,47 @@ def _ring(part, digits: int = 4) -> list:
 def _classify(parts: list, keep: Optional[Callable], sliver_m2: Optional[float], kind: str) -> dict:
     """The record of a reduction to ``parts[0]`` (parts sorted largest first)."""
     sliver_m2 = OUTLINE_DROP_SLIVER_M2 if sliver_m2 is None else sliver_m2
-    keep = keep or keep_part_share()
+    keep = keep or keep_part()
     best, rest = parts[0], parts[1:]
     dropped = sum(g.area for g in rest)
     total = best.area + dropped
-    kept = [g for g in rest if g.area >= sliver_m2 and keep(g.area, total)]
+    kept = [g for g in rest if g.area >= sliver_m2 and keep(g, total)]
     gone = [g for g in rest if g not in kept]
     dropped_gone = sum(g.area for g in gone)
     share = dropped / total if total > 0 else 0.0
     areas = [round(g.area, 4) for g in parts]
     what = "a self-crossing ring" if kind == "invalid" else "several parts"
     head = f"the outline was {what} ({len(parts)} part(s), {', '.join(f'{a:.4f}' for a in areas)} m2)"
+    seen = [g for g in gone if g.area >= sliver_m2]
+    sizes = [{"area_m2": round(g.area, 4), "width_m": round(part_width(g), 3)} for g in seen]
+    detail = "; ".join(f"{x['area_m2']:.2f} m2, {x['width_m']:.2f} m wide" for x in sizes)
+    note = (f"a room part needs {OUTLINE_PART_MIN_M2:g} m2 and {OUTLINE_PART_MIN_WIDTH_M:g} m of width"
+            if seen else "")
     if kept:
         level = "split"
         reason = (f"{head}: the largest part, {best.area:.2f} m2, stays the room; "
                   f"{', '.join(f'{g.area:.2f}' for g in kept)} m2 ({sum(g.area for g in kept) / total:.0%} of the outline) "
                   f"is another part: kept as a second room labelled inferred (the room was read as one)"
-                  + (f"; {dropped_gone:.4f} m2 more dropped" if gone else ""))
+                  + (f"; part dropped ({detail}; {note})" if seen else (f"; {dropped_gone:.4f} m2 more dropped" if gone else "")))
     elif dropped < sliver_m2:
         level = "sliver"
         reason = f"{head}: reduced to its largest part, {dropped:.4f} m2 dropped (a sliver: under {sliver_m2:g} m2)"
     else:
         level = "part"
-        reason = (f"{head}: reduced to its largest part, part dropped ({dropped:.2f} m2, {share:.1%} of the outline)")
+        reason = (f"{head}: reduced to its largest part, part dropped ({dropped:.2f} m2, {share:.1%} of the outline; "
+                  f"{detail}; {note})")
     return {"kind": kind, "level": level, "suspect": level == "split", "parts_m2": areas,
             "dropped_m2": round(dropped_gone if kept else dropped, 4), "dropped_share": round(share, 4),
-            "kept_m2": round(best.area, 4), "kept_rings": [_ring(g) for g in kept],
+            "dropped_parts": sizes, "kept_m2": round(best.area, 4), "kept_rings": [_ring(g) for g in kept],
             "kept_parts_m2": [round(g.area, 4) for g in kept], "reason": reason}
 
 
 def valid_outline(geom, keep: Optional[Callable] = None, sliver_m2: Optional[float] = None):
     """``(polygon, record)``: the outline ``geom`` made one valid Polygon. A valid Polygon is returned unchanged with
     ``record`` None. Else the invalid or multi-part area is repaired (``make_valid``, its areas kept) and reduced to its
-    largest part. ``keep(part_m2, total_m2)`` says which dropped parts are kept as rooms (default: larger than
-    ``OUTLINE_DROP_SUSPECT`` of the whole). ``record``: ``{"kind", "level": sliver | part | split, "suspect",
+    largest part. ``keep(part, total_m2)`` says which dropped parts are kept as rooms (default ``keep_part()``: a room's
+    size and width and over ``OUTLINE_DROP_SUSPECT`` of the whole). A part of ``OUTLINE_NOISE_M2`` or less is a GEOS
+    artefact: when nothing else is dropped the polygon is returned with ``record`` None. ``record``: ``{"kind", "level": sliver | part | split, "suspect",
     "parts_m2", "dropped_m2", "dropped_share", "kept_m2", "kept_rings", "reason"}``; ``dropped_m2`` is what is lost (the
     kept parts are not)."""
     from shapely.geometry import Polygon
@@ -200,6 +233,10 @@ def valid_outline(geom, keep: Optional[Callable] = None, sliver_m2: Optional[flo
         return geom, None
     fixed = polygonal(geom)
     parts = sorted(polygon_parts(fixed), key=lambda g: -g.area)
+    if parts and parts[0].area > OUTLINE_NOISE_M2:
+        if len([g for g in parts if g.area > OUTLINE_NOISE_M2]) == 1:
+            return parts[0], None
+        parts = [g for g in parts if g.area > OUTLINE_NOISE_M2]
     if not parts:
         return Polygon(), {"kind": "empty", "level": "sliver", "suspect": False, "parts_m2": [], "dropped_m2": 0.0,
                            "dropped_share": 0.0, "kept_m2": 0.0, "kept_rings": [], "kept_parts_m2": [],
@@ -243,9 +280,10 @@ def round_outline(geom, digits: int = 4, keep: Optional[Callable] = None):
         if len(ring) < 3:
             return ring, record
         poly, rec = valid_outline(Polygon(ring), keep=keep)
-        if rec is None:
+        if rec is None and Polygon(ring).is_valid:
             return ring, record
-        record = _merge(record, rec)
+        if rec is not None:                 # (None and invalid: the repair left one real part and noise, nothing to record)
+            record = _merge(record, rec)
         ring = [[round(x, digits), round(y, digits)] for x, y in list(poly.exterior.coords)[:-1]]
     return ring, record
 
