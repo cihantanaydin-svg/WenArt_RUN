@@ -276,7 +276,8 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
         p0 = rooms_before.get(r["id"])
         if p0 is None:
             continue
-        p1 = RB.largest_polygon(p0.intersection(keep_area))
+        cut_geom = p0.intersection(keep_area)
+        p1 = RB.largest_polygon(cut_geom)
         if p1.area >= p0.area - 0.05:
             continue
         if p1.is_empty or p1.area < max(ROOM_MIN_M2, 0.2 * p0.area):
@@ -284,17 +285,15 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
             rec["rooms_dropped"].append(r["id"])
             continue
         keep_drawn(r, "polygon", [list(c) for c in r["polygon"]])
-        # round D2 (14 Dec 2026, real20 r_L0_oda_2): the cut outline has hairline spikes; rounded to 4 decimals one
-        # folded over itself (an invalid ring that buffer(0) made two polygons). The ring is repaired after the rounding.
-        ring, reduced = RB.round_outline(p1, 4)
-        r["polygon"] = ring
-        r["area_computed"] = round(Polygon(ring).area, 3)
         r["adjusted_by_ai"] = {"by": "code", "rule": "ground_cut", "reason": why + f": {r['id']} cut at the "
                                f"footprint line ({p0.area:.1f} -> {p1.area:.1f} m2)", "changed": {"area": round(p0.area, 2)}}
-        if reduced is not None:
-            RB.record_outline_reduction(r, reduced, "ground_floor.cut")
-            b.setdefault("outline_reductions", []).append(dict(reduced, room_id=r["id"], level_id=lid,
-                                                                where="ground_floor.cut"))
+        # round D2 (14 Dec 2026): the cut can leave a room in several parts (a footprint line through it) and hairline
+        # spikes that fold over themselves once rounded to 4 decimals (an invalid ring that buffer(0) made two polygons).
+        # The room becomes its largest part, every other part of a room's size inside the footprint its own room labelled
+        # inferred, every dropped part recorded (``wenart.robust.reduce_room``); never one part silently lost.
+        red = RB.reduce_room(b, r, cut_geom, "ground_floor.cut", keep=lambda a, total: a >= ROOM_MIN_M2)
+        if red is not None and red.get("kept_rings"):
+            rec.setdefault("rooms_split", []).extend(r2["id"] for r2 in b["rooms"] if r2.get("part_of") == r["id"])
         rec["rooms_cut"].append(r["id"])
     b["rooms"] = [r for r in b.get("rooms") or [] if r["id"] not in gone_rooms]
     _repoint_same_as(b, gone_rooms | set(rec["rooms_cut"]))
