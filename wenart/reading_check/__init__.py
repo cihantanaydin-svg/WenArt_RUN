@@ -143,12 +143,15 @@ def outline_reduction_findings(building: dict) -> list:
                                 f"({', '.join(f'{a:.2f}' for a in x.get('parts_m2') or [])} m2): the largest part stays the "
                                 f"room, the other part(s) are kept as {second or 'a second room'} labelled inferred "
                                 f"({x.get('where')}); two rooms read as one? (a reading to review)",
+                                claim="outline_split",         # what the finding is (its kind: packet identity, ``reading_agent.draft``)
                                 element_ids=[x.get("room_id")] + list(x.get("second_rooms") or [])))
         elif x.get("level") == "part":
+            sizes = "; ".join(f"{d.get('area_m2', 0):.2f} m2, {d.get('width_m', 0):.2f} m wide" for d in x.get("dropped_parts") or [])
             out.append(_finding("RC6", "minor", x.get("level_id"),
                                 f"room {x.get('room_id')}: a part of {x.get('dropped_m2', 0):.2f} m2 "
-                                f"({100 * (x.get('dropped_share') or 0):.1f} % of its outline) was dropped to keep one "
-                                f"polygon ({x.get('where')})", element_ids=[x.get("room_id")]))
+                                f"({100 * (x.get('dropped_share') or 0):.1f} % of its outline"
+                                f"{'; ' + sizes if sizes else ''}) was dropped to keep one polygon, it is no room "
+                                f"({x.get('where')})", claim="outline_part_dropped", element_ids=[x.get("room_id")]))
     return out
 
 
