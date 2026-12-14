@@ -523,6 +523,7 @@ def test_the_probe_is_counted_in_the_polish_time_estimate():
     assert ST.est_polish(10) == 10 * ST.EST_POLISH_PER_VIEW_S
     assert ST.est_polish(10, 6) == 10 * ST.EST_POLISH_PER_VIEW_S + 6 * ST.EST_PROBE_PER_VIEW_S
     assert ST.EST_PROBE_PER_VIEW_S >= ST.EST_POLISH_PER_VIEW_S
+    assert ST.EST_PROBE_PER_VIEW_S == 45.0            # review pass 3: 6 forwards + the gate, docs/milestone5.md line 739 (35 s an attempt)
     o = SC.Orchestrator.__new__(SC.Orchestrator)
     asked = []
     o.can_start = lambda seconds: asked.append(seconds) or False
