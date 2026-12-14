@@ -508,19 +508,60 @@ def test_a_drawn_wall_of_the_storey_closes_the_end_and_no_end_wall_stands_in_fro
     assert all(abs(p[0] - 8.5) > 0.6 + 0.3 - 0.01 for r in south for p in r["path"])                 # none within the window and its margin
 
 
-def test_a_drawn_wall_lower_than_the_roofs_underside_is_raised_to_it_and_a_railing_is_not():
+def test_a_drawn_wall_lower_than_the_roofs_underside_is_raised_to_it_and_a_railing_or_an_interior_wall_is_not():
+    """Pass 3, S4: the railing stands where the roof is high (a wrong rule would raise it), the interior wall stands at the facade."""
     from wenart.blender import roof as R
 
     b, roof = _vault_building()
     for w in b["walls"]:
-        w["height"] = 2.0 if w["id"] in ("w0", "w2") else 1.1          # the end walls 2.0 m, the side walls a 1.1 m railing
+        w["height"] = 2.0 if w["id"] == "w2" else 1.1                 # the north end wall 2.0 m, the south one a 1.1 m railing
     m = R.roof_model(roof, b)
     raised = [r for r in m["end_walls"] if r["kind"] == "raised"]
-    assert raised and {r["wall_id"] for r in raised} == {"w0", "w2"}                       # the railings (w1, w3) are left as drawn
+    assert {r["wall_id"] for r in raised} == {"w2"}                                       # w0's underside is 2 m over its top: still a railing
+    assert min(R.underside_z(m, x, 0.0) for x in (6.0, 8.5, 11.0)) - (10.8 + 1.1) > 1.0   # (the rail stands under the high part)
     assert all(r["z0"] == pytest.approx(12.8) for r in raised)                              # the drawn height 2.0 m kept
     assert all(r["max_h"] == pytest.approx(13.25 - 12.8, abs=0.06) for r in raised)
     assert all(r["t"] == pytest.approx(0.25) for r in raised)
     assert all(a["reason"].startswith(("the drawn wall", "the vault")) for a in m["assumed"] if a["field"].startswith("end_wall:"))
+    # the raised piece lies on the drawn axis (the outer path is half a thickness off it, the prism's centre line is on it)
+    w2 = next(w for w in b["walls"] if w["id"] == "w2")
+    for r in raised:
+        nx, ny = r["normal"]
+        centre = [(x + nx * r["t"] / 2.0, y + ny * r["t"] / 2.0) for x, y, _z in r["path"]]
+        assert all(abs(y - w2["start"][1]) <= 0.01 for _x, y in centre)
+    # an interior wall (not exterior) at the same place is never raised, whatever its height
+    b2, roof2 = _vault_building()
+    for w in b2["walls"]:
+        w["height"] = 2.0
+        w["exterior"] = w["id"] != "w0"
+    m2 = R.roof_model(roof2, b2)
+    assert {r["wall_id"] for r in m2["end_walls"] if r["kind"] == "raised"} == {"w2"}
+
+
+def test_no_end_wall_crosses_the_outward_ray_of_a_drawn_opening_whatever_the_set_back():
+    """Pass 3, S1: the facade 0.6, 1.5 and 3 m behind the outline; windows and a door on it (the reviewer's generated vault)."""
+    from shapely.geometry import LineString
+    from wenart.blender import roof as R
+
+    for sb in (0.6, 1.5, 3.0):
+        b, roof = _vault_building(top_walls=False)                    # L0 is the wide storey (walls at y = 0 and 10)
+        b["walls"] += [{"id": "s0", "level_id": "L1", "start": [1, sb], "end": [16, sb], "thickness": 0.3, "height": 2.7, "exterior": True},
+                       {"id": "s1", "level_id": "L1", "start": [16, 10 - sb], "end": [1, 10 - sb], "thickness": 0.3, "height": 2.7, "exterior": True}]
+        b["openings"] = [{"id": "ow", "level_id": "L1", "type": "window", "wall_id": "s0", "center": [4.0, sb], "width": 1.4},
+                         {"id": "ow2", "level_id": "L1", "type": "window", "wall_id": "s0", "center": [12.0, sb], "width": 1.4},
+                         {"id": "od", "level_id": "L1", "type": "door", "wall_id": "s1", "center": [11.0, 10 - sb], "width": 1.0}]
+        m = R.roof_model(roof, b)
+        solids = [LineString([(x, y) for x, y, _z in r["path"]]).buffer(r["t"] + 0.01) for r in m["end_walls"]]
+        assert solids and all(r["length"] >= R.VAULT_BUILTIN["vault_end_wall_min_len_m"] for r in m["end_walls"]) or sb < 1.0
+        for o in b["openings"]:
+            outward = -1.0 if o["center"][1] < 5 else 1.0
+            ray = LineString([tuple(o["center"]), (o["center"][0], 5.0 + outward * 6.0)])
+            assert all(sd.distance(ray) > 0.5 for sd in solids), (sb, o["id"])
+    # the rule is the ray: without the openings the same storey gets more end wall (the mutant that ignores them dies here)
+    top = [w for w in b["walls"] if w["level_id"] == "L1"]
+    with_o = sum(r["length"] for r in R.vault_end_walls(m, 10.8, None, top, b["openings"]))
+    without = sum(r["length"] for r in R.vault_end_walls(m, 10.8, None, top, []))
+    assert without > with_o + 1.0
 
 
 def test_a_terrace_near_the_facade_is_a_notch_not_a_hole_and_leaves_no_strip_of_roof_outside_it():
@@ -1388,3 +1429,23 @@ def test_the_loaders_legacy_mark_is_no_stored_data_the_corpus_ignores_it():
     assert (building.get("roof") or {}).get("legacy") is True                       # marked by the loader
     assert "legacy" not in (C.normalised(building).get("roof") or {})
     assert C.digest(C.normalised(building)) == C.digest(C.normalised(C.read_gz(C.building_path("synthetic-44-frame-walls"))))
+
+
+def test_short_end_pieces_and_a_corner_that_closes_nothing_are_skipped_and_listed():
+    """Pass 3, m2: slivers (0.45 m, 0.84 m) and an L of two pieces 0.8 m short of a drawn wall are artefacts."""
+    from wenart.blender import roof as R
+
+    prm = R.vault_params()
+
+    def run(i, a, b, kind="end"):
+        return {"id": f"vault_end_{i}", "kind": kind, "path": [(a[0], a[1], 12.0), (b[0], b[1], 12.0)], "t": 0.2,
+                "length": round(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5, 3)}
+    runs = [run(1, (0, 0), (0.45, 0)), run(2, (2, 0), (6, 0)),                           # a sliver, a straight stretch
+            run(3, (10, 0), (14, 0)), run(4, (14.5, 0.5), (14.5, 4.0)),                    # an L, loose
+            run(5, (20, 0), (24, 0)), run(6, (24.5, 0.5), (24.5, 4.0))]                    # an L whose end meets a drawn wall
+    walls = [{"id": "w", "start": [24.5, 4.2], "end": [24.5, 9.0], "thickness": 0.25}]
+    skipped: list = []
+    kept = R._drop_loose_pieces(runs, walls, 0.32, prm, skipped)
+    assert [r["id"] for r in kept] == ["vault_end_2", "vault_end_5", "vault_end_6"]
+    assert {x["id"] for x in skipped} == {"vault_end_1", "vault_end_3", "vault_end_4"} and all(x["reason"] for x in skipped)
+    assert prm["vault_end_wall_min_len_m"] == 1.0

@@ -1573,6 +1573,8 @@ VAULT_BUILTIN = {
     "vault_end_opening_margin_m": 0.30,  # an end wall keeps this far from a drawn door or window (beside its width)
     "vault_notch_margin_m": 0.35,     # an open area within the overhang and this much of the outline's edge (a wall's thickness) is a notch
     "vault_end_wall_min_run_m": 0.30,    # an end wall run shorter than this is a sliver and not built
+    "vault_end_wall_min_len_m": 1.0,     # pass 3 (m2): an end wall piece shorter than this is an artefact of the cut-outs and the openings, not built (listed)
+    "vault_end_wall_join_m": 0.25,       # ... and so is a corner of pieces (an L) none of whose ends comes this near a drawn wall of the storey
     "vault_raise_wall_min_h_m": 1.80,    # a drawn wall this high or higher under the roof is raised to the underside (a railing is not)
     "vault_end_confidence": 0.5,      # the confidence written on an end wall's inference
 }
@@ -1682,26 +1684,121 @@ def _wall_close(pt, walls, direction, extra, prm) -> bool:
     return False
 
 
-def _opening_near(pt, openings, margin) -> bool:
-    """True when ``pt`` lies within the footprint of a drawn door or window (its width, ``margin`` more) in plan (pure)."""
+def _opening_rays(outer, openings, walls, overhang, prm) -> list:
+    """The outward ray of every drawn opening of the roof storey (pure; round S8 pass 3, S1): ``[(centre, end, half_width)]``, from the
+    opening's centre along its wall's normal to the roof outline's boundary on the side that reaches it first (the facade's own side);
+    an opening that stands outside the outline, or whose wall is not known, gets a short stub (the overhang) both ways."""
+    from shapely.geometry import LineString, Point, Polygon
+
+    poly = Polygon([tuple(q[:2]) for q in outer])
+    by_id = {w.get("id"): w for w in walls}
+    out = []
     for o in openings:
         c = o.get("center")
         if not c:
             continue
-        if math.hypot(pt[0] - c[0], pt[1] - c[1]) <= float(o.get("width") or 1.0) / 2.0 + margin + 0.5:
-            return True
-    return False
+        c = (float(c[0]), float(c[1]))
+        half = float(o.get("width") or 1.0) / 2.0 + prm["vault_end_opening_margin_m"]
+        w = by_id.get(o.get("wall_id"))
+        if not w:
+            out.append((c, c, half))
+            continue
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        ln = math.hypot(x1 - x0, y1 - y0)
+        if ln < 1e-6:
+            out.append((c, c, half))
+            continue
+        n = (-(y1 - y0) / ln, (x1 - x0) / ln)
+        far = max(poly.bounds[2] - poly.bounds[0], poly.bounds[3] - poly.bounds[1]) * 2.0 + 10.0
+        dist = []
+        for sgn in (1.0, -1.0):
+            ray = LineString([c, (c[0] + sgn * n[0] * far, c[1] + sgn * n[1] * far)])
+            hit = ray.intersection(poly.boundary)
+            d = ray.project(hit.centroid) if not hit.is_empty and poly.contains(Point(c)) else None
+            if d is not None:
+                # the nearest crossing of the boundary
+                parts = list(getattr(hit, "geoms", [hit]))
+                d = min(ray.project(pp) for pp in parts)
+            dist.append((d, sgn))
+        known = [(d, sgn) for d, sgn in dist if d is not None]
+        if not known:
+            for sgn in (1.0, -1.0):
+                out.append((c, (c[0] + sgn * n[0] * overhang, c[1] + sgn * n[1] * overhang), half))
+            continue
+        d, sgn = min(known)
+        out.append((c, (c[0] + sgn * n[0] * d, c[1] + sgn * n[1] * d), half))
+    return out
+
+
+def _on_opening_ray(pt, rays) -> bool:
+    """True when ``pt`` lies within an opening's half width (and margin) of its outward ray (pure)."""
+    return any(G.point_segment_distance(pt, c, e) <= half for c, e, half in rays)
+
+
+def _drop_loose_pieces(runs: list, walls: Sequence[dict], overhang: float, prm: dict, skipped: list) -> list:
+    """The end pieces that are artefacts (pure; pass 3, m2): a piece shorter than ``vault_end_wall_min_len_m``, and a corner of pieces (a
+    chain of pieces that turn) none of whose ends comes within ``vault_end_wall_join_m`` and the wall's thickness of a drawn wall of
+    the storey: it closes nothing. Dropped pieces are appended to ``skipped`` as ``{"id", "length", "reason"}``."""
+    keep = []
+    for r in runs:
+        if r["kind"] == "end" and r["length"] < prm["vault_end_wall_min_len_m"]:
+            skipped.append({"id": r["id"], "length": r["length"],
+                            "reason": f"shorter than vault_end_wall_min_len_m {prm['vault_end_wall_min_len_m']:g} m"})
+        else:
+            keep.append(r)
+    ends = [r for r in keep if r["kind"] == "end"]
+    link = 1.5 * overhang + (ends[0]["t"] if ends else 0.0) + 0.1
+    parent = list(range(len(ends)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    pts = [((r["path"][0][0], r["path"][0][1]), (r["path"][-1][0], r["path"][-1][1])) for r in ends]
+    for i in range(len(ends)):
+        for j in range(i + 1, len(ends)):
+            if any(G.distance(a, b) <= link for a in pts[i] for b in pts[j]):
+                parent[find(i)] = find(j)
+    chains: dict = {}
+    for i in range(len(ends)):
+        chains.setdefault(find(i), []).append(i)
+    cos_max = math.cos(math.radians(prm["vault_end_parallel_deg"]))
+
+    def direction(i):
+        (a, b) = pts[i]
+        ln = G.distance(a, b) or 1.0
+        return ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+    drop = set()
+    for members in chains.values():
+        if len(members) < 2:
+            continue
+        d0 = direction(members[0])
+        if all(abs(d0[0] * direction(i)[0] + d0[1] * direction(i)[1]) >= cos_max for i in members):
+            continue                                              # a straight stretch (the gable end with gaps): kept
+        near = any(G.point_segment_distance(pt, tuple(w["start"][:2]), tuple(w["end"][:2])) <= prm["vault_end_wall_join_m"] + float(w.get("thickness") or 0.2)
+                   for i in members for pt in pts[i] for w in walls)
+        if not near:
+            drop.update(members)
+    out = []
+    for r in keep:
+        if r["kind"] == "end" and ends.index(r) in drop:
+            skipped.append({"id": r["id"], "length": r["length"],
+                            "reason": "a corner of end pieces none of whose ends meets a drawn wall of the storey: it closes nothing"})
+        else:
+            out.append(r)
+    return out
 
 
 def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, walls: Optional[Sequence[dict]] = None,
-                    openings: Optional[Sequence[dict]] = None) -> list[dict]:
+                    openings: Optional[Sequence[dict]] = None, skipped: Optional[list] = None) -> list[dict]:
     """The closed ends of a vault (pure; round S8, review B2, pass 2 B1): along the edges of the roof's outline (its boundary less
     the cut-outs of the storey's open areas) the wall from the storey's floor (``floor_z``) up to the roof's underside,
     ``vault_end_wall_t_m`` thick, standing on the line of the outline's edge moved in by the overhang. It is built only where the
     drawings leave the end open: where a drawn wall of the storey (``walls``: its walls, any height) stands along the edge within the
     overhang and its thickness, that wall closes the end, and where it stands lower than the underside it is raised to it (kind
-    ``raised``, the drawn height kept, ``vault_raise_wall_min_h_m``); no end wall stands within a drawn door or window
-    (``openings``) and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). Runs
+    ``raised``, the drawn height kept, ``vault_raise_wall_min_h_m``); no end wall crosses the outward ray of a drawn door or window
+    (``openings``: from its centre along its wall's normal to the outline, its half width and ``vault_end_opening_margin_m`` to each side) and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). Runs
     where the underside stands at most ``vault_end_wall_min_h_m`` over the floor (the curve's springing) or shorter than
     ``vault_end_wall_min_run_m`` get none. Each run is ``{"id", "kind": "end"|"raised", "path": [(x, y, z_top)], "z0", "t",
     "inset", "normal", "length", "max_h", "wall_id"}``."""
@@ -1715,6 +1812,7 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
     holes = [o["polygon"] for o in model.get("openings") or []]
     cut_polys = [c["polygon"] for c in model.get("cutouts") or []]
     overhang = float(model.get("overhang") or 0.0)
+    rays = _opening_rays(outer, openings, walls, overhang, prm)
     runs = []
     n = 0
 
@@ -1745,7 +1843,7 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
         for pt in pts + [None]:
             if pt is not None and pt[2] - floor_z > min_h \
                     and not _wall_close(pt[:2], walls, (ux, uy), overhang, prm) \
-                    and not _opening_near(pt[:2], openings, prm["vault_end_opening_margin_m"]):
+                    and not _on_opening_ray(pt[:2], rays):
                 run.append(pt)
                 continue
             if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:
@@ -1786,7 +1884,7 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
             run = []
         if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:
             add("raised", run, top, wt, 0.0, (nx, ny), w.get("id"))
-    return runs
+    return _drop_loose_pieces(runs, walls, overhang, prm, skipped if skipped is not None else [])
 
 
 def end_wall_solid(runs: Sequence[dict]) -> tuple[list, list]:
@@ -2821,7 +2919,9 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
         lid = level["id"] if level is not None else None
         top_walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
         top_openings = [o for o in building.get("openings") or [] if o.get("level_id") == lid]
-        model["end_walls"] = vault_end_walls(model, floor, None, top_walls, top_openings)
+        skipped: list = []
+        model["end_walls"] = vault_end_walls(model, floor, None, top_walls, top_openings, skipped)
+        model["end_walls_skipped"] = skipped
         prm = vault_params()
         thick = prm["vault_end_wall_t_m"]
         arc = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("entity")][:1]
@@ -2837,6 +2937,9 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
                                        f"the vault's end is closed by a wall {thick:.2f} m thick from the storey's floor to the "
                                        f"roof's underside, where no drawn wall of the storey stands along it")
                             + " (inferred: the drawings show the roof's profile, not the wall under it)"})
+        for sk in skipped:
+            assumed.append({"field": f"end_wall_skipped:{sk['id']}", "value": {"length": sk["length"]},
+                            "reason": f"an end wall piece of {sk['length']:.2f} m is not built: {sk['reason']}"})
     if parts:
         model["parts"], model["faces"] = parts, der["faces"]
         low = _flat_ceiling_clash(model, building, level)
