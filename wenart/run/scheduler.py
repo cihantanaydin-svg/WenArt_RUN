@@ -3271,6 +3271,14 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 - the style stage already reported a broken brief
             return True
 
+    def phase3_polish(self) -> bool:
+        """The polish of phase 3 (``polish.yaml phase3.enabled``, ``WENART_POLISH_PHASE3``) is on."""
+        try:
+            from wenart.polish import config as PC
+            return PC.phase3_on(PC.load_config())
+        except Exception:  # noqa: BLE001 - an unreadable polish config keeps the calibrated whole-image gate
+            return False
+
     def phase6(self) -> None:
         for pr in self.runs:
             if pr.active:
@@ -3284,6 +3292,18 @@ class Orchestrator:
         if not self.polish_on(pr):
             for stage in ("gate", "polish", "detect"):
                 self.skip(pr, stage, "polish off")
+            return
+        if self.opts.structure and self.phase3_polish():
+            # Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md): the structure profile renders the exterior views
+            # only, so there are no control renders and the per-project calibration of the whole-image gate cannot run.
+            # The polish of phase 3 holds the walls and openings with the gate's own limits (wenart.gate.region), so it
+            # runs on the renders as they are; there is no check and no detect (their inputs are not made).
+            self.skip(pr, "gate", "structure profile")
+            if self.status_of(pr, "render") in ("ok", "reused", "warning"):
+                self.stage_polish(pr)
+            else:
+                self.skip(pr, "polish", "structure profile: no exterior view in the scene")
+            self.skip(pr, "detect", "structure profile")
             return
         self.stage_gate(pr)
         if not pr.active:
