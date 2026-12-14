@@ -2993,6 +2993,8 @@ def main(argv: list[str]) -> int:
                 if p.get("warning"):
                     warnings.append(f"{p['name']}: {p['warning']}")
         cameras_dropped.extend(dropped)
+        from wenart.schema import contracts as K
+        K.enforce(K.check_exterior_light(sunny_log), "exterior_light")     # looks round L5: checked where it is written (review pass 2)
         whole_info["exterior_light"] = sunny_log           # looks round L5: the sun on the seen facades (inferred)
         whole_info["exterior_cameras"] = {"planned": [p["name"] for p in camera_plans if p.get("kind") == E.KIND],
                                           "dropped": [d["name"] for d in dropped], "reason": views["exterior_reason"],
@@ -3035,7 +3037,6 @@ def main(argv: list[str]) -> int:
     if whole and light_info.get("world_exterior"):
         # looks round L5: the exterior look's decisions, read back by render.py into each exterior view's manifest entry
         from wenart.schema import contracts as K
-        K.enforce(K.check_exterior_light(sunny_log), "exterior_light")
         look_rec = exterior_light_record(sunny_log, light_info.get("world_exterior"))
         K.enforce(K.check_exterior_light_record(look_rec), "wenart_exterior_light")
         scene["wenart_exterior_light"] = json.dumps(look_rec, default=str)

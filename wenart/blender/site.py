@@ -7362,7 +7362,9 @@ def far_ring_spec(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[d
         # the angle floor needs a tree taller than any context species grows: the line comes nearer instead
         pulled = start
         start = max(0.0, cap / tan - spread_m)
-    lo = min(cap, max(old_lo, (start + spread_m) * tan))      # never under the old heights, never over the cap
+    # never under the old heights, never over the cap; the min() is not dead: after the pull-in ``start`` is floored at 0, and where the
+    # row spread alone needs more than the cap, only the clamp holds it
+    lo = min(cap, max(old_lo, (start + spread_m) * tan))
     hi = max(lo, min(cap, max(old_hi, lo * float(a["far_height_spread"]))))
     return {"name": "far", "from_m": round(start, 3), "rows": int(a["far_rows"]), "row_m": float(a["far_row_m"]),
             "pitch_m": float(a["far_pitch_m"]), "cluster": tuple(a["far_cluster"]), "gap": tuple(a["far_gap"]),

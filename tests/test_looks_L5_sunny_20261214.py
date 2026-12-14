@@ -714,3 +714,13 @@ def test_the_class_order_and_the_default_elevation_are_named_thresholds_pinned_t
     assert not hasattr(M, "EXTERIOR_CLOUD_DEFAULT")
     # no elevation given: the default one picks the sky
     assert M.exterior_cloud_sky({"mood": "warm daylight"})["sun_deg"] == M.pick_pure_sky(("few_clouds", "clear"), 35.0)["sun_deg"]
+
+
+def test_the_exterior_light_contract_is_enforced_where_the_record_is_written():
+    """Review pass 2, item 4: ``whole_info["exterior_light"]`` is checked at the line that writes it, on every whole build, not only
+    where a world is built (the record check stays where the scene property is written)."""
+    src = (ROOT / "wenart" / "blender" / "build.py").read_text(encoding="utf-8")
+    write = src.index('whole_info["exterior_light"] = sunny_log')
+    check = src.rindex('K.enforce(K.check_exterior_light(sunny_log), "exterior_light")', 0, write)
+    assert write - check < 300 and src.count('K.check_exterior_light(sunny_log)') == 1
+    assert src.count("K.check_exterior_light_record(look_rec)") == 1
