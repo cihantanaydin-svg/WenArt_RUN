@@ -328,6 +328,15 @@ def test_a_thin_cornice_on_a_receding_facade_is_not_behind_a_step():
     assert (edge & control).sum() >= 0.99 * edge.sum(), (edge & control).sum() / edge.sum()
 
 
+def test_band_depth_rel_is_range_checked():
+    for bad in (0, -0.1, 1, 1.5):
+        with pytest.raises(ValueError, match="band_depth_rel"):
+            RG.params_of({"band_depth_rel": bad})
+        with pytest.raises(ValueError, match="band_depth_rel"):
+            RG.control_params_of({"band_depth_rel": bad})
+    assert RG.params_of({"band_depth_rel": 0.5})["band_depth_rel"] == 0.5
+
+
 def test_the_band_follows_from_the_window_a_core_patch_reaches_the_far_row_of_a_thin_surface():
     """A full-window core lies ``window // 2`` px inside its neighbour, so a surface of ``window - 1`` px (no core of its own)
     lies up to ``window // 2 + window - 1`` px from the core: 9 px for the window of 7 (review of round P1, pass 4)."""

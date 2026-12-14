@@ -95,6 +95,12 @@ def _check_grow(out: dict) -> None:
                          f"cover the band the plane fit leaves at a silhouette")
 
 
+def _check_band_depth(out: dict) -> None:
+    """``band_depth_rel`` is a share of the core's depth range: 0 would drop every thin element, 1 or more keep every leaf."""
+    if not 0.0 < float(out["band_depth_rel"]) < 1.0:
+        raise ValueError(f"region band_depth_rel {out['band_depth_rel']} is not in (0, 1)")
+
+
 def params_of(given: Optional[dict] = None) -> dict:
     """``BUILTIN`` under ``given`` (a ``polish.yaml phase3.region`` dict); the kinds and the growth are checked."""
     out = {**BUILTIN, **(given or {})}
@@ -103,6 +109,7 @@ def params_of(given: Optional[dict] = None) -> dict:
     if bad:
         raise ValueError(f"region kinds {bad} are none of {', '.join(KINDS)}")
     _check_grow(out)
+    _check_band_depth(out)
     return out
 
 
@@ -116,6 +123,7 @@ def control_params_of(given: Optional[dict] = None, region: Optional[dict] = Non
     if bad:
         raise ValueError(f"control region kinds {bad} are none of {', '.join(KINDS)}")
     _check_grow(out)
+    _check_band_depth(out)
     return out
 
 
