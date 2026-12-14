@@ -1114,3 +1114,30 @@ def test_decision_chosen_names_the_step_that_decided_one_test_per_step():
         assert rec["decision"]["chosen"] in rec["decision"]["order"] and rec["decision"]["order"] == RH.DECISION_ORDER
     out, _w, _c = _decision(None, [section(arc=True)])
     assert out["decision"]["chosen"] == "section" and out["decision"]["order"] == RH.DECISION_ORDER
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: S1
+def test_the_self_check_reads_the_scene_manifest_where_the_build_writes_it_and_compares_the_built_top(tmp_path):
+    """Pass 2, S1: ``<out>/scene/scene_manifest.json`` is the build's path; the check read ``<out>/scene_manifest.json`` and never saw a build."""
+    import json
+    from wenart import reading_check as RCK
+
+    out = tmp_path / "proj"
+    (out / "scene").mkdir(parents=True)
+    drawn = {"exterior": {"roof": {"type": "vault", "type_source": "section", "ridge_height": {"value": 13.45},
+                                   "vault": {"source_region": "r1", "chord_m": 19.4, "rise_m": 2.65}}}}
+    stored = {"levels": [{"id": "L1"}], "roof": {"type": "vault", "over_level_id": "L1", "ridge_height": {"value": 13.45}}}
+    (out / "sheets.json").write_text(json.dumps(drawn), encoding="utf-8")
+    (out / "building.json").write_text(json.dumps(dict(stored, walls=[], rooms=[], openings=[])), encoding="utf-8")
+    assert RCK.scene_manifest(out) is None
+    claims = lambda: [f["claim"] for f in RCK.check(out)["findings"] if f.get("claim", "").startswith("roof_")]
+    assert claims() == []                                                                       # no build: the stored record
+    flat = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "flat", "z_range": [13.4, 13.5]}]}
+    (out / "scene" / "scene_manifest.json").write_text(json.dumps(flat), encoding="utf-8")
+    assert RCK.scene_manifest(out) == flat and claims() == ["roof_profile"]                      # the built scene says flat
+    low = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "vault", "z_range": [10.6, 12.0]}]}
+    (out / "scene" / "scene_manifest.json").write_text(json.dumps(low), encoding="utf-8")
+    assert claims() == ["roof_profile"]                                                         # the built top 12.00 m against the drawn 13.45 m
+    ok = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "vault", "z_range": [10.6, 13.45]}]}
+    (out / "scene" / "scene_manifest.json").write_text(json.dumps(ok), encoding="utf-8")
+    assert claims() == []

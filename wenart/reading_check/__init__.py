@@ -953,6 +953,30 @@ def built_roof_type(scene: Optional[dict], roof: Optional[dict]) -> tuple[Option
     return None, "no roof record"
 
 
+def built_roof_top(scene: Optional[dict]) -> Optional[float]:
+    """The highest z of the roof as built (the scene manifest's roof object ``z_range``; None without a build; pure; pass 2, S1)."""
+    for o in (scene or {}).get("objects") or []:
+        if isinstance(o, dict) and o.get("wenart_id") == "roof" and isinstance(o.get("z_range"), (list, tuple)) and len(o["z_range"]) == 2:
+            try:
+                return float(o["z_range"][1])
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def scene_manifest(out_dir) -> Optional[dict]:
+    """The build's scene manifest of a pipeline output: ``<out>/scene/scene_manifest.json`` (where the build writes it), else
+    ``<out>/scene_manifest.json``; None when no build ran (pass 2, S1: the reader looked at the wrong path and never saw a build)."""
+    out_dir = Path(out_dir)
+    for path in (out_dir / "scene" / "scene_manifest.json", out_dir / "scene_manifest.json"):
+        if path.is_file():
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+    return None
+
+
 def roof_findings(building: dict, sheets: dict, scene: Optional[dict] = None) -> list:
     """14 Dec 2026 (structure round S8, ``wenart.sheets.roof_curve``, ``wenart.blender.complete.roofs``): the roof's own
     checks, as RC6 findings. (a) The section or an elevation draws a roof (``sheets.exterior.roof``, ``type_source`` section
@@ -977,6 +1001,9 @@ def roof_findings(building: dict, sheets: dict, scene: Optional[dict] = None) ->
     if drawn is not None and roof is not None and drawn.get("type_source") in ("section", "elevation"):
         dt, bt = drawn.get("type"), built or roof.get("type")
         da, ba = _roof_num(drawn.get("ridge_height")), _roof_num(roof.get("ridge_height"))
+        top = built_roof_top(scene)
+        if top is not None:
+            ba = top                                              # the built roof's own top, not the record's value
         if dt and bt and dt != bt:
             out.append(_finding("RC6", "major", roof.get("over_level_id"),
                                 f"roof: the {drawn['type_source']} draws a {dt} roof, the model builds a {bt} roof "
@@ -984,7 +1011,8 @@ def roof_findings(building: dict, sheets: dict, scene: Optional[dict] = None) ->
                                 f"{tol:g})", claim="roof_profile", drawn=dt, built=bt))
         elif da is not None and ba is not None and abs(da - ba) > tol:
             out.append(_finding("RC6", "major", roof.get("over_level_id"),
-                                f"roof: the {drawn['type_source']} draws the roof's top at {da:.2f} m, the model builds it at "
+                                f"roof: the {drawn['type_source']} draws the roof's top at {da:.2f} m, the "
+                                f"{'built scene' if top is not None else 'model'} has it at "
                                 f"{ba:.2f} m ({abs(da - ba):.2f} m apart, more than roof_profile_tol_m {tol:g})",
                                 claim="roof_profile", drawn=da, built=ba))
     for c in (drawn or {}).get("conflicts") or []:
@@ -1013,8 +1041,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                                  f"of the model: {lo.get('reason')}", region=lo.get("region_id")))
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
-    scene_path = out_dir / "scene_manifest.json"
-    scene = json.loads(scene_path.read_text(encoding="utf-8")) if scene_path.is_file() else None
+    scene = scene_manifest(out_dir)
     findings += roof_findings(building, sheets, scene)             # round S8 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
