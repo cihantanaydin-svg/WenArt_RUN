@@ -264,6 +264,10 @@ complete:
   slab_room_min_m2: 0.25           # ... a room under this area is no floor (a shaft's sliver, a drawing artefact)
   slab_thickness_m: 0.20           # ... the thickness of a slab the completion makes (the brief's slab_thickness wins at the build)
   slab_no_types: [void, light_well, lightwell, air_shaft, shaft, well, atrium_void]   # rooms of these types are open to the floors: no slab under them
+  cover_min_area_m2: 0.2           # m3_storey_cover: a part of a storey the storey above does not cover, under this area, is noted and gets no slab
+  cover_min_width_m: 0.15          # ... a strip thinner than this is noted too (beside a built part it is joined to it)
+  cover_tol_m: 0.05                # ... what covers a part is named when it lies this close to it
+  cover_rise_min_m: 0.5            # ... levels whose floors lie within this of each other are one storey (the blocks of a floor)
   stair_continue_share: 0.50       # f1_stair_arrival: an arrival this much on the footprint of the next stair continues up there
   stair_patch_margin_m: 0.30       # ... a landing room over an end the storey draws no floor at, this much wider than the end
   stair_door_width_m: 0.90         # ... the passage cut in the wall between a stair's floor and the main floor
