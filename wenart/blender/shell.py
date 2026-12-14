@@ -1939,7 +1939,9 @@ def build_window_m10(opening: dict, wall: dict, look: dict, geo: dict, ctx: dict
         if key == "frame":
             entry["window"] = record
         ctx["manifest_objects"].append(entry)
-    sill = [p for p in parts if p["role"] == "sill"]
+    # round S10 (review M5): a fixed shopfront pane runs from the floor: no inside sill and no handle
+    shopfront = bool(opening.get("shopfront"))
+    sill = [] if shopfront else [p for p in parts if p["role"] == "sill"]
     if sill:
         ob, used = _opening_object(opening, "inside_sill", sill, by, geo, ctx, "assumed")
         created.append(ob)
@@ -1950,7 +1952,7 @@ def build_window_m10(opening: dict, wall: dict, look: dict, geo: dict, ctx: dict
                   + "; not in the documents")
         _detail_entry(opening, ob, used, geo, ctx, {"detail": "inside_sill", **info, "reason": reason},
                       f"{used[0].name} sill", "inside_sill", shift)
-    handles = [p for p in parts if p["role"] == "handle"]
+    handles = [] if shopfront else [p for p in parts if p["role"] == "handle"]
     if handles:
         ob, used = _opening_object(opening, "handle", handles, by, geo, ctx, "assumed")
         created.append(ob)

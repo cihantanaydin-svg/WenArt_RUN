@@ -790,6 +790,52 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
     return merge_courts(wells), warnings
 
 
+def shopfront_sills(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
+                    outlines: Optional[dict] = None) -> list[dict]:
+    """Round S10 (14 Dec 2026, review M5): a fixed shopfront pane (``opening["shopfront"]``, ``label_rooms.shopfronts``) never has its sill under the
+    ground outside: its sill is the floor of its storey or the ground outside the pane (the terrain model at the wall's outside face), whichever is
+    higher; the head stays where it was (the pane gets lower, never taller). In place; returns one record per pane changed (also listed in
+    ``level_inference.shopfront_sills`` and on the pane's ``adjusted_by_ai``), pure otherwise."""
+    from wenart.blender import complete as C
+    from wenart.blender.shell import opening_centre_on_wall, opening_vertical
+
+    tol = float(C.params()["shopfront_ground_tol_m"])
+    walls = {w["id"]: w for w in building.get("walls") or []}
+    out = []
+    for o in building.get("openings") or []:
+        if not o.get("shopfront") or o.get("type") != "window":
+            continue
+        lv = next((x for x in levels if x["id"] == o.get("level_id")), None)
+        wall = walls.get(o.get("wall_id"))
+        if lv is None or wall is None:
+            continue
+        cx, cy, _ = opening_centre_on_wall(o, wall)
+        side = outward_side(wall, (outlines or {}).get(lv["id"]) or outline, (cx, cy))
+        if side is None:
+            continue
+        half_t = float(wall["thickness"]) / 2.0
+        gz = ground_z(terrain, cx + side[0] * (half_t + 0.3), cy + side[1] * (half_t + 0.3))
+        above = any(float(x["elevation"]) > float(lv["elevation"]) for x in levels)
+        bottom, top, _ = opening_vertical(o, lv, above)
+        if bottom >= gz - tol:
+            continue
+        sill, height = round(gz - float(lv["elevation"]), 3), round(top - gz, 3)
+        reason = (f"{o['id']}: the ground outside its wall lies at {gz:.2f} m, {gz - bottom:.2f} m over the pane's sill ({bottom:.2f} m, the floor of "
+                  f"{lv['id']}): the sill is the ground (the higher of the floor and the ground), the head stays at {top:.2f} m")
+        rec = {"opening_id": o["id"], "level_id": lv["id"], "sill_was_m": round(bottom - float(lv["elevation"]), 3), "sill_m": sill,
+               "height_was_m": o.get("height"), "height_m": height, "ground_z": round(gz, 3), "reason": reason}
+        o["sill_height"], o["height"] = sill, height
+        a = o.get("adjusted_by_ai") if isinstance(o.get("adjusted_by_ai"), dict) else None
+        if a is not None:
+            a.setdefault("changed", {}).update({"sill_height": [rec["sill_was_m"], sill], "height": [rec["height_was_m"], height]})
+            a["reason"] = f"{a.get('reason') or ''}; {reason}".lstrip("; ")
+        o["shopfront_sill"] = rec
+        out.append(rec)
+    if out:
+        building.setdefault("level_inference", {}).setdefault("shopfront_sills", []).extend(out)
+    return out
+
+
 LIGHT_WELL_MIN_BELOW = 0.45     # 26 Nov 2026 (R25): the ground this much over a sill makes a light well (less: a kerb)
 VENT_MAX_M2 = 0.36              # ... a window of this much glass or less is a vent: a small grated pit, never a court
 VENT_PIT = {"depth": 0.5, "side": 0.1}

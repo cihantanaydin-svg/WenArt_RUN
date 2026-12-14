@@ -422,6 +422,8 @@ def piers(building: dict, style_family: Optional[str] = None, only: Optional[tup
             wall = plan.walls.get(o.get("wall_id")) if o else None
             if o is None or wall is None:
                 continue
+            if o.get("shopfront"):
+                continue          # round S10: a glazing bay of a shopfront is the wall itself, the piers are the bays' own (never narrowed to 0.4 m of wall)
             p_lo, p_hi = _piers(line, rec, extra)
             bad_lo, bad_hi = p_lo < PIER_MIN_M - PIER_TOL_M, p_hi < PIER_MIN_M - PIER_TOL_M
             if not bad_lo and not bad_hi:
