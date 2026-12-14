@@ -337,6 +337,9 @@ def test_the_object_is_hidden_from_the_rays_the_house_records_carry_not_from_a_s
     assert S.neighbour_hidden_rays([dict(houses[0], hidden_rays=["visible_glossy"]), dict(houses[0])]) == \
         ["visible_glossy", "visible_volume_scatter"]
     assert S.neighbour_hidden_rays([{"id": "x"}]) == list(S.NEIGHBOUR_HOUSES["hidden_rays"])
+    # review 3 (P3): records that all carry an empty list mean "hide from nothing", not the module list
+    assert S.neighbour_hidden_rays([dict(houses[0], hidden_rays=[]), dict(houses[0], hidden_rays=[])]) == []
+    assert S.neighbour_hidden_rays([dict(houses[0], hidden_rays=[]), dict(houses[0])]) == ["visible_volume_scatter", "visible_glossy"]
 
     class Ob(dict):
         visible_volume_scatter = True

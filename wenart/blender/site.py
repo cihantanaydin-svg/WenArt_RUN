@@ -8244,14 +8244,16 @@ def neighbour_slot_looks(h: dict) -> dict:
 def neighbour_hidden_rays(houses: Sequence[dict]) -> list:
     """The ray kinds the neighbouring houses' object is hidden from (pure; review 2 of round L6, N5): the union, in order, of
     the ``hidden_rays`` every house record carries (the list of the cfg ``neighbour_houses`` was given, so a test or an
-    override that passes its own list is the one applied); the module's ``NEIGHBOUR_HOUSES["hidden_rays"]`` when no house
-    carries one."""
+    override that passes its own list is the one applied; an empty list means hide from nothing, review 3 P3); the module's
+    ``NEIGHBOUR_HOUSES["hidden_rays"]`` only when no house record carries the key at all."""
     out: list = []
     for h in houses:
         for r in h.get("hidden_rays") or []:
             if r not in out:
                 out.append(r)
-    return out or list(NEIGHBOUR_HOUSES["hidden_rays"])
+    if any("hidden_rays" in h for h in houses):
+        return out
+    return list(NEIGHBOUR_HOUSES["hidden_rays"])
 
 
 def build_neighbour_houses(houses: Sequence[dict], collection, make_material, entry, glass=None) -> dict:
