@@ -187,6 +187,7 @@ VALUE_RULES = {
     "render.twin_rooms": _one_of("one", "all"),
     # Milestone 11 (docs/milestone11.md §17: D5, D6)
     "roof_terraces": _one_of("auto", "cut", "closed"),
+    "roof_default": _one_of("auto", "flat", "pitched"),      # round S8 (14 Dec 2026)
     "site_options.front_court": lambda v: None if v in ("auto", "yes", "no") or isinstance(v, bool) else
     f"expected one of auto, yes, no, got {v!r}",
     # Milestone 12 (docs/milestone12.md §3.3, D3a): the ground floor above the ground when nothing about it is drawn

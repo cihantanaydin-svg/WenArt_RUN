@@ -145,6 +145,7 @@ brief:
   # Milestone 11 (docs/milestone11.md §17, the user's decisions D3, D5, D6 of 9 Oct 2026):
   markers_in_final: false          # D3: false = no unverified stripes in any render (debug images and the report list them) | true
   roof_terraces: auto              # D5: auto = a terrace is cut into the roof when the plan of that level draws it as a room with a door to it, else the roof stays closed | cut | closed
+  roof_default: auto               # round S8: the roof of a building whose drawings show none: auto = the region's convention (a hipped tile roof; flat only over a terrace plan with a parapet) | flat | pitched
   site_options:                    # brief.yaml may also write these inside site: {mode: full, front_court: auto}
     front_court: auto              # D6: auto = an inferred sunken court in front of a basement window whose sill is > 1.0 m below the ground, else the light well | yes | no
   # Milestone 12 (docs/milestone12.md §3.3, decision D3a of 10 Oct 2026): the ground and the entrances. Any key of the
@@ -257,6 +258,32 @@ storey_labels:
 # of wenart/blender/complete (a copy is BUILTIN in wenart/blender/complete/__init__.py: Blender's Python has no PyYAML;
 # tests/test_roundF1_complete_20261208.py pins the two). Every completion is built and labelled `inferred`; the rules
 # stand behind the switches f1_* of wenart/ingest/rule_guards.py (all on).
+# Round S8 (14 Dec 2026): the roof as the drawings show it, never a flat lid by default (user, 14 Dec 2026: "why the roofs are
+# missing why?"). The reader's thresholds (wenart/sheets/roof_curve.py BUILTIN) and the region's convention for a roof nothing draws
+# (wenart/blender/complete/roofs.py ROOF_BUILTIN); tests pin both copies.
+roof:
+  roof_curve_segments: 12          # a curved roof profile is read as this many named segments (planes of the built vault)
+  roof_profile_tol_m: 0.30         # self-check: the section's or an elevation's roof profile and the built roof differ by more than this (type or apex height) -> a finding
+  curve_radius_min_m: 4.0          # an arc is a roof curve at this radius or more (door swings and arched windows are smaller) ...
+  curve_sweep_min_deg: 15.0        # ... sweeps at least this much, bulges upward (its top point lies on it) ...
+  curve_chord_min_m: 4.0           # ... its chord is at least this wide ...
+  curve_rise_min_m: 0.30           # ... and rises at least this much
+  curve_family_tol: 0.01           # arcs whose centres lie within this share of the radius are one roof (the layers of its shell)
+  curve_thickness_max_m: 0.60      # the shell's thickness (the larger concentric radius less the profile's) when it is at most this
+  curve_marks_min: 3               # the level marks of a drawing form one frame when this many (of two values) agree ...
+  curve_mark_tol_m: 0.05           # ... the curve's ends and apex snap to a printed mark within this ...
+  curve_mark_cluster_m: 0.03       # ... and marks whose offsets lie within this agree
+  curve_elevation_chord_tol: 0.08  # an elevation draws the section's curve when its chord is within this share (plus the profile tolerance)
+  curve_free_turn_deg: 35.0        # a free curve (spline, ellipse) turns at most this much at a vertex
+  curve_free_points_min: 8         # ... and has at least this many points
+  vault_overhang_max_m: 1.5        # the vault's eaves overhang from the chord and the walls' extent: used when at most this, else the default overhang
+  vault_barrel_rise_share: 0.45    # a vault whose rise is at least this share of its chord is a barrel vault, else a segmental one
+  vault_end_wall_t_m: 0.20         # the closed ends of a vault (in the facade's look) are this thick
+  vault_covering: standing seam metal sheet   # a vault's covering when no drawing names one (inferred)
+  roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred
+    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay tile}       # the Turkish convention: a hipped tile roof at 30 %
+    default: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: roof tile}  # a region with no convention of its own
+
 complete:
   slab_tol_m: 0.05                 # f1_slab_cover: a room this close inside the slab's outline is covered
   slab_close_m: 0.30               # ... rooms that are added close over the walls between them (the width of a wall)

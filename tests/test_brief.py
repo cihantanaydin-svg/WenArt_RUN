@@ -44,7 +44,9 @@ def test_synthetic_brief_keeps_its_style_and_assumes_the_rest():
                                 # Milestone 13 (docs/milestone13.md §13.2 T5, K5): the project white balance
                                 "render.white_balance_k",
                                 # Milestone 11 (docs/milestone11.md §17: D3, D5, D6)
-                                "markers_in_final", "roof_terraces", "site_options.front_court",
+                                "markers_in_final", "roof_terraces",
+                                # round S8 (14 Dec 2026): the roof of a building whose drawings show none
+                                "roof_default", "site_options.front_court",
                                 # Milestone 12 (docs/milestone12.md §3.3: D3a)
                                 "levels.ground_rise", "levels.accessible_entrance",
                                 # Milestone 13 (docs/milestone13.md §13.3: D1)

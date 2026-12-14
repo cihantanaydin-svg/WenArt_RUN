@@ -283,12 +283,14 @@
       "type": "object",
       "properties": {
         "roof": {"type": ["object", "null"], "properties": {
-          "type": {"enum": ["flat", "gable", "hip", "mansard", "gambrel", "shed", "other", null]},
+          "type": {"enum": ["flat", "gable", "hip", "mansard", "gambrel", "shed", "vault", "other", null]},
           "type_source": {"enum": ["roof_plan", "section", "elevation", "plan_roof_lines", "assumed", null]},
           "outline": {"type": ["array", "null"], "items": {"$ref": "#/$defs/point"}, "description": "Building metres"},
           "break_line": {"type": ["array", "null"], "items": {"$ref": "#/$defs/point"}},
           "ridge_lines": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/point"}}},
           "covering": {"type": ["string", "null"]},
+          "vault": {"type": ["object", "null"], "description": "Round S8 (14 Dec 2026): a curved roof the section or an elevation draws (type vault): kind barrel | segmental, chord_m, rise_m, eaves_z, apex_z (building z), span_axis, the profile as [u, z] points (u from the chord's centre) in roof_curve_segments named segments, seen_in, every value with its evidence in the roof's own entries"},
+          "decision": {"type": ["object", "null"], "description": "Round S8: the decision order of the roof type (roof plan, section, elevation, terrace plan, region default) and why this one"},
           "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
         }},
         "facade": {"type": "array", "items": {"type": "object", "required": ["side", "material", "source"], "properties": {

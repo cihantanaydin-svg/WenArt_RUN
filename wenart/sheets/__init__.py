@@ -551,7 +551,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                 outlines.get(reference.id) if reference is not None else None, conflict, warnings,
                                 reference=reference if reference is not None and reference.id in outlines else None,
                                 heights=heights_json, plans=read_plans, outlines=outlines, roof_plans=roof_plans,
-                                building_outline=bld_outline)
+                                building_outline=bld_outline, sections=sections, cut=cut)
     if multi and not elevations:
         warnings.append("no elevation drawn: facade materials and outside openings are not drawn (facade empty)")
 
