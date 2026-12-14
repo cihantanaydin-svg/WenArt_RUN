@@ -472,7 +472,7 @@ def unescape_dxf(text: str) -> str:
 
 
 _SLOPE_WORD_RE = re.compile(r"\b" + _SLOPE_WORD + r"\b")
-_SLOPE_NUMBER_RE = re.compile(r"^\s*[%:=]?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*$")
+_SLOPE_NUMBER_RE = re.compile(r"^\s*(?:%\s*[:=]?\s*\d{1,3}(?:[.,]\d+)?|\d{1,3}(?:[.,]\d+)?\s*%)\s*$")
 
 
 def has_slope_word(text: str) -> bool:
@@ -481,7 +481,8 @@ def has_slope_word(text: str) -> bool:
 
 
 def is_slope_number(text: str) -> bool:
-    """True when the text is a slope's number alone ('%35', '% 35', '35 %', '35'; DXF escapes read) (pure)."""
+    """True when the text is a slope's number alone with its percent sign ('%35', '% 35', '35 %'; DXF escapes read; pass 3, m1: a bare
+    number ('26.56' is a level mark, '12.50' an area) is no slope) (pure)."""
     return bool(_SLOPE_NUMBER_RE.match(unescape_dxf(text)))
 
 

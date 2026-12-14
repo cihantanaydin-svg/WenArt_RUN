@@ -339,9 +339,9 @@ def roof_geometry(segs: list, marks: list, prm: Optional[dict] = None) -> dict:
     out["spacing_units"] = spacing
     if rim:
         rim_units = rim[-1] - y_last
-        out["rim_units"] = round(rim_units, 2)
+        out["rim_units"] = round(float(rim_units), 2)
         if out["scale_m_per_unit"]:
-            out["rim_m"] = round(rim_units * out["scale_m_per_unit"], 2)
+            out["rim_m"] = round(float(rim_units * out["scale_m_per_unit"]), 2)
         too_tall = out["rim_m"] is not None and out["rim_m"] > prm["roof_parapet_height_max_m"]
         if spacing and rim_units <= prm["roof_block_rim_max_storeys"] * spacing and not too_tall:
             out.update(kind="flat", reason=f"a flat top line {rim_units:.0f} units over the last storey line (storey spacing {spacing:.0f}): a parapet"

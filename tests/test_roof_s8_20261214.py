@@ -1544,3 +1544,18 @@ def test_a_rim_over_the_parapet_maximum_is_a_housing_in_its_own_record_never_cal
     g = got["geometry"][0]
     assert g["housing"] is True and g["rim_m"] == 2.2 and "a parapet of" not in g["reason"] and got["parapet"] is None
     assert got["housing"]["rim_m"] == 2.2
+
+
+def test_the_slope_join_takes_only_a_number_with_a_percent_sign_a_bare_number_is_no_slope():
+    """Pass 3, m1: 'EĞİMİ' next to the mark '26.56' gave 26.56 %, and a nearer bare '12.50' beat the '%%% 35' 4 units away."""
+    from wenart.sheets import roof_hint as RH
+    from wenart.sheets import titles as T
+
+    assert [T.is_slope_number(x) for x in ("%35", "% 35", "35 %", "%%% 35", "26.56", "12.50", "35", "MAHYA +26.56")] == \
+        [True, True, True, True, False, False, False, False]
+    reg = section(arc=False, region_id="r9")
+    reg.texts += [Txt(id="T:W", text="EĞİMİ", box=(0, 0, 10, 5), height=5.0), Txt(id="T:N", text="26.56", box=(0, 6, 10, 11), height=5.0)]
+    assert RH.joined_slope(reg.texts, 6.0) is None
+    reg.texts += [Txt(id="T:P", text="%%% 35", box=(0, -9, 10, -4), height=5.0), Txt(id="T:B", text="12.50", box=(0, 5, 10, 10), height=5.0)]
+    got = RH.joined_slope(reg.texts, 6.0)
+    assert got["pct"] == 35.0 and got["ids"] == ["T:W", "T:P"]
