@@ -831,6 +831,50 @@ def test_the_pipeline_builds_the_label_rooms_itself_and_its_label_records_carry_
     assert any(c["kind"] == "label_room" for c in stored.get("completions") or [])
 
 
+def test_the_generic_reader_hands_the_label_fields_to_both_its_records(tmp_path):
+    """Review pass 3 (P3-1): a hand-made DXF through ``core.extract`` (no AI, 1 s): the label inside the walls' hull but in no closed face and the label
+    outside the hull carry the area text, its value and the label's evidence (the two ``LRM.label_fields`` calls of ``generic/core.py``)."""
+    import ezdxf
+    import ezdxf.enums
+
+    from wenart.ingest import dxf_generic as DG
+    from wenart.ingest.generic import core
+
+    doc = ezdxf.new("R2010", setup=True)
+    doc.header["$INSUNITS"] = 5                                                        # cm
+    msp = doc.modelspace()
+
+    def wall(x0, y0, x1, y1):
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "DUVAR"})
+
+    t = 20
+    wall(-t, -t, 800 + t, 0)                                                           # a U of double-line walls, the right side open, and a partition
+    wall(-t, 600, 800 + t, 600 + t)
+    wall(-t, 0, 0, 600)
+    wall(400, 0, 412, 600)
+
+    def text(s, at, height):
+        msp.add_text(s, height=height, dxfattribs={"layer": "TEXT"}).set_placement(at, align=ezdxf.enums.TextEntityAlignment.BOTTOM_CENTER)
+
+    for name, x in (("SALON", 200), ("YATAK ODASI", 600)):
+        text(name, (x, 304), 12)
+        text("23,28 m²", (x, 288), 10)
+    text("MUTFAK", (1400, 300), 12)                                                    # outside the hull
+    text("9,00 m²", (1400, 284), 10)
+    path = tmp_path / "plan.dxf"
+    doc.saveas(str(path))
+    ex = core.extract(DG.read_page(path, "plan.dxf"), "L0", "plan.dxf", no_ai=True)
+    places = [p for p in ex.reading_places if p.get("kind") == "unplaced_label"]
+    assert [p["text"] for p in places] == ["YATAK ODASI"]
+    place = places[0]
+    assert place["area_m2"] == 23.28 and place["area_text"] == "23,28 m²"
+    assert {e["file"] for e in place["evidence"]} == {"plan.dxf"} and all(e["layer"] == "TEXT" and e["entity"].startswith("TEXT:") for e in place["evidence"])
+    assert len(place["evidence"]) == 2                                                 # the label's text and its area text
+    assert [x["text"] for x in ex.label_outside] == ["MUTFAK"]
+    out = ex.label_outside[0]
+    assert out["area_m2"] == 9.0 and out["area_text"] == "9,00 m²" and len(out["evidence"]) == 2 and out["evidence"][0]["layer"] == "TEXT"
+
+
 def test_the_attribute_of_an_insert_is_decoded_too(tmp_path):
     import ezdxf
 
