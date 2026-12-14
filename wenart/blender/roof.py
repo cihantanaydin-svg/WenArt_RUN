@@ -1504,14 +1504,48 @@ def elevation_eaves(roof: dict) -> tuple[dict, Optional[dict]]:
     return roof, None
 
 
+VAULT_OVERHANG_MAX_M = 1.5               # a copy of defaults.yaml roof.vault_overhang_max_m (a test pins it)
+
+
+def vault_fit(roof: dict, building: dict, level: Optional[dict]) -> Optional[dict]:
+    """The overhang that puts the vault's chord on the walls under it (pure): ``{"overhang", "levels", "extent", "axis"}`` or
+    None. The footprint is the roof level's walls and, when the storey directly under it is wider along the span and fits the
+    chord, that storey's too (an attic set back under a vault that spans the whole building); the overhang is half the chord
+    less the footprint's outer extent along the span axis, kept when it lies within 0 and ``VAULT_OVERHANG_MAX_M``."""
+    vault = roof.get("vault") or {}
+    axis, chord = vault.get("span_axis"), vault.get("chord_m")
+    if level is None or axis not in ("x", "y") or not chord:
+        return None
+    k = 0 if axis == "x" else 1
+
+    def reach(lid):
+        ws = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
+        line, _how = geom2d.wall_outline(ws) if ws else ([], "")
+        return (max(p[k] for p in line) - min(p[k] for p in line)) if len(line) >= 3 else 0.0
+
+    ids, extent = [level["id"]], reach(level["id"])
+    elev = float(level.get("elevation") or 0.0)
+    below = [lv for lv in building.get("levels") or [] if not lv.get("base_level_id") and lv.get("id") != level["id"]
+             and float(lv.get("elevation") or 0.0) < elev]
+    under = max(below, key=lambda lv: float(lv.get("elevation") or 0.0)) if below else None
+    if under is not None:
+        wide = reach(under["id"])
+        if extent < wide <= float(chord) + 1e-6:
+            ids, extent = [level["id"], under["id"]], wide
+    ov = (float(chord) - extent) / 2.0
+    if extent <= 0.0 or not 0.0 <= ov <= VAULT_OVERHANG_MAX_M:
+        return None
+    return {"overhang": round(ov, 3), "levels": ids, "extent": round(extent, 3), "axis": axis}
+
+
 def _vault_outline(roof: dict, building: dict, level: Optional[dict], overhang: float, overhang_assumed: bool,
-                   assumed: list, notes: list) -> list:
+                   assumed: list, notes: list, level_ids: Optional[Sequence[str]] = None) -> list:
     """The vault's outline: the drawn one, else the roof level's walls grown by the overhang (as ``_derive``)."""
     outline = geom2d.ccw(roof.get("outline") or [])
     if len(outline) >= 3:
         return outline
     lids = {level["id"]} if level else set()
-    lids |= {str(i) for i in roof.get("footprint_levels") or []}     # the storey the vault springs from (to_building)
+    lids |= {str(i) for i in (level_ids if level_ids is not None else roof.get("footprint_levels") or [])}
     walls = [w for w in building.get("walls") or [] if w.get("level_id") in lids]
     wall_line, method = geom2d.wall_outline(walls)
     if len(wall_line) < 3:
@@ -1569,7 +1603,15 @@ def _derive_vault(roof: dict, building: dict) -> dict:
     overhang_assumed = overhang is None or _is_assumed(roof.get("overhang"))
     if overhang is None:
         overhang = DEFAULTS["overhang"]
-    outline = _vault_outline(roof, building, level, overhang, overhang_assumed, assumed, notes)
+    fit = vault_fit(roof, building, level) if vault.get("overhang_from_chord") else None
+    if fit is not None:
+        # the walls the roof stands on are read in the pipeline's later stages too (closed outlines, completed walls): the
+        # overhang is fitted again to the walls of the build, so the chord lands on the outer faces
+        overhang, overhang_assumed = fit["overhang"], False
+        notes.append(f"the overhang {fit['overhang']:.2f} m puts the chord {vault['chord_m']:.2f} m on the walls' outer extent "
+                     f"{fit['extent']:.2f} m along {fit['axis']} ({', '.join(fit['levels'])})")
+    outline = _vault_outline(roof, building, level, overhang, overhang_assumed, assumed, notes,
+                             fit["levels"] if fit is not None else None)
     if len(prof) < 3 or len(outline) < 3:
         return {"planes": [], "equations": [], "outline": outline, "eaves_z": None, "ridge_z": None, "pitches": [],
                 "assumed": assumed, "warnings": ["a vault roof with no profile or no outline: no roof"], "notes": notes,

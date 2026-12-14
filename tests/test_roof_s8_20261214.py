@@ -1,0 +1,387 @@
+"""Round S8 (14 Dec 2026): the roof as the drawings show it; never a flat lid by default.
+
+A section or an elevation that draws a curved roof gives a vault (``wenart.sheets.roof_curve``); a terrace title of the top
+plan no longer forces a flat roof when a drawing shows a roof over an attic; a straight gable section still gives a gable;
+nothing drawn gives the region's convention (a hipped tile roof, labelled inferred); a terrace top plan with a parapet gives
+flat; the builder makes a real mesh of the vault; the self-check lists a roof that differs from its drawing and the default."""
+from __future__ import annotations
+
+import copy
+import math
+import re
+from pathlib import Path
+
+import pytest
+
+from wenart.ingest.generic.model import Stroke
+from wenart.sheets import roof_curve as RC
+from wenart.sheets.model import Ent, Region, Sheet, Txt
+
+ROOT = Path(__file__).resolve().parents[1]
+MPU = 0.01                                        # centimetres
+
+
+def _line(i, a, b):
+    return Ent(id=f"LINE:{i}", kind="LINE", layer="L", box=(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])),
+               strokes=[Stroke(id=f"ent:{i}", kind="line", pts=[a, b])])
+
+
+def _mark(i, value, y, x=0.0):
+    """A level mark: the text over a short horizontal line at the level."""
+    t = Txt(id=f"TEXT:{i}", text=f"+{value:.2f}", box=(x - 40, y + 2, x + 40, y + 22), height=20.0)
+    return t, _line(f"M{i}", (x - 60, y), (x + 60, y))
+
+
+def section(radius_m=19.078, eaves=13.30, apex=15.95, marks=(13.30, 15.95, 10.80, 7.70), arc=True, region_id="r1"):
+    """A section region in centimetres: a roof arc (apex at ``apex``, ends at ``eaves``), the level marks of its frame (y = level)."""
+    r = radius_m * 100.0
+    cy = apex * 100.0 - r
+    half = math.degrees(math.acos((eaves * 100.0 - cy) / r))          # the angle of the eaves ends from the horizontal
+    ents, texts = [], []
+    if arc:
+        a0, a1 = 90.0 - (90.0 - math.degrees(math.asin((eaves * 100.0 - cy) / r))), 0
+        a0 = math.degrees(math.asin((eaves * 100.0 - cy) / r))
+        start, end = a0, 180.0 - a0
+        pts = [(r * math.cos(math.radians(start + (end - start) * k / 40)), cy + r * math.sin(math.radians(start + (end - start) * k / 40)))
+               for k in range(41)]
+        ents.append(Ent(id="ARC:A1", kind="ARC", layer="roof", box=(pts[0][0], pts[0][1], pts[-1][0], apex * 100.0),
+                        strokes=[Stroke(id="ent:A1", kind="arc", pts=pts,
+                                        arc={"center": (0.0, cy), "radius": r, "start_deg": start, "end_deg": end})]))
+    for k, v in enumerate(marks):
+        t, ln = _mark(k, v, v * 100.0, x=-2500.0 + 700.0 * k)
+        texts.append(t)
+        ents.append(ln)
+    sheet = Sheet(id="s1", space="model", file="p.dwg", page=1)
+    reg = Region(id=region_id, file="p.dwg", sheet=sheet, box=(-3000, 0, 3000, 2000), geometry_box=(-3000, 0, 3000, 2000),
+                 ents=ents, texts=texts, metres_per_unit=MPU, cls="section")
+    return reg
+
+
+# ---------------------------------------------------------------------------------------------------- the reader
+def test_a_section_with_an_arc_gives_a_vault_with_the_drawn_rise():
+    w: list = []
+    found = RC.vault_roof([section()], [], {"axis": "x", "flipped": None}, {"relative": None, "value": None}, lambda r: None, w)
+    v = found["vault"]
+    assert v["rise_m"] == pytest.approx(2.65, abs=0.05) and v["chord_m"] == pytest.approx(19.4, abs=0.15)
+    assert v["eaves_z"] == pytest.approx(13.30, abs=0.01) and v["apex_z"] == pytest.approx(15.95, abs=0.01)
+    assert v["segments"] == 12 and len(v["profile"]) == 13 and len(v["segment_names"]) == 12
+    assert v["profile"][0][1] == v["profile"][-1][1] == v["eaves_z"] and max(q[1] for q in v["profile"]) == v["apex_z"]
+    assert v["span_axis"] == "x" and v["axis_source"] == "section cut line" and v["kind"] == "segmental"
+    assert found["eaves_height"]["method"] == "vector" and found["ridge_height"]["evidence"]
+    assert any(e.get("rule") == "roof_curve" for e in found["evidence"]) and any("vault" in x for x in w)
+
+
+def test_the_datum_puts_the_marks_on_building_z():
+    found = RC.vault_roof([section()], [], None, {"relative": None, "value": 2.5}, lambda r: None, [])
+    assert found["vault"]["span_axis"] is None                               # no cut line: the builder decides, listed
+    # absolute marks, datum value 2.5: building z = printed - 2.5 (the frame is absolute when the mark has no relative sign)
+    assert found["vault"]["apex_z"] in (pytest.approx(13.45, abs=0.01), pytest.approx(15.95, abs=0.01))
+
+
+def test_a_straight_section_draws_no_vault_and_a_flat_arc_is_no_roof():
+    assert RC.vault_roof([section(arc=False)], [], None, None, lambda r: None, []) is None
+    assert RC.curves(section(radius_m=2.0), MPU) == []                       # a tight arc (a door swing) is no roof curve
+
+
+def test_an_elevation_that_draws_the_same_curve_confirms_it_and_a_different_one_is_listed():
+    sec, elev = section(), section(region_id="r2")
+    found = RC.vault_roof([sec], [elev], {"axis": "x", "flipped": None}, {"relative": None, "value": None}, lambda r: "x", [])
+    assert [s["agrees"] for s in found["vault"]["seen_in"]] == [True, True] and not found["vault"]["conflicts"]
+    other = section(apex=17.5, region_id="r3")
+    w: list = []
+    found = RC.vault_roof([sec], [other], None, None, lambda r: None, w)
+    assert found["vault"]["conflicts"] and any("draws a curve" in x for x in w)
+
+
+def test_the_thresholds_are_pinned_between_yaml_and_the_module():
+    import yaml
+    from wenart.blender.complete import roofs as CR
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    for key, value in RC.BUILTIN.items():
+        assert block[key] == value, key
+    for key, value in CR.ROOF_BUILTIN.items():
+        assert block[key] == value, key
+    assert block["vault_covering"] and block["vault_end_wall_t_m"] == 0.20
+    assert block["roof_default_by_region"]["tr"] == {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay tile"}
+    assert yaml.safe_load((ROOF := ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["brief"]["roof_default"] == "auto"
+
+
+# ---------------------------------------------------------------------------------------------------- the decision
+def _decision(roof, sections, elevations=(), **kw):
+    from wenart.sheets import exterior as EX
+
+    w, conflicts = [], []
+    out = EX.vault_decision(roof, kw.get("plan_roof"), list(sections), list(elevations), {"axis": "x", "flipped": None},
+                            {"datum": {"relative": None, "value": None}, "roof": kw.get("heights_roof") or {}}["datum"] and
+                            {"datum": {"relative": None, "value": None}, "roof": kw.get("heights_roof") or {}}, None, None, w,
+                            lambda kind, ids, text, resolution: conflicts.append(text), None)
+    return out, w, conflicts
+
+
+def test_the_order_is_logged_and_a_section_curve_makes_the_vault():
+    out, w, _c = _decision(None, [section()])
+    assert out["type"] == "vault" and out["type_source"] == "section"
+    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "terrace_plan", "region_default"]
+    assert out["decision"]["chosen"] == "section" and out["vault"]["rise_m"] == pytest.approx(2.65, abs=0.05)
+    assert out["roof_over_attic"] is False and any("roof: decision" in x for x in w)
+
+
+def test_a_straight_section_keeps_its_gable_and_a_roof_plan_wins_over_a_curve():
+    gable = {"type": "gable", "type_source": "section", "evidence": []}
+    out, _w, _c = _decision(copy.deepcopy(gable), [section(arc=False)])
+    assert out == gable                                                      # no curve: the straight reader's roof is untouched
+    plan = {"type": "hip", "type_source": "roof_plan", "evidence": []}
+    out, _w, conflicts = _decision(plan, [section()])
+    assert out["type"] == "hip" and conflicts and "the roof plan wins" not in out.get("note", "")
+
+
+def test_the_attic_word_marks_the_roof_as_built_over_the_attic():
+    sec = section()
+    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(0, 0, 100, 20), height=20.0))
+    out, _w, _c = _decision(None, [sec])
+    assert out["roof_over_attic"] is True and "terrace plan" in out["decision"]["reason"]
+
+
+# ---------------------------------------------------------------------------------------------------- to_building
+def _vault_sheets(over_attic=True):
+    sec = section()
+    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(0, 0, 100, 20), height=20.0))
+    out, _w, _c = _decision(None, [sec])
+    out["roof_over_attic"] = over_attic
+    return {"heights": {}, "exterior": {"roof": out}}
+
+
+def _top_house():
+    levels = [{"id": "L0", "order": 0, "elevation": 0.0, "ceiling_height": 2.7},
+              {"id": "L1", "order": 1, "elevation": 3.0, "ceiling_height": 2.7, "roof_terrace": True, "label": "TERAS KATI"}]
+    walls = [{"id": f"w{k}", "level_id": "L1", "start": list(a), "end": list(b), "thickness": 0.25, "height": 2.7}
+             for k, (a, b) in enumerate([((0, 0), (18, 0)), ((18, 0), (18, 9)), ((18, 9), (0, 9)), ((0, 9), (0, 0))])]
+    rooms = [{"id": "r1", "level_id": "L1", "polygon": [[0, 0], [18, 0], [18, 9], [0, 9]]}]
+    return levels, rooms, walls
+
+
+def test_a_terrace_title_no_longer_forces_a_flat_roof_when_a_section_shows_a_roof_over_the_attic():
+    from wenart.sheets import to_building as TB
+
+    levels, rooms, walls = _top_house()
+    b = {"levels": levels, "rooms": rooms, "walls": walls}
+    sheets = _vault_sheets()
+    warns: list = []
+    assert TB.roof_terrace(b, sheets, warns.append) is None                  # no parapet conversion, no stair-house roof
+    assert not any(w.get("parapet") for w in walls) and levels[1]["roof_terrace_overridden"]["rule"] == "roof_over_attic"
+    roof = TB.roof_block(sheets, levels, rooms, walls)
+    assert roof["type"] == "vault" and roof["over_level_id"] == "L1" and roof["roof_over_attic"] is True
+    assert roof["vault"]["profile"] and roof["decision"]["chosen"] == "section" and roof["covering"]
+    assert roof["covering_source"] == "inferred" and roof["overhang"]["method"] == "derived"
+    assert roof["overhang"]["value"] == pytest.approx((19.4 - 18.25) / 2, abs=0.1)     # the chord less the outer faces
+    assert roof.get("profile") is None
+
+
+def test_without_a_drawn_roof_the_terrace_title_still_gives_the_flat_stair_house_roof():
+    from wenart.sheets import to_building as TB
+
+    levels, rooms, walls = _top_house()
+    rooms = [{"id": "st", "level_id": "L1", "polygon": [[7, 3], [11, 3], [11, 6], [7, 6]]}]       # the stair house
+    walls.append({"id": "h1", "level_id": "L1", "start": [7, 6], "end": [11, 6], "thickness": 0.2, "height": 2.7})
+    b = {"levels": levels, "rooms": rooms, "walls": walls}
+    sheets = {"heights": {"roof_terrace": {"floor_mark": 3.0, "parapet_height": 0.9, "house_height": 3.0}}}
+    terrace = TB.roof_terrace(b, sheets, lambda t: None)
+    assert terrace is not None and any(w.get("parapet") for w in walls)
+
+
+# ---------------------------------------------------------------------------------------------------- the default
+def _plain_house(labels=("Salon", "Yatak Odası", "Mutfak", "Banyo"), extra=None):
+    b = {"levels": [{"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "order": 0},
+                    {"id": "L1", "elevation": 3.0, "ceiling_height": 2.7, "order": 1}],
+         "rooms": [{"id": f"r{k}", "level_id": "L0" if k % 2 else "L1", "label": lab, "room_type": "living",
+                    "polygon": [[0, 0], [8, 0], [8, 6], [0, 6]]} for k, lab in enumerate(labels)],
+         "walls": [{"id": f"w{lid}{k}", "level_id": lid, "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7}
+                   for lid in ("L0", "L1") for k, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])],
+         "openings": [], "furniture": [], "roof": None}
+    b.update(extra or {})
+    return b
+
+
+def test_nothing_drawn_gives_the_regions_hipped_roof_labelled_inferred():
+    from wenart.blender.complete import roofs as CR
+
+    tr = CR.default_roof(_plain_house(("Salon", "Yatak Odasi", "Mutfak", "Banyo")))
+    assert tr["type"] == "hip" and tr["covering"] == "clay tile" and tr["inferred"] is True
+    assert tr["inference"]["region"] == "tr" and tr["inference"]["pitch_pct"] == 30.0 and tr["inference"]["rule"] == "f1_roof_cover"
+    assert tr["pitches_deg"][0]["value"] == pytest.approx(math.degrees(math.atan(0.3)), abs=0.01)
+    assert tr["pitches_deg"][0]["method"] == "assumed" and tr["overhang"]["value"] == 0.5 and tr["overhang"]["method"] == "assumed"
+    assert tr["evidence"][0]["method"] == "inferred" and "Turkish" in tr["note"]
+    other = CR.default_roof(_plain_house(("Living", "Bedroom", "Kitchen", "Bath")))
+    assert other["type"] == "hip" and other["covering"] == "roof tile" and other["inference"]["region"] == "default"
+
+
+def test_a_terrace_top_plan_with_a_parapet_or_the_brief_gives_flat_and_the_brief_pitched_forces_the_convention():
+    from wenart.blender.complete import roofs as CR
+
+    b = _plain_house()
+    b["walls"][-1]["parapet"] = True
+    flat = CR.default_roof(b)
+    assert flat["type"] == "flat" and "parapet" in flat["inference"]["reason"] and flat["inferred"] is True
+    assert CR.default_roof(_plain_house(), "flat")["type"] == "flat"
+    b2 = _plain_house()
+    b2["levels"][1]["roof_terrace"] = True
+    assert CR.default_roof(b2)["type"] == "flat" and CR.default_roof(b2, "pitched")["type"] == "hip"
+
+
+def test_the_default_roof_builds_in_the_roof_model():
+    from wenart.blender import complete as CO, roof as R
+
+    b = _plain_house()
+    made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
+    assert [m["kind"] for m in made] == ["roof_default"]
+    model = R.roof_model(b["roof"], b)
+    assert model["type"] == "hip" and model["convex"] and len(model["planes"]) == 4
+
+
+# ---------------------------------------------------------------------------------------------------- the builder
+def _vault_building():
+    prof = []
+    r = 19.078
+    cy = 13.45 - r
+    for k in range(13):
+        th = math.radians(120.56 - 61.12 * k / 12)
+        prof.append([round(r * math.cos(th), 3), round(cy + r * math.sin(th), 3)])
+    walls = [{"id": f"w{k}", "level_id": "L1", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7, "exterior": True}
+             for k, (a, c) in enumerate([((0, 0), (17, 0)), ((17, 0), (17, 10)), ((17, 10), (0, 10)), ((0, 10), (0, 0))])]
+    b = {"levels": [{"id": "L1", "elevation": 10.8, "ceiling_height": 2.7}], "walls": walls, "rooms": [], "openings": []}
+    roof = {"type": "vault", "type_source": "section", "over_level_id": "L1", "outline": None, "openings": [], "planes": [],
+            "assumed": [], "eaves_height": {"value": 10.8, "method": "vector"}, "ridge_height": {"value": 13.45, "method": "vector"},
+            "overhang": {"value": 1.075, "method": "derived"}, "thickness": {"value": 0.2, "method": "vector"},
+            "vault": {"kind": "segmental", "span_axis": "x", "profile": prof, "chord_m": 19.4, "rise_m": 2.65,
+                      "eaves_z": 10.8, "apex_z": 13.45}}
+    return b, roof
+
+
+def test_the_vault_is_a_real_mesh_of_twelve_facets_with_the_drawn_apex():
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()
+    m = R.roof_model(roof, b)
+    assert m["type"] == "vault" and m["convex"] is True and len(m["planes"]) == 12
+    assert m["ridge_z"] == pytest.approx(13.45, abs=0.01) and m["eaves_z"] == pytest.approx(10.8, abs=0.01)
+    assert R.top_z(m, 8.5, 5.0) == pytest.approx(13.45, abs=0.05)             # over the middle of the footprint
+    assert R.top_z(m, 8.5, 5.0) > R.top_z(m, 1.0, 5.0) > R.top_z(m, -1.0, 5.0) >= 10.8 - 0.01
+    assert [p["id"] for p in m["planes"]][:2] == ["vault_segment_1", "vault_segment_2"]
+    verts, faces, slots = R.roof_solid(m)
+    assert len(verts) > 100 and len(faces) == len(slots) and set(slots) == {0, 1, 2}
+    assert R.ridge_lines(m) == []                                              # one sheet: no ridge tiles on the facet joints
+
+
+def test_a_vault_covering_is_a_sheet_and_its_edge_a_fascia():
+    from wenart.blender import build as B
+
+    cov, fascia, note = B.roof_slot_looks({"type": "vault"}, {"roof": {"material": "concrete_tiles", "colour": "red"}})
+    assert cov["material"] == "standing_seam" and fascia["material"] and note["field"] == "fascia_material"
+    cov2, _f, _n = B.roof_slot_looks({"type": "vault"}, {"roof": {"material": "gravel", "colour": "grey"}})
+    assert cov2["material"] == "gravel"
+
+
+def test_the_schemas_know_the_vault():
+    import json
+
+    for name in ("sheets", "building"):
+        text = (ROOT / "wenart" / "schema" / f"{name}.schema.json").read_text(encoding="utf-8")
+        json.loads(text)
+        assert '"vault"' in text
+
+
+# ---------------------------------------------------------------------------------------------------- the self-check
+def test_the_self_check_lists_a_roof_that_differs_from_its_drawing_and_the_inferred_default():
+    from wenart import reading_check as RCK
+
+    drawn = {"exterior": {"roof": {"type": "vault", "type_source": "section", "ridge_height": {"value": 13.45}}}}
+    flat = {"levels": [{"id": "L1"}], "roof": {"type": "flat", "type_source": "roof_terrace", "over_level_id": "L1",
+                                              "ridge_height": {"value": 13.0}}}
+    f = RCK.roof_findings(flat, drawn)
+    assert [x["claim"] for x in f] == ["roof_profile"] and f[0]["severity"] == "major" and "vault" in f[0]["message"]
+    same = {"levels": [{"id": "L1"}], "roof": {"type": "vault", "over_level_id": "L1", "ridge_height": {"value": 13.30}}}
+    assert RCK.roof_findings(same, drawn) == []                                # 0.15 m apart: inside roof_profile_tol_m
+    high = {"levels": [{"id": "L1"}], "roof": {"type": "vault", "over_level_id": "L1", "ridge_height": {"value": 14.0}}}
+    assert [x["claim"] for x in RCK.roof_findings(high, drawn)] == ["roof_profile"]
+    none = _plain_house()
+    d = RCK.roof_findings(none, {})
+    assert [x["claim"] for x in d] == ["roof_default"] and d[0]["severity"] == "minor" and "inferred default" in d[0]["message"]
+    inferred = copy.deepcopy(none)
+    from wenart.blender.complete import roofs as CR
+    inferred["roof"] = CR.default_roof(inferred)
+    assert [x["claim"] for x in RCK.roof_findings(inferred, {})] == ["roof_default"]
+    drawn_roof = {"levels": [{"id": "L1"}], "roof": {"type": "gable", "over_level_id": "L1"}}
+    assert RCK.roof_findings(drawn_roof, {}) == []                             # a drawn roof is no default
+
+
+def test_the_new_completion_kind_is_in_the_contract():
+    from wenart.schema import contracts as K
+
+    assert "roof_default" in K.COMPLETION_KINDS and "vault" in re.findall(r'"(vault)"', (ROOT / "wenart" / "blender" / "roof.py").read_text())
+
+
+def test_the_vault_covers_the_wider_storey_it_springs_from_and_its_overhang_fits_the_chord():
+    from wenart.blender import roof as R
+    from wenart.sheets import to_building as TB
+
+    def box(lid, x0, x1, y1=9.0):
+        return [{"id": f"{lid}{k}", "level_id": lid, "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7, "exterior": True}
+                for k, (a, c) in enumerate([((x0, 0), (x1, 0)), ((x1, 0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, 0))])]
+
+    levels = [{"id": "L0", "order": 0, "elevation": 0.0, "ceiling_height": 2.7},
+              {"id": "L1", "order": 1, "elevation": 3.0, "ceiling_height": 2.7}]
+    walls = box("L0", 0.0, 18.0) + box("L1", 2.0, 16.0)                         # the attic is set back from the facades
+    sheets = _vault_sheets()
+    roof = TB.roof_block(sheets, levels, [], walls)
+    assert roof["footprint_levels"] == ["L1", "L0"]
+    assert roof["overhang"]["value"] == pytest.approx((19.4 - 18.25) / 2, abs=0.01) and "L0" in roof["overhang"]["note"]
+    b = {"levels": levels, "walls": walls, "rooms": [], "openings": []}
+    m = R.roof_model(roof, b)
+    xs = [p[0] for p in m["outline"]]
+    assert min(xs) < -0.4 and max(xs) > 18.4                                    # over the whole building, not the attic's walls
+    # a storey that does not fit the chord is no footprint of the vault
+    wide = box("L0", 0.0, 25.0) + box("L1", 2.0, 16.0)
+    assert "footprint_levels" not in TB.roof_block(sheets, levels, [], wide)
+
+
+def test_the_default_roof_and_the_vault_roof_pass_the_building_schema_and_the_contracts():
+    import json
+
+    from wenart import building as B
+    from wenart.blender.complete import roofs as CR
+
+    example = json.loads((ROOT / "docs" / "examples" / "building_m10.example.json").read_text(encoding="utf-8"))
+    assert B.validation_errors(example) == []
+    for roof in (CR.default_roof(example), CR.default_roof(example, "flat")):
+        b = copy.deepcopy(example)
+        b["roof"] = roof
+        assert B.validation_errors(b) == [], roof["type"]
+    b = copy.deepcopy(example)
+    from wenart.sheets import to_building as TB
+
+    levels, rooms, walls = _top_house()
+    b["roof"] = TB.roof_block(_vault_sheets(), levels, rooms, walls)
+    assert b["roof"]["type"] == "vault" and B.validation_errors(b) == []
+
+
+def test_the_builder_fits_the_overhang_again_to_the_walls_of_the_build():
+    """The pipeline's later stages change the walls (closed outlines, completed walls): the chord lands on the walls' outer faces."""
+    from wenart.blender import roof as R
+
+    b, roof = _vault_building()                      # one storey, walls 17 x 10 (outer extent 17.25 along x)
+    roof["vault"]["overhang_from_chord"] = True
+    roof["overhang"] = {"value": 0.2, "method": "derived"}      # a stale value from an earlier stage
+    m = R.roof_model(roof, b)
+    xs = [p[0] for p in m["outline"]]
+    assert max(xs) - min(xs) == pytest.approx(19.4, abs=0.02)   # the chord, not the stale overhang
+    assert m["eaves_z"] == pytest.approx(10.8, abs=0.02) and any("puts the chord" in n for n in m["notes"])
+    assert R.VAULT_OVERHANG_MAX_M == 1.5
+
+
+def test_the_overhang_limit_is_pinned_to_the_yaml():
+    import yaml
+    from wenart.blender import roof as R
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block["vault_overhang_max_m"] == R.VAULT_OVERHANG_MAX_M

@@ -1148,6 +1148,7 @@ def _vault_fields(roof: dict, ex: dict, top: Optional[dict], walls: Optional[lis
     if ex.get("thickness"):
         roof["thickness"] = ex["thickness"]
     axis = vault.get("span_axis")
+    vault["overhang_from_chord"] = axis in ("x", "y")      # the builder fits it again to the walls of the build (roof.vault_fit)
     mine = [w for w in walls or [] if top is not None and w.get("level_id") == top["id"]]
     if axis in ("x", "y") and mine:
         k = 0 if axis == "x" else 1
