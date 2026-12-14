@@ -6,7 +6,8 @@ ELLIPSE that a circle fits, a polyline with bulges: the generic DXF reader gives
 elevations' curves into one roof record (``vault``: chord, rise, eaves and apex heights, the thickness, the axis it
 spans, a profile of ``roof_curve_segments`` named segments), every value with its evidence.
 
-Why: real13's section A-A and four elevations draw a barrel vault over the building (level marks +13.30 at the eaves,
+Why: real13's section A-A and four elevations draw a segmental vault (rise 0.14 of the chord; a barrel
+only from 0.45) over the building (level marks +13.30 at the eaves,
 +15.95 at the apex, 'ÇATI ARASI' under it); the reader only knew straight roof lines, saw no roof, and the terrace
 plan's title made it flat (the user, 14 Dec 2026: "why the roofs are missing why?").
 

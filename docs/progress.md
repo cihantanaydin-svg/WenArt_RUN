@@ -15034,7 +15034,7 @@ brief key `roof_default: auto`.
 (completion kind `roof_default`), `wenart/brief.py`, `wenart/defaults.yaml`.
 
 **Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word); the F1 and variants tests that
-asserted a flat lid now assert the hipped default. Lesson UL854.
+asserted a flat lid now assert the hipped default. Lesson UL855.
 
 **Measured.** real13 (fresh reading + bare build on the CPU, pre-flight `fix before a pod run`, as before the round: 0 critical, 22 major,
 2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid with parapets on L4 (`flat`, L4 79 walls); it is now a
