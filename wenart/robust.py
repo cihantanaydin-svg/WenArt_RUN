@@ -119,31 +119,55 @@ OUTLINE_PART_MIN_WIDTH_M = OUTLINE["outline_part_min_width_m"]
 
 
 def _yaml_block(path: str, mtime: int, _cache: dict = {}) -> dict:
-    key = (path, mtime)
-    if key not in _cache:
-        _cache.clear()
-        try:
-            import yaml
+    """The numeric keys of defaults.yaml's ``room_outline:`` block (read once per file version). No PyYAML (Blender) or no
+    file: ``{}`` (the BUILTIN stays, as in ``storey_labels.params``). A file PyYAML cannot parse, a block that is no mapping, a
+    value that is no number or a key that is no threshold is a warning (logger ``wenart.robust``) that names it, and that
+    key keeps its BUILTIN value: nothing changes silently."""
+    import logging
 
-            with open(path, encoding="utf-8") as fh:
-                data = yaml.safe_load(fh) or {}
-            _cache[key] = dict(data.get("room_outline") or {})
-        except Exception:                    # no PyYAML (Blender), no file, a broken file: the BUILTIN stays
-            _cache[key] = {}
-    return _cache[key]
+    key = (path, mtime)
+    if key in _cache:
+        return _cache[key]
+    _cache.clear()
+    log = logging.getLogger("wenart.robust")
+    block: dict = {}
+    try:
+        import yaml
+
+        with open(path, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh)
+    except (ImportError, OSError):
+        _cache[key] = block
+        return block
+    except Exception as exc:                                   # yaml.YAMLError: the file is broken
+        log.warning("room_outline thresholds: %s cannot be read (%s: %s): the BUILTIN values are used", path,
+                    type(exc).__name__, str(exc).splitlines()[0] if str(exc) else "")
+        _cache[key] = block
+        return block
+    raw = data.get("room_outline") if isinstance(data, dict) else None
+    if raw is not None and not isinstance(raw, dict):
+        log.warning("room_outline thresholds: room_outline is %r, not a mapping: the BUILTIN values are used", raw)
+        raw = None
+    for k, v in (raw or {}).items():
+        if k in OUTLINE and isinstance(v, (int, float)) and not isinstance(v, bool):
+            block[k] = float(v)
+        elif k in OUTLINE:
+            log.warning("room_outline thresholds: %s is %r, not a number: the BUILTIN value %s is used", k, v, OUTLINE[k])
+        else:
+            log.warning("room_outline thresholds: %s=%r is no threshold of the room outline (ignored)", k, v)
+    _cache[key] = block
+    return block
 
 
 def outline_params() -> dict:
     """The thresholds of the room-outline reduction: ``OUTLINE`` (BUILTIN) over defaults.yaml's ``room_outline:`` block where
-    PyYAML and the file are there (Blender has no PyYAML: the BUILTIN stays). Read again when the file changes."""
+    PyYAML and the file are there (Blender has no PyYAML: the BUILTIN stays; ``_yaml_block`` warns about what it cannot use).
+    Read again when the file changes."""
     out = dict(OUTLINE)
     try:
-        block = _yaml_block(str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns)
+        out.update(_yaml_block(str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns))
     except OSError:
-        return out
-    for k, v in block.items():
-        if k in out and isinstance(v, (int, float)) and not isinstance(v, bool):
-            out[k] = float(v)
+        pass
     return out
 
 
