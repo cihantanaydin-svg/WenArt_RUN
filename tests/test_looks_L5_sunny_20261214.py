@@ -643,3 +643,19 @@ def test_the_exterior_light_records_have_contracts_and_a_broken_record_fails(box
         K.enforce(K.check_exterior_light_record({}), "wenart_exterior_light")
     # the record is not the scene manifest's exterior_looks (the facade claddings)
     assert "exterior_looks" not in look and "exterior_look" not in look
+
+
+def test_the_elevation_tolerance_lies_in_the_window_its_two_named_ends_give():
+    """Review pass 1 item 11: derived, not fitted. At least the offset of the preferred class's nearest sun to the default lamp (the
+    default daylight mood is served by its first class), under the width of the sunny band (the offset at which a sun in the band
+    cannot be told from its other end)."""
+    from wenart.blender import sunny
+
+    tol = M.EXTERIOR_SKY_LOOK["sun_elevation_tol_deg"]
+    lamp = 35.0                                     # the lamp where a style names no elevation
+    first = M.EXTERIOR_SKY_CLASSES_BY_MOOD["warm daylight"][0]
+    suns = [e["sun_deg"] for e in M.PURESKY_HDRIS.values() if e["class"] == first and e["sun_deg"] is not None]
+    low = min(abs(s - lamp) for s in suns)
+    high = sunny.ELEVATION_DEG[1] - sunny.ELEVATION_DEG[0]
+    assert low <= tol < high, (low, tol, high)
+    assert M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": lamp})["class"] == first

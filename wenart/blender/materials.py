@@ -2020,7 +2020,15 @@ SKY_CLASSES = ("clear", "few_clouds", "partly_cloudy", "broken", "overcast", "mi
 # tests/test_looks_L5_sunny_20261214.py pins the two).
 EXTERIOR_SKY_LOOK = {
     "default_classes": ["few_clouds", "clear"],     # a daytime mood without a sky of its own: these classes, in this order
-    "sun_elevation_tol_deg": 16.0,                  # the HDRI's sun stands within this of the lamp's elevation
+    # The HDRI's sun stands within this of the lamp's elevation. DERIVED, not fitted (review pass 1 item 11): the layer is seen by
+    # camera rays only, its brightness is matched to the physical sky at the lamp's elevation (``exterior_cloud_plan``: gain) and
+    # the shadows are the lamp's, so an offset moves only where the clipped sun glow and the lit rims of the clouds sit. The bound
+    # is a window with two named ends, pinned by a test: at least the offset of the preferred class's nearest sun to the default
+    # lamp (the one few-clouds sky, 48 degrees, against the lamp's 35: 13 degrees; below it the default mood would always fall to
+    # a clear sky) and under the width of the sunny band ``sunny.elevation_deg`` (30-50: 20 degrees; at that offset a sun in
+    # the band cannot be told from the band's other end). 16 lies in [13, 20). The offset of every pick is kept
+    # (``exterior_light.sky.sun_offset_deg``, ``exterior_sky_clouds`` record) and listed in the report.
+    "sun_elevation_tol_deg": 16.0,
     "sun_azimuth_tol_deg": 1.0,                     # the turned HDRI's sun stands within this of the lamp's azimuth
     "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
     # how ``puresky_cloud_share`` measures a pure sky (scripts/measure_puresky.py prints the PURESKY_HDRIS rows with it)

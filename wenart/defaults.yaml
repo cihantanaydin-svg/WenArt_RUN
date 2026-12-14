@@ -371,7 +371,7 @@ exterior_sun:
 # Blender's Python has no PyYAML; tests/test_looks_L5_sunny_20261214.py pins the two).
 exterior_sky:
   default_classes: [few_clouds, clear]   # a daytime mood without a sky of its own: white lit clouds on blue, or none; never a grey, broken or overcast layer (the overcast moods, named in the brief, keep theirs)
-  sun_elevation_tol_deg: 16.0            # the HDRI's sun stands within this of the lamp's elevation, else the physical sky with its sun disc is used and the finding names the missing sky
+  sun_elevation_tol_deg: 16.0            # the HDRI's sun stands within this of the lamp's elevation, else the physical sky with its sun disc is used and the finding names the missing sky. Derived, not fitted: the window [13, 20) of the comment in materials.EXTERIOR_SKY_LOOK (the preferred class's nearest sun to the default lamp .. the sunny band's width); a test pins it
   sun_azimuth_tol_deg: 1.0               # the turned HDRI's sun stands within this of the lamp's azimuth (one sun, one set of shadows), else the physical sky
   cloud_share_max: {clear: 0.05, few_clouds: 0.20, partly_cloudy: 0.40}   # a sky's class from its measured cloud share (grey-white share of the dome); above the last: broken
   measure: {band_deg: [8.0, 75.0], sun_exclusion_deg: 20.0, blue_red_max: 1.3}   # how puresky_cloud_share measures a pure sky: the share of the dome in the band, away from the sun, whose B/R is under the last (grey-white) = the cloud share
