@@ -2632,7 +2632,6 @@ def _basements(b: dict, params: dict, gl: dict, levels: list, outline, outlines:
     from wenart import building as B
 
     out = []
-    S.shopfront_sills(b, levels, tm, outline, outlines)       # round S10 (review M5): a shopfront pane's sill is never under the ground outside
     # merge round M2 (finding 3): a titled basement ("BODRUM" in the label, kind basement) counts only below the street storey
     # (``rules.is_basement``: the street storey ``gl`` is the one rule; a storey at or above it is none, whatever its title says)
     li = b.get("level_inference")

@@ -699,21 +699,26 @@ def test_the_attribute_of_an_insert_is_decoded_too(tmp_path):
         assert [a.dxf.text for a in e.attribs] == ["DÜKKAN"]
 
 
-def test_the_levels_model_raises_the_shopfront_sills_it_finds_under_the_ground(monkeypatch):
-    """The call site: step 8 of the levels model (the basements and light wells) runs ``site.shopfront_sills`` with its terrain before any light well."""
+def test_the_site_plan_raises_the_shopfront_sills_it_finds_under_the_ground(monkeypatch):
+    """The call site: ``site.site_plan`` (the build's own ground, graded) raises the panes before it plans any light well, and says so in its warnings."""
     from wenart.blender import site as S
     from wenart.ingest import label_rooms as LR
-    from wenart.levels import model as LM
 
     b = _front_building()
     LR.shopfronts(b)
     outline = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)]
-    high = {"kind": "flat", "z": {"+x": 0.16, "-x": 0.16, "+y": 0.16, "-y": 0.16}, "warnings": [], "assumed": []}
-    seen = []
-    real = S.shopfront_sills
-    monkeypatch.setattr(S, "shopfront_sills", lambda *a, **k: seen.append(1) or real(*a, **k))
-    LM._basements(b, {}, b["levels"][0], b["levels"], outline, {}, high, None)
-    assert seen and all(abs(o["sill_height"] - 0.16) < 1e-6 for o in b["openings"] if o.get("shopfront"))
+    real = S.terrain_model
+
+    def high(*a, **k):
+        tm = real(*a, **k)
+        tm["z"] = {key: 0.16 for key in tm["z"]}
+        return tm
+
+    monkeypatch.setattr(S, "terrain_model", high)
+    plan = S.site_plan(b, b["levels"], outline, "ground")
+    panes = [o for o in b["openings"] if o.get("shopfront")]
+    assert panes and all(abs(o["sill_height"] - 0.16) < 1e-6 for o in panes)
+    assert sum("the sill is the ground" in w for w in plan["warnings"]) == len(panes)
 
 
 def test_a_shop_and_a_salon_side_by_side_only_the_shops_front_is_glazed():

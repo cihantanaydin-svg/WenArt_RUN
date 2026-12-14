@@ -794,7 +794,8 @@ def shopfront_sills(building: dict, levels: Sequence[dict], terrain: dict, outli
                     outlines: Optional[dict] = None) -> list[dict]:
     """Round S10 (14 Dec 2026, review M5): a fixed shopfront pane (``opening["shopfront"]``, ``label_rooms.shopfronts``) never has its sill under the
     ground outside: its sill is the floor of its storey or the ground outside the pane (the terrain model at the wall's outside face), whichever is
-    higher; the head stays where it was (the pane gets lower, never taller). In place; returns one record per pane changed (also listed in
+    higher; the head stays where it was (the pane gets lower, never taller). In place, before the light wells of ``site_plan`` (the build's own ground,
+    graded); returns one record per pane changed (also listed in
     ``level_inference.shopfront_sills`` and on the pane's ``adjusted_by_ai``), pure otherwise."""
     from wenart.blender import complete as C
     from wenart.blender.shell import opening_centre_on_wall, opening_vertical
@@ -8057,9 +8058,11 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
             if not roads.get("areas"):
                 street, streets = None, []
     court = (options or {}).get("front_court") or "no"
+    # round S10 (review M5): a shopfront pane's sill is never under the ground outside (the build's own ground, with its grading), before any light well
+    sills = shopfront_sills(building, levels, terrain, outline, outlines)
     wells, warnings = light_wells(building, levels, terrain, outline, outlines,
                                   front_court=court if options is not None else "no")
-    warnings = list(terrain["warnings"]) + warnings + set_back_levels(levels, outline, outlines or {}, terrain)
+    warnings = list(terrain["warnings"]) + [s["reason"] for s in sills] + warnings + set_back_levels(levels, outline, outlines or {}, terrain)
     assumed = list(terrain["assumed"])
     if forecourt is not None:
         assumed.append({"field": "forecourt", "value": forecourt["polygon"], "reason": forecourt["reason"]})
