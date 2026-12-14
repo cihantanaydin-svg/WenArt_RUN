@@ -1121,8 +1121,14 @@ def test_run_2_is_split_into_pods_that_each_fit():
     assert "POLISH_PROJECTS" in rows["2a"]                     # one project per pod
     header = _text(JOB).split("set -Eeuo pipefail")[0]
     lines = header.splitlines()
-    commands = [" ".join(lines[i:i + 2]) for i, ln in enumerate(lines) if "gpu_run.py run" in ln]
-    commands = [c for c in commands if "RTX PRO 6000" not in c]       # the round P1 A/B example (own test below)
+    commands = []
+    for i, ln in enumerate(lines):
+        if "gpu_run.py run" in ln:
+            j = i
+            while lines[j].rstrip().endswith("\\") and j + 1 < len(lines):      # a command with its continuation lines
+                j += 1
+            commands.append(" ".join(lines[i:j + 1]))
+    commands = [c for c in commands if "POLISH_OUT=" not in c]        # the round P1 A/B example (own test below)
     phases = [re.search(r"POLISH_PHASES='([^']*)'", c).group(1) for c in commands]
     assert "look polish" in phases and "check report tests" in phases, phases
     assert "look polish check report tests" not in phases

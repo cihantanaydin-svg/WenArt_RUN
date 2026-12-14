@@ -36,11 +36,18 @@ def test_exterior_prompt_without_phase3_is_the_old_text():
 
 
 def test_a_night_exterior_has_no_people_cars_or_sun():
-    night = {**PROFILE, "mood": "night"}
+    """The mood is the profile's ``lighting.mood`` (the old test set a top-level key the prompt never reads, so its body
+    never ran). A night view gets no site context (cars, people), no late-afternoon sun, and the day twin gets all three."""
+    assert "night" in PR.PHASE3_NIGHT_MOODS
+    night = {**PROFILE, "lighting": {**PROFILE["lighting"], "mood": "night"}}
     out = PR.build_exterior_prompt(night, LOOKS, 26.0, None, phase3=True)
-    if out["mood"] in PR.PHASE3_NIGHT_MOODS:
-        assert "parked cars" not in out["prompt"] and "late-afternoon" not in out["prompt"]
+    assert out["mood"] == "night" and out["context"] is None
+    for word in ("parked cars", "people", "late-afternoon", "street"):
+        assert word not in out["prompt"], word
     assert out["negative_applied"] is False
+    day = {**PROFILE, "lighting": {**PROFILE["lighting"], "mood": "warm daylight"}}
+    out = PR.build_exterior_prompt(day, LOOKS, 26.0, None, phase3=True)
+    assert out["mood"] == "warm daylight" and "parked cars" in out["prompt"] and "late-afternoon" in out["prompt"]
 
 
 def test_interior_prompt_has_the_room_words_and_real_daylight():
