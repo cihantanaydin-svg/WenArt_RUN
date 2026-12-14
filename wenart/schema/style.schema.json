@@ -177,7 +177,8 @@
         "sun_azimuth_deg": {"type": "number", "description": "Compass bearing, 0 = north, clockwise"},
         "sun_strength": {"type": "number", "minimum": 0},
         "colour_temperature_k": {"type": "number", "exclusiveMinimum": 0},
-        "mood": {"enum": ["warm daylight", "cool daylight", "golden evening", "overcast", "night", "bright noon", "blue hour", "cloudy soft", "interior evening"]}
+        "mood": {"enum": ["warm daylight", "cool daylight", "golden evening", "overcast", "night", "bright noon", "blue hour", "cloudy soft", "interior evening"]},
+        "mood_source": {"enum": ["brief", "family", "default"], "description": "Where the mood came from: a light word of the brief, the style family's, or defaults.yaml's (looks round L5; absent in a profile stored before it)"}
       }
     },
     "colours": {

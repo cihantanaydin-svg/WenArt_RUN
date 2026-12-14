@@ -128,16 +128,46 @@ def test_the_sun_elevation_is_moved_into_the_band_only_where_the_brief_named_no_
     named = SU.sun_elevation(65.0, True)
     assert named["changed"] is False and named["elevation_deg"] == 65.0 and not named["in_band"] and "names the mood" in named["reason"]
     # the build's step: a default mood is moved, a named one and a sunless one are not
-    style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0},
-             "warnings": ["assumed: light bright noon from the style family 'x' (no light word in the brief)"]}
+    style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0, "mood_source": "family"}}
     assert B.mood_is_default(style) is True
     moved_style, rec = B.apply_sun_elevation(style)
     assert moved_style["lighting"]["sun_elevation_deg"] == 50.0 and rec["changed"] and rec["mood_named"] is False
-    named_style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0}, "warnings": []}
+    named_style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0, "mood_source": "brief"}}
     same, rec = B.apply_sun_elevation(named_style)
     assert same is named_style and rec["changed"] is False and rec["mood_named"] is True
-    night = {"lighting": {"mood": "night", "sun_elevation_deg": -10, "sun_strength": 0.0}, "warnings": ["assumed: light night"]}
+    old_style = {"lighting": {"mood": "bright noon", "sun_elevation_deg": 65, "sun_strength": 5.0}}    # stored before L5: named
+    assert B.mood_is_default(old_style) is False
+    night = {"lighting": {"mood": "night", "sun_elevation_deg": -10, "sun_strength": 0.0, "mood_source": "default"}}
     assert B.apply_sun_elevation(night) == (night, None)
+
+
+def test_the_mood_source_is_typed_by_the_profile_not_read_from_a_warning():
+    """Review pass 1, item 13: the profile writes ``lighting.mood_source`` (brief / family / default); the build reads it."""
+    from wenart.style import profile as P
+
+    named = P.profile_from_text("modern flat, bright noon light")
+    family = P.profile_from_text("a mediterranean villa with terracotta floors")
+    default = P.profile_from_text("a flat")
+    assert named["lighting"]["mood_source"] == "brief" and B.mood_is_default(named) is False
+    assert family["lighting"]["mood"] == "golden evening" and family["lighting"]["mood_source"] == "family"
+    assert default["lighting"]["mood_source"] in ("default", "family") and B.mood_is_default(default) is True
+
+
+def test_a_family_golden_evening_keeps_its_low_sun_and_its_sunset_sky_and_a_daylight_default_is_moved():
+    """Review pass 1, item 3: the mediterranean family brings the golden evening with no light word; the sun stays at 12 degrees
+    and the exterior sky is the mood's own (no 30-degree lamp under a sunset layer chosen for 12)."""
+    from wenart.style import profile as P
+
+    prof = P.profile_from_text("a mediterranean villa with terracotta floors")
+    assert prof["lighting"]["mood"] == "golden evening" and prof["lighting"]["mood_source"] == "family"
+    kept, rec = B.apply_sun_elevation(prof)
+    assert kept["lighting"]["sun_elevation_deg"] == prof["lighting"]["sun_elevation_deg"] < 30.0 and rec["changed"] is False
+    assert "sky of its own" in rec["reason"]
+    sky = M.exterior_cloud_sky(kept["lighting"])
+    assert sky["hdri"] == M.EXTERIOR_CLOUD_SKIES["golden evening"]
+    daylight = {"lighting": {"mood": "warm daylight", "sun_elevation_deg": 12.0, "sun_strength": 5.0, "mood_source": "default"}}
+    moved, rec = B.apply_sun_elevation(daylight)
+    assert moved["lighting"]["sun_elevation_deg"] == 30.0 and rec["changed"]
 
 
 def _facades(*pairs):

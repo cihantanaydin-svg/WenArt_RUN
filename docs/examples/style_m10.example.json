@@ -182,7 +182,8 @@
     "sun_azimuth_deg": 210,
     "sun_strength": 3.0,
     "colour_temperature_k": 5200,
-    "mood": "warm daylight"
+    "mood": "warm daylight",
+    "mood_source": "brief"
   },
   "colours": {
     "walls": [

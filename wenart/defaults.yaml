@@ -60,7 +60,7 @@ style:
       paving: {material: paving, colour: grey}
       garden: {material: grass, colour: null}
     lighting: {hdri: kloppenheim_06, sun_elevation_deg: 35, sun_azimuth_deg: 210, sun_strength: 3.0, colour_temperature_k: 5200,
-      mood: warm daylight}
+      mood: warm daylight, mood_source: brief}
     colours:
       walls: [white]
     matched_terms: [Scandinavian, light oak floor, white walls, warm daylight]

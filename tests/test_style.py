@@ -60,7 +60,7 @@ def test_profile_shape_and_order():
     profile = P.profile_from_text("Scandinavian, warm daylight")
     assert tuple(profile.keys()) == P.PROFILE_KEYS
     assert set(profile["lighting"]) == {"hdri", "sun_elevation_deg", "sun_azimuth_deg", "sun_strength",
-                                        "colour_temperature_k", "mood"}
+                                        "colour_temperature_k", "mood", "mood_source"}      # 14 Dec 2026 (L5): where the mood came from
     # Milestone 5 §2.2: no walls.tint (flat albedo mode takes the colour from the vocabulary).
     # Milestone 10 keeps the old keys of every slot and adds fields (a slug never carries a colour: ``colour``).
     for slot in ("walls", "floor", "wet_floor"):

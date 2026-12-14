@@ -3917,15 +3917,20 @@ def sun_from_main_facade(style: dict, main: dict | None, building: dict) -> tupl
 
 
 def mood_is_default(style: dict) -> bool:
-    """True when the brief named no lighting mood (pure; looks round L5): the style profile wrote ``assumed: light ...``
-    (``profile.build_profile``'s ``pick``) when it took the mood from the style family or the defaults."""
-    return any(str(w).startswith("assumed: light ") for w in (style or {}).get("warnings") or [])
+    """True when the brief named no lighting mood (pure; looks round L5): the style profile's typed
+    ``lighting.mood_source`` (``family`` or ``default``; ``profile.build_profile``). A style without it (stored before
+    round L5, a test's) counts as named: its mood stays as it is."""
+    return str(((style or {}).get("lighting") or {}).get("mood_source") or "brief") in ("family", "default")
 
 
-def apply_sun_elevation(style: dict) -> tuple[dict, dict | None]:
+def apply_sun_elevation(style: dict, sun_applied: Optional[dict] = None) -> tuple[dict, dict | None]:
     """``(style, record)`` (pure; looks round L5): a style whose brief named no mood has its sun elevation moved into the
-    band that models a facade (``sunny.sun_elevation``, 30-50 degrees); a named mood and a sunless style keep theirs.
-    ``record`` is the ``sunny.sun_elevation`` record with ``mood_named``, or None for a style without a daytime sun."""
+    band that models a facade (``sunny.sun_elevation``, 30-50 degrees). Kept as it is (the record says why): an agent's sun
+    (``sun_applied`` carries ``elevation_deg``: the agent's weight), a mood the brief named, a mood with a sky of its own
+    (``materials.EXTERIOR_CLOUD_SKIES``: the golden evening a style family brings stands low on purpose, and its sunset sky
+    is chosen for that sun) and a sunless style (record None). ``record`` is the ``sunny.sun_elevation`` record with
+    ``mood_named``."""
+    from wenart.blender import materials as M
     from wenart.blender import sunny as SU
 
     light = (style or {}).get("lighting") or {}
@@ -3934,6 +3939,13 @@ def apply_sun_elevation(style: dict) -> tuple[dict, dict | None]:
         return style, None
     named = not mood_is_default(style)
     rec = dict(SU.sun_elevation(float(el), named), mood_named=named)
+    keep = None
+    if "elevation_deg" in (sun_applied or {}):
+        keep = "the agent's sun elevation keeps its weight (logged only)"
+    elif str(light.get("mood") or "").strip().lower() in M.EXTERIOR_CLOUD_SKIES:
+        keep = (f"the {light.get('mood')} mood has a sky of its own, chosen for its sun: the elevation stays")
+    if keep and rec["changed"]:
+        rec = dict(rec, elevation_deg=rec["from_deg"], changed=False, in_band=False, reason=keep)
     if not rec["changed"]:
         return style, rec
     return dict(style, lighting=dict(light, sun_elevation_deg=rec["elevation_deg"])), rec

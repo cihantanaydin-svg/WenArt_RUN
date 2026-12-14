@@ -1198,6 +1198,9 @@ def profile_from_text(text: str, defaults: Optional[dict] = None, photo_terms=No
     floor = pick("floor")
     walls = pick("walls")
     mood = pick("light")
+    # looks round L5 (review pass 1, item 13): where the mood came from, typed (the exterior look moves the sun's elevation
+    # only for a mood the brief did not name): "brief" (a light word), "family" (the style family's) or "default"
+    mood_source = "brief" if scan["light"] else ("family" if "light" in family_table else "default")
     floor_colour = d["floor_colour"] if d["floor"] == floor else None
     wall_colour = d["wall_colour"] if d["walls"] == walls else None
 
@@ -1266,7 +1269,8 @@ def profile_from_text(text: str, defaults: Optional[dict] = None, photo_terms=No
         "exterior_fallback": fallback,
         "lighting": {"hdri": light["hdri"], "sun_elevation_deg": light["sun_elevation_deg"],
                      "sun_azimuth_deg": light["sun_azimuth_deg"], "sun_strength": light["sun_strength"],
-                     "colour_temperature_k": light["colour_temperature_k"], "mood": mood},
+                     "colour_temperature_k": light["colour_temperature_k"], "mood": mood,
+                     "mood_source": mood_source},
         "colours": d["colours"],
         "matched_terms": scan["matched"],
         "unmatched_terms": scan["unmatched"],
