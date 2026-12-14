@@ -273,6 +273,15 @@ complete:
   stair_door_width_m: 0.90         # ... the passage cut in the wall between a stair's floor and the main floor
   fallback_opening_width_m: 0.90   # every completion: the width of a drawn opening that records none (a door), when the clear gaps are measured
   fallback_wall_thickness_m: 0.20  # ... and the thickness of a drawn wall that records none
+  # round S10 (14 Dec 2026): a labelled floor area is a room
+  label_room_face_tol: 0.30        # s10_label_room: the closed face round a room label may differ from the area text drawn with the label by this share of the text (the reader's room_area_text_tol)
+  label_room_text_tol: 0.05        # ... and the self-check's own area tolerance (RC3 AREA_TOL_SHARE): a face further off is built but listed as not matching its text
+  label_room_text_tol_m2: 1.0      # ... or within this many m2 (RC3 AREA_TOL_M2)
+  label_room_min_m2: 3.0           # ... a face under this is no room of a label (a closet is a label inside a room's face)
+  label_room_max_m2: 800.0         # ... a face over this holds more than one room
+  label_room_overlap_max: 0.2      # ... the face may overlap the rooms of its level by at most this share of itself; the overlap is cut off
+  label_room_shop_m2: [6.0, 600.0]   # ... the face range of a shop label with no area text (min, max)
+  label_room_no_area_m2: [6.0, 300.0]  # ... and of any other label with no area text (the type's own range narrows it)
   stair_door_height_m: 2.10        # ... its height
   stair_door_search_m: 3.0         # ... the nearest wall position this far from the stair's end, no farther
   stair_door_step_m: 0.10          # ... positions tried along a wall at this pitch

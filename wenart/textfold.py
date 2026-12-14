@@ -130,3 +130,23 @@ def decode_cad_text(text):
         return ""
 
     return _PERCENT_CODE.sub(percent, out)
+
+
+# --- 14 Dec 2026 (round S10; real13's 'DÜKKAN 127.00 m2' was no room type): the words of a commercial unit, one table for the
+# readers (``wenart.ingest.label_rooms``, ``wenart.building.room_use_for``). Turkish words at the start of a word, the others as whole
+# words or whole phrases on ``fold_ascii`` text. An entrance word beside it ('9. NOLU DÜKKAN GİRİŞİ') names the door of the unit, not the unit.
+SHOP_WORDS_TURKISH = ("dukkan", "magaza", "isyeri", "ticari", "ticarethane")
+SHOP_WORDS = ("shop", "retail", "retail unit", "commercial unit", "commercial space", "showroom", "boutique", "ladenlokal", "laden",
+              "geschaft", "verkaufsraum", "magasin", "commerce", "local commercial", "negozio", "tienda", "local comercial")
+ENTRANCE_WORDS_TURKISH = ("giris", "kapi", "cikis")
+ENTRANCE_WORDS = ("entrance", "entry", "eingang", "entree", "ingresso", "entrada", "door")
+_SHOP_RE = re.compile(r"(?<![^\W\d_])(?:(?:" + "|".join(SHOP_WORDS_TURKISH) + r")[^\W\d_]*|(?:"
+                      + "|".join(sorted((re.escape(w).replace(r"\ ", r"[\s\-_]+") for w in SHOP_WORDS), key=len, reverse=True)) + r"))(?![^\W\d_])")
+_ENTRANCE_RE = re.compile(r"(?<![^\W\d_])(?:(?:" + "|".join(ENTRANCE_WORDS_TURKISH) + r")[^\W\d_]*|(?:" + "|".join(ENTRANCE_WORDS) + r"))(?![^\W\d_])")
+
+
+def is_shop_label(text: str) -> bool:
+    """Whether a room label names a shop or commercial unit (``SHOP_WORDS_TURKISH``, ``SHOP_WORDS``) and no entrance to one
+    (``DÜKKAN`` and ``Ladenlokal 40 m2`` are shops; ``9. NOLU DÜKKAN GİRİŞİ`` and ``SHOP ENTRANCE`` are doors)."""
+    folded = fold_ascii(decode_cad_text(str(text or "")))
+    return bool(_SHOP_RE.search(folded)) and not _ENTRANCE_RE.search(folded)

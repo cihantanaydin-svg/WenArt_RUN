@@ -55,6 +55,9 @@ BUILTIN = {
     "door_twin_open_air_types": ["balcony", "terrace", "loggia", "garden", "roof"],
     "door_twin_entrance_room_types": ["hall", "corridor", "entry", "vestibule", "lobby", "foyer"],
     "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
+    # round S10 (14 Dec 2026): a labelled floor area is a room
+    "label_room_face_tol": 0.30, "label_room_text_tol": 0.05, "label_room_text_tol_m2": 1.0, "label_room_min_m2": 3.0, "label_room_max_m2": 800.0,
+    "label_room_overlap_max": 0.2, "label_room_shop_m2": [6.0, 600.0], "label_room_no_area_m2": [6.0, 300.0],
 }
 
 FILE = "wenart.blender.complete"          # the ``file`` of a completion's evidence entry (no drawing: the rule)

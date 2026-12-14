@@ -300,6 +300,8 @@ RULES = {
                                          "outside it) gets a landing room outside it, which the slab completion floors"),
     "r5_door_from_twin": (("F1-DOORS",), "a level that draws no interior door or gap (its entrance doors, if any, do not count; a convention of the plan, measured) gives each room "
                                          "it cannot enter the way in of its twin on a level that draws doors, inferred"),
+    "s10_label_room": (("S10-LABEL",), "a room label with an area text in no room of the model, inside the walls that close round it, is a room of that face "
+                                       "(typed by the label, the face checked against the area text), inferred"),
 }
 
 # the staged rules: off unless switched on (stage 2, not reviewed yet; the coordinator, 13 Nov 2026)

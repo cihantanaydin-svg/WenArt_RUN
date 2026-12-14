@@ -2021,6 +2021,10 @@ def floor_style(room: dict, style: dict, outdoor: dict | None = None) -> tuple[d
     from wenart import common_areas as CA
     if CA.is_common_room(room):
         return dict(style.get("common_floor") or CA.COMMON_FLOOR), False
+    # 14 Dec 2026 (round S10; real13's DÜKKAN): a shop at the street takes the same hard-wearing stone-look floor as a shared hall (the finish of a
+    # commercial unit; ``room_use`` is set by ``wenart.ingest.label_rooms`` from the label's shop word)
+    if room.get("room_use") == "shop":
+        return dict(style.get("common_floor") or CA.COMMON_FLOOR), False
     kind = slot_room_type(room.get("room_type"))
     if kind in KITCHEN_TYPES and isinstance(style.get("floor"), dict) and _wet_safe(style["floor"].get("material")):
         return style["floor"], True

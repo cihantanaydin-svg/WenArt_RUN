@@ -595,6 +595,49 @@ def area_findings(page, tf, rooms: list, level: str, furniture: list = (), site_
     return out
 
 
+def label_no_room_findings(page, tf, rooms: list, walls: list, level: str) -> list:
+    """RC3 ``label_no_room`` (round S10, 14 Dec 2026; real13's 'DÜKKAN 127.00 m2' on a floor the model built only the core of): a room label of the
+    drawing that lies in no room of the model and inside the outline the walls and rooms of the level make is a finding, major when the drawing writes an
+    area with it, minor when it does not. The label is a room's (``label_rooms.is_room_label``: no entrance, flue, canopy or outdoor label). A label
+    outside the outline is the place checks' (RC7), not this one. The completion that builds it is ``wenart.ingest.label_rooms.complete_labels``;
+    what it built is a room, so the finding is gone when it ran."""
+    import math as _m
+
+    from shapely.geometry import LineString, Point, Polygon
+    from shapely.ops import unary_union
+
+    from wenart.ingest import label_rooms as LRM
+    from wenart.ingest.generic import labels as LB
+
+    polys = [Polygon(r["polygon"]).buffer(0) for r in rooms if r.get("polygon") and len(r["polygon"]) >= 3]
+    runs = _runs(page.texts)
+    try:
+        blocks = LB.merge_label_blocks(runs)
+    except Exception:  # noqa: BLE001 - texts the label reader cannot take: no labelled area to compare
+        return []
+    solid = [g for g in polys if not g.is_empty]
+    solid += [LineString([tuple(w["start"][:2]), tuple(w["end"][:2])]).buffer(float(w.get("thickness") or 0.2) / 2.0)
+              for w in walls if w.get("start") and w.get("end")]
+    if not solid:
+        return []
+    union = unary_union(solid)
+    filled = unary_union([Polygon(g.exterior) for g in getattr(union, "geoms", [union]) if g.geom_type == "Polygon"])
+    out = []
+    for b in blocks:
+        if b.exterior or not LRM.is_room_label(b.name):
+            continue
+        p = _apply(tf, b.anchor)
+        pt = Point(p)
+        if any(g.contains(pt) for g in polys) or not filled.contains(pt):
+            continue
+        area = float(b.area_m2) if b.area_m2 else None
+        out.append(_finding("RC3", "major" if area else "minor", level,
+                            f"{b.name}" + (f" {area:.2f} m2" if area else "") + f": the drawing labels this floor area but no room of the model covers it "
+                            f"(the walls and rooms of {level} close round the label at ({p[0]:.2f}, {p[1]:.2f}) m): a labelled area is a room",
+                            kind="label_no_room", room_label=b.name, drawn_m2=round(area, 2) if area else None, at=[round(p[0], 2), round(p[1], 2)]))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------- walls (RC4, RC5)
 STOREY_UNDER = 0.9            # 20 Nov 2026: a room under this share of its area text is far under it ...
 STOREY_UNDER_SHARE = 1.0 / 3.0  # ... and this share of a storey's labelled rooms (at least STOREY_ROOMS_MIN) so
@@ -1007,6 +1050,11 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         findings += area_findings(page, tf, rooms, lid,
                                   [f for f in building.get("furniture") or [] if f.get("level_id") == lid],
                                   [a for a in (building.get("site") or {}).get("areas") or [] if a.get("level_id") == lid])
+        lnr = label_no_room_findings(page, tf, rooms, walls, lid)
+        findings += lnr
+        if lnr:                                       # round S10: every level whose labelled area has no room is listed
+            notes.append(f"{lid}: {len(lnr)} labelled area(s) with no room: " + ", ".join(
+                f"{f['room_label']}" + (f" {f['drawn_m2']:.0f} m2" if f.get("drawn_m2") else "") for f in lnr))
         segs = drawn_wall_segments(page, tf, model_wall_layers(walls))
         if segs:
             findings += wall_findings(segs, walls, lid, built_elsewhere(building, lid), cited_segments(page, tf, walls))
