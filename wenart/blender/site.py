@@ -707,6 +707,7 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
     front of a window whose sill lies more than ``COURT["min_below"]`` under the ground, ``yes`` in front of every
     window at least ``COURT["yes_min_below"]`` below the ground (30 Oct 2026, UL158: a window at grade keeps its
     paved light well), ``no`` (the default here, the M10 build) never; a drawn light well always wins."""
+    from wenart.blender import complete as C
     from wenart.blender.shell import opening_centre_on_wall, opening_vertical
 
     # Milestone 12: the pipeline's copy of this rule (``source: assumed``, inferred) is no drawn light well.
@@ -735,6 +736,9 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
                                 f"no light well for a door")
             continue
         if bottom >= gz + LIGHT_WELL_CLEARANCE:
+            continue
+        # round S10 (review pass 2, P2-6): a window whose sill ``raise_sills_to_ground`` put on the ground has no kerb at its foot to note, and no well
+        if o.get("sill_raised") and bottom >= gz - float(C.params()["window_ground_tol_m"]):
             continue
         if o["id"] in drawn and len(drawn[o["id"]].get("polygon") or []) >= 3:
             d = drawn[o["id"]]

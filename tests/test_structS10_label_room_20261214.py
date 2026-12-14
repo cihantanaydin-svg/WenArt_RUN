@@ -643,6 +643,22 @@ def test_a_window_deeper_than_a_light_well_a_vent_a_drawn_well_and_a_basement_wi
     assert [r["opening_id"] for r in S.raise_sills_to_ground(base, base["levels"], _ground(-2.85), _OUTLINE)] == ["win_L0_003"]
 
 
+def test_no_kerb_note_for_a_window_whose_sill_was_just_put_on_the_ground():
+    """P2-6: after the raise the light wells find the sill on the ground: no 'kerb ... 0.00 m over its sill' line for it (one thing said once)."""
+    from wenart.blender import site as S
+
+    ground = _ground(0.16)
+    b = _window_building()
+    assert len(S.raise_sills_to_ground(b, b["levels"], ground, _OUTLINE)) == 2
+    wells, warnings = S.light_wells(b, b["levels"], ground, _OUTLINE)
+    assert wells == [] and warnings == []
+    c = _window_building()                                                        # the same windows with the rule off: the base's note stays
+    c["level_inference"]["rules_off"] = [S.RULE_SILL]
+    assert S.raise_sills_to_ground(c, c["levels"], ground, _OUTLINE) == []
+    wells, warnings = S.light_wells(c, c["levels"], ground, _OUTLINE)
+    assert wells == [] and len(warnings) == 2 and all("kerb or regraded ground" in w for w in warnings)
+
+
 def test_the_sill_rule_can_be_switched_off():
     from wenart.blender import site as S
 
@@ -789,6 +805,7 @@ def test_the_site_plan_raises_the_sills_it_finds_under_the_ground(monkeypatch):
     panes = [o for o in b["openings"] if o.get("shopfront")]
     assert panes and all(abs(o["sill_height"] - 0.16) < 1e-6 for o in panes)
     assert sum("the sill is the ground" in w for w in plan["warnings"]) == len(panes)
+    assert not [w for w in plan["warnings"] if "at the foot of the glazing" in w and any(o["id"] in w for o in panes)]          # P2-6: said once, not contradicted
 
 
 def test_a_shop_and_a_salon_side_by_side_only_the_shops_front_is_glazed():
