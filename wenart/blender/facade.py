@@ -182,7 +182,7 @@ def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict],
                  outlines: Optional[dict] = None) -> list[dict]:
     """The inferred facade faces of the style's scheme (pure; the caller asks only when no drawing and no brief name
     the facade): the accent band around the main entrance first (``span`` and ``z_range``), then the base cladding
-    of every basement level. Each face: ``material``, ``colour``, ``side`` all, ``level_id`` / ``wall_id``, ``source``
+    of every storey at or below the street storey (``levels.rules.is_base_storey``). Each face: ``material``, ``colour``, ``side`` all, ``level_id`` / ``wall_id``, ``source``
     ``inferred``, ``inferred`` True and its ``reason``."""
     sch = scheme_of(style)
     faces: list[dict] = []
@@ -206,12 +206,15 @@ def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict],
                           "z_range": [float(lv["elevation"]) - 0.5, z1], "source": "inferred", "inferred": True,
                           "reason": f"facade scheme ({sch['family']}): {sch['accent']} framing the main entrance "
                                     f"{door['id']} ({t1 - t0:.1f} m wide; not drawn)"})
+    from wenart.levels.rules import is_base_storey          # the one rule (merge round M5, finding 9)
     for lv in order:
-        if str(lv.get("kind") or "") == "basement":
+        if is_base_storey(lv, order, building.get("level_inference")):
+            drawn = lv.get("drawn_kind") or lv.get("kind")
             faces.append({"material": sch["base"], "colour": None, "side": "all", "level_id": lv["id"],
                           "source": "inferred", "inferred": True,
-                          "reason": f"facade scheme ({sch['family']}): {sch['base']} on the basement level "
-                                    f"{lv['id']} (not drawn)"})
+                          "reason": f"facade scheme ({sch['family']}): {sch['base']} on {lv['id']} (not drawn): the street storey "
+                                    f"and the storeys below take the base cladding"
+                                    + (f" (drawn as a {drawn} level)" if drawn == "basement" else "")})
     decision = upper_storey(building, sch, order, outlines)
     if decision is not None:
         from wenart.schema import contracts as CT
@@ -228,7 +231,10 @@ def scheme_faces(building: dict, style: Optional[dict], levels: Sequence[dict],
 def storeys(levels: Sequence[dict]) -> list[dict]:
     """The storeys above the ground, lowest first: the levels that are neither a basement nor a roof or open-air
     level (pure)."""
-    return sorted((lv for lv in levels if str(lv.get("kind") or "floor") not in ("basement", "roof", "site", "terrain")),
+    # merge round M5: a storey drawn as a basement stays out whether or not round M2 relabelled it (``drawn_kind``): the count of
+    # storeys above the ground, and so L4's upper-storey rule, is the one of before
+    return sorted((lv for lv in levels if str(lv.get("drawn_kind") or lv.get("kind") or "floor") not in ("basement", "roof", "site", "terrain")
+                   and str(lv.get("kind") or "floor") not in ("roof", "site", "terrain")),
                   key=lambda lv: float(lv["elevation"]))
 
 

@@ -108,6 +108,19 @@ def at_or_above_street(level: dict, levels, level_inference: Optional[dict] = No
     return float(level["elevation"]) >= float(gf.get("elevation") or 0.0) - 1e-6
 
 
+def is_base_storey(level: dict, levels, level_inference: Optional[dict] = None) -> bool:
+    """Whether the facade scheme's base cladding covers ``level`` (pure; merge round M5, 14 Dec 2026, finding 9 of the combined review):
+    the street storey itself and every storey under it, whatever its title says (``ground_floor_of``, the street storey the levels
+    model decided). Round M2 relabelled real13's drawn basement L-1, the street storey, as a floor, and the cladding that chose by
+    ``kind == "basement"`` gave it no stone base. A roof, site or terrain level has none; the storeys above the street storey take the
+    scheme's upper cladding as before."""
+    if not isinstance(level, dict) or level.get("elevation") is None or level.get("kind") in ("roof", "site", "terrain"):
+        return False
+    base = [lv for lv in levels or [] if isinstance(lv, dict) and not lv.get("base_level_id")]
+    gf = ground_floor_of(base, level_inference)
+    return gf is not None and float(level["elevation"]) <= float(gf.get("elevation") or 0.0) + 1e-6
+
+
 def is_basement(level: dict, levels, level_inference: Optional[dict] = None) -> bool:
     """Whether ``level`` is a basement (pure; merge round M2, finding 3 of the combined review: round S5 made real13's titled
     basement L-1 the street storey, and round L4 still took it for a basement, so the open-sky parts of the slab over it had no roof
