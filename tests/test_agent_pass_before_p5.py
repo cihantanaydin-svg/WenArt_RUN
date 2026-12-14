@@ -232,9 +232,11 @@ def test_real04_the_agents_frontal_view_keeps_its_role(tmp_path, pose_rule):
     gone = reg.call(ctx, "remove_camera", {"view_id": "ext_8", "reason": "two facades are better"})
     assert not gone["accepted"] and gone["failed_checks"][0].startswith("role: ext_8 is the only frontal view")
     assert TL.role_problem(ctx, "set", "ext_3", cam("ext_3", [24.0, 24.0, 2.9], [14.6, 13.1, 2.9])) is None
-    # a scene without the record: the main facade of the building's own plan (build.prepare: the entrance doors)
+    # a scene without the record: the main facade of the building's own plan (build.prepare). Since round S5 (13 Dec
+    # 2026) the first rule is the entrance the reading marks main; real04's reading marks one, on the same +y facade
+    # that its entrance doors gave before
     main = CV.main_facade_of({}, ctx.building)
-    assert main["axis"] == "+y" and main["source"] == "entrance doors"
+    assert main["axis"] == "+y" and main["source"] == "the reading's main entrance"
     assert CV.x6_frontal(R04_FRONTAL, main) and not CV.x6_frontal(dict(P3_EXT3, view="agent"), main)
 
 
