@@ -58,22 +58,30 @@ def probe_state(view: dict) -> Optional[str]:
     return "not judged" if probe.get("discriminates") is None else None
 
 
+def held(view: dict) -> bool:
+    """True when the probe held the view: the probe was accepted or not judged and the view's final is Cycles. A view the probe
+    did not judge can still be final ``polished`` (``--all-rungs``: the coordinator's rule); the sheet then says what is final."""
+    return probe_state(view) is not None and view.get("final") != "polished"
+
+
 def chosen_attempt(view: dict) -> tuple[Optional[dict], str]:
     """``(attempt, label)``: the final attempt of a polished view, else the first ladder attempt that has an image (REJECTED).
 
-    The presumed-bad probe (role ``presumed_bad``) is never the polish: a view the probe held is labelled "HELD: gate not
-    discriminating (probe a<k> accepted)" and shows its first ladder rung when the A/B made one, else nothing (the polished
-    panel then shows Cycles)."""
+    The label follows the view's ``final``, not the probe alone (review of round P1, pass 3). The presumed-bad probe (role
+    ``presumed_bad``) is never the polish: a view the probe held (final Cycles) is labelled "HELD: gate not discriminating
+    (probe a<k> accepted)" and shows its first ladder rung when the A/B made one, else nothing (the polished panel then
+    shows Cycles). A view the probe did not judge that is final ``polished`` (``--all-rungs``) says so in its label."""
     recs = [a for a in view.get("attempts") or [] if a.get("png") and a.get("role") != "presumed_bad"]
     by_k = {a["k"]: a for a in recs}
     state = probe_state(view)
-    if state is not None:
-        k = (view.get("phase3_probe") or {}).get("k")
-        why = f"gate not discriminating (probe a{k} accepted)" if state == "accepted" else f"probe a{k} not judged"
-        return (recs[0] if recs else None), f"HELD: {why}" + (f"; a{recs[0]['k']} shown, not final" if recs else "")
+    k = (view.get("phase3_probe") or {}).get("k")
     if view.get("final") == "polished" and view.get("final_attempt") in by_k:
         a = by_k[view["final_attempt"]]
-        return a, f"polished a{a['k']}"
+        note = "" if state is None else f" (probe a{k} {state}: the gate is not validated on this view)"
+        return a, f"polished a{a['k']}{note}"
+    if state is not None:
+        why = f"gate not discriminating (probe a{k} accepted)" if state == "accepted" else f"probe a{k} not judged"
+        return (recs[0] if recs else None), f"HELD: {why}" + (f"; a{recs[0]['k']} shown, not final" if recs else "")
     if recs:
         a = recs[0]
         return a, f"REJECTED a{a['k']} (Cycles kept)" if not accepted(a) else f"a{a['k']} accepted, not final"
@@ -130,7 +138,7 @@ def sheet_for(folder: Path, view: dict) -> Optional[np.ndarray]:
     panels = [_fit(cycles, PANEL_W, height), _fit(polished, PANEL_W, height), _fit(overlay, PANEL_W, height)]
     titles = ["Cycles", label, overlay_label]
     state = probe_state(view)
-    if state is not None:
+    if held(view):
         lines = [(f"HELD: the presumed-bad probe was {state}: the gate holds nothing on this view; Cycles kept", BAD)]
         if rec is not None:
             lines.append((f"{verdict_line(rec)} (shown for the A/B only)", BAD))

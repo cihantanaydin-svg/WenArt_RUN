@@ -467,11 +467,19 @@ def test_a_probe_that_could_not_be_judged_warns_and_holds_the_view_unless_all_ru
     assert any("phase3_probe_not_judged" in n for n in ext["notes"])
     assert any("phase3_probe_not_judged" in w for w in m["warnings"])
     assert view_of(m, "cam_a")["final"] == "polished"
-    allr = run_polish(exterior_project(tmp_path / "all"), "run", deps=phase3_deps(backend=NoProbeBackend())[0],
-                      all_rungs=True)
+    allr_out = exterior_project(tmp_path / "all")
+    allr = run_polish(allr_out, "run", deps=phase3_deps(backend=NoProbeBackend())[0], all_rungs=True)
     ext = view_of(allr, "cam_c")
     assert [r["k"] for r in ext["attempts"] if r["role"] == "ladder"] == [1, 2, 3]   # the A/B still gets every rung
     assert ext["final"] == "polished" and any("phase3_probe_not_judged" in w for w in allr["warnings"])
+    # the sheet follows the final: a polished final is not "HELD" (review pass 3, finding 2)
+    from wenart.polish.sheets import chosen_attempt, held, sheet_for
+    rec, label = chosen_attempt(ext)
+    assert rec["k"] == ext["final_attempt"] and label.startswith(f"polished a{rec['k']} (probe a")
+    assert "not judged" in label and "HELD" not in label and not held(ext)
+    assert sheet_for(allr_out / "polish", ext) is not None
+    held_view = {**ext, "final": "cycles", "final_attempt": None}                      # the same view, if it had been held
+    assert held(held_view) and chosen_attempt(held_view)[1].startswith("HELD: probe a")
 
 
 def test_ab_sheet_of_a_view_the_probe_held_never_shows_the_probe_as_the_polish(tmp_path):
