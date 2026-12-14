@@ -331,7 +331,8 @@ DECOR_WORDS: dict[str, str] = {
 # common area of a building with several dwellings, a shared hall or a fire stair, with its own lobby finishes).
 # ``{room}`` is the room type's words.
 SUBTYPE_WORDS: dict[str, str] = {"child": "child's bedroom", "common": "communal {room} of an apartment building",
-                                  "light_well": "open-air light well"}   # 6 Nov 2026 (UL334): never furnished
+                                  "light_well": "open-air light well",   # 6 Nov 2026 (UL334): never furnished
+                                  "air_shaft": "open-air air shaft"}     # 21 Nov 2026: an open-air void like a light well
 # The room types a subtype applies to (a subtype not listed applies to every room type).
 SUBTYPE_ROOM_TYPES: dict[str, tuple] = {"child": ("bedroom",)}
 
