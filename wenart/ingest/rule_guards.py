@@ -77,7 +77,7 @@ RULES = {
                                                   "draws windows elsewhere, gets one inferred window on its longest "
                                                   "free face (a balcony or terrace door counts as lit); a window the drawing shows and the reader missed (glazing strokes, a window block or a size tag in the face's band) is a reading miss: no window (drawn_not_read)"),
     "cantilever_drop": (("R10",), "a ground floor read from a typical floor leaves out the typical floor's balconies"),
-    "storey_roof": (("R18",), "storeys added by the storey count get a flat roof over the new top storey"),
+    "storey_roof": (("R18",), "storeys added by the storey count get the default roof (round S8: the region's convention) over the new top storey"),
     "ground_cut": (("R10",), "a ground floor read from the typical plan is cut to the drawn footprint"),
     "entrance_hall": (("R43",), "an inferred ground floor whose core reaches no street gets an entrance hall from the "
                                 "street facade into the core"),

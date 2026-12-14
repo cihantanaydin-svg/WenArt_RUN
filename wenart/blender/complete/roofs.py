@@ -1,9 +1,12 @@
 """F1 item 3: a roof over the top storey where none is read (switch ``f1_roof_cover``, lesson UL721).
 
 A building of several storeys that shows no roof (no roof drawn, none in a section or on a site plan: ``roof: null``) is
-completed with a flat roof over its top storey (``roof.flat_roof``; height, outline and thickness assumed by
-``roof.derive``), labelled ``inferred`` with the rule and the reason, listed in ``building["completions"]`` (before this
-round the build only warned "roof: null"). A roof that is read keeps what is read (drawn planes, type, heights); when its
+completed with the roof of the region's convention over its top storey (round S8, 14 Dec 2026, ``default_roof``: a pitched
+hipped tile roof at the region's pitch, 30 % and an eaves overhang of 0.5 m for the Turkish convention, ``roof_default_by_region``
+of ``defaults.yaml``; a flat roof only when the top plan is a terrace with a parapet, a parapet line is drawn on it or the
+brief says ``roof_default: flat``; never a silent flat lid), its height, outline and thickness assumed by ``roof.derive``,
+labelled ``inferred`` with the rule and the reason, listed in ``building["completions"]`` and in the self-check (before this
+round the build only warned "roof: null", and F1 built a flat lid). A roof that is read keeps what is read (drawn planes, type, heights); when its
 stored outline leaves rooms of the top storey outside it (a room of an inhabited type with at least ``roof_room_min_m2`` of
 its floor farther than ``roof_tol_m`` outside), the outline grows to the union of the outline and those rooms (not their
 convex hull: an L-shaped storey gets no roof over the notch of its terrace; a room that touches nothing of the outline within
@@ -12,6 +15,7 @@ outline is derived from the top storey's walls and covers its rooms by construct
 from __future__ import annotations
 
 import copy
+import math
 from typing import Optional
 
 from shapely.geometry import Polygon
@@ -20,6 +24,16 @@ from shapely.ops import unary_union
 from wenart.blender import complete as C
 
 RULE = "f1_roof_cover"
+
+# A copy of the ``roof:`` block of wenart/defaults.yaml that the default roof reads (a test pins it): the code runs where
+# PyYAML is missing (Blender).
+ROOF_BUILTIN = {
+    "roof_default_by_region": {
+        "tr": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay tile"},
+        "default": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "roof tile"},
+    },
+}
+LANGUAGE_WORD_MIN = 2                    # a language is the drawing's when this many of its room words are in the labels
 
 
 def _poly(points) -> Optional[Polygon]:
@@ -60,6 +74,107 @@ def off_rooms(vb: dict, roof: dict, p: dict) -> list:
     return rows
 
 
+def roof_params() -> dict:
+    """``ROOF_BUILTIN`` over the ``roof:`` block of ``defaults.yaml`` where PyYAML and the file are there."""
+    out = copy.deepcopy(ROOF_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("roof") or {}
+        for key in ROOF_BUILTIN:
+            if key in block:
+                out[key] = copy.deepcopy(block[key])
+    except (ImportError, OSError):
+        pass
+    return out
+
+
+def region_of(building: dict) -> tuple[str, list]:
+    """``(region code, evidence words)`` of the drawing: a language whose room words (``blender.site.LANGUAGE_WORDS``) at
+    least ``LANGUAGE_WORD_MIN`` of the room and site labels hold, else ``default`` (pure; the convention's key)."""
+    try:
+        from wenart.blender import site as SITE
+    except Exception:  # noqa: BLE001 - no language table: the default convention
+        return "default", []
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    texts = [str(r.get("label_raw") or r.get("label") or "") for r in building.get("rooms") or [] if isinstance(r, dict)]
+    texts += [str(a.get("label_raw") or a.get("label") or "") for a in site.get("areas") or [] if isinstance(a, dict)]
+    blob = SITE._plain(" ".join(texts))
+    for lang, words in SITE.LANGUAGE_WORDS.items():
+        hits = SITE._words_in(blob, words)
+        if len(hits) >= LANGUAGE_WORD_MIN:
+            return lang, sorted(set(hits))[:6]
+    return "default", []
+
+
+def terrace_top(vb: dict, top: dict) -> Optional[str]:
+    """Why the top plan keeps a flat roof: it is a roof terrace floor (its title says so) or a wall of the storey is a drawn
+    parapet; None when it is a storey plan (pure)."""
+    if top.get("roof_terrace"):
+        return f"the top plan {top['id']} is a roof terrace floor ({top.get('label') or 'its title'})"
+    para = [w["id"] for w in vb.get("walls") or [] if w.get("level_id") == top["id"] and w.get("parapet")]
+    if para:
+        return f"the top storey {top['id']} draws a parapet ({len(para)} wall(s), e.g. {para[0]})"
+    return None
+
+
+def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) -> dict:
+    """The roof of a building whose drawings show none (round S8; pure): the region's convention by building type
+    (``roof_default_by_region``): a hipped tile roof at the region's pitch over every storey plan that is not a terrace
+    (``inferred``, its reason in ``inference``); a flat roof (``R.flat_roof``, ``inferred``) when the brief says ``flat``
+    or the top plan is a terrace with a parapet (``terrace_top``); the brief's ``pitched`` forces the convention."""
+    from wenart.blender import roof as R
+
+    p = p or roof_params()
+    top = top_level(vb)
+    mode = str(brief_value or "auto")
+    flat_why = None
+    if mode == "flat":
+        flat_why = "the brief says roof_default: flat"
+    elif mode != "pitched" and top is not None:
+        flat_why = terrace_top(vb, top)
+    region, words = region_of(vb)
+    conv = (p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"])
+    if flat_why is not None or top is None or conv.get("type") == "flat":
+        rec = R.flat_roof(vb)
+        why = flat_why or "the region's convention is a flat roof"
+        reason = (f"no roof is read (none drawn, none in a section, an elevation or on a site plan): a flat roof over the top "
+                  f"storey {top['id'] if top else '?'} is completed, because {why}; its height, outline and thickness "
+                  f"assumed ({RULE})")
+        rec["inferred"] = True
+        rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat"}
+        rec["evidence"] = [C.evidence(RULE, reason)]
+        return rec
+    pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
+    reason = (f"no roof is read (none drawn, none in a section, an elevation or on a site plan) and the top plan "
+              f"{top['id']} is a storey plan, not a terrace: the {'Turkish' if region == 'tr' else region} convention, a "
+              f"{conv['type']} {conv['covering']} roof at {conv['pitch_pct']:g} % ({pitch_deg:.1f} degrees) with a "
+              f"{conv['overhang_m']:g} m eaves overhang, is completed over it (inferred; the region is read from "
+              f"{', '.join(words) if words else 'nothing: the default convention'}) ({RULE})")
+    note = f"the {region} convention (roof_default_by_region)"
+    value = lambda v, unit: {"value": v, "method": "inferred", "confidence": 0.3, "evidence": [C.evidence(RULE, reason)],
+                             "note": f"{note}: {unit}"}
+    rec = {"type": str(conv["type"]), "type_source": "assumed", "over_level_id": top["id"], "outline": None,
+           "planes": [], "openings": [], "pitches_deg": [value(pitch_deg, f"{conv['pitch_pct']:g} %")],
+           "overhang": value(float(conv["overhang_m"]), "eaves overhang"), "covering": conv["covering"],
+           "covering_source": "inferred", "inferred": True, "status": "assumed", "note": reason,
+           "inference": {"rule": RULE, "reason": reason, "region": region, "convention": conv["type"],
+                         "pitch_pct": float(conv["pitch_pct"]), "words": words},
+           "assumed": [f"no roof evidence: the {region} convention ({conv['type']} roof, {conv['pitch_pct']:g} %, "
+                       f"{conv['overhang_m']:g} m overhang, {conv['covering']}); height, outline and thickness assumed"],
+           "evidence": [C.evidence(RULE, reason)]}
+    for r in vb.get("rooms") or []:
+        if r.get("level_id") == top["id"] and str(r.get("room_type") or "").lower() in ("terrace", "roof_terrace") \
+                and len(r.get("polygon") or []) >= 3:
+            rec["openings"].append({"id": f"ro_{len(rec['openings']) + 1:03d}", "kind": "terrace", "room_id": r["id"],
+                                    "polygon": [[round(float(x), 4), round(float(y), 4)] for x, y, *_ in r["polygon"]],
+                                    "parapet_height": {"value": None, "method": "assumed", "confidence": 0.0,
+                                                       "evidence": [], "note": "not drawn"},
+                                    "parapet_wall_ids": [], "source": "derived"})
+    return rec
+
+
 def complete(vb: dict, p: Optional[dict] = None) -> list:
     """Complete the roof of the build's building ``vb`` (in place; returns the new records)."""
     from wenart.blender import roof as R
@@ -72,14 +187,15 @@ def complete(vb: dict, p: Optional[dict] = None) -> list:
     roof = vb.get("roof")
     if not isinstance(roof, dict):
         top = top_level(vb)
-        flat = R.flat_roof(vb)
-        reason = (f"no roof is read (none drawn, none in a section or on a site plan): a flat roof over the top storey "
-                  f"{top['id']} is completed, its height, outline and thickness assumed ({RULE})")
-        flat["inferred"] = True
-        flat["inference"] = {"rule": RULE, "reason": reason}
-        flat["evidence"] = [C.evidence(RULE, reason)]
-        vb["roof"] = flat
-        made.append(C.record(vb, RULE, "roof_flat", top["id"], ["roof"], reason, {"over_level_id": top["id"]}))
+        from wenart import views as V
+
+        mode = V.brief_value(vb, None, "roof_default")[0] or "auto"
+        made_roof = default_roof(vb, mode if mode in ("auto", "flat", "pitched") else "auto", roof_params())
+        vb["roof"] = made_roof
+        kind = "roof_flat" if made_roof.get("type") == "flat" else "roof_default"
+        made.append(C.record(vb, RULE, kind, top["id"], ["roof"], made_roof["inference"]["reason"],
+                             {"over_level_id": top["id"], "type": made_roof.get("type"),
+                              "region": made_roof["inference"].get("region")}))
         return made
     rows = off_rooms(vb, roof, p)
     if rows:

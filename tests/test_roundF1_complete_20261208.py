@@ -320,19 +320,42 @@ def test_the_stair_switch_is_registered_and_on():
 
 
 # ---------------------------------------------------------------------------------------------------- item 3: the roof
-def test_a_building_with_no_roof_read_gets_a_flat_roof_over_its_top_storey():
+def test_a_building_with_no_roof_read_gets_the_regions_roof_over_its_top_storey():
+    """Round S8 (14 Dec 2026): never a silent flat lid; the region's convention (a hipped tile roof), labelled inferred."""
     from wenart.blender import roof as R
 
     b = house()
     b["roof"] = None
     out = {"warnings": [], "assumed": []}
     made = CO.run(b, out, "roof")
-    assert [m["kind"] for m in made] == ["roof_flat"] and made[0]["level_id"] == "L1"
-    assert b["roof"]["type"] == "flat" and b["roof"]["over_level_id"] == "L1" and b["roof"]["inferred"] is True
+    assert [m["kind"] for m in made] == ["roof_default"] and made[0]["level_id"] == "L1"
+    assert b["roof"]["type"] == "hip" and b["roof"]["over_level_id"] == "L1" and b["roof"]["inferred"] is True
     assert b["roof"]["evidence"][0]["method"] == "inferred" and b["roof"]["inference"]["rule"] == "f1_roof_cover"
     assert any("f1_roof_cover" in w for w in out["warnings"]) and K.check_completions(b) == []
     assert R.roof_model(b["roof"], b)["over_level_id"] == "L1"       # the roof model builds it
     assert CO.run(b, {"warnings": [], "assumed": []}, "roof") == []   # a second run makes nothing
+
+
+def test_the_brief_flat_or_a_parapet_or_a_terrace_top_plan_keeps_the_flat_roof():
+    b = house()
+    b["roof"] = None
+    b["project"] = {"brief": {"values": {"roof_default": "flat"}}}
+    made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
+    assert [m["kind"] for m in made] == ["roof_flat"] and b["roof"]["type"] == "flat" and b["roof"]["inferred"] is True
+    b = house()
+    b["roof"] = None
+    b["walls"][-1].update(level_id="L1", parapet=True)
+    made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
+    assert [m["kind"] for m in made] == ["roof_flat"] and "parapet" in made[0]["reason"]
+    b = house()
+    b["roof"] = None
+    next(lv for lv in b["levels"] if lv["id"] == "L1")["roof_terrace"] = True
+    assert [m["kind"] for m in CO.run(b, {"warnings": [], "assumed": []}, "roof")] == ["roof_flat"]
+    b = house()
+    b["roof"] = None
+    b["project"] = {"brief": {"values": {"roof_default": "pitched"}}}
+    next(lv for lv in b["levels"] if lv["id"] == "L1")["roof_terrace"] = True
+    assert CO.run(b, {"warnings": [], "assumed": []}, "roof")[0]["kind"] == "roof_default"
 
 
 def test_a_stored_roof_outline_that_leaves_top_rooms_out_grows_and_keeps_the_planes():
@@ -657,7 +680,7 @@ def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     made = set(re.findall(r'record\([^,()]+, RULE, "([a-z_]+)"', src)) | set(re.findall(r'\("(stair_[a-z_]+)", \[', src))
     assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
     assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
-            "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover"} == set(K.COMPLETION_KINDS)
+            "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover"} == set(K.COMPLETION_KINDS)
 
 
 def test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import():

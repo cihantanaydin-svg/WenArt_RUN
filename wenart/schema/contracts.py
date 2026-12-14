@@ -349,7 +349,7 @@ def check_level(level, where: Optional[str] = None) -> list:
 # ---------------------------------------------------------------------------------------------------- completions
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
-                    "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
+                    "roof_flat", "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
 
 
 def check_completion(rec, where: str = "completions") -> list:

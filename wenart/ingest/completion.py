@@ -1120,11 +1120,20 @@ def light_well_word(room: dict, texts: Optional[list]) -> Optional[dict]:
 
 
 def _flat_roof(b: dict, top: dict, reason: str) -> dict:
-    return {"type": "flat", "type_source": "assumed", "over_level_id": top["id"], "outline": None,
-            "planes": [], "openings": [], "inferred": True, "note": reason, "status": "assumed",
-            "assumed": ["no roof evidence: a flat roof over the top storey (height, outline and thickness assumed)"],
-            "evidence": [{"file": _ev_file(b, top["id"]), "method": "inferred", "confidence": 0.3,
-                          "rule": "inferred_roof", "text": reason}]}
+    """The roof of a building whose drawings show none (round S8, 14 Dec 2026: never a silent flat lid): the region's
+    convention (``wenart.blender.complete.roofs.default_roof``, a hipped tile roof; a flat roof only when the top plan is a
+    terrace with a parapet or the brief says flat), ``inferred`` with its reason. ``reason`` (the caller's context) is kept
+    in ``note_context``. The name stays: callers and tests know it."""
+    from wenart import views as V
+    from wenart.blender.complete import roofs as CR
+
+    mode = V.brief_value(b, None, "roof_default")[0] or "auto"
+    rec = CR.default_roof(dict(b, levels=[lv for lv in b.get("levels") or []]), mode if mode in ("auto", "flat", "pitched")
+                          else "auto", CR.roof_params())
+    rec["note_context"] = reason
+    for ev in rec.get("evidence") or []:
+        ev.setdefault("file", _ev_file(b, top["id"]))
+    return rec
 
 
 def _light_wells(build, texts_by_level: dict) -> dict:
@@ -1194,7 +1203,7 @@ def _light_wells(build, texts_by_level: dict) -> dict:
     top = max(base, key=lambda lv: lv.get("order") or 0) if base else None
     if top is not None and top["id"] in by_level:
         if b.get("roof") is None:
-            b["roof"] = _flat_roof(b, top, f"no roof is drawn: a flat roof over the top storey {top['id']}, open over "
+            b["roof"] = _flat_roof(b, top, f"no roof is drawn: a roof over the top storey {top['id']}, open over "
                                            f"its light wells (inferred)")
         roof = b["roof"]
         if roof.get("over_level_id") in (None, top["id"]):
@@ -1582,7 +1591,7 @@ def copy_doors(b: dict) -> list:
 
 ROOF_ACCESS_RE = re.compile(r"(?<![a-z])(?:catiya\s+cikis|cati\s+cikisi|cati\s+kapagi|cati\s+kapak|roof\s+hatch|"
                             r"roof\s+access|dachluke|trappe\s+de\s+toit)")
-PITCHED = ("hip", "gable", "shed", "mansard", "gambrel", "pitched", "gable_hip", "butterfly", "saltbox", "dome")
+PITCHED = ("hip", "gable", "shed", "mansard", "gambrel", "pitched", "gable_hip", "butterfly", "saltbox", "dome", "vault")
 
 
 def core_record(b: dict, texts_by_level: Optional[dict] = None) -> dict:
@@ -1716,10 +1725,10 @@ def _storeys(build, rec: dict, texts_by_level: dict, party_by_level: dict, drawn
     if eaves:
         out["roof_eaves_assumed"] = eaves
     if b.get("roof") is None and built and not RG.blocked("storey_roof", b, {"level_id": built[-1],
-                                                                            "why": "storeys added: a flat roof"}):
+                                                                            "why": "storeys added: the default roof"}):
         top = max((lv for lv in b.get("levels") or [] if not lv.get("base_level_id")),
                   key=lambda lv: lv.get("order") or 0)
-        reason = (f"no roof is drawn and the storeys above the drawn plan are inferred: a flat roof over the top "
+        reason = (f"no roof is drawn and the storeys above the drawn plan are inferred: the default roof over the top "
                   f"storey {top['id']} ({top['label']}), outline, height and thickness assumed")
         b["roof"] = _flat_roof(b, top, reason)
         out["roof"] = reason
