@@ -2021,6 +2021,8 @@ EXTERIOR_SKY_LOOK = {
     "sun_elevation_tol_deg": 16.0,                  # the HDRI's sun stands within this of the lamp's elevation
     "sun_azimuth_tol_deg": 1.0,                     # the turned HDRI's sun stands within this of the lamp's azimuth
     "cloud_share_max": {"clear": 0.05, "few_clouds": 0.20, "partly_cloudy": 0.40},   # above the last: broken
+    "fetch_elevation_range_deg": [10.0, 75.0],      # the fetch takes the sky of every lamp elevation in this range (an agent's sun, the build's step) ...
+    "fetch_elevation_step_deg": 5.0,                # ... in steps of this
 }
 # A mood's sky classes. The daylight moods take the default (a sunny day: ``few_clouds`` first, then ``clear``; bright
 # noon prefers clear); the sunless, overcast and sunset moods keep their own sky (``EXTERIOR_CLOUD_SKIES``): the brief
@@ -2091,6 +2093,30 @@ def pick_pure_sky(classes, elevation_deg: float, cfg: dict | None = None, table:
             "missing": (f"no HDRI of class {'/'.join(classes)} whose sun stands within {tol:g} degrees of the lamp's "
                         f"{float(elevation_deg):g} degrees (a pure sky of that class near that elevation is missing from "
                         f"PURESKY_HDRIS)")}
+
+
+def exterior_sky_candidates(lighting: dict) -> list[str]:
+    """Every pure sky the build may pick for a style's ``lighting`` (pure; looks round L5, review pass 1 item 2): the one of
+    its own lamp (``exterior_cloud_sky``) and, for a daylight mood without a sky of its own, the one of every lamp elevation
+    in ``fetch_elevation_range_deg`` (the build moves a default mood's elevation into the band, an agent's sun may be
+    anywhere): the fetch gets them all, so the build's pick is on the volume (at most about 7 files of 1 MB)."""
+    c = EXTERIOR_SKY_LOOK
+    ids: list[str] = []
+    first = exterior_cloud_sky(lighting).get("hdri")
+    if first:
+        ids.append(first)
+    mood = str((lighting or {}).get("mood") or "").strip().lower()
+    if mood in EXTERIOR_CLOUD_SKIES or mood in EXTERIOR_CLOUD_SUNLESS or not mood:
+        return ids
+    lo, hi = (float(v) for v in c["fetch_elevation_range_deg"])
+    step = max(0.5, float(c["fetch_elevation_step_deg"]))
+    e = lo
+    while e <= hi + 1e-9:
+        got = exterior_cloud_sky(dict(lighting, sun_elevation_deg=e)).get("hdri")
+        if got and got not in ids:
+            ids.append(got)
+        e += step
+    return ids
 
 
 def sky_refusal(hdri: str | None, classes) -> str | None:

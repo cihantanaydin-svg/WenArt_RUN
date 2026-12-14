@@ -84,8 +84,12 @@ def test_each_mood_gets_a_pure_sky_and_a_sunless_mood_keeps_the_physical_sky():
 
 def test_the_pod_fetches_the_pure_sky_with_the_style(tmp_path, monkeypatch):
     profile = {"lighting": {"hdri": "kloppenheim_06", "mood": "warm daylight", "sun_elevation_deg": 35}}
-    assert fetch.hdri_plan(profile) == [("polyhaven", "kloppenheim_06", "style"),
-                                        ("polyhaven", "kloofendal_48d_partly_cloudy_puresky", fetch.SKY_LABEL)]
+    plan = fetch.hdri_plan(profile)
+    assert plan[:2] == [("polyhaven", "kloppenheim_06", "style"),
+                        ("polyhaven", "kloofendal_48d_partly_cloudy_puresky", fetch.SKY_LABEL)]
+    # looks round L5 (review pass 1, item 2): and the skies of the lamp elevations the build can reach (a default mood's step
+    # into the band, an agent's sun): every id once, the pure skies only, a handful of files
+    assert len({r[1] for r in plan}) == len(plan) <= 9 and all(r[2] == fetch.SKY_LABEL for r in plan[1:])
     # an overcast style's own HDRI is its pure sky: fetched once
     over = {"lighting": {"hdri": "overcast_soil_puresky", "mood": "overcast", "sun_elevation_deg": 45}}
     assert fetch.hdri_plan(over) == [("polyhaven", "overcast_soil_puresky", "style")]
@@ -98,8 +102,8 @@ def test_the_pod_fetches_the_pure_sky_with_the_style(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "fetch_hdri", lambda aid, out, size="2k", source="polyhaven", licence=None:
                         calls.append((aid, size)) or {"file": f"hdris/{aid}_{size}.hdr"})
     result = fetch.fetch_for_style(profile, tmp_path, size="2k", log=lambda *_: None)
-    assert calls == [("kloppenheim_06", "2k"), ("kloofendal_48d_partly_cloudy_puresky", "2k")]
-    assert set(result["hdris"]) == {"kloppenheim_06", "kloofendal_48d_partly_cloudy_puresky"} and not result["failed"]
+    assert calls[:2] == [("kloppenheim_06", "2k"), ("kloofendal_48d_partly_cloudy_puresky", "2k")]
+    assert {c[0] for c in calls} == set(result["hdris"]) and not result["failed"]       # + the skies of the other lamp elevations (L5)
     # the build fingerprint follows it: a build cached before the file reached the volume is redone
     assert "kloofendal_48d_partly_cloudy_puresky" in B.referenced_asset_ids({}, profile)
 

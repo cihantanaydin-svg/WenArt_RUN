@@ -160,7 +160,8 @@ def modelling_record(facades: Sequence[dict], view_az: float, sun_az: float, ban
 
 
 def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: float = 45.0, band=MODELLING_DEG,
-             min_share: float = MIN_MODELLED_SHARE, step: float = TURN_STEP_DEG, max_turn: float = TURN_MAX_DEG) -> dict:
+             min_share: float = MIN_MODELLED_SHARE, step: float = TURN_STEP_DEG, max_turn: float = TURN_MAX_DEG,
+             locked_by: str = "the north is drawn") -> dict:
     """The sun's azimuth for a set of views (pure). ``views``: ``{name: {"facades": [...], "view_az"}}``. Returns
     ``{"azimuth_deg", "from_deg", "turned", "reason", "ok_views": [names], "views": {name: modelling_record},
     "inferred": True}``. The sun stays where a drawn north puts it (``north_drawn``: logged only) and where at least one
@@ -183,8 +184,8 @@ def turn_sun(views: dict, sun_az: float, north_drawn: bool, min_offset_deg: floa
                            f"({band[0]:g}-{band[1]:g} degrees off its normal, on the camera's side): the sun stays")
     if north_drawn:
         return dict(base, azimuth_deg=base["from_deg"], turned=False, ok_views=[], views=now,
-                    reason="no view shows a facade the sun models, but the north is drawn: the drawn sun keeps its weight "
-                           "(logged only)")
+                    reason=f"no view shows a facade the sun models, but {locked_by}: that sun keeps its weight "
+                           f"(logged only)")
     best = None
     k = 1
     while k * step <= max_turn + 1e-9:

@@ -504,9 +504,12 @@ def hdri_plan(style: dict) -> list[tuple[str, str, str]]:
         if hdri_id and hdri_id not in seen:
             seen.add(hdri_id)
             rows.append((source, str(hdri_id), "style"))
-    cloud = M.exterior_cloud_sky((style or {}).get("lighting") or {}).get("hdri")
-    if cloud and cloud not in seen:
-        rows.append((polyhaven.SOURCE, str(cloud), SKY_LABEL))
+    # looks round L5 (review pass 1, item 2): the build may move the lamp (a default mood's elevation into the sunny band) or
+    # keep an agent's, so the fetch takes the sky of every lamp elevation the build can reach (``exterior_sky_candidates``)
+    for cloud in M.exterior_sky_candidates((style or {}).get("lighting") or {}):
+        if cloud and cloud not in seen:
+            seen.add(cloud)
+            rows.append((polyhaven.SOURCE, str(cloud), SKY_LABEL))
     return rows
 
 

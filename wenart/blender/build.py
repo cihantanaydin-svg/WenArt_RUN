@@ -2407,7 +2407,7 @@ def main(argv: list[str]) -> int:
     sunny_log: dict = {}
     if whole:
         # looks round L5: the sun stands 30-50 degrees up where the brief named no mood (a sun that models a facade)
-        style, elev_rec = apply_sun_elevation(style)
+        style, elev_rec = apply_sun_elevation(style, sun_applied)
         if elev_rec is not None:
             sunny_log["elevation"] = elev_rec
             if elev_rec["changed"]:
@@ -2969,7 +2969,7 @@ def main(argv: list[str]) -> int:
                 warnings.append(line)
             if ext_plans:
                 # looks round L5: how the sun stands on the facades each view shows; turned where none is modelled
-                style, sunny_rec = apply_sun_modelling(model, ext_plans, style, building)
+                style, sunny_rec = apply_sun_modelling(model, ext_plans, style, building, sun_applied)
                 sunny_log.update({k: v for k, v in sunny_rec.items()})
                 if sunny_rec["turn"]["accepted"]:
                     assumed.append({"object": "sun", "field": "azimuth_deg", "value": sunny_rec["sun"]["azimuth_deg"],
@@ -3951,11 +3951,13 @@ def apply_sun_elevation(style: dict, sun_applied: Optional[dict] = None) -> tupl
     return dict(style, lighting=dict(light, sun_elevation_deg=rec["elevation_deg"])), rec
 
 
-def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -> tuple[dict, dict]:
+def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
+                        sun_applied: Optional[dict] = None) -> tuple[dict, dict]:
     """``(style, record)`` (looks round L5): how the sun stands on the facades each exterior view shows
     (``sunny.view_facades`` / ``modelling_record``) and, where no view of the set shows a facade the sun models and the
     north is not drawn, the sun turned the least angle that does (``sunny.turn_sun``); the turn is kept only when every view
-    that was sunlit stays sunlit (``exterior.sun_view_record``, the L2 check). The record (``inferred``): ``north_drawn``,
+    that was sunlit stays sunlit (``exterior.sun_view_record``, the L2 check). An agent's azimuth (``sun_applied`` carries
+    ``azimuth_deg``) keeps its weight like a drawn north: logged only (review pass 1, item 2). The record (``inferred``): ``north_drawn``,
     ``sun`` (building-frame azimuth, elevation), ``turn`` (``turn_sun``'s reason, ``accepted``), ``views`` {name: the
     view's modelling record with its ``status`` and ``sunlit_share``}. The style's compass azimuth follows a turn."""
     from wenart.blender import exterior as E
@@ -3970,7 +3972,9 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -
     az = LI.building_azimuth(float(light.get("sun_azimuth_deg", 210.0)), north)
     views = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in plans
              if p.get("position") is not None and p.get("target") is not None}
-    res = SU.turn_sun(views, az, drawn, min_offset_deg=E.SUN_MIN_OFFSET_DEG)
+    agent = "azimuth_deg" in (sun_applied or {})
+    res = SU.turn_sun(views, az, drawn or agent, min_offset_deg=E.SUN_MIN_OFFSET_DEG,
+                      locked_by="the agent's sun azimuth" if agent and not drawn else "the north is drawn")
     accepted = False
     final_az = az
     records = res["views"]
@@ -3993,7 +3997,7 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -
     lit = {p["name"]: p.get("sun") or {} for p in plans}
     out_views = {n: dict(r, status=lit.get(n, {}).get("status"), sunlit_share=lit.get(n, {}).get("sunlit_share"))
                  for n, r in records.items()}
-    return style, {"inferred": True, "north_drawn": drawn, "north_source": source,
+    return style, {"inferred": True, "north_drawn": drawn, "north_source": source, "agent_sun": agent,
                    "sun": {"azimuth_deg": round(final_az, 3), "elevation_deg": elevation},
                    "turn": {"turned": bool(res["turned"]) and accepted, "accepted": accepted, "from_deg": res["from_deg"],
                             "reason": res["reason"]},

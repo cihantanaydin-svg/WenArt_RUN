@@ -190,7 +190,7 @@ def test_a_sun_behind_the_seen_facade_is_turned_and_a_drawn_north_is_not():
     assert res["azimuth_deg"] == 105.0 or res["azimuth_deg"] == 95.0 or res["azimuth_deg"] > 100.0   # the smaller turn first
     # a drawn north keeps its weight: the same sun is only logged
     drawn = SU.turn_sun(views, grazing, north_drawn=True)
-    assert drawn["turned"] is False and drawn["azimuth_deg"] == grazing and "drawn sun keeps its weight" in drawn["reason"]
+    assert drawn["turned"] is False and drawn["azimuth_deg"] == grazing and "keeps its weight" in drawn["reason"]
     assert all(r["inferred"] is True for r in drawn["views"].values())
 
 
@@ -368,3 +368,53 @@ def test_render_reads_the_record_per_exterior_camera_and_not_under_the_interior_
     assert R.exterior_look_for(props, "interior", "room_1") is None
     assert R.exterior_look_for({k: v for k, v in props.items() if k != "wenart_exterior_look"}, "exterior", "ext_1") is None
     assert R.exterior_look_for(dict(props, wenart_exterior_look="{not json"), "exterior", "ext_1") is None
+
+
+# --------------------------------------------------------------------------
+# Review pass 1, item 2: an agent's sun keeps its weight; the fetch follows the build
+# --------------------------------------------------------------------------
+
+def test_an_agents_sun_elevation_and_azimuth_are_both_kept():
+    from wenart.blender import overrides as O
+    from wenart.style import vocabulary as V
+
+    profile = {"lighting": dict(V.LIGHTING["warm daylight"], mood="warm daylight", mood_source="default")}
+    building = {"agent_overrides": {"exterior": {"sun": {"elevation_deg": 20.0, "azimuth_deg": 100.0}}}}
+    style, applied = O.apply_sun(profile, building)
+    assert style["lighting"]["sun_source"] == "agent" and set(applied) == {"elevation_deg", "azimuth_deg"}
+    kept, rec = B.apply_sun_elevation(style, applied)
+    assert kept["lighting"]["sun_elevation_deg"] == 20.0 and rec["changed"] is False and "agent" in rec["reason"]
+    moved, rec = B.apply_sun_elevation(style, None)                 # without the agent the default mood is moved into the band
+    assert moved["lighting"]["sun_elevation_deg"] == 30.0 and rec["changed"]
+    only_az = {"azimuth_deg": {"value": 100.0, "was": 210}}
+    moved, rec = B.apply_sun_elevation(style, only_az)              # an agent azimuth alone does not hold the elevation
+    assert rec["changed"]
+
+
+def test_the_fetch_holds_the_sky_the_build_picks_for_an_agent_elevation():
+    from wenart.assets import fetch
+    from wenart.style import vocabulary as V
+
+    light = dict(V.LIGHTING["warm daylight"], mood="warm daylight", mood_source="default", sun_elevation_deg=20.0)
+    build_pick = M.exterior_cloud_sky(light)["hdri"]              # the agent's 20 degrees kept: what the build picks
+    assert build_pick == "qwantani_puresky"
+    ids = [r[1] for r in fetch.hdri_plan({"lighting": dict(V.LIGHTING["warm daylight"], mood="warm daylight")})]
+    assert build_pick in ids
+    for mood in ("warm daylight", "cool daylight", "bright noon"):
+        base = dict(V.LIGHTING[mood], mood=mood)
+        ids = {r[1] for r in fetch.hdri_plan({"lighting": base})}
+        for e in (12.0, 20.0, 30.0, 35.0, 50.0, 65.0):
+            pick = M.exterior_cloud_sky(dict(base, sun_elevation_deg=e))["hdri"]
+            assert pick is None or pick in ids, (mood, e)
+
+
+def test_an_agents_sun_azimuth_is_never_turned_by_the_modelling_step(box_model):
+    b, m, plan = box_model
+    sun = {"azimuth_deg": 225.0, "elevation_deg": 35.0}
+    plans, _d = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=sun, log={})
+    style = {"lighting": {"sun_azimuth_deg": 180.0, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0}}
+    free_style, free = B.apply_sun_modelling(m, plans, style, b)
+    assert free["turn"]["accepted"] is True                                  # a free sun of 180 degrees is turned (the box, measured)
+    kept_style, kept = B.apply_sun_modelling(m, plans, style, b, {"azimuth_deg": {"value": 180.0, "was": 210.0}})
+    assert kept["turn"]["accepted"] is False and kept["agent_sun"] is True
+    assert kept_style["lighting"]["sun_azimuth_deg"] == 180.0 and "agent" in kept["turn"]["reason"]
