@@ -138,7 +138,7 @@ def test_a_straight_section_keeps_its_gable_and_a_roof_plan_wins_over_a_curve():
 
 def test_the_attic_word_marks_the_roof_as_built_over_the_attic():
     sec = section()
-    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(0, 0, 100, 20), height=20.0))
+    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(-50, 1370, 50, 1390), height=20.0))
     out, _w, _c = _decision(None, [sec])
     assert out["roof_over_attic"] is True and "terrace plan" in out["decision"]["reason"]
 
@@ -146,7 +146,7 @@ def test_the_attic_word_marks_the_roof_as_built_over_the_attic():
 # ---------------------------------------------------------------------------------------------------- to_building
 def _vault_sheets(over_attic=True):
     sec = section()
-    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(0, 0, 100, 20), height=20.0))
+    sec.texts.append(Txt(id="TEXT:ATT", text="ÇATI ARASI", box=(-50, 1370, 50, 1390), height=20.0))
     out, _w, _c = _decision(None, [sec])
     out["roof_over_attic"] = over_attic
     return {"heights": {}, "exterior": {"roof": out}}
@@ -486,7 +486,8 @@ def test_the_attic_words_come_from_the_shared_level_table_and_no_word_list_of_th
     for i, text in enumerate(["ÇATI KATI", "ATTIC", "DACHGESCHOSS", "ÇATI ARASI", "ÇATI EĞİMİ TONOZ", "SALON"]):
         reg.texts.append(Txt(id=f"TEXT:W{i}", text=text, box=(0, 0, 10, 10), height=5.0))
     words = [w["text"] for w in RC.attic_words(reg)]
-    assert words == ["ÇATI KATI", "ATTIC", "DACHGESCHOSS", "ÇATI ARASI", "ÇATI EĞİMİ TONOZ"]
+    assert words == ["ÇATI KATI", "ATTIC", "DACHGESCHOSS", "ÇATI ARASI"]                    # a vault word names a shape, no space
+    assert [w["text"] for w in RC.shape_words(reg)] == ["ÇATI EĞİMİ TONOZ"]
     src = (ROOT / "wenart" / "sheets" / "roof_curve.py").read_text(encoding="utf-8")
     assert "TONOZ" not in src.replace("'ÇATI EĞİMİ TONOZ'", "") and "Turkish" not in src
 
@@ -681,3 +682,42 @@ def test_an_arch_of_a_lower_storey_is_no_roof_vault_even_with_no_roof_plan():
     assert EX.vault_decision(None, None, [arch], [], None, heights, None, None, [], lambda *a: None, None) is None
     assert EX.vault_decision(None, None, [section()], [], None, dict(heights, levels=[{"level_id": "L4", "floor_z": {"value": 10.8}}]),
                              None, None, [], lambda *a: None, None)["type"] == "vault"
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S3
+def _gable_section(profile, word_at):
+    from wenart.sheets.heights import SectionGeometry
+
+    reg = section(arc=False, region_id="r1")
+    reg.texts.append(Txt(id="TEXT:AT", text="ÇATI ARASI", box=(word_at[0] - 40, word_at[1] - 10, word_at[0] + 40, word_at[1] + 10), height=20.0))
+    return SectionGeometry(region=reg, mpu=MPU, walls=(0.0, 1800.0), profile=profile)
+
+
+def test_an_attic_word_under_a_straight_roof_line_makes_the_roof_over_the_attic_and_a_housing_does_not():
+    from wenart.sheets import exterior as EX
+    from wenart.sheets import to_building as TB
+
+    gable = [(0.0, 1000.0), (900.0, 1500.0), (1800.0, 1000.0)]
+    w: list = []
+    roof = EX.attic_over_roof({"type": "gable", "type_source": "section", "evidence": []}, _gable_section(gable, (900, 1150)), w)
+    assert roof["roof_over_attic"] is True and roof["attic_words"][0]["text"] == "ÇATI ARASI"
+    assert TB.roof_over_attic({"exterior": {"roof": roof}}) is True                  # any roof type outranks a terrace title
+    # the word beside the roof line (over it) is a label of another drawing
+    roof = EX.attic_over_roof({"type": "gable"}, _gable_section(gable, (900, 1700)), w)
+    assert "roof_over_attic" not in roof
+    # a stair house: a small roof line (22 % of the section) over the word: no storey, listed
+    house = [(700.0, 1000.0), (900.0, 1300.0), (1100.0, 1000.0)]
+    w = []
+    roof = EX.attic_over_roof({"type": "gable"}, _gable_section(house, (900, 1100)), w)
+    assert "roof_over_attic" not in roof and roof["attic_words_ignored"] and any("a housing on the roof, not a storey" in x for x in w)
+    # a flat roof and a vault are not decided here
+    assert "roof_over_attic" not in EX.attic_over_roof({"type": "flat"}, _gable_section(gable, (900, 1150)), [])
+
+
+def test_the_attic_word_of_a_vault_must_stand_under_its_curve():
+    far = section()
+    far.texts.append(Txt(id="TEXT:FAR", text="ÇATI ARASI", box=(-5050, 1370, -4950, 1390), height=20.0))   # left of the arc
+    assert [w["id"] for w in RC.attic_words(far, RC.curves(far, MPU)[0].pts, 30.0)] == []
+    near = section()
+    near.texts.append(Txt(id="TEXT:NEAR", text="ÇATI ARASI", box=(-50, 1370, 50, 1390), height=20.0))
+    assert [w["id"] for w in RC.attic_words(near, RC.curves(near, MPU)[0].pts, 30.0)] == ["TEXT:NEAR"]

@@ -1126,10 +1126,10 @@ def roof_frame_guard(roof: Optional[dict], levels: list[dict], sheets: dict) -> 
 
 
 def roof_over_attic(sheets: dict) -> bool:
-    """Round S8: the sheets' exterior roof is a roof the section or an elevation draws over an attic (a vault with an
-    attic word under it): it outranks a terrace plan's title (decision (d); pure)."""
+    """Round S8: the sheets' exterior roof is a roof the section or an elevation draws over an attic (a roof of any type with an
+    attic word under its line, review S3): it outranks a terrace plan's title (decision (d); pure)."""
     ex = (sheets.get("exterior") or {}).get("roof")
-    return isinstance(ex, dict) and ex.get("type") == "vault" and bool(ex.get("roof_over_attic"))
+    return isinstance(ex, dict) and bool(ex.get("roof_over_attic"))
 
 
 def _vault_fields(roof: dict, ex: dict, top: Optional[dict], walls: Optional[list], shift: Shift,
@@ -1259,6 +1259,9 @@ def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optio
             "assumed": assumed, "evidence": list((ex or {}).get("evidence") or [])}
     if (ex or {}).get("type") == "vault" and isinstance((ex or {}).get("vault"), dict):
         _vault_fields(roof, ex, top, walls, shift, levels)
+    elif (ex or {}).get("roof_over_attic"):
+        roof["roof_over_attic"], roof["attic_words"] = True, list(ex.get("attic_words") or [])[:6]
+        roof["assumed"].append("the roof is over an attic: " + ", ".join(w["text"] for w in roof["attic_words"][:2]) + " under its line")
     if (ex or {}).get("hip_ends"):
         # 30 Nov 2026 (the round 5c-B review, follow-up c): the ends the roof plan draws hipped, for the build
         roof["hip_ends"] = list(ex["hip_ends"])

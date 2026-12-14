@@ -284,6 +284,8 @@ roof:
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
+  attic_tol_m: 0.30                # review 1 (S3): an attic word counts when it stands under the roof's line and at most this far under its lowest end
+  attic_roof_width_share: 0.5      # review 1 (S3): ... under a roof line that spans at least this share of the section's width (a stair house on a flat roof is a small volume, not a storey)
   vault_base_gap_m: 0.5            # review 1 (S4): a curve is a roof vault only when its base lies at most this far under the top storey's floor (at the top of the building)
   vault_chord_footprint_share: 0.5 # review 1 (S4): ... and its chord is at least this share of the footprint's shorter side
   curve_apex_snap_m: 0.05          # review 1: the profile's top point is the printed apex mark when it lies within this of it

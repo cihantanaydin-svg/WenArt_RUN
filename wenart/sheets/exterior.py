@@ -1775,6 +1775,33 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     return out
 
 
+def attic_over_roof(roof: Optional[dict], section, warnings: list) -> Optional[dict]:
+    """Round S8 (review S3): the attic decision of every roof type (the vault's has its own): an attic word of the section that
+    stands under the section's roof line, over its eaves, says the roof is built over a storey (``roof_over_attic``: a
+    terrace plan of the top storey then only says that its terrace is open). The roof line must span at least
+    ``attic_roof_width_share`` of the section's width: a stair house or a lift housing on a flat roof is a small volume, no
+    storey; such a word is listed (``attic_words_ignored``, a warning), never dropped silently."""
+    from wenart.sheets import roof_curve as RC
+
+    if roof is None or section is None or roof.get("type") in (None, "flat", "vault") or len(section.profile or []) < 3 \
+            or not section.mpu:
+        return roof
+    p = RC.params()
+    words = RC.attic_words(section.region, section.profile, p["attic_tol_m"] / section.mpu)
+    if not words:
+        return roof
+    xs = [q[0] for q in section.profile]
+    span, width = max(xs) - min(xs), section.width
+    if width and span < p["attic_roof_width_share"] * width:
+        roof["attic_words_ignored"] = words[:3]
+        warnings.append(f"roof: the attic word '{words[0]['text']}' stands under a roof line {round(100 * span / width)} % of the "
+                        f"section's width (less than {round(100 * p['attic_roof_width_share'])} %): a housing on the roof, not a storey")
+        return roof
+    roof["attic_words"], roof["roof_over_attic"] = words[:6], True
+    roof.setdefault("assumed", []).append(f"an attic word under the roof line ({words[0]['text']}): the roof is built over the storey")
+    return roof
+
+
 def _footprint_short_m(*outlines) -> Optional[float]:
     """The shorter side of the bounding box of the first outline (building metres) that has one, else None (pure)."""
     for o in outlines:
@@ -1995,6 +2022,7 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     out["roof"] = vault_decision(out["roof"], plan_roof, sections or ([section.region] if section is not None else []),
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
                                  covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline))
+    out["roof"] = attic_over_roof(out["roof"], section, warnings)
     for r in elevations:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):

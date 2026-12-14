@@ -36,22 +36,51 @@ from typing import Optional
 from wenart.sheets import titles as T
 from wenart.sheets import units_check as UC
 
-def attic_words(region) -> list[dict]:
+def line_y_at(line, x: float) -> Optional[float]:
+    """The height of a polyline ``[(x, y)]`` (a roof line, left to right) at ``x``, None outside its x range (pure)."""
+    pts = sorted((float(a), float(b)) for a, b in line)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= x <= x1 and x1 > x0:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return None
+
+
+def under_roof_line(point, line, tol: float = 0.0) -> bool:
+    """True when ``point`` lies under the roof line (a polyline of the drawing's units) and over its lowest end less ``tol``: in
+    the space between the eaves and the roof (pure)."""
+    if len(line) < 2:
+        return False
+    y = line_y_at(line, float(point[0]))
+    if y is None:
+        return False
+    low = min(float(q[1]) for q in (min(line, key=lambda q: q[0]), max(line, key=lambda q: q[0])))
+    return low - tol <= float(point[1]) <= y
+
+
+def attic_words(region, roof_line=None, tol: float = 0.0) -> list[dict]:
     """The words of a region's texts that say a space lies under the roof: a level title or section label of an attic (the shared
-    level table, ``levels.level_of``: ``kind == "attic"``; ``levels.SECTION_TOP_RE``), an attic-space or a vault word
-    (``titles.roof_words``):
-    ``[{"text", "id", "word"}]`` (pure; no word list of its own)."""
+    level table, ``levels.level_of``: ``kind == "attic"``; ``levels.SECTION_TOP_RE``) or an attic-space word
+    (``titles.roof_words``, class ``attic_space``). With ``roof_line`` (the roof's line in the region's units, left to right) a
+    word counts only when it stands in the space under it (``under_roof_line``; the labels of a plan or an elevation drawn
+    beside the section do not): review 1 (S3). ``[{"text", "id", "word"}]`` (pure; no word list of its own)."""
     from wenart.sheets import levels as LV
 
     out = []
     for t in getattr(region, "texts", None) or []:
         lw = LV.level_of(t.text)
         m = LV.SECTION_TOP_RE.search(T.fold(t.text))
-        shape = [w for w in T.roof_words(t.text) if w["class"] in ("vault_shape", "attic_space")]
-        word = lw.word if lw is not None and lw.kind == "attic" else (m.group(0).strip("( ") if m else (shape[0]["word"] if shape else None))
-        if word:
+        space = [w for w in T.roof_words(t.text) if w["class"] == "attic_space"]
+        word = lw.word if lw is not None and lw.kind == "attic" else (m.group(0).strip("( ") if m else (space[0]["word"] if space else None))
+        if word and (roof_line is None or under_roof_line(t.point, roof_line, tol)):
             out.append({"text": t.text, "id": t.id, "word": word})
     return out
+
+
+def shape_words(region) -> list[dict]:
+    """The vault words of a region's texts (``titles.roof_words``, class ``vault_shape``): they name the roof's shape, never a
+    space under it (``[{"text", "id", "word"}]``; pure)."""
+    return [{"text": t.text, "id": t.id, "word": w["word"]} for t in getattr(region, "texts", None) or []
+            for w in T.roof_words(t.text) if w["class"] == "vault_shape"][:4]
 
 
 # A copy of the ``roof:`` block of wenart/defaults.yaml (a test pins it): the code runs where PyYAML is missing.
@@ -74,6 +103,8 @@ BUILTIN = {
     "vault_barrel_rise_share": 0.45,
     "curve_apex_snap_m": 0.05,
     "vault_base_gap_m": 0.5,
+    "attic_tol_m": 0.30,
+    "attic_roof_width_share": 0.5,
     "vault_chord_footprint_share": 0.5,
     "facade_axis_tol_deg": 10.0,
     "vault_north_default_deg": 0.0,
@@ -473,9 +504,12 @@ def vault_roof(sections: list, elevations: list, cut: Optional[dict], datum: Opt
                     f"eaves {eaves_z:+.2f}, apex {apex_z:+.2f}"
                     + (f"; spans {axis} ({axis_source})" if axis else "; span axis not known")
                     + f"; also drawn in {', '.join(s['region_id'] for s in seen[1:] if s['agrees']) or 'no other drawing'}")
-    words = attic_words(reg)
+    words = attic_words(reg, c.pts, p["attic_tol_m"] / mpu)
     if words:
         vault["attic_words"] = words[:6]
+    shape = shape_words(reg)
+    if shape:
+        vault["shape_words"] = shape
     return {"vault": vault, "evidence": roof_ev, "role": lead["role"],
             "eaves_height": {"value": vault["eaves_z"], "method": "vector", "confidence": 0.9,
                              "evidence": ev[:1] + mark_ev[:1], "note": "the vault's ends on the drawing's printed mark"},
