@@ -432,7 +432,7 @@ def storeys_of(building: dict) -> int:
 # no type claim: "the mansard roof does not cover the rear facade" stays).
 ROOF_TYPE_WORDS = {"mansard": "mansard", "gambrel": "gambrel", "gable": "gable", "gabled": "gable",
                    "hip": "hip", "hipped": "hip", "shed": "shed", "mono-pitch": "shed", "lean-to": "shed",
-                   "flat": "flat", "pitched": "pitched"}
+                   "vault": "vault", "barrel": "vault", "flat": "flat", "pitched": "pitched"}
 ROOF_MISMATCH_WORDS = ("not a", "not the", "instead of", "rather than", "but", "requires", "required", "specified",
                        "specifies", "specification", "brief", "described", "should be", "expected", "roof type")
 ROOF_COVERAGE_WORDS = ("cover", "missing", "gap", "hole", "poke", "through", "expose", "transparent", "open",

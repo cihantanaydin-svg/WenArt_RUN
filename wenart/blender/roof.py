@@ -71,7 +71,7 @@ from wenart.blender import geom2d
 
 Plane = tuple[float, float, float]           # z = a x + b y + c
 
-ROOF_TYPES = ("flat", "gable", "hip", "mansard", "gambrel", "shed", "other")
+ROOF_TYPES = ("flat", "gable", "hip", "mansard", "gambrel", "shed", "vault", "other")
 DEFAULTS = {
     "pitch_deg": 30.0,           # no pitch and no ridge height drawn
     "shed_pitch_deg": 10.0,
@@ -1504,6 +1504,112 @@ def elevation_eaves(roof: dict) -> tuple[dict, Optional[dict]]:
     return roof, None
 
 
+def _vault_outline(roof: dict, building: dict, level: Optional[dict], overhang: float, overhang_assumed: bool,
+                   assumed: list, notes: list) -> list:
+    """The vault's outline: the drawn one, else the roof level's walls grown by the overhang (as ``_derive``)."""
+    outline = geom2d.ccw(roof.get("outline") or [])
+    if len(outline) >= 3:
+        return outline
+    lids = {level["id"]} if level else set()
+    lids |= {str(i) for i in roof.get("footprint_levels") or []}     # the storey the vault springs from (to_building)
+    walls = [w for w in building.get("walls") or [] if w.get("level_id") in lids]
+    wall_line, method = geom2d.wall_outline(walls)
+    if len(wall_line) < 3:
+        return []
+    wall_line, closed = geom2d.close_jogs(wall_line, EAVES_JOG_MAX_M, inward_max=max(0.0, overhang - EAVES_MIN_COVER_M))
+    outline = geom2d.ccw(geom2d.offset_polygon(wall_line, -overhang) if overhang > 0 else wall_line)
+    from wenart.blender import party_eaves as PE
+    outline, cut_notes = PE.clip(outline, building, level["id"] if level else None)
+    notes.extend(cut_notes)
+    assumed.append({"field": "outline", "value": [[round(x, 4), round(y, 4)] for x, y in outline],
+                    "reason": f"no roof outline drawn: the walls' outline ({method}) grown by the "
+                              f"{'assumed ' if overhang_assumed else ''}overhang {overhang:.2f} m"})
+    return outline
+
+
+def vault_axis(rect: dict, span_axis: Optional[str]) -> tuple[tuple[float, float], str]:
+    """``(unit vector the vault spans along, how it was chosen)``: the drawn span axis (x or y, snapped to the
+    footprint's rectangle axis nearest to it when the footprint is turned), else the rectangle's shorter side."""
+    u, v = rect["u"], rect["v"]
+    if span_axis in ("x", "y"):
+        want = (1.0, 0.0) if span_axis == "x" else (0.0, 1.0)
+        best = max((u, v), key=lambda d: abs(d[0] * want[0] + d[1] * want[1]))
+        if abs(best[0] * want[0] + best[1] * want[1]) >= 0.9999:
+            return want, f"the drawn span axis {span_axis}"
+        sign = 1.0 if best[0] * want[0] + best[1] * want[1] >= 0 else -1.0
+        return (best[0] * sign, best[1] * sign), (f"the drawn span axis {span_axis}, turned onto the footprint's axis "
+                                                  f"nearest to it")
+    return v, "the shorter side of the footprint (the drawings do not say which way the vault spans)"
+
+
+def vault_planes(profile: Sequence[Sequence[float]], axis: tuple[float, float], centre_s: float) -> list[Plane]:
+    """The planes of a vault's facets: segment ``k`` of the profile ``[(u, z)]`` (``u`` from the chord's centre, which
+    stands at ``centre_s`` along ``axis``) is ``z = z_k + m (s - centre_s - u_k)`` with ``s = x ax + y ay``."""
+    out = []
+    for (u0, z0), (u1, z1) in zip(profile, profile[1:]):
+        if u1 - u0 <= 1e-9:
+            continue
+        m = (z1 - z0) / (u1 - u0)
+        out.append((m * axis[0], m * axis[1], z0 - m * (centre_s + u0)))
+    return out
+
+
+def _derive_vault(roof: dict, building: dict) -> dict:
+    """The derivation of a vault roof (round S8): the drawn profile (``roof["vault"]["profile"]``, ``roof_curve_segments``
+    named segments, building z) spans along the drawn axis over the footprint, its chord's centre on the footprint's
+    centre; every segment is a plane (the roof is the lowest plane everywhere: a convex roof for every wall, ceiling
+    and mesh helper). Same record as ``_derive``."""
+    vault = roof["vault"]
+    assumed: list[dict] = []
+    warnings: list[str] = []
+    notes: list[str] = []
+    prof = [(float(u), float(z)) for u, z in vault.get("profile") or []]
+    level = over_level(roof, building)
+    overhang = _value(roof.get("overhang"))
+    overhang_assumed = overhang is None or _is_assumed(roof.get("overhang"))
+    if overhang is None:
+        overhang = DEFAULTS["overhang"]
+    outline = _vault_outline(roof, building, level, overhang, overhang_assumed, assumed, notes)
+    if len(prof) < 3 or len(outline) < 3:
+        return {"planes": [], "equations": [], "outline": outline, "eaves_z": None, "ridge_z": None, "pitches": [],
+                "assumed": assumed, "warnings": ["a vault roof with no profile or no outline: no roof"], "notes": notes,
+                "_ctx": {"fit": None}}
+    rect = geom2d.oriented_rectangle(outline)
+    axis, how = vault_axis(rect, vault.get("span_axis"))
+    if not vault.get("span_axis"):
+        assumed.append({"field": "vault_span_axis", "value": [round(axis[0], 4), round(axis[1], 4)],
+                        "reason": f"the drawings do not say which way the vault spans: {how}"})
+    elif "turned" in how:
+        notes.append(how)
+    cs = rect["center"][0] * axis[0] + rect["center"][1] * axis[1]
+    eqs = vault_planes(prof, axis, cs)
+    names = [f"vault_segment_{k + 1}" for k in range(len(eqs))]
+    planes = planes_from_equations(eqs, outline, names)
+    s_vals = [x * axis[0] + y * axis[1] for x, y in outline]
+    ext = (min(s_vals) - cs, max(s_vals) - cs)
+    chord = (prof[0][0], prof[-1][0])
+    if ext[0] < chord[0] - 0.05 or ext[1] > chord[1] + 0.05:
+        notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) reaches beyond the "
+                     f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the end segments run on")
+    elif ext[0] > chord[0] + 0.05 or ext[1] < chord[1] - 0.05:
+        notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) is narrower than the "
+                     f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the vault is cut at the outline")
+    top = max((plane_z(eq, x, y) for eq, poly in zip(eqs, _region_polygons(eqs, outline)) for x, y in poly),
+              default=max(z for _u, z in prof))
+    low = min((plane_z(eq, x, y) for eq, poly in zip(eqs, _region_polygons(eqs, outline)) for x, y in poly),
+              default=min(z for _u, z in prof))
+    slope = [slope_aspect(eq)[0] for eq in eqs]
+    assumed.append({"field": "vault_registration", "value": round(cs, 4),
+                    "reason": "the chord's centre stands on the footprint's centre along the span axis (the drawings' "
+                              "registration of the section onto the plan is not used)"})
+    return {"planes": planes, "equations": eqs, "outline": outline, "eaves_z": low, "ridge_z": top,
+            "pitches": [max(slope)] if slope else [], "assumed": assumed, "warnings": warnings, "notes": notes,
+            "vault": {"axis": [round(axis[0], 6), round(axis[1], 6)], "centre_s": round(cs, 4), "axis_how": how,
+                      "chord": [round(chord[0], 3), round(chord[1], 3)], "extent": [round(ext[0], 3), round(ext[1], 3)]},
+            "_ctx": {"fit": None, "rect": rect, "rtype": "vault", "ridge_source": "vault profile", "turned": False,
+                     "layout": False, "pitch": None, "why_fixed": "a vault is the drawn profile"}}
+
+
 def derive(roof: dict, building: dict) -> dict:
     """The derivation behind ``planes_for``: ``{"planes": [...], "equations": [(a, b, c)], "outline",
     "eaves_z", "ridge_z", "pitches", "assumed": [{"field", "value", "reason"}], "warnings", "notes",
@@ -1515,6 +1621,8 @@ def derive(roof: dict, building: dict) -> dict:
     (round 5b5): a registered section that disagrees with the ridge mark is listed beside it as an open point (both
     heights, the candidate the section fits), never a change of the roof. 30 Nov 2026: the elevations' eaves
     (``elevation_eaves``) where the roof has no drawn eaves height; a disagreement with a drawn one is listed."""
+    if roof.get("type") == "vault" and isinstance(roof.get("vault"), dict):
+        return _derive_vault(roof, building)         # round S8: a curved roof is the drawn profile, not a pitch
     roof, eaves_note = elevation_eaves(roof)
     base = _derive(roof, building)
     refused = None
@@ -2862,8 +2970,8 @@ def ridge_lines(model: dict) -> list[tuple[tuple, tuple]]:
     (``surface_pieces`` of the top equations; the outer surface is the lowest plane, so every shared edge is a
     ridge, a hip or a break line) but the break lines (both planes falling the same way, ``break_cos``). [] for a
     flat roof."""
-    if model.get("type") in ("flat", None) or model.get("kind") == "flat_cut" or not model.get("equations"):
-        return []
+    if model.get("type") in ("flat", None, "vault") or model.get("kind") == "flat_cut" or not model.get("equations"):
+        return []                                        # round S8: a vault's facets are one curved sheet, no ridge tiles
     top = list(model["equations"])
     holes = [o["polygon"] for o in model.get("openings") or []]
     parts = model.get("parts")
