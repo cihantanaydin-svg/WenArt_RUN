@@ -659,6 +659,30 @@ def test_no_kerb_note_for_a_window_whose_sill_was_just_put_on_the_ground():
     assert wells == [] and len(warnings) == 2 and all("kerb or regraded ground" in w for w in warnings)
 
 
+def test_the_sill_rule_and_the_light_wells_share_one_test_for_a_storey_under_the_ground_floor(monkeypatch):
+    """P3-4: ``site.under_ground_floor`` is the one test (and ``GROUND_FLOOR_TOL_M`` the one constant): forcing it moves both rules together."""
+    from wenart.blender import site as S
+
+    lv = {"elevation": -0.04}
+    assert S.under_ground_floor({"elevation": -0.06}, 0.0) and not S.under_ground_floor(lv, 0.0)          # 0.05 m of tolerance
+    ground = _ground(0.16)
+    for under in (False, True):
+        calls = []
+        monkeypatch.setattr(S, "under_ground_floor", lambda l, z, under=under: calls.append(1) or under)
+        b = _window_building()
+        raised = S.raise_sills_to_ground(b, b["levels"], ground, _OUTLINE)
+        assert calls                                                                  # the sill rule asked it
+        assert (raised == []) if under else (len(raised) == 2)                         # under the ground floor: no raise; at or above it: the raise
+        calls.clear()
+        c = _window_building()                                                       # the same windows, unraised: the light wells ask it too
+        wells, warnings = S.light_wells(c, c["levels"], ground, _OUTLINE)
+        assert calls
+        if under:
+            assert len(wells) == 2 and not warnings                                  # a basement window at grade keeps its well
+        else:
+            assert wells == [] and len(warnings) == 2                                # above it: the kerb note, no well
+
+
 def test_the_sill_rule_can_be_switched_off():
     from wenart.blender import site as S
 

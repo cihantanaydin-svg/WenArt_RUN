@@ -753,7 +753,7 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
         # a window of the ground floor or above needs the ground ``LIGHT_WELL_MIN_BELOW`` or more over its sill for a
         # light well; less is a kerb or regraded ground at the foot of the glazing (the elevation draws the ground line
         # crossing it). A basement window keeps its paved light well at grade (lesson UL158, user on real04)
-        if below < LIGHT_WELL_MIN_BELOW - 1e-9 and float(lv["elevation"]) >= ground_floor_z - 0.05:
+        if below < LIGHT_WELL_MIN_BELOW - 1e-9 and not under_ground_floor(lv, ground_floor_z):
             warnings.append(f"{o['id']}: the ground outside ({gz:.2f} m) lies only {below:.2f} m over its sill "
                             f"({bottom:.2f} m): a kerb or regraded ground at the foot of the glazing, no light well "
                             f"(under {LIGHT_WELL_MIN_BELOW:g} m)")
@@ -787,6 +787,16 @@ def light_wells(building: dict, levels: Sequence[dict], terrain: dict, outline: 
                       "reason": f"window sill {bottom:.2f} m, ground outside {gz:.2f} m: {what} (no light well drawn)"
                                 + (f"; no sunken court: {refused}" if refused else "") + f"{at_grade}"})
     return merge_courts(wells), warnings
+
+
+GROUND_FLOOR_TOL_M = 0.05       # a storey whose floor lies this far under the ground floor's is "under the ground floor" (``under_ground_floor``)
+
+
+def under_ground_floor(lv: dict, ground_floor_z: float) -> bool:
+    """Whether storey ``lv`` lies under the ground floor (its floor under ``ground_floor_z`` by more than ``GROUND_FLOOR_TOL_M``): the one test of
+    ``raise_sills_to_ground`` (a basement window at grade is left to the light well, lesson UL158) and of ``light_wells`` (the kerb note and no
+    well only above it), which must agree or a window gets neither a raise nor a well."""
+    return float(lv["elevation"]) < float(ground_floor_z) - GROUND_FLOOR_TOL_M
 
 
 def _ground_floor_z(building: dict, levels: Sequence[dict]) -> float:
@@ -833,7 +843,7 @@ def raise_sills_to_ground(building: dict, levels: Sequence[dict], terrain: dict,
         wall = walls.get(o.get("wall_id"))
         if lv is None or wall is None:
             continue
-        if not o.get("shopfront") and float(lv["elevation"]) < ground_floor_z - 0.05:
+        if not o.get("shopfront") and under_ground_floor(lv, ground_floor_z):
             continue
         cx, cy, _ = opening_centre_on_wall(o, wall)
         side = outward_side(wall, (outlines or {}).get(lv["id"]) or outline, (cx, cy))
