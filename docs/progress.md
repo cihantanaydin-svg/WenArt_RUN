@@ -15075,3 +15075,13 @@ The recovered view of real13 sits at the limit of both thresholds (neighbour sha
 **Tests.** `test_looksL6_composition_20261214.py` 21 passed (new: the sorted distances, the fit refusal in `_try` and in the ring, the bisection between a composition-refused and a shaded place with its no-bisection counterpart, one slot per refused place, the unchecked place), `test_looksL6_neighbours_20261214.py` 15 passed (new: the hidden rays of the records), `test_looksL2_sun_views_20261213.py` 49 passed, 1 skipped, `test_looksL3_street_20261213.py` 47 passed.
 
 **Open.** (1) Empty slots are not searched again under L5's turned sun: L5 turns the sun after the planner's first choice, and a slot left empty by the composition rule (real13 ext_1, into the sun at every place) is not re-searched; follow-up after the merge with L5. A ring view recovered at the edge (sunlit 0.58) restricts the turns L5 may take. (2) `cameras_dropped` records of real13 keep the reasons from before any turn.
+
+### Review 3 of looks round L6 (14 Dec 2026): P1, P2, P3
+
+| # | Finding | Fix |
+|---|---|---|
+| P2 | real13 ext_1 (into the sun, lost) quoted two corner-3 places as "of any corner nearest to this one" | a refused place is quoted only by the lost slot whose corner is its nearest of all four corners; the other lost slots keep their own reason (real13 ext_1: "its own view looks 6.54 degrees off the sun's azimuth"); the quoted records carry `position`; test on a stub where corner 1's places are refused and corner 1's slot is kept, and one where corner 4's slot quotes its own |
+| P1 | the `apart` filter of the quoted refusals was untested | test: with a kept view (the frontal) and every place looking along its line, nothing is quoted; fails without the filter |
+| P3 | records that all carry an empty `hidden_rays` fell back to the module list | an empty list means hide from nothing; the module list is the fallback only when no record carries the key; test |
+
+Measured again: real13 393 casts, views ext_2 to ext_6 (unchanged); `test_looksL6_composition` 23 passed, `test_looksL6_neighbours` 15 passed, `test_looksL2_sun_views` 49 passed, 1 skipped.
