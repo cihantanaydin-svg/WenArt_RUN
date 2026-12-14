@@ -12,7 +12,7 @@ reads), each finding ``{"check": "RC17", "rule", "severity", "level_id", "messag
    lost (real20's angled street wall: the hall doors of every upper storey opened into the air).
 2. ``slab_beyond_walls``: the floor slab under a storey (the union of its outline and the storey below's, as the build
    makes it) open to the sky inside that storey's own walls: a notch of at least ``NOTCH_MIN_M2`` within the convex
-   hull of the storey's walls, covered by no outdoor space of the storey. The slab then sticks out past walls that stop
+   hull of the storey's walls, covered by no outdoor space of the storey and by no built roof (a vault or a pitched roof over it, S8). The slab then sticks out past walls that stop
    short, like an empty frame (a storey wall left out or not closed).
 3. ``angled_wall_straight`` (rule R35): drawn wall strokes at an angle off the model's axes (more than
    ``ANGLE_OFF_DEG``), ``ANGLED_MIN_M`` or more of them, that no model wall at their angle follows: the wall was cut
@@ -121,6 +121,20 @@ def _open_air(building: dict, lid: str) -> list:
     return out
 
 
+def _roof_cover(building: dict, lid: str):
+    """The outline of the building's roof when it is a roof over level ``lid`` and not a flat one (S8, 14 Dec 2026:
+    the floor under a vault is covered by the vault, its open terraces are the roof's cut-outs and not in the
+    outline), else None."""
+    from shapely.geometry import Polygon
+
+    roof = building.get("roof") or {}
+    pts = roof.get("outline") or []
+    if not pts or len(pts) < 3 or roof.get("over_level_id") != lid or str(roof.get("type") or "flat") == "flat":
+        return None
+    poly = Polygon([tuple(p[:2]) for p in pts])
+    return poly if poly.is_valid else poly.buffer(0)
+
+
 def doors_into_air(building: dict, shapes: Optional[dict] = None) -> list:
     """Rule 1 (the module docstring)."""
     from shapely.geometry import Point
@@ -189,6 +203,9 @@ def slabs_beyond_walls(building: dict, shapes: Optional[dict] = None) -> list:
         exposed = own.union(under).difference(own)
         if air:
             exposed = exposed.difference(unary_union(air))
+        cover = _roof_cover(building, lv["id"])
+        if cover is not None:
+            exposed = exposed.difference(cover)              # a built roof (vault, pitched) is a cover, not the sky
         notch = exposed.intersection(hull)
         parts = [g for g in getattr(notch, "geoms", [notch]) if g.geom_type == "Polygon" and g.area >= NOTCH_MIN_M2]
         for g in parts:

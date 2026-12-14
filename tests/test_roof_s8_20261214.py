@@ -894,3 +894,18 @@ def test_a_stored_inferred_covering_of_an_older_roof_record_is_still_labelled_in
     b["roof"] = {"type": "hip", "covering": "clay_tiles", "covering_source": "inferred", "covering_colour": None}
     look = X.resolve_looks(b, {})["roof"]
     assert look["source"] == "inferred" and look["material"] == "clay_tiles"
+
+
+# ------------------------------------------------------------------------------------------- M4: RC17 and the roof
+def test_rc17_slab_notch_under_a_built_roof_is_covered_a_flat_roof_does_not_cover():
+    from wenart.reading_check import structure as ST
+    from tests.test_structure_rules_20261120 import _tower
+    b = _tower(notch=True)
+    assert len(ST.slabs_beyond_walls(b)) == 1                                  # the notch is open to the sky
+    cover = [[-1, -1], [7, -1], [7, 7], [-1, 7]]
+    b["roof"] = {"type": "vault", "over_level_id": "L2", "outline": cover}
+    assert ST.slabs_beyond_walls(b) == []                                      # a vault over L2 covers it
+    b["roof"]["over_level_id"] = "L1"
+    assert len(ST.slabs_beyond_walls(b)) == 1                                  # a roof over another storey does not
+    b["roof"] = {"type": "flat", "over_level_id": "L2", "outline": cover}
+    assert len(ST.slabs_beyond_walls(b)) == 1                                  # a flat default lid is not a cover here
