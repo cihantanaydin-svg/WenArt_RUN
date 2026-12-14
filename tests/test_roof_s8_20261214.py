@@ -1301,8 +1301,11 @@ def test_a_flat_default_roof_is_built_with_a_parapet_drawn_stubs_height_or_the_n
     drawn = dict(rec)
     drawn.pop("parapet_height")
     assert R.roof_model(drawn, b)["parapet"] == 0.0 and R.parapet_ring(R.roof_model(drawn, b)) == []
-    stub = next(w for w in b["walls"] if w["level_id"] == rec["over_level_id"])
-    stub.update(parapet=True, height=0.9)
+    top_walls = [w for w in b["walls"] if w["level_id"] == rec["over_level_id"]]
+    top_walls[0].update(parapet=True, height=0.9)                                    # one stub of four walls: no parapet round the roof
+    assert CR.default_roof(b, "flat")["parapet_height"]["value"] == 0.9
+    for w in top_walls:
+        w.update(parapet=True, height=0.9)                                           # every outer wall is a parapet: drawn walls, no ring
     assert "parapet_height" not in CR.default_roof(b, "flat")
     # a view's rim up to a parapet's height gives the height
     c = _plain_house()
@@ -1347,3 +1350,31 @@ def test_the_word_table_has_no_german_word_under_en_no_double_entry_and_the_rc17
     assert [w["class"] for w in T.roof_words("PARAPET +41.70")].count("parapet") == 1
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
     assert block["roof_cover_overhang_fallback_m"] == S.ROOF_OVERHANG_FALLBACK_M == 0.5
+
+
+def test_a_tall_block_whose_unused_views_draw_a_slope_is_pitched_at_their_slope_and_real_stubs_do_not_stop_the_default_parapet(tmp_path):
+    """Pass 2, S4/S5: the decision order puts block_definitions before storey_limit; sloped views make a pitched roof of a tall block;
+    four balcony stubs (a parapet of no share) leave the flat default its parapet."""
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import dwg_blocks as DB
+    from wenart.sheets import roof_hint as RH
+
+    def block(n):
+        b = _plain_house()
+        b["levels"] = [{"id": f"L{k}", "elevation": 3.0 * k, "ceiling_height": 2.7, "order": k} for k in range(n)]
+        b["walls"] = [{"id": f"w{k}{i}", "level_id": f"L{k}", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7, "exterior": True}
+                      for k in range(n) for i, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])]
+        return b
+    tall = block(6)
+    tall["roof_hint"] = dict(RH.build([], []), blocks=DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(slope=400.0)}, ["D BLOK_ZK"])))
+    rec = CR.default_roof(tall)
+    assert rec["type"] == "hip" and rec["decision"]["chosen"] == "block_definitions"
+    assert 30.0 < rec["inference"]["pitch_pct"] < 40.0 and rec["pitches_deg"][0]["method"] == "inferred"
+    flat = block(6)
+    flat["roof_hint"] = dict(RH.build([], []), blocks=DB.roof_read(_view_dxf(tmp_path, {"D BLOK GORUNUSLER": _elevation(rim=90.0)}, ["D BLOK_ZK"], "f.dxf")))
+    assert CR.default_roof(flat)["decision"]["chosen"] == "block_definitions"       # not the storey limit
+    plain = block(6)
+    for w in [w for w in plain["walls"] if w["level_id"] == "L5"][:1]:
+        w.update(parapet=True, height=0.15)                                          # one balcony stub: listed, never decides
+    rec = CR.default_roof(plain)
+    assert rec["decision"]["chosen"] == "storey_limit" and rec["parapet_height"]["value"] == 0.9
