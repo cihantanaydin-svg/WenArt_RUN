@@ -440,6 +440,24 @@ neighbour_houses:
   chimney_cap_m: [0.7, 0.06]
   stair_head_m: [3.0, 3.2, 2.6]
   gable_t_m: 0.25
+  # designer numbers of the builder, named (review 1 of round L6)
+  wall_margin_m: 1.0
+  head_gap_m: 0.1
+  chimney_edge_m: 1.6
+  chimney_foot_m: 0.4
+  stair_head_s_share: 0.2
+  stair_head_t_share: 0.55
+  door_frame_extra_m: 0.01
+  door_leaf_t_m: 0.05
+  mullion_share: 0.4
+  sill_back_m: 0.02
+  sill_lap_m: 0.005
+  ridge_cap_sink_m: 0.02
+  flat_roof_t_m: 0.02
+  type_order:                  # a type that does not fit its plot falls back down this list
+    apartment: [apartment, block_two, detached]
+    block_two: [block_two, detached]
+    detached: [detached]
   types:
     detached: {"label": "detached house", "storeys": [1, 2], "width_m": [8.0, 12.0], "depth_m": [7.0, 10.0], "roofs": ["gable", "gable", "flat"], "pitch_deg": 35.0, "parapet_m": 0.4, "window_m": [1.2, 1.4], "window_pitch_m": 3.2, "sill_m": 0.9, "chimney": true, "stair_head": false}
     block_two: {"label": "two-storey block", "storeys": [2, 2], "width_m": [12.0, 18.0], "depth_m": [9.0, 12.0], "roofs": ["gable", "flat"], "pitch_deg": 22.0, "parapet_m": 0.5, "window_m": [1.2, 1.4], "window_pitch_m": 3.0, "sill_m": 0.9, "chimney": false, "stair_head": false}

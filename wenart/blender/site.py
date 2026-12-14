@@ -4850,12 +4850,17 @@ NEIGHBOUR_HOUSES = {
     "door_gap_m": 0.3, "canopy_m": [1.8, 0.9, 0.08], "canopy_gap_m": 0.25, "step_m": [1.6, 0.9],
     "fascia_h_m": 0.18, "fascia_t_m": 0.03, "ridge_cap_m": [0.3, 0.1], "coping_proud_m": 0.04, "coping_t_m": 0.05,
     "chimney_m": [0.55, 0.55, 0.9], "chimney_cap_m": [0.7, 0.06], "stair_head_m": [3.0, 3.2, 2.6], "gable_t_m": 0.25,
+    # designer numbers of the builder, named (review 1 of round L6)
+    "wall_margin_m": 1.0, "head_gap_m": 0.1, "chimney_edge_m": 1.6, "chimney_foot_m": 0.4, "stair_head_s_share": 0.2,
+    "stair_head_t_share": 0.55, "door_frame_extra_m": 0.01, "door_leaf_t_m": 0.05, "mullion_share": 0.4,
+    "sill_back_m": 0.02, "sill_lap_m": 0.005, "ridge_cap_sink_m": 0.02, "flat_roof_t_m": 0.02,
+    "type_order": {"apartment": ["apartment", "block_two", "detached"], "block_two": ["block_two", "detached"],
+                   "detached": ["detached"]},          # a type that does not fit its plot falls back down this list
 }
 NEIGHBOUR_HOUSES_ENV = "WENART_NEIGHBOUR_HOUSES"
 NEIGHBOUR_HOUSE_PART = "neighbour_house"
 NEIGHBOUR_HOUSES_NAME = "neighbour_houses"
-NEIGHBOUR_TYPE_ORDER = {"apartment": ["apartment", "block_two", "detached"], "block_two": ["block_two", "detached"],
-                        "detached": ["detached"]}     # a type that does not fit its plot falls back down this list
+NEIGHBOUR_TYPE_ORDER = NEIGHBOUR_HOUSES["type_order"]
 
 
 def neighbour_houses_on(on: Optional[bool] = None) -> bool:
@@ -4932,7 +4937,7 @@ def neighbour_house_openings(house: dict, cfg: Optional[dict] = None) -> list[di
     storey, floor0 = float(c["storey_m"]), ground + float(c["plinth_m"])
     out: list = []
     for wall, length in enumerate((w, d, w, d)):
-        count = max(1, int((length - 1.0) // float(tc["window_pitch_m"])))
+        count = max(1, int((length - float(c["wall_margin_m"])) // float(tc["window_pitch_m"])))
         for st in range(int(house["storeys"])):
             floor = floor0 + st * storey
             for j in range(count):
@@ -4940,7 +4945,7 @@ def neighbour_house_openings(house: dict, cfg: Optional[dict] = None) -> list[di
                 if wall == 0 and st == 0 and abs(a - length / 2.0) < dw / 2.0 + ww / 2.0 + float(c["door_gap_m"]):
                     continue
                 z0 = floor + float(tc["sill_m"])
-                if z0 + wh + float(c["lintel_h_m"]) > floor + storey - 0.1:
+                if z0 + wh + float(c["lintel_h_m"]) > floor + storey - float(c["head_gap_m"]):
                     continue
                 out.append({"wall": wall, "storey": st, "kind": "window", "a0": round(a - ww / 2.0, 4),
                             "a1": round(a + ww / 2.0, 4), "z0": round(z0, 4), "z1": round(z0 + wh, 4)})
@@ -5031,7 +5036,7 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
         want = neighbour_type_for(want_storeys, k, own_storeys)
         found, typ = None, want
         whys: dict = {}
-        for typ in NEIGHBOUR_TYPE_ORDER[want]:
+        for typ in c["type_order"][want]:
             whys[typ] = "the plot is too small for a house with its garden"
             tc = c["types"][typ]
             w0 = min(max(float(c["width_share"]) * ln, tc["width_m"][0]), tc["width_m"][1])
@@ -5112,8 +5117,9 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             "trim": dict(c["trim"]), "plinth": {"material": c["plinth"], "colour": None},
             "door": {"material": c["doors"][k % len(c["doors"])], "colour": None},
             "chimney_look": {"material": c["chimney"], "colour": None},
-            "chimney": {"s": round(side * (w / 2.0 - 1.6), 3), "t": round(d / 2.0, 3)} if chimney else None,
-            "stair_head": {"s": round(-side * w * 0.2, 3), "t": round(d * 0.55, 3)} if tc.get("stair_head") else None,
+            "chimney": {"s": round(side * (w / 2.0 - float(c["chimney_edge_m"])), 3), "t": round(d / 2.0, 3)} if chimney else None,
+            "stair_head": {"s": round(-side * w * float(c["stair_head_s_share"]), 3),
+                           "t": round(d * float(c["stair_head_t_share"]), 3)} if tc.get("stair_head") else None,
             "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(c["hidden_rays"]),
             "reason": (f"a neighbouring house on {nb.get('id')}: a {int(storeys)}-storey {tc['label']} ({type_reason}) "
                        f"with a {roof} roof, {w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with "
@@ -5170,7 +5176,7 @@ def neighbour_house_shell(house: dict, cfg: Optional[dict] = None) -> tuple[list
         add(geom2d.prism(rect, base, eave), "facade")
         pw, ph = float(c["parapet_w_m"]), float(tc["parapet_m"])
         add(geom2d.prism([world(-w / 2 + pw, pw), world(w / 2 - pw, pw), world(w / 2 - pw, d - pw),
-                          world(-w / 2 + pw, d - pw)], eave, eave + 0.02), "flat_roof")
+                          world(-w / 2 + pw, d - pw)], eave, eave + float(c["flat_roof_t_m"])), "flat_roof")
         for strip in ([(-w / 2, 0.0), (w / 2, 0.0), (w / 2, pw), (-w / 2, pw)],
                       [(-w / 2, d - pw), (w / 2, d - pw), (w / 2, d), (-w / 2, d)],
                       [(-w / 2, pw), (-w / 2 + pw, pw), (-w / 2 + pw, d - pw), (-w / 2, d - pw)],
@@ -5291,18 +5297,19 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
                 box(a1 - fw, a1, -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
                 if a1 - a0 > float(c["mullion_over_m"]):
                     mid = (a0 + a1) / 2.0
-                    box(mid - fw * 0.4, mid + fw * 0.4, -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
+                    box(mid - fw * float(c["mullion_share"]), mid + fw * float(c["mullion_share"]), -reveal, -reveal + fd, z0 + fw, z1 - fw, "window")
                 quad([W(a0 + fw, z0 + fw, -reveal + fd / 2), W(a1 - fw, z0 + fw, -reveal + fd / 2),
                       W(a1 - fw, z1 - fw, -reveal + fd / 2), W(a0 + fw, z1 - fw, -reveal + fd / 2)], m3, "glass")
                 ears = float(c["sill_ears_m"])
-                box(a0 - ears, a1 + ears, -0.02, float(c["sill_proud_m"]), z0 - float(c["sill_t_m"]), z0 + 0.005, "trim")
+                box(a0 - ears, a1 + ears, -float(c["sill_back_m"]), float(c["sill_proud_m"]), z0 - float(c["sill_t_m"]),
+                    z0 + float(c["sill_lap_m"]), "trim")
             else:                                                                                               # the door
-                dfw = fw + 0.01
+                dfw = fw + float(c["door_frame_extra_m"])
                 box(a0, a0 + dfw, -reveal, -reveal + fd, z0, z1, "window")
                 box(a1 - dfw, a1, -reveal, -reveal + fd, z0, z1, "window")
                 box(a0 + dfw, a1 - dfw, -reveal, -reveal + fd, z1 - dfw, z1, "window")
                 leaf = -reveal + float(c["door_set_m"])
-                box(a0 + dfw, a1 - dfw, leaf, leaf + 0.05, z0, z1 - dfw, "door")
+                box(a0 + dfw, a1 - dfw, leaf, leaf + float(c["door_leaf_t_m"]), z0, z1 - dfw, "door")
                 cw, cdp, ct = (float(v) for v in c["canopy_m"])
                 mid = (a0 + a1) / 2.0
                 zc = z1 + float(c["canopy_gap_m"])
@@ -5342,7 +5349,7 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
         rw, rh = (float(v) for v in c["ridge_cap_m"])
         add(geom2d.prism([world(-w / 2 - e, d / 2 - rw / 2), world(w / 2 + e, d / 2 - rw / 2),
                           world(w / 2 + e, d / 2 + rw / 2), world(-w / 2 - e, d / 2 + rw / 2)],
-                         ridge + tv - 0.02, ridge + tv + rh), "roof")
+                         ridge + tv - float(c["ridge_cap_sink_m"]), ridge + tv + rh), "roof")
         ch = house.get("chimney")
         if ch:
             cs, ct_, chh = (float(v) for v in c["chimney_m"])
@@ -5350,7 +5357,7 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
             stack_top = ridge + tv + chh
             add(geom2d.prism([world(ch["s"] - cs / 2, ch["t"] - ct_ / 2), world(ch["s"] + cs / 2, ch["t"] - ct_ / 2),
                               world(ch["s"] + cs / 2, ch["t"] + ct_ / 2), world(ch["s"] - cs / 2, ch["t"] + ct_ / 2)],
-                             ridge - 0.4, stack_top), "chimney")
+                             ridge - float(c["chimney_foot_m"]), stack_top), "chimney")
             add(geom2d.prism([world(ch["s"] - cap_w / 2, ch["t"] - cap_w / 2), world(ch["s"] + cap_w / 2, ch["t"] - cap_w / 2),
                               world(ch["s"] + cap_w / 2, ch["t"] + cap_w / 2), world(ch["s"] - cap_w / 2, ch["t"] + cap_w / 2)],
                              stack_top, stack_top + cap_t), "trim")

@@ -57,6 +57,8 @@ def test_the_numbers_are_the_defaults_blocks():
     data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
     assert data["neighbour_houses"] == json.loads(json.dumps(S.NEIGHBOUR_HOUSES))
     assert set(S.NEIGHBOUR_HOUSES["types"]) == {"detached", "block_two", "apartment"}
+    assert data["neighbour_houses"]["type_order"] == S.NEIGHBOUR_TYPE_ORDER      # the fall-back order is a named number too
+    assert S.NEIGHBOUR_TYPE_ORDER["apartment"] == ["apartment", "block_two", "detached"]
 
 
 def test_storeys_follow_our_building():
