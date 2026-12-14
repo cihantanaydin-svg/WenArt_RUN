@@ -8793,6 +8793,21 @@
    "request": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "lesson": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "question": null
+  },
+  {
+   "id": "UL854",
+   "date": "2026-12-14",
+   "area": "roof",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roof_s8_20261214.py::test_a_section_with_an_arc_gives_a_vault_with_the_drawn_rise",
+    "test:tests/test_roof_s8_20261214.py::test_a_terrace_title_no_longer_forces_a_flat_roof_when_a_section_shows_a_roof_over_the_attic",
+    "test:tests/test_roof_s8_20261214.py::test_nothing_drawn_gives_the_regions_hipped_roof_labelled_inferred",
+    "test:tests/test_roof_s8_20261214.py::test_a_terrace_top_plan_with_a_parapet_or_the_brief_gives_flat_and_the_brief_pitched_forces_the_convention"
+   ],
+   "request": "A roof is read from the drawings and never made a flat lid by default: the section and the elevations give the roof profile (a straight or a curved line: an arc, a spline or a bulged polyline makes a vault with its chord, rise and eaves and apex heights from the printed level marks, as named segments); the order is the roof plan, the section, the elevations, then the region's convention for a roof nothing draws (a hipped tile roof at 30 % with a 0.5 m overhang for the Turkish convention, labelled inferred with the rule and the reason); a terrace plan of the top storey only says that its terrace is open, the roof is built over the attic; flat only when the top plan is a terrace with a parapet, the brief says flat or a parapet line is drawn; the self-check lists a roof that differs from its drawing by more than roof_profile_tol_m and a roof that is the inferred default.",
+   "lesson": "A roof is read from the drawings and never made a flat lid by default: the section and the elevations give the roof profile (a straight or a curved line: an arc, a spline or a bulged polyline makes a vault with its chord, rise and eaves and apex heights from the printed level marks, as named segments); the order is the roof plan, the section, the elevations, then the region's convention for a roof nothing draws (a hipped tile roof at 30 % with a 0.5 m overhang for the Turkish convention, labelled inferred with the rule and the reason); a terrace plan of the top storey only says that its terrace is open, the roof is built over the attic; flat only when the top plan is a terrace with a parapet, the brief says flat or a parapet line is drawn; the self-check lists a roof that differs from its drawing by more than roof_profile_tol_m and a roof that is the inferred default.",
+   "question": null
   }
  ]
 }

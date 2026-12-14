@@ -14988,6 +14988,76 @@ C1, `open_ring` wrote `adjusted_by_ai` over an earlier record of the wall: the e
 Measured: fresh real17 reading identical to pass 4 (walls 291, rooms 99; `ro_001` parapets w_L4_003/020/025, `w_L4_004` interior and no parapet, `w_L4_001`/`w_L4_025` exterior).
 Lesson (text for lessons add, the coordinator numbers it, review pass 5): "A threshold on a share is the second guard, never the rule: name the situation the share stands for (a room's wall with a terrace on its far side) and test it at a share the threshold would let through; a stage that labels a record adds to an earlier label (previous), never overwrites it."
 
+## Structure round S8 (14 Dec 2026): the roof as the drawings show it; never a flat lid by default
+
+**Cause (real13: "why the roofs are missing why?"; real19).** real13's section A-A and four elevations draw a barrel (segmental)
+vault over the building (level marks +13.30 at the eaves, +15.95 at the apex, "ÇATI ARASI" and "ÇATI EĞİMİ TONOZ" under it). The
+roof reader knew only straight lines (the generic DXF reader flattens an ARC, a SPLINE or a bulged polyline into a stroke with an
+`arc`), the section was no usable section for heights (no slab bands), so no roof was read; the top plan's title "TERAS KATI" then
+made the roof flat (`roof_terrace`: parapets on the attic's walls and a flat roof over the stair house). A project with no section,
+no elevation and no roof plan (real19) got a flat lid from `f1_roof_cover`.
+
+**Rule.** (1) `wenart/sheets/roof_curve.py` reads the roof profile vector first, straight or curved: arcs of one centre are one roof
+(the arc that spans most is the profile, a larger radius gives the shell's thickness), a free curve (spline, ellipse) the same;
+the drawing's y is put on building z by the level marks printed in the same region (a mark frame: every mark votes for
+`value - y x metres_per_unit`, the largest cluster is the frame), the ends and the apex snap to a printed mark. The roof record
+gets `type: vault` (barrel or segmental) with `vault`: chord, rise, eaves and apex z, the span axis (the section's cut line, else
+an elevation's compass side), `roof_curve_segments` (12) named segments as a profile `[[u, z]]`, thickness, `seen_in` (every
+drawing that shows it, agreeing or not), evidence on every value. (2) The decision order, logged in `roof.decision`: (a) roof plan,
+(b) section profile, (c) the elevations' top outline, (d) a terrace plan of the top storey only says that its terrace is open (the
+roof is built over the attic: `roof_terrace()` returns None when `roof_over_attic`, no parapet conversion, `roof_terrace_overridden`
+on the level), (e) nothing drawn gives `roof_default_by_region` (hipped clay tile roof at 30 %, 0.5 m overhang for the Turkish
+convention; the region comes from the room words of `blender.site.LANGUAGE_WORDS`), labelled `inferred` with the rule and the
+reason. Flat only when the top plan is a terrace with a parapet, a parapet line is drawn on it, or the brief says
+`roof_default: flat` (`pitched` forces the convention). A roof plan wins over a curve (listed); a straight section profile that
+stands higher than the curve wins (listed). (3) The builder: `roof.derive` of a vault gives one plane per profile segment (the
+roof is the lowest plane: convex, so walls, ceilings, the exposed-roof rule L4/M3 and the roof surface rule S7 work on it like on a
+gable), the chord's centre on the footprint's centre along the span, the outline the walls grown by the overhang
+(`(chord - walls' outer extent) / 2`, derived; the storey the vault springs from when it is wider and fits the chord:
+`footprint_levels`), no ridge tiles on the facet joints, covering a standing seam metal sheet in the style's roof colour
+(`vault_covering`, inferred when no drawing names one), a fascia in the gutter's look; the attic walls are cut by the roof planes,
+so the end walls close the vault in the facade's look. The hipped default has real planes, a ridge, eaves and tiles. (4) Self-check
+RC6: the section's or an elevation's roof against the built roof (type or apex height off by more than `roof_profile_tol_m`, major),
+a roof plan that wins over a curve (minor), and the inferred default roof (minor).
+
+**Thresholds** (`wenart/defaults.yaml` `roof:`, copied in `roof_curve.BUILTIN` and `complete/roofs.ROOF_BUILTIN`, pinned by a test):
+`roof_curve_segments` 12, `roof_profile_tol_m` 0.30, `curve_radius_min_m` 4.0, `curve_sweep_min_deg` 15, `curve_chord_min_m` 4.0,
+`curve_rise_min_m` 0.30, `curve_family_tol` 0.01, `curve_thickness_max_m` 0.60, `curve_marks_min` 3, `curve_mark_tol_m` 0.05,
+`curve_mark_cluster_m` 0.03, `curve_elevation_chord_tol` 0.08, `curve_free_turn_deg` 35, `curve_free_points_min` 8,
+`vault_overhang_max_m` 1.5, `vault_barrel_rise_share` 0.45, `vault_end_wall_t_m` 0.20, `vault_covering`, `roof_default_by_region`;
+brief key `roof_default: auto`.
+
+**Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/exterior.py` (`vault_decision`, `facade_axis`), `wenart/sheets/to_building.py`
+(`roof_over_attic`, `_vault_fields`), `wenart/blender/roof.py` (`_derive_vault`, `vault_planes`), `wenart/blender/complete/roofs.py`
+(`default_roof`), `wenart/blender/build.py` (`roof_slot_looks`), `wenart/ingest/completion.py` (the ingest's default roof),
+`wenart/reading_check/__init__.py` (`roof_findings`), the schemas (`vault` roof type, `decision`), `wenart/schema/contracts.py`
+(completion kind `roof_default`), `wenart/brief.py`, `wenart/defaults.yaml`.
+
+**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word); the F1 and variants tests that
+asserted a flat lid now assert the hipped default. Lesson UL854.
+
+**Measured.** real13 (fresh reading + bare build on the CPU, pre-flight `fix before a pod run`, as before the round: 0 critical, 22 major,
+2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid with parapets on L4 (`flat`, L4 79 walls); it is now a
+`vault` over L4 and L3 (`type_source: section`, decision `section`, `roof_over_attic: true`): chord 19.40 m, rise 2.65 m
+(radius 19.08 m, sweep 61.1 degrees), eaves +10.80 and apex +13.45 (marks +13.30 and +15.95 on the datum +2.50), thickness 0.20 m,
+span axis x (the section's cut line), seen in the section r1 and the elevation r2 (both agree), 12 segments, overhang fitted to the
+walls' outer faces (0.32 m), covering standing seam metal sheet (inferred); the built roof has 12 planes, z 10.57 to 13.45
+(its underside included), L4 keeps its drawn walls (45, no parapet conversion, no inferred edge parapets: 79 -> 45), the
+exposed-roof rule finds 61.7 m2 of L3's slab under the roof model, not open sky (no flat lid beside the attic). RC17 on the built
+building 17 -> 15 findings (6 major, 9 minor; two "slab open to the sky inside L4's walls" are the terraces under the vault, which the
+check does not know yet). real19 (no section, no elevation, no roof plan): `hip` over L3, `type_source: assumed`, inferred by
+`f1_roof_cover` (region `tr` from "antre, banyo, merdiven, mutfak"; clay tile, 30 % = 16.7 degrees, overhang 0.5 m), 4 planes,
+z 11.64 to 14.28, ridge caps, pre-flight `ready` (0 critical, 2 major) as before; before this round it was a flat lid. The RC6
+finding "the roof is the inferred default" (minor) shows it on the review page. Gates: `score --gate` holds (synthetic 98.5,
+overall 98.7); the fuzz gate holds (mean 93.74); `replay run` real13 and real19 ok; `reading_check regress` gives the same lines as
+`Fable_2nd` for real01 to real07 (real03, real06 and real07 already read REGRESSED against their baseline at the base; only real03's
+roof line changes: flat -> hip default). Tests: the groups of the brief pass (roof, sheets, F1, exterior looks, brief, M11,
+lessons); the failures that remain are the base's (UL330, two `test_sheets_real04`, four `test_blender_variants` example builds:
+the same four fail on a clean checkout of `Fable_2nd`).
+
+**Not verified without a GPU.** The renders of the vault (standing seam material look, the fascia, the end walls and the attic's
+ceiling under the facets) and the hipped default's tile look; the bare Blender build and the top-downs ran on the CPU only.
+
 ## Merge M4 (14 Dec 2026): a void is no floor that covers the storey below; the lessons UL846 to UL852
 
 Review of struct-S2 pass 5, finding S1. Cause: `slabs.storey_cover` took each storey's footprint from `exposed_roof.covered_by`, which unions every room of the level, voids included, so a lower-storey part under an eaves void of the storey above read as covered and got no roof slab (the floor rule skips `slab_no_types` rooms, so nothing filled it). Fix (commit `d5e0f896`): `_level_shape` leaves out the rooms that are open to the floors (`is_open_to_floors`: void, eaves void, light well, air shaft, lift shaft, void labels) from both footprints: the upper one (a void covers nothing; the slab under the storey still covers what it lies under) and the lower one (a light well through both storeys stays open and needs no cover). Tests in `tests/test_mergeM3_20261213.py` (23 now): the review's probe (a 2 x 6 m strip of the lower storey under an upper `void` gets its cover slab, 12.4 m2, built by this rule; typed living or terrace it ends with a slab from the floor rule), a light well, a void and an air shaft over a lower light well or shaft get none, a void inside the slab of the storey above changes nothing. The probe test fails without the fix. Measured on fresh real17 (`wenart.preflight run`, 694 s): ready, 0 critical, 9 major, 0 rooms with no slab; the void `r_L4_oda` is 40.1 m2, 30.4 m2 of it lies over the L3 floor and all 30.4 m2 under `sl_L4`, so nothing is built: `storey_cover.built` is empty, `noted` holds three slivers of 0.02 to 0.03 m2 (thinner than 0.15 m), and no slab completion is made (the three completions are `f1_stair_arrival`, as before). Replay real13 and real19 ok; test_mergeM3, test_roundF1_complete, test_looksL4_finishes, the S2 files, test_m13_contracts: 174 passed.
