@@ -1290,7 +1290,8 @@ def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None, view: O
 
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
          lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
-         lens_min: Optional[float] = None, moves: bool = True, cheap_first: bool = False) -> dict:
+         lens_min: Optional[float] = None, moves: bool = True, cheap_first: bool = False,
+         need_fit: bool = False) -> dict:
     """The first candidate position that is free and sees the building; the plan or the drop record (the
     camera record with ``dropped: true`` and ``dropped_reason``). ``lens_mm`` (Milestone 11): a fixed lens for a
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
@@ -1301,7 +1302,9 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     ``COMPOSITION``): refused with the reason, the next one taken; when all are refused the first places move
     (``_composition_moves``, at most ``move_budget`` moved places, each tested by the one-cast composition check before the
     three-cast view check; ``moves=False``: none, a corner slot searches its own ring in ``plan_exterior``); the plan
-    records ``composition``. ``cheap_first``: every place gets the one-cast composition check before the view check."""
+    records ``composition``. ``cheap_first``: every place gets the one-cast composition check before the view check. ``need_fit``
+    (review 2: the ring's places are search places): a place where the building does not fit the frame is refused, not kept
+    with a warning, as a moved place is."""
     extra = dict({"sides": [], "region_id": None, "variant": None}, **(extra or {}))
     pts = building_points(model)
     reasons = []
@@ -1342,7 +1345,7 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             rec = frame_fixed(pos, aim, pts, lens_mm)
             lens, shift_y, target, warn, fill = rec["lens_mm"], rec["shift_y"], rec["target"], rec["warning"], rec["fill"]
             if not rec["fits"]:
-                if moved:
+                if moved or need_fit:
                     reasons.append(f"{how}: the building does not fit the frame from there")
                     return None
                 warn = "; ".join(w for w in (warn, "the building does not fit the frame") if w)
@@ -1939,7 +1942,7 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                             continue
                     spent += 1
                     plan = _try(model, building, levels, f"ext_{k + 1}", "corner", [(pos, how)], aim, lens_mm=lens,
-                                extra=extra, moves=False, cheap_first=True)
+                                extra=extra, moves=False, cheap_first=True, need_fit=True)
                     if plan.get("dropped"):
                         continue
                     plan = with_sun(plan)

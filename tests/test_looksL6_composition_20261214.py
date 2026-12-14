@@ -346,3 +346,38 @@ def test_an_entrance_place_that_shows_the_door_beats_a_clean_one_that_does_not(m
     plan = E._try_entrance(model, {}, [], "ext_7", cands, (0.0, 0.0, 1.2), "d1")
     assert plan["position"] == [10.0, -10.0, 1.6] and "kept although" not in plan["warning"]
     assert "d1" in plan["warning"]
+
+
+def test_a_search_place_where_the_building_does_not_fit_the_frame_is_refused_not_kept_with_a_warning():
+    """Review 2 of round L6 (N3): the ring called ``_try`` with one place and no ``moved``, so a place where the building
+    does not fit was kept with a warning; the best place of real13's band was such a place."""
+    m = _model()
+    close = [((5.0, -9.0, 1.6), "9 m")]                        # the 10 x 12 m building does not fit at 35 mm from 9 m
+    assert not E.frame_fixed(close[0][0], AIM, E.building_points(m), 35.0)["fits"]
+    kept = E._try(m, BUILDING, [], "ext_1", "corner", close, AIM, lens_mm=35.0, moves=False)
+    assert not kept.get("dropped") and "does not fit the frame" in kept["warning"]
+    refused = E._try(m, BUILDING, [], "ext_1", "corner", close, AIM, lens_mm=35.0, moves=False, need_fit=True)
+    assert refused["dropped"] and "the building does not fit the frame from there" in refused["dropped_reason"]
+    far = [((5.0, -40.0, 1.6), "40 m")]
+    assert not E._try(m, BUILDING, [], "ext_1", "corner", far, AIM, lens_mm=35.0, moves=False, need_fit=True).get("dropped")
+
+
+def test_the_ring_never_takes_a_place_that_does_not_fit_the_frame(monkeypatch):
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    real = E.composition_check
+    corners = [(0, 0), (20, 0), (20, 12), (0, 12)]
+    monkeypatch.setattr(E, "composition_check", lambda model, pos, *a, **k: dict(real(model, pos, *a, **k), ok=False,
+                        why="stub: the near pavement", score=1.0, side=1) if min(math.hypot(pos[0] - x, pos[1] - y)
+                        for x, y in corners) < 30.0 else real(model, pos, *a, **k))
+    monkeypatch.setattr(E, "eye_distances", lambda d0, dc=None: [(22.0, False)])
+    real_fit = E.frame_fixed
+
+    def never_fits(pos, aim, pts, lens):
+        return dict(real_fit(pos, aim, pts, lens), fits=False)
+
+    monkeypatch.setattr(E, "frame_fixed", never_fits)
+    plans, _dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert not [p for p in plans if p.get("ring")]
