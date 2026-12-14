@@ -1904,7 +1904,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         """``{slot: [{candidate, how, why, ...}]}``: the sunlit places of the dropped candidates (of any corner) that the
         composition rule refused and that look along a line no kept view looks along (the ``apart`` rule; review 1 and
         review 2 of round L6, N4): what a slot lost to the neighbours, not to the sun, says about itself. A place is given to
-        one slot only, the lost slot whose corner is nearest to it, so two slots never quote one place."""
+        one slot only, the lost slot whose corner is the nearest of all four corners to it (a place nearest to a kept slot's corner
+        is nobody's), so two slots never quote one place and a slot never quotes another corner's place."""
         out: dict = {k: [] for k in slots}
         if sun_dir is None or not slots:
             return out
@@ -1916,11 +1917,14 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                               "shift_y": r["shift_y"]}, sun)
                 if rec["status"] != "sunlit":
                     continue
-                near = min(slots, key=lambda k: (math.hypot(corners[k][0] - r["position"][0],
-                                                           corners[k][1] - r["position"][1]), k))
+                near = min(range(4), key=lambda k: (math.hypot(corners[k][0] - r["position"][0],
+                                                              corners[k][1] - r["position"][1]), k))
+                if near not in out:        # review 3 (P2): its nearest corner is a kept slot's: the place is not this slot's
+                    continue
                 if len(out[near]) >= int(COMPOSITION["refused_log_max"]):
                     continue
                 out[near].append({"candidate": f"corner {j + 1} {o} {a:g} degrees", "how": r["how"], "why": r["why"],
+                                  "position": list(r["position"]),
                                   "share": r["share"], "nearest_centre_m": r["nearest_centre_m"],
                                   "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
         return out

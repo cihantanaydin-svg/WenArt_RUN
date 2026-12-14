@@ -477,3 +477,46 @@ def test_a_place_refused_by_the_quick_composition_check_is_never_kept_without_th
     dropped = E._try(low, BUILDING, [], "ext_6", "frontal", cands, AIM, lens_mm=26.0, keep_best_share=True, moves=False,
                      cheap_first=True)
     assert dropped["dropped"] and "stub: the building is hidden" in dropped["dropped_reason"]
+
+
+def _refusing_near_corner(monkeypatch, k_refused):
+    """The L2 box with the composition rule refusing every place whose nearest building corner is corner ``k_refused`` + 1.
+    Returns (building, model, plan, L2, corners, nearest)."""
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    cs = geom2d.rectangle_corners(E._rect(m))
+
+    def nearest(pos):
+        return min(range(4), key=lambda k: math.hypot(cs[k][0] - pos[0], cs[k][1] - pos[1]))
+
+    real = E.composition_check
+    refuse = {"ok": False, "why": "stub: a neighbour fills the frame", "problems": ["x"], "share": 0.4, "house_share": 0.4,
+              "fence_share": 0.0, "building_distance_m": 30.0, "nearest_centre_m": 9.0, "fence_lower_share": 0.0,
+              "fence_lower_m": None, "score": 1.5, "side": 1, "near_rays": 40, "near_share": 0.07, "hidden_share": 0.2}
+    monkeypatch.setattr(E, "composition_check",
+                        lambda model, pos, *a, **kw: dict(refuse) if nearest(pos) == k_refused else real(model, pos, *a, **kw))
+    monkeypatch.setattr(E, "_composition_moves", lambda *a, **kw: [])
+    return b, m, plan, L2, cs, nearest
+
+
+def test_a_lost_slot_quotes_only_the_refused_places_whose_nearest_corner_is_its_own(monkeypatch):
+    """Review 3 of round L6 (P2): the places were given to the nearest of the LOST slots, so on real13 ext_1 (corner 1, into the
+    sun) quoted two places of corner 3, a kept slot's corner, as 'of any corner nearest to this one'. A place is quoted only
+    by the slot whose corner is its nearest of all four; the other lost slots keep their own reason."""
+    b, m, plan, L2, cs, nearest = _refusing_near_corner(monkeypatch, 0)           # corner 1's places are refused ...
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    corner_kept = {p["name"] for p in plans if p["view"] == "corner"}
+    lost = [d for d in dropped if d.get("view") == "corner"]
+    assert "ext_1" in corner_kept and {d["name"] for d in lost} == {"ext_3", "ext_4"}    # ... and corner 1's slot is kept
+    for d in lost:                  # corners 3 and 4 are lost to the sun: nothing of corner 1 is theirs to quote
+        assert not d.get("composition_refused"), d["composition_refused"]
+        assert d["dropped_reason"].startswith("no sunlit view for this slot")
+    # a lost slot still quotes the places nearest to its own corner
+    b, m, plan, L2, cs, nearest = _refusing_near_corner(monkeypatch, 3)
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    ext4 = [d for d in dropped if d["name"] == "ext_4"][0]
+    assert ext4["composition_refused"] and all(nearest(r["position"]) == 3 for r in ext4["composition_refused"])
+    assert ext4["dropped_reason"].startswith("no sunlit view clean of the neighbours: ")
+
