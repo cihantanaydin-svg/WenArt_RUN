@@ -942,7 +942,18 @@ def _roof_num(v) -> Optional[float]:
         return None
 
 
-def roof_findings(building: dict, sheets: dict) -> list:
+def built_roof_type(scene: Optional[dict], roof: Optional[dict]) -> tuple[Optional[str], str]:
+    """``(type, where)`` of the roof as built: the scene manifest's roof object (``roof_type``) where a build exists, else the
+    stored roof record's type (``where`` says which; pure; review S5)."""
+    for o in (scene or {}).get("objects") or []:
+        if isinstance(o, dict) and o.get("wenart_id") == "roof" and o.get("roof_type"):
+            return str(o["roof_type"]), "the built scene's roof"
+    if isinstance(roof, dict) and roof.get("type"):
+        return str(roof["type"]), "the stored roof record"
+    return None, "no roof record"
+
+
+def roof_findings(building: dict, sheets: dict, scene: Optional[dict] = None) -> list:
     """14 Dec 2026 (structure round S8, ``wenart.sheets.roof_curve``, ``wenart.blender.complete.roofs``): the roof's own
     checks, as RC6 findings. (a) The section or an elevation draws a roof (``sheets.exterior.roof``, ``type_source`` section
     or elevation) and the built roof differs from it by more than ``roof_profile_tol_m`` in type or apex height (major:
@@ -956,8 +967,15 @@ def roof_findings(building: dict, sheets: dict) -> list:
     roof = building.get("roof") if isinstance(building.get("roof"), dict) else None
     drawn = ((sheets.get("exterior") or {}).get("roof")) if isinstance(sheets, dict) else None
     drawn = drawn if isinstance(drawn, dict) else None
+    built, where = built_roof_type(scene, roof)
+    if drawn is not None and drawn.get("type_source") in ("section", "elevation") and built is None:
+        dv = drawn.get("vault") if isinstance(drawn.get("vault"), dict) else None
+        what = (f"a vault is drawn (the {drawn['type_source']} {dv.get('source_region')}: chord {dv.get('chord_m')} m, rise "
+                f"{dv.get('rise_m')} m)" if dv else f"a {drawn.get('type')} roof is drawn (the {drawn['type_source']})")
+        out.append(_finding("RC6", "major", None, f"roof: {what}, no roof built ({where})", claim="roof_missing",
+                            drawn=drawn.get("type")))
     if drawn is not None and roof is not None and drawn.get("type_source") in ("section", "elevation"):
-        dt, bt = drawn.get("type"), roof.get("type")
+        dt, bt = drawn.get("type"), built or roof.get("type")
         da, ba = _roof_num(drawn.get("ridge_height")), _roof_num(roof.get("ridge_height"))
         if dt and bt and dt != bt:
             out.append(_finding("RC6", "major", roof.get("over_level_id"),
@@ -972,7 +990,7 @@ def roof_findings(building: dict, sheets: dict) -> list:
     for c in (drawn or {}).get("conflicts") or []:
         out.append(_finding("RC6", "minor", (roof or {}).get("over_level_id"), f"roof: {str(c)[:260]}", claim="roof_conflict"))
     inferred = roof is None or (isinstance(roof.get("inference"), dict) and roof["inference"].get("rule") == "f1_roof_cover")
-    if inferred and building.get("levels"):
+    if inferred and building.get("levels") and not (drawn is not None and built is None and drawn.get("type_source") in ("section", "elevation")):
         if roof is None:
             from wenart.blender.complete import roofs as CR
 
@@ -995,7 +1013,9 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                                  f"of the model: {lo.get('reason')}", region=lo.get("region_id")))
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
-    findings += roof_findings(building, sheets)                    # round S8 (14 Dec 2026)
+    scene_path = out_dir / "scene_manifest.json"
+    scene = json.loads(scene_path.read_text(encoding="utf-8")) if scene_path.is_file() else None
+    findings += roof_findings(building, sheets, scene)             # round S8 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
     from wenart import views as _V

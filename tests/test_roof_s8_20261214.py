@@ -721,3 +721,21 @@ def test_the_attic_word_of_a_vault_must_stand_under_its_curve():
     near = section()
     near.texts.append(Txt(id="TEXT:NEAR", text="ÇATI ARASI", box=(-50, 1370, 50, 1390), height=20.0))
     assert [w["id"] for w in RC.attic_words(near, RC.curves(near, MPU)[0].pts, 30.0)] == ["TEXT:NEAR"]
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S5
+def test_a_drawn_vault_with_no_roof_built_is_a_major_with_a_true_text_and_the_built_scene_is_looked_at():
+    from wenart import reading_check as RCK
+
+    drawn = {"exterior": {"roof": {"type": "vault", "type_source": "section", "ridge_height": {"value": 13.45},
+                                   "vault": {"source_region": "r1", "chord_m": 19.4, "rise_m": 2.65}}}}
+    none = _plain_house()                                                                     # a building with no roof record
+    f = RCK.roof_findings(none, drawn)
+    assert [x["claim"] for x in f] == ["roof_missing"] and f[0]["severity"] == "major"
+    assert "a vault is drawn" in f[0]["message"] and "no roof built" in f[0]["message"] and "nothing drawn" not in f[0]["message"]
+    # the stored record says vault, the built scene says flat: the built scene decides
+    stored = {"levels": [{"id": "L1"}], "roof": {"type": "vault", "over_level_id": "L1", "ridge_height": {"value": 13.45}}}
+    assert RCK.roof_findings(stored, drawn) == []
+    scene = {"objects": [{"wenart_id": "roof", "kind": "roof", "roof_type": "flat"}]}
+    g = RCK.roof_findings(stored, drawn, scene)
+    assert [x["claim"] for x in g] == ["roof_profile"] and g[0]["severity"] == "major" and "builds a flat roof" in g[0]["message"]
