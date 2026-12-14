@@ -648,3 +648,39 @@ def test_a_guard_stays_where_the_roof_over_the_space_is_high_above_it():
     assert got == ["w1"]
     flat = _guard_building(dict(_GABLE, type="flat"))                           # a flat roof is the terrace's own floor
     assert [o["wall"] for o in EG.apply(SimpleNamespace(building=flat, warn=lambda m: None))] == ["w1"]
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 4
+def _room_errors(room):
+    import json
+    import jsonschema
+    from wenart import building as B
+    schema = json.loads(B.SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator({"$ref": "#/$defs/room", "$defs": schema["$defs"]})
+    return [f"{'/'.join(str(p) for p in e.path)}: {e.message}" for e in validator.iter_errors(room)]
+
+
+@pytest.mark.parametrize("roof,decision", [(None, "terrace"), (_GABLE, "eaves_void")])
+def test_the_rooms_open_ring_types_validate_against_the_building_schema(roof, decision):
+    from wenart.ingest import open_ring as OR
+    b = _roofed(roof)
+    for r in b["rooms"]:
+        r.update(area_computed=10.0, has_documented_furniture=False, status="unverified")
+    assert [o["decision"] for o in OR.apply(b)] == [decision]
+    band = next(r for r in b["rooms"] if r["id"] == "r_L1_band")
+    assert band["room_type"] == ("void" if decision == "eaves_void" else "terrace")
+    assert _room_errors(band) == []
+
+
+def test_a_void_room_is_never_furnished_and_a_terrace_has_the_outdoor_program():
+    from wenart.furniture import program as P
+    poly = [[0, 0], [6, 0], [6, 3], [0, 3]]
+
+    def program(kind, label):
+        b = {"rooms": [{"id": "r", "level_id": "L1", "label": label, "room_type": kind, "polygon": poly, "area_computed": 18.0,
+                        "has_documented_furniture": False}], "furniture": [], "openings": [], "walls": []}
+        return P.room_program(b, "r")
+    void = program("void", "Boşluk")
+    assert not void["groups"] and "no furniture" in void["reason"]
+    terrace = program("terrace", "Alan")
+    assert terrace["kind"] == "balcony" and terrace["groups"]
