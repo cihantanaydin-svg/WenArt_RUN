@@ -20,6 +20,7 @@ from typing import Optional
 from shapely.geometry import Point, Polygon
 
 from wenart import geometry as G
+from wenart import robust as RB
 
 
 class Drawn:
@@ -48,7 +49,10 @@ class Drawn:
         if self._boxes is None:
             self._boxes = [(min(p[0] for p in st.pts), min(p[1] for p in st.pts), max(p[0] for p in st.pts),
                             max(p[1] for p in st.pts)) for st in self.strokes]
-        corners = [G.apply_affine(self.inv, (x, y)) for x, y in list(poly.exterior.coords)[:-1]]
+        # round D2 (14 Dec 2026, real26): ``poly`` is a room shrunk by its inset, often several parts; every part counts
+        corners = [G.apply_affine(self.inv, (x, y)) for x, y in RB.exterior_coords(poly)]
+        if not corners:
+            return []
         x0, x1 = min(c[0] for c in corners), max(c[0] for c in corners)
         y0, y1 = min(c[1] for c in corners), max(c[1] for c in corners)
         return [st for st, (a, b, c, d) in zip(self.strokes, self._boxes) if a <= x1 and c >= x0 and b <= y1 and d >= y0]
