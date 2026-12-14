@@ -7107,7 +7107,8 @@ AERIAL = {
     "far_camera_factor": 6.0,       # the far ring starts at least this x the farthest exterior camera distance (clear_m) ...
     "far_max_reach_share": 0.9,     # ... and at most this share of the haze reach (beyond it the haze is as thick as it gets)
     "far_min_angle_deg": 1.4,       # a far tree is at least this tall seen from the building's centre (it breaks the horizon line)
-    "far_height_spread": 1.6,       # the far ring's tallest trees are this x its shortest
+    "far_height_spread": 1.6,       # the far ring's tallest trees are this x its shortest (never under the old 12-20 m, never over far_max_tree_m)
+    "far_max_tree_m": 30.0,         # no context tree is taller than this (the tallest size class of the species: CLAUDE.md, tree height follows the size class); where the angle floor would need more, the line comes nearer
     "far_rows": 2,                  # rows of the far ring (a broken line two trees deep, never a single picket row)
     "far_row_m": 45.0,              # distance between its rows
     "far_pitch_m": 24.0,            # distance between two trees of a group
@@ -7331,22 +7332,38 @@ def far_ring_spec(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[d
     kept between the static ring's ``from_m`` and ``far_max_reach_share`` of the haze reach: far enough that the
     haze fades it (aerial perspective), near enough to be seen. Its trees are at least ``far_min_angle_deg`` tall
     seen from the building's centre along a side, even in the outer row and with the jitter (``farthest`` x tan), so
-    even the shortest one rises above the flat ground's horizon line, and at most ``far_height_spread`` x that. Rows, pitch, groups and gaps are the ``AERIAL`` ``far_*`` values."""
+    even the shortest one rises above the flat ground's horizon line, and at most ``far_height_spread`` x that. Review pass
+    1 (item 7): never under the old 12-20 m of the static ring and never over ``far_max_tree_m`` (30 m, the tallest size class
+    of the species): where the angle floor would need taller trees (a large building, a far line) ``from_m`` is pulled in to
+    ``far_max_tree_m / tan(far_min_angle_deg)`` less the rows and the jitter (``pulled_in_from_m`` records where it was).
+    Rows, pitch, groups and gaps are the ``AERIAL`` ``far_*`` values."""
     a = dict(AERIAL, **(aerial or {}))
     base = dict(HORIZON_CONTEXT, **(cfg or {}))
     static = [r for r in base["rings"] if r["name"] == "far"][0]
     top = float(a["far_max_reach_share"]) * HAZE["reach_m"]
     start = min(top, max(float(static.get("from_m") or 0.0), float(a["far_camera_factor"]) * float(clear_m)))
-    farthest = start + (int(a["far_rows"]) - 1) * float(a["far_row_m"]) + float(static.get("jitter_m", 8.0))
-    lo = farthest * math.tan(math.radians(float(a["far_min_angle_deg"])))
-    hi = lo * float(a["far_height_spread"])
+    tan = math.tan(math.radians(float(a["far_min_angle_deg"])))
+    jitter = float(static.get("jitter_m", 8.0))
+    spread_m = (int(a["far_rows"]) - 1) * float(a["far_row_m"]) + jitter
+    cap = float(a["far_max_tree_m"])
+    old_lo, old_hi = (float(v) for v in static["height_m"])
+    pulled = None
+    if (start + spread_m) * tan > cap:
+        # the angle floor needs a tree taller than any context species grows: the line comes nearer instead
+        pulled = start
+        start = max(0.0, cap / tan - spread_m)
+    lo = min(cap, max(old_lo, (start + spread_m) * tan))      # never under the old heights, never over the cap
+    hi = max(lo, min(cap, max(old_hi, lo * float(a["far_height_spread"]))))
     return {"name": "far", "from_m": round(start, 3), "rows": int(a["far_rows"]), "row_m": float(a["far_row_m"]),
             "pitch_m": float(a["far_pitch_m"]), "cluster": tuple(a["far_cluster"]), "gap": tuple(a["far_gap"]),
-            "height_m": (round(lo, 3), round(hi, 3)), "jitter_m": float(static.get("jitter_m", 8.0)),
-            "angle_deg": float(a["far_min_angle_deg"]),
+            "height_m": (round(lo, 3), round(hi, 3)), "jitter_m": jitter,
+            "angle_deg": float(a["far_min_angle_deg"]), "pulled_in_from_m": pulled,
             "reason": (f"far tree line {start:.0f} m out ({float(a['far_camera_factor']):.0f} x the cameras' {clear_m:.0f} m, "
-                       f"inside {a['far_max_reach_share']:.0%} of the haze reach), trees {lo:.0f}-{hi:.0f} m "
-                       f"(at least {a['far_min_angle_deg']} deg tall from the centre: they break the horizon line)")}
+                       f"inside {a['far_max_reach_share']:.0%} of the haze reach"
+                       + (f"; pulled in from {pulled:.0f} m: the angle floor would need trees over {cap:g} m" if pulled else "")
+                       + f"), trees {lo:.0f}-{hi:.0f} m (never under the old {old_lo:g}-{old_hi:g} m, never over {cap:g} m; at "
+                       f"least {a['far_min_angle_deg']} deg tall from the centre where the cap allows: they break the horizon "
+                       f"line)")}
 
 
 def horizon_reach_m(clear_m: float, cfg: Optional[dict] = None, aerial: Optional[dict] = None) -> float:

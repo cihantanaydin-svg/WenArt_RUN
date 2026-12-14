@@ -311,8 +311,34 @@ def test_the_far_ring_is_sized_from_the_camera_distance_and_breaks_the_horizon()
     for ring in (near, far):
         lo, hi = ring["height_m"]
         assert math.degrees(math.atan2(lo, ring["from_m"])) >= S.AERIAL["far_min_angle_deg"] - 0.01
-        assert hi == pytest.approx(lo * S.AERIAL["far_height_spread"], rel=0.01)
-    assert S.far_ring_spec(5000.0)["from_m"] == S.AERIAL["far_max_reach_share"] * S.HAZE["reach_m"]   # capped
+        assert hi == pytest.approx(max(lo * S.AERIAL["far_height_spread"], 20.0), rel=0.01)
+    assert S.far_ring_spec(5000.0)["from_m"] <= S.AERIAL["far_max_reach_share"] * S.HAZE["reach_m"]       # capped
+
+
+def test_the_far_trees_never_fall_under_the_old_heights_and_never_pass_the_cap():
+    """Review pass 1, item 7: the first L5 sizing gave 9.8-17.6 m trees for a small house (weaker than the old 12-20 m) and
+    37-44 m ones for a large one (no context species grows that tall). Pin both ends: clear 50 and clear 200."""
+    old_lo, old_hi = [r for r in S.HORIZON_CONTEXT["rings"] if r["name"] == "far"][0]["height_m"]
+    cap = S.AERIAL["far_max_tree_m"]
+    assert cap == 30.0
+    small, large = S.far_ring_spec(50.0), S.far_ring_spec(200.0)
+    assert small["height_m"][0] >= old_lo and small["height_m"][1] >= old_hi and small["pulled_in_from_m"] is None
+    assert large["height_m"][1] <= cap and large["height_m"][0] <= cap
+    for clear in (20.0, 50.0, 66.0, 100.0, 150.0, 200.0, 240.0, 400.0, 2000.0):
+        ring = S.far_ring_spec(clear)
+        lo, hi = ring["height_m"]
+        assert old_lo <= lo <= hi <= cap, clear
+        farthest = ring["from_m"] + (ring["rows"] - 1) * ring["row_m"] + ring["jitter_m"]
+        assert math.degrees(math.atan2(lo, farthest)) >= S.AERIAL["far_min_angle_deg"] - 0.05, clear     # still breaks the horizon
+    # the cap pulls the line in where the angle floor would need taller trees
+    tall = S.far_ring_spec(5000.0, aerial={"far_max_tree_m": 20.0})
+    assert tall["pulled_in_from_m"] and tall["from_m"] < tall["pulled_in_from_m"] and tall["height_m"][1] <= 20.0
+    assert "pulled in" in tall["reason"]
+    outline = [(0.0, 0.0), (20.0, 0.0), (20.0, 12.0), (0.0, 12.0)]
+    near = [(-30.0, -30.0), (50.0, -30.0), (50.0, 42.0), (-30.0, 42.0)]
+    terrain = {"kind": "flat", "z": {"+x": 0.0, "-x": 0.0, "+y": 0.0, "-y": 0.0}, "marks": [], "warnings": [], "assumed": []}
+    ctx = S.horizon_context(outline, near, terrain, "temperate", 9.0)
+    assert all(old_lo <= t["height"] <= cap for t in ctx["trees"] if t["ring"] == "far")
 
 
 def test_the_ground_reaches_beyond_the_far_ring_and_the_ring_stands_on_it():

@@ -699,7 +699,8 @@ aerial:
   far_camera_factor: 6.0          # the far ring starts at least this x the farthest exterior camera distance (clear_m) ...
   far_max_reach_share: 0.9        # ... and at most this share of the haze reach
   far_min_angle_deg: 1.4          # a far tree is at least this tall seen from the building's centre: it breaks the horizon line
-  far_height_spread: 1.6          # the far ring's tallest trees are this x its shortest
+  far_height_spread: 1.6          # the far ring's tallest trees are this x its shortest (never under the old 12-20 m, never over far_max_tree_m)
+  far_max_tree_m: 30.0            # no context tree is taller than this; where the angle floor would need more, the line comes nearer
   far_rows: 2                     # rows of the far ring
   far_row_m: 45.0                 # distance between its rows
   far_pitch_m: 24.0               # distance between two trees of a group
