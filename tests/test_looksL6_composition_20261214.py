@@ -58,7 +58,7 @@ def test_the_thresholds_are_the_defaults_block_and_named():
     assert c["neighbour_frame_share_max"] == 0.15 and c["foreground_depth_ratio_min"] == 0.6
     assert c["foreground_min_share"] == 0.03 and c["foreground_hide_max"] == 0.05
     assert c["move_budget"] == 16 and c["frontal_move_deg_max"] == 10.0 and c["move_keep_m"] == 4.0
-    assert c["ring_budget"] == 36 and c["ring_far_m"] == 12.0 and 0.0 in c["ring_angles_deg"]
+    assert c["ring_budget"] == 24 and c["ring_refine_steps"] == 2 and c["ring_far_m"] == 12.0 and 0.0 in c["ring_angles_deg"]
     assert c["fence_lower_band_clear_m"] == 10.0 and c["move_along_m"][0] == 3.0
     assert E.LABELS["neighbour_fence"] == 8 and "neighbour_fence" in E.SHADOW_SKIP      # a fence casts no shadow, as before
 
@@ -390,3 +390,58 @@ def test_the_ring_distances_are_the_sorted_nearest_middle_farthest_and_the_far_p
     assert E.ring_distances(unsorted) == [29.0, 34.5, 42.5, 54.5]
     assert E.ring_distances([20.0]) == [20.0, 32.0]
     assert E.ring_distances(unsorted, {"ring_far_m": 6.0}) == [29.0, 34.5, 42.5, 48.5]
+
+
+def _band_world(monkeypatch, lo=246.0, hi=249.0):
+    """The box of the L2 tests with a stub world round corner 1 (0, 0): every place outside its south-west quarter is refused by
+    the composition rule; inside it the rule refuses the places under ``lo`` degrees (as seen from the corner), the places over
+    ``hi`` are clean but shaded, the band between them is clean and sunlit. Returns (building, model, plan)."""
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    real_comp, real_sun = E.composition_check, E.sun_view_record
+
+    def theta(pos):
+        return math.degrees(math.atan2(pos[1], pos[0])) % 360.0
+
+    def comp(model, pos, *a, **k):
+        r = real_comp(model, pos, *a, **k)
+        sw = pos[0] < 0.0 and pos[1] < 0.0
+        if not sw or theta(pos) < lo:
+            r = dict(r, ok=False, why="stub: a neighbour fills the frame", score=1.0, side=1)
+        return r
+
+    def sun(model, plan_, sun_):
+        r = real_sun(model, plan_, sun_)
+        if theta(plan_["position"]) > hi:
+            r = dict(r, status="shaded", sunlit_share=0.3)
+        else:
+            r = dict(r, status="sunlit", sunlit_share=0.7)
+        return r
+
+    monkeypatch.setattr(E, "composition_check", comp)
+    monkeypatch.setattr(E, "sun_view_record", sun)
+    monkeypatch.setattr(E, "eye_distances", lambda d0, dc=None: [(22.0, False)])
+    return b, m, plan, L2
+
+
+def test_a_place_between_a_refused_and_a_shaded_neighbour_is_found_by_bisection(monkeypatch):
+    """Review 2 of round L6 (N1): real13's only clean sunlit band at corner 2 is 3 degrees wide, between a place refused by the
+    composition rule (neighbour_3 fills the frame) and a place that is shaded; the 10-degree steps landed on both sides."""
+    b, m, plan, L2 = _band_world(monkeypatch)
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    ring = [p for p in plans if p.get("ring") and p["name"] == "ext_1"]
+    assert ring, [d["dropped_reason"][:80] for d in dropped]
+    p = ring[0]
+    assert p["ring"]["offset_deg"] == pytest.approx(7.5) and p["ring"]["places_tried"] <= E.COMPOSITION["ring_budget"]
+    assert 246.0 <= math.degrees(math.atan2(p["position"][1], p["position"][0])) % 360.0 <= 249.0
+    # without the bisection (no steps) the coarse angles step over the band and the slot stays dropped
+    monkeypatch.setitem(E.COMPOSITION, "ring_refine_steps", 0)
+    plans0, dropped0 = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert not [q for q in plans0 if q.get("ring")] and any(d["name"] == "ext_1" for d in dropped0)
+    # a refused place beside another refused place is no pair: nothing is bisected, nothing is spent on it
+    monkeypatch.setitem(E.COMPOSITION, "ring_refine_steps", 2)
+    b2, m2, plan2, _l2 = _band_world(monkeypatch, lo=300.0, hi=400.0)           # the whole quarter is refused
+    plans2, _d2 = E.plan_exterior(m2, b2, b2["levels"], plan2["plot"], variant="base", sun=L2._sun(225.0), log={})
+    assert not [q for q in plans2 if q.get("ring")]

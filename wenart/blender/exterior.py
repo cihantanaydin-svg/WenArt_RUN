@@ -1177,8 +1177,8 @@ COMPOSITION = {
     "foreground_min_share": 0.03, "foreground_hide_max": 0.05, "refused_log_max": 12, "refused_probe_max": 3,
     "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
     "move_keep_m": 4.0, "move_budget": 16, "frontal_move_deg_max": 10.0,
-    "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0],
-    "ring_far_m": 12.0, "ring_budget": 36,
+    "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0],
+    "ring_far_m": 12.0, "ring_budget": 24, "ring_refine_steps": 2,
 }
 
 
@@ -1911,60 +1911,93 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         return out
 
     def ring_plan(k, taken):
-        """``(plan, key)`` of slot ``k`` from its own ring, or None (looks round L6, review 1): the slot's own corner, the
-        default facade then its other one, at the view's nearest, middle and farthest distance and ``ring_far_m`` beyond (the far
-        pavement of a street), turned round the corner by ``ring_angles_deg`` (the nearest to the view's line first), the one-cast composition
-        check before the view check, at most ``ring_budget`` places; the first place that passes both, is sunlit and looks
-        along a line no kept view looks along is the slot's view. Only for a slot whose candidates the composition rule
-        refused (the places it refused say why in the plan's warning)."""
+        """``(plan, key)`` of slot ``k`` from its own ring, or None (looks round L6, reviews 1 and 2): the slot's own corner,
+        the default facade then its other one, at ``ring_distances`` of the view, turned round the corner by
+        ``ring_angles_deg`` (the nearest to the view's line first). A place needs the one-cast composition check, the view
+        check, the frame (``need_fit``) and the sun; the first that passes all, looks along a line no kept view looks along
+        and is sunlit is the slot's view. Then a bisection (``ring_refine_steps``): at one distance, two neighbouring angles
+        of which one was refused by the composition rule and the other was shaded fail for opposite reasons (the neighbours
+        stand on one side of the view, the shade grows towards the facade that turns from the sun): the midpoint is tried,
+        and the half whose end failed the other way is kept, up to the named number of steps. At most ``ring_budget``
+        places in all. Only for a slot whose candidates the composition rule refused (the places it refused say why in the
+        plan's warning)."""
         c = COMPOSITION
         own = [p for (j, _o, _a), p in cache.items() if j == k and p.get("composition_refused")]
         if not own:
             return None
         why_first = own[0]["composition_refused"][0]["why"]
-        spent = 0
+        spent = [0]
         for lens in lens_order:
             for ori in ("A", "B"):
                 if sun_dir is not None and facing_sun(k, ori) <= 0.0:
                     continue                              # its facade turns away from the sun: no place can be sunlit
                 cands, aim, extra, d, dists, facing = corner_setup(k, ori, a0, lens)
                 corner = corners[k]
-                places = []
                 ring_d = ring_distances(dists)
-                for off in c["ring_angles_deg"]:
+
+                def evaluate(off, dist, lens=lens, ori=ori, aim=aim, extra=extra, d=d, facing=facing):
+                    """``(plan | None, kind)``; kind: ok, into_sun, budget, composition (refused by the rule), shaded, apart,
+                    other (not free, no view, does not fit)."""
                     ca, sa = math.cos(math.radians(off)), math.sin(math.radians(off))
                     dd = (d[0] * ca - d[1] * sa, d[0] * sa + d[1] * ca)
-                    for dist in ring_d:
-                        if abs(off) < 1e-9 and any(abs(dist - x) < 1e-9 for x in dists):
-                            continue                      # the candidates themselves were refused already
-                        q = (corner[0] + dd[0] * dist, corner[1] + dd[1] * dist)
-                        places.append(((abs(off), dist), (q[0], q[1], _eye(model, q[0], q[1])),
-                                       f"{dist:.1f} m from the building corner, {off:+g} degrees round the corner from the "
-                                       f"{a0:g} degrees off the {facing} facade view (the slot's own ring)", off, dist))
-                places.sort(key=lambda t: t[0])
-                for _key, pos, how, off, dist in places:
-                    if spent >= int(c["ring_budget"]):
-                        return None
+                    q = (corner[0] + dd[0] * dist, corner[1] + dd[1] * dist)
+                    pos = (q[0], q[1], _eye(model, q[0], q[1]))
+                    how = (f"{dist:.1f} m from the building corner, {off:+g} degrees round the corner from the "
+                           f"{a0:g} degrees off the {facing} facade view (the slot's own ring)")
                     if sun_dir is not None:               # no cast for a place that looks into the sun
                         off_sun = sun_offset_deg(pos, aim, sun_dir)
                         if off_sun is not None and off_sun <= SUN_MIN_OFFSET_DEG + 1e-9:
-                            continue
-                    spent += 1
+                            return None, "into_sun"
+                    if spent[0] >= int(c["ring_budget"]):
+                        return None, "budget"
+                    spent[0] += 1
                     plan = _try(model, building, levels, f"ext_{k + 1}", "corner", [(pos, how)], aim, lens_mm=lens,
                                 extra=extra, moves=False, cheap_first=True, need_fit=True)
                     if plan.get("dropped"):
-                        continue
+                        return None, ("composition" if plan.get("composition_refused") else "other")
                     plan = with_sun(plan)
                     if sun_dir is not None and plan["sun"]["status"] != "sunlit":
-                        continue
+                        return None, "shaded"
                     if sun_dir is not None and not apart(plan, taken):
-                        continue
+                        return None, "apart"
                     plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"moved: the place first chosen was refused "
                                                             f"by the composition rule ({why_first})") if w)
                     plan["composition"] = dict(plan.get("composition") or {}, moved=how)
-                    plan["ring"] = {"offset_deg": off, "distance_m": round(float(dist), 2), "places_tried": spent}
+                    plan["ring"] = {"offset_deg": round(float(off), 3), "distance_m": round(float(dist), 2),
+                                    "places_tried": spent[0]}
                     plan["lens_rule"] = f"{lens:g} mm: the slot's own ring (the places of the view's line were refused)"
-                    return plan, (k, ori, a0, "ring")
+                    return plan, "ok"
+
+                kinds: dict = {}
+                order = sorted(((abs(o), dist, o) for o in c["ring_angles_deg"] for dist in ring_d
+                                if not (abs(o) < 1e-9 and any(abs(dist - x) < 1e-9 for x in dists))))
+                for _a, dist, off in order:       # the view's own line at its own distances was refused already
+                    plan, kind = evaluate(float(off), dist)
+                    if kind == "ok":
+                        return plan, (k, ori, a0, "ring")
+                    if kind == "budget":
+                        return None
+                    kinds[(float(off), dist)] = kind
+                offs = sorted(float(o) for o in c["ring_angles_deg"])
+                for dist in ring_d:
+                    for lo, hi in zip(offs, offs[1:]):
+                        pair = (kinds.get((lo, dist)), kinds.get((hi, dist)))
+                        if set(pair) != {"composition", "shaded"}:
+                            continue
+                        a, b = (lo, hi) if pair[0] == "composition" else (hi, lo)       # a: refused by the rule, b: shaded
+                        for _step in range(int(c["ring_refine_steps"])):
+                            mid = (a + b) / 2.0
+                            plan, kind = evaluate(mid, dist)
+                            if kind == "ok":
+                                return plan, (k, ori, a0, "ring")
+                            if kind == "budget":
+                                return None
+                            if kind == "composition":
+                                a = mid
+                            elif kind == "shaded":
+                                b = mid
+                            else:
+                                break
         return None
 
     chosen: dict = {}
