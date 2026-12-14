@@ -417,6 +417,7 @@ def roof_read(path) -> Optional[dict]:
     if not names and not others:
         return None
     blocks, words, pitch, geo, skipped = [], {}, None, [], []
+    word_blocks: set = set()
     languages = T.drawing_languages([t for name in names for t in _texts(doc.blocks[name])], int(prm["roof_words_language_min"]))
     for name in names:
         blk = doc.blocks[name]
@@ -424,6 +425,7 @@ def roof_read(path) -> Optional[dict]:
         for text in _texts(blk):
             for w in T.roof_words(text, languages):
                 if w["class"] in ("ridge_mark", "roof_slope", "roof_housing", "parapet"):
+                    word_blocks.add(name)
                     words.setdefault(w["class"], [])
                     if " ".join(text.split())[:60] not in words[w["class"]]:
                         words[w["class"]].append(" ".join(text.split())[:60])
@@ -458,13 +460,18 @@ def roof_read(path) -> Optional[dict]:
     tall = [g for g in geo if g["kind"] == "flat" and g["housing"] and g["rim_units"]]
     housing = {"rim_m": tall[0]["rim_m"], "rim_units": tall[0]["rim_units"], "block": tall[0]["block"]} if tall and parapet is None else None
     ev = [{"rule": "dwg_unused_block_roof", "block": b} for b in blocks[:4]]
-    note = (f"{len(blocks)} section and elevation block definition(s) of '{owner or 'the drawing'}' that no layout inserts "
-            f"({', '.join(blocks[:3])}{' ...' if len(blocks) > 3 else ''}) "
+    views = [g["block"] for g in geo if g["kind"] is not None or g["block"] in word_blocks]
+    views += [n for n in blocks if n in word_blocks and n not in views]
+    no_view = [(g["block"], g["reason"]) for g in geo if g["block"] not in views]
+    by_block = "; ".join(f"{g['block']}: {g['reason']}" for g in geo if g["block"] in views and g["reason"])[:300]
+    note = (f"{len(views)} building view(s) (section or elevation block definitions) of '{owner or 'the drawing'}' that no layout inserts "
+            f"({', '.join(views[:3])}{' ...' if len(views) > 3 else ''}) "
             + ("draw " + ", ".join(f"{k} ({'; '.join(v[:2])})" for k, v in words.items()) if words else "name no roof word")
-            + ("; their roof line: " + "; ".join(sorted({g['reason'] for g in geo if g["reason"]}))[:240] if geo else "")
+            + (f"; their roof line: {by_block}" if by_block else "")
+            + (f"; not a view of a building: {'; '.join(f'{n}: {r}' for n, r in no_view[:3])}" if no_view else "")
             + (f"; views of other buildings left aside: {', '.join(f'{k} ({v})' for k, v in others.items())}" if others else "")
             + (f"; not read (too many strokes): {', '.join(skipped[:3])}" if skipped else ""))
     return {"blocks": blocks[:12], "owner": owner, "other_owners": others, "kind": kind, "words": {k: v[:4] for k, v in words.items()},
-            "pitch_pct": pitch, "parapet": parapet, "housing": housing,
+            "pitch_pct": pitch, "parapet": parapet, "housing": housing, "views": views,
             "geometry": [{k: v for k, v in g.items() if k != "strokes"} for g in geo][:6],
             "confidence": prm["roof_block_confidence"], "evidence": ev, "note": note}

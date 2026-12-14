@@ -1674,3 +1674,15 @@ def test_a_replay_process_may_carry_the_loaders_legacy_mark_through_a_save_and_n
     assert not any("legacy" in x for x in K.check_roof_decision(rec, live=True))
     monkeypatch.setenv(K.REPLAY_READING_ENV, "0")
     assert any("legacy" in x for x in K.check_roof_decision(rec, live=True))
+
+
+def test_the_note_of_the_unused_views_names_each_block_with_its_clause_and_counts_only_the_views(tmp_path):
+    """Pass 4, m8: the tag block was counted among 'the 3 views' and the clauses named no block."""
+    from wenart.sheets import dwg_blocks as DB
+
+    blocks = {"D BLOK KESITLER": _elevation(rim=220.0), "D BLOK GORUNUSLER": _elevation(rim=220.0),
+              "D BLOK_KESIT CIZGISI_BK": {"lines": [(0, 0, 100, 0), (0, 25, 100, 25)]}}
+    got = DB.roof_read(_view_dxf(tmp_path, blocks, ["D BLOK_ZK"]))
+    assert got["views"] == ["D BLOK KESITLER", "D BLOK GORUNUSLER"] and len(got["blocks"]) == 3
+    assert got["note"].startswith("2 building view(s)") and "D BLOK KESITLER: a top line" in got["note"]
+    assert "not a view of a building: D BLOK_KESIT CIZGISI_BK: 2 storey line(s)" in got["note"]
