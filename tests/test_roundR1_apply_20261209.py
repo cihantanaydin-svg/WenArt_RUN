@@ -58,8 +58,8 @@ def applied(packet, tmp_path_factory):
         _prop("open_bad", "opening_type", ["d_L0_004"], {"type": "window"}, "a window"),
         _prop("open_same", "opening_type", ["d_L0_004"], {"type": "door"}, "a door"),
         _prop("comp_slab", "completion", ["L3"], {"completion": "slab"}, "floor under the top storey"),
-        _prop("comp_roof", "completion", ["L3"], {"completion": "roof_flat"}, "the top storey has no roof"),
-        _prop("comp_bad", "completion", ["L1"], {"completion": "roof_flat"}, "a roof"),
+        _prop("comp_roof", "completion", ["L3"], {"completion": "roof_outline"}, "the top storey has no roof"),
+        _prop("comp_bad", "completion", ["L1"], {"completion": "roof_outline"}, "a roof"),
         _prop("class_same", "region_class", ["r2"], {"class": "floor_plan"}, "the title names a plan"),
         _prop("class_bad", "region_class", ["r3"], {"class": "section"}, "looks like a section"),
     ]

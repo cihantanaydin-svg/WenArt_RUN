@@ -354,8 +354,8 @@ def test_verify_measures_a_right_and_a_wrong_proposal_of_every_kind(packet, pack
         _prop("sr_ok", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L1", "direction": "right"}),
         _prop("sr_bad", "stair_route", ["f_L0_001"], {"from": "L0", "to": "L0b", "direction": "right"}),
         # completion: a roof on the top storey only
-        _prop("cp_ok", "completion", ["L3"], {"completion": "roof_flat"}),
-        _prop("cp_bad", "completion", ["L1"], {"completion": "roof_flat"}),
+        _prop("cp_ok", "completion", ["L3"], {"completion": "roof_outline"}),
+        _prop("cp_bad", "completion", ["L1"], {"completion": "roof_outline"}),
         # question_answer
         _prop("qa_ok", "question_answer", ["r4"], {"question": "q013", "as": "region_class", "answer": {"class": "floor_plan"}}),
         _prop("qa_bad", "question_answer", ["r4"], {"question": "q999", "as": "keep"}),
@@ -407,7 +407,7 @@ def test_verify_writes_verdicts_feedback_and_a_valid_orchestrator_log(packet, tm
     from wenart.agent import log as AL
 
     props = [_prop("a", "region_class", ["r2"], {"class": "floor_plan"}), _prop("b", "region_class", ["r3"], {"class": "section"}),
-             _prop("c", "completion", ["L3"], {"completion": "roof_flat"})]
+             _prop("c", "completion", ["L3"], {"completion": "roof_outline"})]
     res, v, out = _verify(packet, PROJECT, props, tmp_path)
     data = json.loads((out / "verdicts.json").read_text(encoding="utf-8"))
     assert data["counts"] == {"accepted_from_documents": 1, "accepted_inferred": 1, "rejected": 1} and data["version"] == 1
