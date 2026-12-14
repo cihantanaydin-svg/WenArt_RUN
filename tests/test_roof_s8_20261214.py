@@ -1559,3 +1559,24 @@ def test_the_slope_join_takes_only_a_number_with_a_percent_sign_a_bare_number_is
     reg.texts += [Txt(id="T:P", text="%%% 35", box=(0, -9, 10, -4), height=5.0), Txt(id="T:B", text="12.50", box=(0, 5, 10, 10), height=5.0)]
     got = RH.joined_slope(reg.texts, 6.0)
     assert got["pct"] == 35.0 and got["ids"] == ["T:W", "T:P"]
+
+
+def test_the_building_save_refuses_a_writer_set_legacy_mark_the_loaders_reading_is_still_checked_by_the_replay(tmp_path):
+    """Pass 3, m5: only the pipeline write refused ``legacy``; ``building.save`` checked with live=False."""
+    import copy
+
+    from wenart import building as B
+    from wenart.blender.complete import roofs as CR
+    from wenart.replay import corpus as C
+    from wenart.schema import contracts as K
+
+    b, _s = C.load("synthetic-04")
+    rec = CR.default_roof(_plain_house())
+    rec["over_level_id"] = b["levels"][0]["id"]
+    b["roof"] = copy.deepcopy(rec)
+    B.save(b, tmp_path / "ok.json")                                            # a writer's full record saves
+    b["roof"]["legacy"] = True
+    with pytest.raises(Exception) as err:
+        B.save(b, tmp_path / "bad.json")
+    assert "legacy" in str(err.value) and not (tmp_path / "bad.json").exists()
+    assert not [x for x in K.check_building(b) if "legacy" in x]                # the loader's reading (live=False) is accepted

@@ -1684,10 +1684,11 @@ def check_storey_cover(building) -> list:
     return out
 
 
-def check_building(building) -> list:
+def check_building(building, live: bool = False) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
-    problems name the record and the key; a stage calls ``enforce(check_building(b), ...)`` when it writes."""
+    problems name the record and the key; a stage calls ``enforce(check_building(b), ...)`` when it writes. ``live``: a writer's record (``building.save``), so a roof's
+    ``legacy`` mark, which only the loader of a stored reading sets, is refused (round S8 pass 3, m5)."""
     if not isinstance(building, dict):
         return ["building: not a record"]
     out = []
@@ -1717,7 +1718,7 @@ def check_building(building) -> list:
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
                         "level_inference/storeys/blocks")
     out += check_completions(building)
-    out += check_roof_decision(building.get("roof"))
+    out += check_roof_decision(building.get("roof"), live=live)
     out += check_agent_completions(building)
     out += check_agent_hulls(building)
     out += check_agent_finding_verdicts(building)

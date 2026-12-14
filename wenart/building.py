@@ -793,7 +793,7 @@ def save(building: dict, path: str | Path, check: bool = True) -> Path:
         from wenart.schema import contracts as K
 
         validate(building)
-        K.enforce(K.check_building(building), f"{Path(path).name}")
+        K.enforce(K.check_building(building, live=True), f"{Path(path).name}")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(building, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
