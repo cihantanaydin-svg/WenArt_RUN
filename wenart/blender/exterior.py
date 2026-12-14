@@ -1177,8 +1177,8 @@ COMPOSITION = {
     "foreground_min_share": 0.03, "foreground_hide_max": 0.05, "refused_log_max": 12, "refused_probe_max": 3,
     "move_along_m": [3.0, 6.0, 9.0, 12.0], "move_in_m": [2.0, 4.0, 6.0], "move_from_places": 2,
     "move_keep_m": 4.0, "move_budget": 16, "frontal_move_deg_max": 10.0,
-    "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 75.0, -75.0],
-    "ring_far_m": 12.0, "ring_budget": 108,
+    "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0],
+    "ring_far_m": 12.0, "ring_budget": 36,
 }
 
 

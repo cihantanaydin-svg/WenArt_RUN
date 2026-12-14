@@ -58,7 +58,7 @@ def test_the_thresholds_are_the_defaults_block_and_named():
     assert c["neighbour_frame_share_max"] == 0.15 and c["foreground_depth_ratio_min"] == 0.6
     assert c["foreground_min_share"] == 0.03 and c["foreground_hide_max"] == 0.05
     assert c["move_budget"] == 16 and c["frontal_move_deg_max"] == 10.0 and c["move_keep_m"] == 4.0
-    assert c["ring_budget"] == 108 and c["ring_far_m"] == 12.0 and 0.0 in c["ring_angles_deg"]
+    assert c["ring_budget"] == 36 and c["ring_far_m"] == 12.0 and 0.0 in c["ring_angles_deg"]
     assert c["fence_lower_band_clear_m"] == 10.0 and c["move_along_m"][0] == 3.0
     assert E.LABELS["neighbour_fence"] == 8 and "neighbour_fence" in E.SHADOW_SKIP      # a fence casts no shadow, as before
 

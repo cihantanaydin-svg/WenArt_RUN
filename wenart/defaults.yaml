@@ -521,9 +521,9 @@ exterior_composition:
   # the slot's own ring (a corner slot with no clean place; review 1 of round L6): places round the corner at the view's nearest, middle and
   # farthest distance and ring_far_m beyond it (the far pavement of a street), turned off the view's line by these angles, the
   # nearest to the line first; lens outer, facade inner
-  ring_angles_deg: [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 75.0, -75.0]
+  ring_angles_deg: [0.0, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 45.0, -45.0]
   ring_far_m: 12.0
-  ring_budget: 108                   # places the ring of one slot evaluates at most
+  ring_budget: 36                    # places the ring of one slot evaluates at most
 
 # Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
 # note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
