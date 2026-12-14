@@ -31,7 +31,8 @@ depth-0 (sky) pixel is not planar, so a surface keeps every row at least ``plana
 
 A pixel that is planar only in a half window is kept only when (review of round P1, passes 3 and 4) it lies within ``band_px``
 of a "core" patch (pixels whose whole ``planar_window_px`` x ``planar_window_px`` window is one plane, in a patch that passes
-``min_component_frac``), AND its depth is within ``band_depth_rel`` of the depth range of the core pixels in its band window,
+``min_component_frac``, read over the union of the surfaces of the region's own kinds: a fascia board between a roof plane and a
+soffit has its core in them), AND its depth is within ``band_depth_rel`` of the depth range of the core pixels in its band window,
 AND it is not on the far side of an occluding step (no pixel within ``planar_window_px // 2 + 1`` is nearer by more than
 ``STEP_DEPTH_REL``). A cornice, a coping, a slab edge or a column lies next to its wall (the core) at the wall's depth, so it
 stays; a leaf card (4 to 12 px, a plane on itself, touching cards at other depths) has no core and a crown of them is free,
@@ -182,11 +183,12 @@ def band_px(window_px: int) -> int:
     return 2 * (int(window_px) // 2 + 1)
 
 
-def planar(mask, planar_ok, params: dict, core=None, depth=None) -> np.ndarray:
+def planar(mask, planar_ok, params: dict, core=None, depth=None, building=None) -> np.ndarray:
     """``mask`` where the surface is planar, closed, without the patches under the size limit.
 
     ``planar_ok`` is the half-window rule (a thin surface is planar on itself); ``core`` is the full-window rule, ``depth``
-    the depth pass (any unit; needed with ``core``). With ``core`` a half-window-only pixel is kept only within ``band_px`` of
+    the depth pass (any unit; needed with ``core``), ``building`` the union of the surfaces of the region's own kinds (the core
+    is taken from it; default: ``mask`` only). With ``core`` a half-window-only pixel is kept only within ``band_px`` of
     a core patch that passes the size limit, at the core's depth (``band_depth_rel``) and not behind a nearer step (module
     docstring; review of round P1, passes 3 and 4): a cornice, a coping or a slab edge lies next to its wall, while the
     fragments of a crown of leaf cards (4 to 12 px, each a plane on itself, no full window anywhere) have no core and are
@@ -198,7 +200,7 @@ def planar(mask, planar_ok, params: dict, core=None, depth=None) -> np.ndarray:
     sel = surface & planar_ok
     if core is not None:
         import cv2
-        base = _close_and_filter(surface & core, close, min_px)
+        base = _close_and_filter((surface if building is None else np.asarray(building, dtype=bool)) & core, close, min_px)
         k = 2 * band_px(int(params["planar_window_px"])) + 1
         reach = cv2.dilate(base.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
         dz = np.asarray(depth, dtype=np.float32)
@@ -253,6 +255,10 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
     surfaces = index0_surfaces(regs, index, normal)
     ok = planar_depth(depth_mm, int(p["planar_window_px"]), float(p["planar_residual_rel"]))
     core = planar_depth(depth_mm, int(p["planar_window_px"]), float(p["planar_residual_rel"]), full=True)
+    building = np.zeros(shape, dtype=bool)                     # the surfaces of the region's own kinds: where the core is read
+    for kind in p["kinds"]:
+        if kind in surfaces:
+            building |= surfaces[kind]
     parts: dict[str, np.ndarray] = {}
     ids: list[str] = []
     for kind in p["kinds"]:
@@ -268,7 +274,7 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
             for rid in got:
                 parts[kind] |= regs.masks[rid]
         else:
-            parts[kind] = planar(surfaces[kind], ok, p, core, depth_mm)
+            parts[kind] = planar(surfaces[kind], ok, p, core, depth_mm, building)
     mask = np.zeros(shape, dtype=bool)
     for m in parts.values():
         mask |= m

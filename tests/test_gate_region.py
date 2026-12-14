@@ -262,6 +262,41 @@ def test_a_tree_in_front_of_a_facade_keeps_no_rim_of_leaves_in_the_gate_region_o
     assert gate[far].mean() > 0.95 and control[far].mean() > 0.95
 
 
+def test_a_thin_fascia_between_a_slanted_roof_and_a_soffit_stays_in_the_gate_region():
+    """Review of round P1, pass 4: the core is taken from the union of the region's own kinds, so a 5 px fascia board (walls)
+    between a roof plane (slanted) and a 6 px soffit (ceiling), with no wall core within the band, keeps its edges."""
+    h, w = 1080, 1920
+    yy, xx = np.mgrid[0:h, 0:w]
+    index = np.zeros((h, w), np.uint16)
+    depth = np.zeros((h, w))
+    normal = np.zeros((h, w, 3))
+    cols = (xx >= 300) & (xx < 1600)
+    roof = cols & (yy >= 200) & (yy < 380)
+    depth[roof] = 20.0 - 0.01 * (yy[roof] - 200)
+    normal[roof] = [0, -np.sqrt(0.5), np.sqrt(0.5)]
+    fascia = cols & (yy >= 380) & (yy < 385)
+    depth[fascia] = 18.0
+    normal[fascia] = [0, -1, 0]
+    soffit = cols & (yy >= 385) & (yy < 391)
+    depth[soffit] = 18.3 + 0.02 * (yy[soffit] - 385)
+    normal[soffit] = [0, 0, -1]
+    wall = cols & (yy >= 391) & (yy < 900)
+    depth[wall] = 19.0
+    normal[wall] = [0, -1, 0]
+    ground = yy >= 900
+    depth[ground] = 30 - 10 * (yy[ground] - 900) / 180
+    normal[ground] = [0, 0, 1]
+    dmm = V.encode_depth_mm(depth)
+    n8 = V.encode_normal(normal, np.abs(normal).sum(axis=2) > 0)
+    regs = V.regions(index, dmm, n8, {})
+    edge = V.geometry_edges(index, dmm, n8) & (cv2.dilate(fascia.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    assert edge.sum() > 1000
+    gate = RG.structure_region(regs, index, dmm, n8, RG.params_of(None))["grown"]
+    control = RG.control_mask(regs, index, dmm, n8)
+    assert (edge & gate).sum() >= 0.99 * edge.sum(), (edge & gate).sum() / edge.sum()
+    assert (edge & control).sum() >= 0.99 * edge.sum()
+
+
 def test_the_band_depth_tolerance_is_named_and_the_step_is_the_geometry_edge_depth_rel():
     import inspect
     assert RG.BUILTIN["band_depth_rel"] == 0.20 == PC.PHASE3_BUILTIN["region"]["band_depth_rel"]
