@@ -548,7 +548,9 @@ def area_findings(page, tf, rooms: list, level: str, furniture: list = (), site_
     except Exception:  # noqa: BLE001 - texts the label reader cannot take: the loose area texts only
         blocks = []
     in_block = {id(r) for b in blocks for r in b.runs}
-    spaces = [(b.name, b.area_m2, b.anchor) for b in blocks if not b.exterior]
+    from wenart.ingest import label_rooms as LRM
+
+    spaces = [(b.name, b.area_m2, b.anchor) for b in blocks if not b.exterior and not LRM.is_part_label(b.name)]   # S10: 'ASMA BACA' (a flue) is no space of a room
     for t in runs:
         m = AREA_RE.search(t.text)
         if m and id(t) not in in_block and not LB.is_annotation(t.text):

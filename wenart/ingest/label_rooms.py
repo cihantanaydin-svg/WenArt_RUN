@@ -75,6 +75,14 @@ def label_fields(block) -> dict:
     return out
 
 
+def is_part_label(text: str) -> bool:
+    """Whether a drawn text names a door of the building or a part of it (an entrance, an exit, a flue, a duct, a canopy): no room and no space of one."""
+    from wenart import building as B
+
+    folded = " ".join(B.fold_ascii(str(text or "")).split())
+    return bool(ENTRANCE_END_RE.search(folded) or PART_WORD_RE.search(folded))
+
+
 def is_room_label(text: str) -> bool:
     """Whether a drawn text names a room (not an entrance, a flue, a canopy, an outdoor space, an area or a number alone)."""
     from wenart import building as B
@@ -83,8 +91,7 @@ def is_room_label(text: str) -> bool:
     name = V.room_name_of(text)
     if name is None:
         return False
-    folded = " ".join(B.fold_ascii(str(name[0])).split())
-    if ENTRANCE_END_RE.search(folded) or PART_WORD_RE.search(folded):
+    if is_part_label(str(name[0])):
         return False
     if B.room_type_for(str(name[0])) in ("balcony", "terrace", "porch", "stair", "shaft", "void"):
         return False                      # the open air is the site's, a stair or a shaft is the core's (they have rooms of their own)

@@ -304,3 +304,17 @@ def test_a_shop_has_a_counter_program_and_a_hard_wearing_floor():
     slot, wet = SH.floor_style(shop, style)
     assert slot["material"] == "limestone" and wet is False
     assert SH.floor_style(plain, style)[0]["material"] == "wood_oak_whitewashed"
+
+
+def test_a_flue_label_in_a_room_is_no_space_of_its_area_check():
+    from types import SimpleNamespace
+
+    import wenart.reading_check as RC
+    from wenart.ingest.generic.model import TextRun
+
+    def run(text, x, y, h=0.2):
+        return TextRun(id=f"t{x}_{y}", text=text, box=(x, y, x + 0.12 * len(text), y + h), height=h)
+
+    page = SimpleNamespace(texts=[run("DÜKKAN", 5, 5.3), run("127.00 m2", 5, 5.0), run("ASMA BACA", 7, 6), run("ASMA BACA", 3, 7)])
+    room = {"id": "r1", "label": "Dükkan", "polygon": [[0.2, 0.2], [11.8, 0.2], [11.8, 9.8], [0.2, 9.8]], "area_computed": 127.0}
+    assert RC.area_findings(page, [1, 0, 0, 0, 1, 0], [room], "L0") == []         # not 'joins 3 labelled spaces'
