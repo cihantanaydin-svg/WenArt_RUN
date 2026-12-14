@@ -518,7 +518,8 @@ def test_the_open_ring_thresholds_match_defaults_yaml():
     assert block == {"half_width_max_m": OR.HALF_WIDTH_MAX_M, "fill_max": OR.FILL_MAX, "wraps_min": OR.WRAPS_MIN,
                      "opening_near_m": OR.OPENING_NEAR_M, "wrap_share": OR.WRAP_SHARE,
                      "outer_share_min": OR.OUTER_SHARE_MIN, "outline_close_m": OR.OUTLINE_CLOSE_M,
-                     "roof_cover_min": OR.ROOF_COVER_MIN, "roof_clear_m": block["roof_clear_m"]}
+                     "roof_cover_min": OR.ROOF_COVER_MIN, "roof_clear_m": block["roof_clear_m"],
+                     "band_face_min": OR.BAND_FACE_MIN}
     from wenart.ingest import edge_guards as EG
     assert OR.ROOF_COVER_MIN == EG.ROOF_COVER_MIN and block["roof_clear_m"] == EG.ROOF_CLEAR_M
 

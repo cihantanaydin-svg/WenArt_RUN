@@ -52,6 +52,8 @@ OPENING_NEAR_M = 0.35           # an opening this near an edge is on it (a wall'
 WRAP_SHARE = 0.5                # a room is inside the hull when this share of it is
 OUTER_SHARE_MIN = 0.3           # the band's outer edge is at least this share of its perimeter ...
 OUTLINE_CLOSE_M = 0.3           # ... on the storey's outline (the rooms closed over walls up to twice this thick)
+BAND_FACE_MIN = 0.8             # a wall is exterior when the band is its face over at least this share of its length (a wall
+                                # that is half the band's wall and half a terrace's keeps its flag)
 ROOF_COVER_MIN = 0.5            # a closed roof over at least this share of the band: an eaves void; else a terrace
                                 # (the value of ``edge_guards.ROOF_COVER_MIN``: one number for the guards and for this)
 RULE = "open_ring"
@@ -116,8 +118,8 @@ def _drawn_on_outer_edge(b: dict, lid: str, p: Polygon, others: list) -> list:
 
 
 def _wall_faces_band(w: dict, p: Polygon, rooms: list) -> bool:
-    """True when wall ``w`` stands between the band ``p`` and a room of the storey over at least half of its length (and
-    ``OPENING_NEAR_M``): the band's face of it is the weather side."""
+    """True when wall ``w`` stands between the band ``p`` and a room of the storey over at least ``BAND_FACE_MIN`` of its
+    length: the band's face of it is the weather side."""
     (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
     length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
     if length < 2 * OPENING_NEAR_M:
@@ -132,7 +134,7 @@ def _wall_faces_band(w: dict, p: Polygon, rooms: list) -> bool:
         a, c = Point(cx - uy * reach, cy + ux * reach), Point(cx + uy * reach, cy - ux * reach)
         if (p.contains(a) and any(q.contains(c) for q in rooms)) or (p.contains(c) and any(q.contains(a) for q in rooms)):
             hit += 1
-    return hit >= 0.5 * k
+    return hit >= BAND_FACE_MIN * k
 
 
 def _reopen_terraces(b: dict, lid: str, changed: set) -> list:
@@ -200,7 +202,7 @@ def apply(b: dict, warn=None) -> list:
         flagged = set()
         for w in b.get("walls") or []:
             if w.get("level_id") == lid and not w.get("exterior") and w.get("start") and w.get("end") \
-                    and _wall_faces_band(w, p, others):
+                    and _wall_faces_band(w, p, every):
                 w["drawn_exterior"] = bool(w.get("exterior"))
                 w["exterior"] = True
                 w["adjusted_by_ai"] = {"by": "code", "rule": RULE, "changed": {"exterior": False},
