@@ -178,6 +178,7 @@ BLOCK_BUILTIN = {
     "roof_block_slope_len_share": 0.05,   # ... and is at least this share of the view's width long (two of them, or one of three times that)
     "roof_block_max_segments": 400000,    # a view with more strokes is not read (listed)
     "roof_parapet_height_max_m": 1.5,     # a rim up to this high over the last storey line is a parapet (its height), a taller one is no parapet
+    "roof_language_word_min": 2,           # a language is the views' when this many of its marker words are in their texts (the roof words are read in it)
     "roof_block_scale_marks": 3,          # level marks needed to give the view's scale (metres per unit)
 }
 ROOF_BLOCK_CONFIDENCE = BLOCK_BUILTIN["roof_block_confidence"]
@@ -402,11 +403,12 @@ def roof_read(path) -> Optional[dict]:
     if not names and not others:
         return None
     blocks, words, pitch, geo, skipped = [], {}, None, [], []
+    languages = T.drawing_languages([t for name in names for t in _texts(doc.blocks[name])], int(prm["roof_language_word_min"]))
     for name in names:
         blk = doc.blocks[name]
         blocks.append(name)
         for text in _texts(blk):
-            for w in T.roof_words(text):
+            for w in T.roof_words(text, languages):
                 if w["class"] in ("ridge_mark", "roof_slope", "roof_housing", "parapet"):
                     words.setdefault(w["class"], [])
                     if " ".join(text.split())[:60] not in words[w["class"]]:

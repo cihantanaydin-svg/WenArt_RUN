@@ -299,6 +299,7 @@ roof:
   roof_block_slope_max_deg: 70.0   # ... and at most this far
   roof_block_slope_len_share: 0.05 # ... and is at least this share of the view's width long (two of them, or one of three times that)
   roof_block_max_segments: 400000  # a view with more strokes is not read (listed)
+  roof_language_word_min: 2        # a language is the views' when this many of its marker words are in their texts (roof words are read in it); pass 3 (S2)
   roof_block_scale_marks: 3        # level marks needed to give a view's scale (metres per unit)
   roof_slope_join_heights: 6.0     # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline

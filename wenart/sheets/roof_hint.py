@@ -25,6 +25,7 @@ KEEP_TEXTS = 4                      # texts per word class kept in the record
 
 # A copy of the ``roof:`` block's key of defaults.yaml (a test pins it).
 HINT_BUILTIN = {
+    "language_word_min": 2,           # a language is the drawing's when this many of its marker words (titles.LANGUAGE_MARKERS) are in its texts
     "roof_slope_join_heights": 6.0,   # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
 }
 
@@ -41,7 +42,7 @@ def params() -> dict:
         from wenart.brief import DEFAULTS_PATH
 
         block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("roof") or {}
-        out.update({k: float(v) for k, v in block.items() if k in HINT_BUILTIN})
+        out.update({k: type(HINT_BUILTIN[k])(v) for k, v in block.items() if k in HINT_BUILTIN})
     except (ImportError, OSError, ValueError, TypeError):
         pass
     return out
@@ -81,11 +82,13 @@ def joined_slope(texts, max_heights: float) -> Optional[dict]:
 
 def build(regions: list, docs: Optional[list] = None) -> dict:
     out_regions, pitch = [], None
+    # the roof words are read in the drawing's own language (pass 3, S2): the German ridge word FIRST is no word of an English drawing
+    languages = T.drawing_languages([t.text for r in regions or [] for t in getattr(r, "texts", None) or []], int(params()["language_word_min"]))
     for r in regions or []:
         words: dict = {}
         slope = None
         for t in getattr(r, "texts", None) or []:
-            for w in T.roof_words(t.text):
+            for w in T.roof_words(t.text, languages):
                 bucket = words.setdefault(w["class"], [])
                 if len(bucket) < KEEP_TEXTS and " ".join(t.text.split())[:60] not in bucket:
                     bucket.append(" ".join(t.text.split())[:60])

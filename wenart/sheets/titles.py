@@ -123,7 +123,7 @@ ROOF_WORDS: list[tuple[str, str, str]] = [
     ("roof_plan_title", r"\bPLAN DE(?:S)? TOITURES?\b", "fr"),
     ("ridge_mark", r"\bMAHYA\b", "tr"),
     ("ridge_mark", r"\bRIDGE\b", "en"),
-    ("ridge_mark", r"\bFIRST(?:H[OÖ]HE)?\b", "de"),
+    ("ridge_mark", r"\bFIRSTH[OÖ]HE\b|\bFIRST\b(?!\s+(?:FLOOR|STOREY|STORY|LEVEL|PLAN|FL\b))", "de"),
     ("ridge_mark", r"\bFAITAGE\b", "fr"),
     ("ridge_mark", r"\bCOLMO\b", "it"),
     ("attic_space", r"\bCATI ARASI\b", "tr"),
@@ -144,11 +144,36 @@ ROOF_WORDS: list[tuple[str, str, str]] = [
 _ROOF_WORD_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in ROOF_WORDS]
 
 
-def roof_words(text: str) -> list[dict]:
+# Words that name the language of a drawing (round S8 pass 3, S2; folded, whole words): a drawing's roof words are read in its own
+# language only, so the German ridge word FIRST never fires in an English "FIRST FLOOR PLAN".
+LANGUAGE_MARKERS = {
+    "tr": ("PLANI", "KAT", "KESIT", "KESITI", "CEPHE", "CEPHESI", "GORUNUS", "MUTFAK", "BANYO", "SALON", "ZEMIN", "MERDIVEN", "ODA"),
+    "en": ("FLOOR", "SECTION", "ELEVATION", "KITCHEN", "BATHROOM", "BEDROOM", "LIVING", "GROUND", "STAIR", "STAIRS", "ROOM"),
+    "de": ("GRUNDRISS", "SCHNITT", "ANSICHT", "GESCHOSS", "ERDGESCHOSS", "OBERGESCHOSS", "KUECHE", "SCHLAFZIMMER", "WOHNZIMMER", "TREPPE", "DACHGESCHOSS"),
+    "fr": ("COUPE", "FACADE", "ETAGE", "CUISINE", "CHAMBRE", "ESCALIER", "SEJOUR", "SALLE"),
+    "it": ("PIANTA", "SEZIONE", "PROSPETTO", "CUCINA", "CAMERA", "SCALA", "SOGGIORNO"),
+}
+LANGUAGE_WORD_MIN = 2           # a language is the drawing's when this many marker words are in its texts (defaults.yaml roof.language_word_min)
+
+
+def drawing_languages(texts, min_hits: int = LANGUAGE_WORD_MIN) -> Optional[set]:
+    """The language(s) of a drawing from its texts (pure): the languages with the most ``LANGUAGE_MARKERS`` hits, when that number is at
+    least ``min_hits`` (a tie keeps both); None when no language reaches it (then no language is excluded)."""
+    words: list = []
+    for t in texts or []:
+        words += re.findall(r"[A-Z0-9]+", fold(str(t)))
+    count = {lang: sum(1 for w in words if w in markers) for lang, markers in LANGUAGE_MARKERS.items()}
+    top = max(count.values()) if count else 0
+    return {lang for lang, n in count.items() if n == top} if top >= min_hits else None
+
+
+def roof_words(text: str, languages: Optional[set] = None) -> list[dict]:
     """The roof words of a text: ``[{"class", "word", "language"}]`` (pure; classes of ``ROOF_WORDS`` and ``roof_slope`` for a
-    slope text that names the roof: 'ÇATI EĞİMİ %35')."""
+    slope text that names the roof: 'ÇATI EĞİMİ %35'). ``languages``: only the words of these languages count (the drawing's own,
+    ``drawing_languages``); None: every language's."""
     folded = fold(text)
-    out = [{"class": cls, "word": m.group(0), "language": lang} for cls, pat, lang in _ROOF_WORD_RE for m in [pat.search(folded)] if m]
+    out = [{"class": cls, "word": m.group(0), "language": lang} for cls, pat, lang in _ROOF_WORD_RE for m in [pat.search(folded)]
+           if m and (languages is None or lang in languages)]
     if re.search(r"\bCATI\b|\bROOF\b|\bDACH\b|\bTOIT(?:URE)?\b", folded) and slope_reading(text) is not None:
         out.append({"class": "roof_slope", "word": slope_reading(text)["form"], "language": ""})
     return out

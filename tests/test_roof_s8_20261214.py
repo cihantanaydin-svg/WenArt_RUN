@@ -1449,3 +1449,50 @@ def test_short_end_pieces_and_a_corner_that_closes_nothing_are_skipped_and_liste
     assert [r["id"] for r in kept] == ["vault_end_2", "vault_end_5", "vault_end_6"]
     assert {x["id"] for x in skipped} == {"vault_end_1", "vault_end_3", "vault_end_4"} and all(x["reason"] for x in skipped)
     assert prm["vault_end_wall_min_len_m"] == 1.0
+
+
+# ---------------------------------------------------------------------------------------------------- pass 3: S2
+def _titled_region(texts, region_id="r1"):
+    reg = section(arc=False, region_id=region_id)
+    for i, text in enumerate(texts):
+        reg.texts.append(Txt(id=f"TEXT:L{region_id}{i}", text=text, box=(0, 0, 10, 10), height=5.0))
+    reg.cls = "floor_plan"
+    return reg
+
+
+def test_roof_words_are_read_in_the_drawings_language_only_first_floor_is_no_ridge_mark():
+    """Pass 3, S2: the German ridge word FIRST made every English 'FIRST FLOOR PLAN' a roof plan (pitched whatever the storeys)."""
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import roof_hint as RH
+    from wenart.sheets import titles as T
+
+    english = [_titled_region(["GROUND FLOOR PLAN 1:100", "FIRST FLOOR PLAN 1:100", "LIVING ROOM", "KITCHEN"])]
+    hint = RH.build(english, [])
+    assert hint["roof_plan_words"] == [] and hint["regions"] == []
+    assert T.drawing_languages(["FIRST FLOOR PLAN", "KITCHEN"]) == {"en"}
+    assert not [w for w in T.roof_words("FIRST FLOOR PLAN", {"en"}) if w["class"] == "ridge_mark"]
+    assert not [w for w in T.roof_words("FIRST FLOOR PLAN") if w["class"] == "ridge_mark"]          # not even without a language
+    b = _plain_house()
+    b["levels"] = [{"id": f"L{k}", "elevation": 3.0 * k, "ceiling_height": 2.7, "order": k} for k in range(6)]
+    b["walls"] = [{"id": f"w{k}{i}", "level_id": f"L{k}", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7}
+                  for k in range(6) for i, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])]
+    b["roof_hint"] = hint
+    rec = CR.default_roof(b)
+    assert rec["type"] == "flat" and rec["decision"]["chosen"] == "storey_limit" and "ridge mark" not in rec["inference"]["reason"]
+    # a German drawing keeps its ridge word, also the English word in a German drawing's own text is read as German
+    german = [_titled_region(["DACHGESCHOSS GRUNDRISS", "FIRST +26.56", "SCHNITT A-A", "KUECHE"])]
+    assert T.drawing_languages(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE"]) == {"de"}
+    gh = RH.build(german, [])
+    assert gh["roof_plan_words"] == ["r1"] and "ridge_mark" in gh["regions"][0]["words"]
+    mixed = RH.build([_titled_region(["DACHGESCHOSS GRUNDRISS", "SCHNITT A-A", "KUECHE", "RIDGE +26.56"])], [])
+    assert mixed["roof_plan_words"] == []                                  # an English word in a German drawing is no ridge mark
+    assert T.drawing_languages(["PLAN"]) is None                           # too few words: no language is excluded
+
+
+def test_the_language_markers_are_pinned_to_the_yaml():
+    import yaml
+    from wenart.sheets import roof_hint as RH
+    from wenart.sheets import titles as T
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block["language_word_min"] == T.LANGUAGE_WORD_MIN == RH.HINT_BUILTIN["language_word_min"] == block["roof_language_word_min"]
