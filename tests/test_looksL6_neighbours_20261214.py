@@ -106,8 +106,10 @@ def test_a_plot_too_small_for_the_type_gets_the_next_smaller_one_and_says_so():
     plot = {"id": "nb_small", "polygon": _rect(40, 0, 57, 26), "fence": []}       # 17 m wide: no room for a block
     res = S.neighbour_houses([plot], FLAT, keep_out=[OURS], own_storeys=4)
     (h,) = res["houses"]
-    assert h["type"] == "detached" and "does not fit this plot" in h["type_reason"] and "next smaller type" in h["type_reason"]
-    assert "apartment block" in h["type_reason"]
+    assert h["type"] == "detached" and h["storeys"] == 2
+    assert h["type_reason"].startswith("wanted ") and " storeys (street range 2-5; our building has 4 storeys" in h["type_reason"]
+    assert "an apartment block does not fit this plot (" in h["type_reason"] and "a a" not in h["type_reason"]
+    assert "a detached house of 2 storeys (its most) is built" in h["type_reason"]     # clamped to the type, said so
     wide = {"id": "nb_wide", "polygon": _rect(40, 0, 72, 30), "fence": []}
     (h2,) = S.neighbour_houses([wide], FLAT, keep_out=[OURS], own_storeys=4)["houses"]
     assert h2["type"] == "apartment" and h2["storeys"] == 4 and "does not fit" not in h2["type_reason"]

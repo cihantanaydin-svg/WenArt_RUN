@@ -4965,6 +4965,11 @@ def _house_top(roof: str, eave: float, d: float, tc: dict, c: dict, chimney: boo
     return top
 
 
+def _with_article(label: str) -> str:
+    """``label`` with its indefinite article (pure): "an apartment block", "a detached house"."""
+    return ("an " if str(label)[:1].lower() in "aeiou" else "a ") + str(label)
+
+
 def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequence = (), avoid: Sequence = (),
                      cfg: Optional[dict] = None, view_free: Sequence = (), own_storeys: Optional[int] = None,
                      climate: str = "temperate", family: Optional[str] = None) -> dict:
@@ -5083,9 +5088,16 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             storeys_why = "our building's height is not known: 1 to 2 storeys"
         else:
             storeys_why = f"our building has {int(own_storeys)} storeys: its neighbours have {lo} to {hi}"
-        type_reason = f"{storeys} storeys of {lo}-{hi} ({storeys_why}), the plot's {w:.1f} x {d:.1f} m footprint"
-        if typ != want:
-            type_reason += f"; a {c['types'][want]['label']} does not fit this plot ({whys[want]}), the next smaller type is built"
+        want_label = c["types"][want]["label"]
+        if typ == want:
+            type_reason = (f"{storeys} storeys (street range {lo}-{hi}; {storeys_why}), the plot's {w:.1f} x {d:.1f} m "
+                           f"footprint")
+        else:
+            most = int(storeys) == int(tc["storeys"][1]) and int(want_storeys) > int(storeys)
+            type_reason = (f"wanted {int(want_storeys)} storeys (street range {lo}-{hi}; {storeys_why}); "
+                           f"{_with_article(want_label)} does not fit this plot ({whys[want]}): "
+                           f"{_with_article(tc['label'])} of {storeys} storeys{' (its most)' if most else ''} is built, "
+                           f"the plot's {w:.1f} x {d:.1f} m footprint")
         houses.append({
             "id": f"{nb.get('id')}_house", "plot": nb.get("id"), "type": typ, "type_reason": type_reason,
             "footprint": [[round(x, 4), round(y, 4)] for x, y in foot],
