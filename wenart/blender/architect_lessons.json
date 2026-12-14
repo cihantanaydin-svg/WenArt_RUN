@@ -8793,6 +8793,20 @@
    "request": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "lesson": "The facade scheme's base cladding (stone, brick) covers the street storey and every storey under it, whatever the title says: it is chosen by the storey's place against the street storey (levels.rules.is_base_storey), never by a title or a kind word, so a drawn basement that is the street storey keeps its plinth and a plain house gets the base on its ground floor; the storeys above take the scheme's upper claddings, and the count of storeys above the ground behind the upper-storey rule does not change; the entry says why.",
    "question": null
+  },
+  {
+   "id": "UL856",
+   "date": "2026-12-14",
+   "area": "process",
+   "status": "built",
+   "checks": [
+    "test:tests/test_d2_multipolygon_20261214.py::test_placer_room_context_on_the_real20_room",
+    "test:tests/test_d2_multipolygon_20261214.py::test_sanitise_room_outlines_records_the_reduction_on_the_room",
+    "test:tests/test_d2_inset_multipart_20261214.py::test_drawn_strokes_candidates_take_every_part_of_a_shrunk_room"
+   ],
+   "request": "Coordinator, round D2 (14 Dec 2026): the CPU pre-flights of real20 (decor) and real26 (reading) crashed with 'MultiPolygon has no attribute exterior': a code rule never crashes on a room whose outline is a MultiPolygon.",
+   "lesson": "A room outline is always one valid polygon and no code rule reads .exterior on a shapely result that may be several parts. An outline that is a self-crossing ring or a MultiPolygon (a cut rounded to 4 decimals folds a hairline spike over itself; buffer(0) then returns two polygons) is repaired and reduced to its largest part by code (wenart.robust.valid_outline, round_outline, sanitise_room_outlines), logged with the room id, the part areas, the dropped area and the reason, recorded on the room (outline_reduced, adjusted_by_ai by code, drawn_polygon kept), and a dropped part over 10 % of the outline is a review reason (two rooms read as one). A boolean result that is legitimately several parts (a room shrunk by its inset) is handled by its parts (polygon_parts, exterior_coords, exterior_distance), never reduced. New code takes these helpers instead of Polygon(...).buffer(0).exterior; a test per consumer.",
+   "question": "Is every room outline one valid polygon, and where it was reduced, is the reduction recorded on the room?"
   }
  ]
 }
