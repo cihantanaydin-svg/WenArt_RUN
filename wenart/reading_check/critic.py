@@ -119,6 +119,13 @@ SYSTEM_PROMPT = ("You are a senior architect checking a computer's reading of an
 
 
 # ======================================================================================================== 1. images
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def panel_size(box: list, max_side: int = MAX_SIDE) -> tuple[int, int]:
     """``(width, height)`` in pixels of a panel of the region ``box`` (drawing units): the long side ``max_side``, the
     other by the box's aspect, so every pixel is the same length in both directions."""
@@ -232,7 +239,7 @@ def render_level(out_dir, level_id: str, dest_dir, *, max_side: int = MAX_SIDE, 
         return None
     docs = docs if docs is not None else {}
     if dxf not in docs:
-        docs[dxf] = ezdxf.readfile(str(dxf))
+        docs[dxf] = _read_dxf(dxf, strict=True)[0]
     doc = docs[dxf]
     box = list(reg["box"]) if reg is not None else SH._model_box(building, level_id, pg["tf"])
     if box is None:

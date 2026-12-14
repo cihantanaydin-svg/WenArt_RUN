@@ -25,6 +25,13 @@ from typing import Optional
 from wenart import reading_check as RC
 
 
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def _inverse(t):
     a, b, c, d, e, f = t
     det = a * e - b * d
@@ -478,7 +485,7 @@ def draw(out_dir, result: Optional[dict] = None, renders: Optional[str] = None) 
         if dxf is None or (reg is None and pg.get("region")):
             continue
         if dxf not in docs:
-            docs[dxf] = ezdxf.readfile(str(dxf))
+            docs[dxf] = _read_dxf(dxf, strict=True)[0]
         doc = docs[dxf]
         box = reg["box"] if reg is not None else _model_box(building, lid, pg["tf"])
         if box is None:

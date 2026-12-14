@@ -150,7 +150,9 @@ def read_page_info(path: str | Path, file_rel: str) -> tuple[GenericPage, dict]:
         _CACHE.move_to_end(key)
         page, info = _CACHE[key]
         return _copy_page(page), dict(info)
-    doc, auditor = recover.readfile(str(path))
+    from wenart.cad_text import read_dxf
+
+    doc, auditor = read_dxf(path)
     insunits = doc.header.get("$INSUNITS", 0)
     u2m = units_to_m(insunits)
     reader = _Reader(doc, file_rel, u2m)

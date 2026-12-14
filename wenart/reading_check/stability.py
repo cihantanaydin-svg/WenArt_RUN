@@ -68,6 +68,13 @@ TYPE_ORDER = ("rooms", "doors", "windows", "walls", "stairs", "openings")
 
 # --- text and layer rules (pure) ------------------------------------------------------------------------------------
 
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def is_dimension_text(text: str, layer: str = "") -> bool:
     """True when a text is a dimension, a bare number, a level mark, or sits on a dimension layer; a size tag such
     as ``90/210`` is never one (it names a door or window)."""
@@ -266,9 +273,9 @@ def read_dxf(path: Path):
     from ezdxf import recover
 
     try:
-        return ezdxf.readfile(str(path))
+        return _read_dxf(path, strict=True)[0]
     except Exception:
-        doc, _aud = recover.readfile(str(path))
+        doc, _aud = _read_dxf(path)
         return doc
 
 

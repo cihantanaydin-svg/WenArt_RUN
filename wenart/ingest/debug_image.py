@@ -115,8 +115,8 @@ def raster_from_dxf(path: Path, width_px: int = DXF_WIDTH_PX, clip_box=None) -> 
 
     # recover.readfile, as the pipeline reads: it decodes the \U+XXXX escapes of R2000 files (synthetic-07's
     # Turkish texts), which plain ezdxf.readfile leaves as they are.
-    from ezdxf import recover
-    doc, _auditor = recover.readfile(str(path))
+    from wenart.cad_text import read_dxf
+    doc, _auditor = read_dxf(path)
     msp = doc.modelspace()
     filter_func = None
     note = ""

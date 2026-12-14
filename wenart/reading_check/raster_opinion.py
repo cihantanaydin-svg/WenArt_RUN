@@ -140,6 +140,13 @@ TRUST_NOTE = ("Precision of the raster second opinion (RC13) per finding kind ag
 
 
 # ------------------------------------------------------------------------------------------------------------ geometry
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def _apply(tf, p) -> tuple:
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
@@ -820,9 +827,13 @@ def decode_unicode_texts(ents: list) -> int:
             old = e.text if e.dxftype() == "MTEXT" else e.dxf.get(key, "")
         except Exception:  # noqa: BLE001 - a text without content stays as it is
             continue
-        if not old or "\\U+" not in old:
+        if not old:
             continue
-        new = UNICODE_ESCAPE.sub(lambda mo: chr(int(mo.group(1), 16)), old)
+        from wenart.textfold import decode_cad_text         # round S10: the one decoder (``wenart.cad_text`` reads a document with it)
+
+        new = decode_cad_text(old)
+        if new == old:
+            continue
         if e.dxftype() == "MTEXT":
             e.text = new
         else:
@@ -1208,7 +1219,7 @@ def opinion(out_dir, work: Optional[Path] = None, levels: Optional[list] = None,
             res["notes"].append(f"{lid}: no CAD source (a PDF or raster page): no raster opinion")
             continue
         if dxf not in docs:
-            docs = {dxf: ezdxf.readfile(str(dxf))}                  # one document in memory at a time
+            docs = {dxf: _read_dxf(dxf, strict=True)[0]}                  # one document in memory at a time
         try:
             rec = level_opinion(out_dir, building, lid, pg, docs[dxf], regions, work, keep_images=keep_images)
         except Exception as exc:  # noqa: BLE001 - one level must not stop the others

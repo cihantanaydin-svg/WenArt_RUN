@@ -44,6 +44,13 @@ NEAREST_IDS = 8
 COLOURS = {"wall": "#9a9a9a", "door": "#2e9e4f", "window": "#2b6fd6", "mark": "#d62020", "room": "#444444"}
 
 
+def _read_dxf(path, strict: bool = False):
+    """The one DXF reader with decoded texts (``wenart.cad_text``, round S10)."""
+    from wenart.cad_text import read_dxf
+
+    return read_dxf(path, strict=strict)
+
+
 def today() -> str:
     return _dt.date.today().isoformat()
 
@@ -315,7 +322,7 @@ def drawing_lines(out, building: dict, level_id: str | None, place: dict | None,
     h = size / 2 + 0.5
     near = lambda q: abs(q[0] - place["x"]) <= h and abs(q[1] - place["y"]) <= h
     segs = []
-    for ent in ezdxf.readfile(str(dxfs[0])).modelspace():
+    for ent in _read_dxf(dxfs[0], strict=True)[0].modelspace():
         t = ent.dxftype()
         layer = (ent.dxf.get("layer") or "").upper()
         if t.endswith("DIMENSION") or any(w in layer for w in NOTATION_LAYER_WORDS):
