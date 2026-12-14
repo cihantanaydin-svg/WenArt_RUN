@@ -377,7 +377,7 @@ def test_the_horizon_ring_exists_at_the_terrains_edge_in_a_built_context():
 # Section 4: the per-view record in the render manifest
 # --------------------------------------------------------------------------
 
-def test_the_exterior_look_record_names_the_sky_the_sun_and_the_haze_all_inferred():
+def test_the_exterior_light_record_names_the_sky_the_sun_and_the_haze_all_inferred():
     """The world record in the shape the build makes it (``exterior_sky_clouds`` with the choice and no file): the class and the
     wanted HDRI stay in the record, ``shown`` is the physical sky."""
     from wenart.style import vocabulary as V
@@ -389,7 +389,7 @@ def test_the_exterior_look_record_names_the_sky_the_sun_and_the_haze_all_inferre
     sunny = {"sun": {"azimuth_deg": 120.0, "elevation_deg": 35.0}, "turn": {"turned": False, "accepted": False},
              "north_drawn": False, "elevation": {"elevation_deg": 35.0, "changed": False, "reason": "inside the band"},
              "views": {"ext_1": {"ok": True, "modelled_share": 0.6}}}
-    look = B.exterior_look_record(sunny, world)
+    look = B.exterior_light_record(sunny, world)
     assert look["inferred"] and look["sun"]["inferred"] and look["sun"]["elevation_deg"] == 35.0
     assert look["views"]["ext_1"]["ok"] and look["haze"]["density_per_m"] == S.HAZE["density"]
     sky = look["sky"]
@@ -406,15 +406,15 @@ def test_render_reads_the_record_per_exterior_camera_and_not_under_the_interior_
 
     from wenart.blender import render as R
 
-    assert "wenart_exterior_look" in R.WORLD_PROPS
+    assert "wenart_exterior_light" in R.WORLD_PROPS
     raw = json.dumps({"sky": {"hdri": "x", "class": "few_clouds"}, "sun": {"elevation_deg": 35.0},
                       "views": {"ext_1": {"ok": True}, "ext_2": {"ok": False}}, "inferred": True})
-    props = {"wenart_world_exterior": "WorldExt", "wenart_world_interior": "WorldInt", "wenart_exterior_look": raw}
-    a = R.exterior_look_for(props, "exterior", "ext_2")
+    props = {"wenart_world_exterior": "WorldExt", "wenart_world_interior": "WorldInt", "wenart_exterior_light": raw}
+    a = R.exterior_light_for(props, "exterior", "ext_2")
     assert a["view"] == {"ok": False} and a["sky"]["class"] == "few_clouds" and "views" not in a and a["inferred"]
-    assert R.exterior_look_for(props, "interior", "room_1") is None
-    assert R.exterior_look_for({k: v for k, v in props.items() if k != "wenart_exterior_look"}, "exterior", "ext_1") is None
-    assert R.exterior_look_for(dict(props, wenart_exterior_look="{not json"), "exterior", "ext_1") is None
+    assert R.exterior_light_for(props, "interior", "room_1") is None
+    assert R.exterior_light_for({k: v for k, v in props.items() if k != "wenart_exterior_light"}, "exterior", "ext_1") is None
+    assert R.exterior_light_for(dict(props, wenart_exterior_light="{not json"), "exterior", "ext_1") is None
 
 
 # --------------------------------------------------------------------------
@@ -569,3 +569,43 @@ def test_the_backdrop_rim_stays_inside_the_clip_end_whatever_the_ground_reach():
     assert S.backdrop_reach_m(small, 66.0) == S.AERIAL["backdrop_reach_m"]                         # the old 1800 m where it fits
     wide_rect = [(-1215.0, -1215.0), (1215.0, -1215.0), (1215.0, 1215.0), (-1215.0, 1215.0)]
     assert S.backdrop_reach_m(wide_rect, 200.0) < S.AERIAL["backdrop_reach_m"]
+
+
+# --------------------------------------------------------------------------
+# Review pass 1, item 8: the contracts of the exterior light records
+# --------------------------------------------------------------------------
+
+def test_the_exterior_light_records_have_contracts_and_a_broken_record_fails(box_model):
+    from wenart.schema import contracts as K
+    from wenart.style import vocabulary as V
+
+    b, m, plan = box_model
+    plans, _d = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base",
+                                sun={"azimuth_deg": 180.0, "elevation_deg": 35.0}, log={})
+    style = {"lighting": {"sun_azimuth_deg": 180.0, "sun_elevation_deg": 35.0, "mood": "warm daylight", "sun_strength": 3.0,
+                          "mood_source": "default"}}
+    style, elev = B.apply_sun_elevation(style)
+    _style, rec = B.apply_sun_modelling(m, plans, style, b)
+    sunny = dict(rec, elevation=elev)
+    assert K.check_exterior_light(sunny) == [] and K.check_exterior_light({}) == [] and K.check_exterior_light(None) == []
+    choice, _p = B.exterior_sky_file({}, "/nowhere", {"lighting": dict(V.LIGHTING["warm daylight"], mood="warm daylight")})
+    world = M.exterior_sky_clouds({}, {"name": M.EXTERIOR_WORLD}, None, choice)
+    look = B.exterior_light_record(sunny, world)
+    assert K.check_exterior_light_record(look) == []
+    # the record the render reads is JSON: the same record after a round trip still holds
+    import json
+    assert K.check_exterior_light_record(json.loads(json.dumps(look, default=str))) == []
+    # broken records fail, each for its own reason
+    assert K.check_exterior_light(dict(sunny, turn={"turned": "yes"}))
+    assert K.check_exterior_light(dict(sunny, north_drawn=None))
+    assert K.check_exterior_light(dict(sunny, views={"ext_1": {"ok": 1}}))
+    assert K.check_exterior_light("x")
+    assert K.check_exterior_light_record(dict(look, haze={"density_per_m": 0.0, "reach_m": 1200.0, "transmittance_over_reach": 0.5}))
+    assert K.check_exterior_light_record(dict(look, haze=dict(look["haze"], transmittance_over_reach=1.4)))
+    assert K.check_exterior_light_record(dict(look, sky=dict(look["sky"], shown=None)))
+    assert K.check_exterior_light_record(dict(look, inferred=False))
+    assert K.check_exterior_light_record(dict(look, sun={"azimuth_deg": 1.0}))
+    with pytest.raises(K.ContractError):
+        K.enforce(K.check_exterior_light_record({}), "wenart_exterior_light")
+    # the record is not the scene manifest's exterior_looks (the facade claddings)
+    assert "exterior_looks" not in look and "exterior_look" not in look

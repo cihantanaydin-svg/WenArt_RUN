@@ -3032,10 +3032,13 @@ def main(argv: list[str]) -> int:
         clouds = light_info["world_exterior"]["clouds"]
         if sky_choice.get("hdri") and not clouds["used"] and not args.no_textures:
             warnings.append(f"exterior sky: {clouds['reason']}")
-    if whole:
+    if whole and light_info.get("world_exterior"):
         # looks round L5: the exterior look's decisions, read back by render.py into each exterior view's manifest entry
-        scene["wenart_exterior_look"] = json.dumps(exterior_look_record(sunny_log, light_info.get("world_exterior")),
-                                                   default=str)
+        from wenart.schema import contracts as K
+        K.enforce(K.check_exterior_light(sunny_log), "exterior_light")
+        look_rec = exterior_light_record(sunny_log, light_info.get("world_exterior"))
+        K.enforce(K.check_exterior_light_record(look_rec), "wenart_exterior_light")
+        scene["wenart_exterior_light"] = json.dumps(look_rec, default=str)
     bpy.context.view_layer.update()
     add_box3d(manifest_objects, warnings)
     # fix round after P5 (22 Oct 2026): a searched interior camera whose lens touches a built box (decor, the rig's
@@ -4040,9 +4043,9 @@ def update_exterior_sun_log(log: dict, sunny_rec: dict, plans: list[dict]) -> di
     return log
 
 
-def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
+def exterior_light_record(sunny_log: dict, world: Optional[dict]) -> dict:
     """What the exterior look of a build decided (pure; looks round L5), for the render manifest's per-view
-    ``exterior_look`` (``render.exterior_look_for``): ``{"sky": {hdri, shown, class, classes, sun_deg, sun_offset_deg, used, reason,
+    ``exterior_light`` (``render.exterior_light_for``): ``{"sky": {hdri, shown, class, classes, sun_deg, sun_offset_deg, used, reason,
     azimuth_error_deg}, "sun": {azimuth_deg, elevation_deg, turn, north_drawn}, "views": {name: modelling record}, "haze":
     {density_per_m, reach_m, transmittance_over_reach}, "inferred": True}``. Every part is inferred (the documents draw
     no sky, no sun disc and no haze)."""
@@ -4053,9 +4056,9 @@ def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
     plan = clouds.get("plan") or {}
     # the choice's own fields are in ``clouds`` (``materials.exterior_sky_clouds`` keeps them there): ``hdri`` is the sky the
     # choice wanted (also when it is refused or its file is missing), ``shown`` the one the camera sees ("physical" then)
-    sky = {"hdri": clouds.get("hdri"), "shown": world.get("exterior_sky"), "class": clouds.get("class"),
+    sky = {"hdri": clouds.get("hdri"), "shown": world.get("exterior_sky") or "physical", "class": clouds.get("class"),
            "classes": clouds.get("classes"), "sun_deg": clouds.get("sun_deg"), "sun_offset_deg": clouds.get("sun_offset_deg"),
-           "used": bool(clouds.get("used")), "reason": clouds.get("reason"),
+           "used": bool(clouds.get("used")), "reason": clouds.get("reason") or "no sky decision recorded",
            "azimuth_error_deg": plan.get("azimuth_error_deg")}
     sun = dict(sunny_log.get("sun") or {})
     if sunny_log.get("elevation"):

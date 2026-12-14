@@ -688,9 +688,9 @@ WORLD_PROPS = ("wenart_world_exterior", "wenart_world_interior", "wenart_world_e
                # 2 Nov 2026: the sky the exterior camera sees (materials.EXTERIOR_SKY_PROP: a pure-sky HDRI id with
                # clouds, or "physical"), recorded per view as ``exterior_sky`` (exterior_sky_for)
                "wenart_world_exterior_sky",
-               # 14 Dec 2026 (looks round L5): the exterior look's decisions as JSON (build.exterior_look_record),
-               # recorded per exterior view as ``exterior_look`` (exterior_look_for)
-               "wenart_exterior_look")
+               # 14 Dec 2026 (looks round L5): the exterior look's decisions as JSON (build.exterior_light_record),
+               # recorded per exterior view as ``exterior_light`` (exterior_light_for)
+               "wenart_exterior_light")
 WINDOW_CLIP_LEVEL = 0.98          # a window pixel is clipped when every display channel reaches this
 LUMA = (0.2126, 0.7152, 0.0722)
 PLUG_EXTRA_M = 0.002              # a plug is the wall thickness + 2 x 2 mm (no coplanar faces)
@@ -2659,14 +2659,14 @@ def exterior_sky_for(scene_props: dict, camera_kind: str | None, room_type: str 
     return str(scene_props.get("wenart_world_exterior_sky") or "physical")
 
 
-def exterior_look_for(scene_props: dict, camera_kind: str | None, camera_name: str | None,
+def exterior_light_for(scene_props: dict, camera_kind: str | None, camera_name: str | None,
                       room_type: str | None = None) -> dict | None:
-    """The exterior look of one view (pure; looks round L5): the build's ``wenart_exterior_look`` record (sky class and HDRI,
+    """The exterior look of one view (pure; looks round L5): the build's ``wenart_exterior_light`` record (sky class and HDRI,
     the sun and its turn, the haze) with this camera's own ``view`` (how the sun stands on the facades it shows), all
     ``inferred``; None for a camera under the interior world or a scene built before the record."""
     if not under_exterior_sky(scene_props, camera_kind, room_type):
         return None
-    raw = scene_props.get("wenart_exterior_look")
+    raw = scene_props.get("wenart_exterior_light")
     if not raw:
         return None
     try:
@@ -4218,7 +4218,7 @@ class RenderRun:
             "alt_preview_bytes": alt_bytes,
             "world": world,
             "exterior_sky": exterior_sky_for(props, cam.get("wenart_camera_kind"), room_type),   # 2 Nov 2026
-            "exterior_look": exterior_look_for(props, cam.get("wenart_camera_kind"), cam.name, room_type),   # 14 Dec 2026 (L5)
+            "exterior_light": exterior_light_for(props, cam.get("wenart_camera_kind"), cam.name, room_type),   # 14 Dec 2026 (L5)
         }
         self.rendered += 1
         self.write_manifest()   # after every camera: a killed run keeps what it rendered
