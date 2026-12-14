@@ -29,11 +29,16 @@ bump-mapped base kept 2 % of its pixels under a normal-coherence rule); they do 
 depth-0 (sky) pixel is not planar, so a surface keeps every row at least ``planar_window_px // 2 + 1`` px thick and ``grow_px``
 (at least that band, ``params_of`` refuses less) gives back the rest of its silhouette.
 
-A pixel that is planar only in a half window is kept only within ``band_px`` of a "core" patch: pixels whose whole
-``planar_window_px`` x ``planar_window_px`` window is one plane, in a patch that passes ``min_component_frac`` (review of round
-P1, pass 3). A cornice, a coping or a slab edge lies next to its wall (the core), so it stays; a leaf card (4 to 12 px, a plane
-on itself, touching cards at other depths) has no core and a crown of them is free, as foliage is. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
-(a trunk, a post, a lamp).
+A pixel that is planar only in a half window is kept only when (review of round P1, passes 3 and 4) it lies within ``band_px``
+of a "core" patch (pixels whose whole ``planar_window_px`` x ``planar_window_px`` window is one plane, in a patch that passes
+``min_component_frac``), AND its depth is within ``band_depth_rel`` of the depth range of the core pixels in its band window,
+AND it is not on the far side of an occluding step (no pixel within ``planar_window_px // 2 + 1`` is nearer by more than
+``STEP_DEPTH_REL``). A cornice, a coping, a slab edge or a column lies next to its wall (the core) at the wall's depth, so it
+stays; a leaf card (4 to 12 px, a plane on itself, touching cards at other depths) has no core and a crown of them is free,
+as foliage is; the wall seen through the holes of a crown is behind a nearer step and a leaf 40 to 50 % in front of the facade
+is out of the depth range, so a tree in front of a facade keeps no rim. Caveat: a tree within ``band_depth_rel`` (20 %) of the
+facade's depth, with no step in front of the leaves, keeps a rim of at most ``band_px``. The mask is then closed
+(``close_px``) and a patch under ``min_component_frac`` of the view dropped (a trunk, a post, a lamp).
 
 Leaking the safe way: a hedge face or a plot wall that is planar is checked like a wall (stricter than needed); a wall that
 is not planar (a very rough facade) is free. The kept share of ``struct:walls`` is recorded per view (``walls_kept_share``);
@@ -54,7 +59,8 @@ from wenart import views as V
 
 # Version of the code that makes the region (planarity rule, kinds, closing, growing): in the gate key of a phase-3 reference.
 # Raise it with every change of how a region is computed; a change of a parameter is already in the key.
-REGION_CODE_VERSION = "3"           # 1: normal-coherence planarity; 2: depth plane fit, half windows; 3: half-window pixels near a core
+REGION_CODE_VERSION = "4"           # 1: normal-coherence planarity; 2: depth plane fit, half windows; 3: half-window pixels near a core;
+                                    # 4: ... and at the core's depth, not behind a nearer step
 MODE_REGION = "walls_and_openings"      # the mode name stays (stored records, contract); the kinds are in the record
 MODE_WHOLE = "whole_image"
 OPENING_KINDS = ("door", "window")
@@ -64,7 +70,9 @@ SLANTED_NZ_MAX = V.FLOOR_NZ_MIN
 # Copies of ``polish.yaml: phase3.region`` and ``phase3.control_region`` (``wenart.polish.config.PHASE3_BUILTIN``; tests pin
 # the three equal).
 BUILTIN = {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
-           "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5}
+           "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5,
+           # band_depth_rel: a half-window pixel within the band of a core is kept only within this share of the core's depth range
+           "band_depth_rel": 0.20}
 # The control region has its own, smaller ``min_component_frac``: a slab front of 8 x 400 px is 0.15 % of a 1920 x 1080 view
 # and must stay (the gate's 0.2 % would drop it; a thin building edge is part of what the control holds).
 CONTROL_BUILTIN = {"kinds": ["walls", "openings", "slanted", "floor", "ceiling", "objects"],
@@ -72,7 +80,8 @@ CONTROL_BUILTIN = {"kinds": ["walls", "openings", "slanted", "floor", "ceiling",
 STRUCT_OF_KIND = {"walls": V.STRUCT_WALLS, "ceiling": V.STRUCT_CEILING, "floor": V.STRUCT_FLOOR,
                   "slanted": V.STRUCT_SLANTED}
 PARAM_KEYS = ("planar_window_px", "planar_residual_rel", "close_px", "min_component_frac", "grow_px", "min_share",
-              "min_walls_kept")
+              "min_walls_kept", "band_depth_rel")
+STEP_DEPTH_REL = 0.03       # the depth step that is a geometry edge: ``V.geometry_edges`` ``depth_rel`` (a test pins the two equal)
 
 
 def _check_grow(out: dict) -> None:
@@ -173,13 +182,15 @@ def band_px(window_px: int) -> int:
     return 2 * (int(window_px) // 2 + 1)
 
 
-def planar(mask, planar_ok, params: dict, core=None) -> np.ndarray:
+def planar(mask, planar_ok, params: dict, core=None, depth=None) -> np.ndarray:
     """``mask`` where the surface is planar, closed, without the patches under the size limit.
 
-    ``planar_ok`` is the half-window rule (a thin surface is planar on itself); ``core`` is the full-window rule. With
-    ``core`` a half-window-only pixel is kept only within ``band_px`` of a core patch that passes the size limit (review of
-    round P1, pass 3): a cornice, a coping or a slab edge lies next to its wall, while the fragments of a crown of leaf
-    cards (4 to 12 px, each a plane on itself, no full window anywhere) have no core and are free."""
+    ``planar_ok`` is the half-window rule (a thin surface is planar on itself); ``core`` is the full-window rule, ``depth``
+    the depth pass (any unit; needed with ``core``). With ``core`` a half-window-only pixel is kept only within ``band_px`` of
+    a core patch that passes the size limit, at the core's depth (``band_depth_rel``) and not behind a nearer step (module
+    docstring; review of round P1, passes 3 and 4): a cornice, a coping or a slab edge lies next to its wall, while the
+    fragments of a crown of leaf cards (4 to 12 px, each a plane on itself, no full window anywhere) have no core and are
+    free, and so is the facade seen through the holes of a crown."""
     h, w = np.asarray(mask).shape
     surface = np.asarray(mask, dtype=bool)
     min_px = int(round(float(params["min_component_frac"]) * h * w))
@@ -188,9 +199,18 @@ def planar(mask, planar_ok, params: dict, core=None) -> np.ndarray:
     if core is not None:
         import cv2
         base = _close_and_filter(surface & core, close, min_px)
-        reach = cv2.dilate(base.astype(np.uint8), np.ones((2 * band_px(int(params["planar_window_px"])) + 1,) * 2,
-                                                         np.uint8)) > 0
-        sel = surface & core | (sel & reach)
+        k = 2 * band_px(int(params["planar_window_px"])) + 1
+        reach = cv2.dilate(base.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+        dz = np.asarray(depth, dtype=np.float32)
+        big = np.float32(1e9)
+        cz_max = cv2.dilate(np.where(base, dz, 0).astype(np.float32), np.ones((k, k), np.uint8))
+        cz_min = -cv2.dilate(np.where(base, -dz, -big).astype(np.float32), np.ones((k, k), np.uint8))
+        tau = float(params["band_depth_rel"])
+        at_depth = (dz >= cz_min * (1 - tau)) & (dz <= cz_max * (1 + tau))
+        r = int(params["planar_window_px"]) // 2 + 1
+        nearest = cv2.erode(np.where(dz > 0, dz, big).astype(np.float32), np.ones((2 * r + 1, 2 * r + 1), np.uint8))
+        behind = (dz > 0) & (nearest < dz * (1 - STEP_DEPTH_REL))      # on the far side of an occluding step
+        sel = surface & core | (sel & reach & at_depth & ~behind)
     return _close_and_filter(sel, close, min_px) & surface
 
 
@@ -248,7 +268,7 @@ def structure_region(regs: V.Regions, index, depth_mm, normal, params: Optional[
             for rid in got:
                 parts[kind] |= regs.masks[rid]
         else:
-            parts[kind] = planar(surfaces[kind], ok, p, core)
+            parts[kind] = planar(surfaces[kind], ok, p, core, depth_mm)
     mask = np.zeros(shape, dtype=bool)
     for m in parts.values():
         mask |= m

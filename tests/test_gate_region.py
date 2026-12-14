@@ -204,6 +204,72 @@ def test_a_crown_of_planar_leaf_cards_is_free_in_the_gate_region_and_the_control
     assert control[:60].mean() > 0.95 and gate[:60].mean() > 0.95            # the wall around it is held
 
 
+def _rim_crown(lo, hi, layers, h=1080, w=1920, seed=5):
+    """A tree crown of alpha-cut leaf cards (40 % of a card is leaf, random depth 7 to 9 m) in front of a facade at 15 m, at
+    the render size (review of round P1, pass 4): the facade is seen through the holes of the crown. Returns the passes, the
+    leaf mask, the crown's envelope and the distance of each pixel inside the envelope from its outline."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w]
+    index = np.zeros((h, w), np.uint16)
+    depth = np.zeros((h, w))
+    normal = np.zeros((h, w, 3))
+    wall = (yy >= 100) & (yy < 900)
+    depth[wall] = 15.0
+    normal[wall] = [0, -1, 0]
+    ground = yy >= 900
+    depth[ground] = 30 - 25 * (yy[ground] - 900) / 180
+    normal[ground] = [0, 0, 1]
+    env = ((yy - 450) / 280.0) ** 2 + ((xx - 960) / 260.0) ** 2 <= 1.0
+    leaf = np.zeros((h, w), bool)
+    ys_, xs_ = np.nonzero(env)
+    for _ in range(int(layers * env.sum() / (((lo + hi) / 2) ** 2 * 0.4))):
+        i = int(rng.integers(len(ys_)))
+        cy, cx = ys_[i] - hi // 2, xs_[i] - hi // 2
+        hh, ww = (int(v) for v in rng.integers(lo, hi + 1, 2))
+        noise = cv2.GaussianBlur(rng.random((hh, ww)).astype(np.float32), (0, 0), max(1.0, hh / 6.0))
+        opaque = noise > np.quantile(noise, 0.6)
+        ys, xs = np.mgrid[0:hh, 0:ww]
+        gx, gy = rng.normal(0, 0.01, 2)
+        sl = (slice(cy, cy + hh), slice(cx, cx + ww))
+        z = rng.uniform(7.0, 9.0) + gx * xs + gy * ys
+        tilt = rng.normal(0, 1, 3)
+        tilt[2] *= 0.25
+        tilt /= np.linalg.norm(tilt)
+        depth[sl] = np.where(opaque, z, depth[sl])
+        normal[sl] = np.where(opaque[..., None], tilt, normal[sl])
+        leaf[sl] |= opaque
+    dist = cv2.distanceTransform(env.astype(np.uint8), cv2.DIST_L2, 5)
+    return index, V.encode_depth_mm(depth), V.encode_normal(normal, np.abs(normal).sum(axis=2) > 0), leaf, env, dist
+
+
+@pytest.mark.parametrize("cards,layers", [((4, 12), 2.4), ((15, 30), 2.4), ((15, 30), 1.0)])
+def test_a_tree_in_front_of_a_facade_keeps_no_rim_of_leaves_in_the_gate_region_or_the_control(cards, layers):
+    """Review of round P1, pass 4: the facade seen through the holes of a crown is planar right up to the leaf and within
+    reach of the facade's core, so the band, the closing and the growth ringed every hole and pinned the crown's edge (40 to
+    85 % of the leaf pixels in the outer 16 px, in both regions). A half-window-only pixel is kept only when its depth is
+    within ``band_depth_rel`` of the core's depth range and it is not behind a nearer step: at most 20 % of the leaf pixels
+    4 to 16 px inside the crown's outline stay, the wall outside the crown stays held."""
+    index, dmm, n8, leaf, env, dist = _rim_crown(*cards, layers)
+    regs = V.regions(index, dmm, n8, {})
+    gate = RG.structure_region(regs, index, dmm, n8, RG.params_of(None))["grown"]
+    control = RG.control_mask(regs, index, dmm, n8)
+    rim = leaf & env & (dist >= 4) & (dist < 16)
+    assert rim.sum() > 3000
+    assert gate[rim].mean() <= 0.20, gate[rim].mean()
+    assert control[rim].mean() <= 0.20, control[rim].mean()
+    far = np.zeros_like(env)
+    far[150:400, 100:600] = True                                              # facade well outside the crown
+    assert gate[far].mean() > 0.95 and control[far].mean() > 0.95
+
+
+def test_the_band_depth_tolerance_is_named_and_the_step_is_the_geometry_edge_depth_rel():
+    import inspect
+    assert RG.BUILTIN["band_depth_rel"] == 0.20 == PC.PHASE3_BUILTIN["region"]["band_depth_rel"]
+    assert RG.params_of({"band_depth_rel": 0.1})["band_depth_rel"] == 0.1
+    assert RG.STEP_DEPTH_REL == inspect.signature(V.geometry_edges).parameters["depth_rel"].default
+    assert RG.REGION_CODE_VERSION == "4"
+
+
 def test_the_growth_must_cover_the_band_the_plane_fit_leaves():
     with pytest.raises(ValueError, match="grow_px"):
         RG.params_of({"grow_px": 3})
