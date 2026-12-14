@@ -115,6 +115,46 @@ def _drawn_on_outer_edge(b: dict, lid: str, p: Polygon, others: list) -> list:
     return out
 
 
+def _wall_faces_band(w: dict, p: Polygon, rooms: list) -> bool:
+    """True when wall ``w`` stands between the band ``p`` and a room of the storey over at least half of its length (and
+    ``OPENING_NEAR_M``): the band's face of it is the weather side."""
+    (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+    length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+    if length < 2 * OPENING_NEAR_M:
+        return False
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    reach = float(w.get("thickness") or 0.2) / 2.0 + 0.05
+    k = max(3, int(length / 0.25))
+    hit = 0
+    for i in range(k):
+        t = length * (i + 0.5) / k
+        cx, cy = x0 + ux * t, y0 + uy * t
+        a, c = Point(cx - uy * reach, cy + ux * reach), Point(cx + uy * reach, cy - ux * reach)
+        if (p.contains(a) and any(q.contains(c) for q in rooms)) or (p.contains(c) and any(q.contains(a) for q in rooms)):
+            hit += 1
+    return hit >= 0.5 * k
+
+
+def _reopen_terraces(b: dict, lid: str, changed: set) -> list:
+    """The roof's terrace openings of level ``lid`` whose room has a wall in ``changed``, derived again with the walls' new
+    flags (``to_building.terrace_opening``: a wall that became exterior is a parapet of the opening); the records."""
+    roof = b.get("roof") if isinstance(b.get("roof"), dict) else None
+    if not roof or not changed:
+        return []
+    from wenart.sheets import to_building as TB
+    walls = [w for w in b.get("walls") or [] if w.get("level_id") == lid]
+    out = []
+    for o in roof.get("openings") or []:
+        room = next((r for r in b.get("rooms") or [] if r.get("id") == o.get("room_id")), None)
+        if o.get("kind") != "terrace" or room is None or room.get("level_id") != lid:
+            continue
+        polygon, parapets = TB.terrace_opening(room, walls, roof.get("outline"))
+        if parapets != list(o.get("parapet_wall_ids") or []) or polygon != o.get("polygon"):
+            out.append({"opening": o["id"], "room": room["id"], "parapet_wall_ids": [list(o.get("parapet_wall_ids") or []), parapets]})
+            o["polygon"], o["parapet_wall_ids"] = polygon, parapets
+    return out
+
+
 def apply(b: dict, warn=None) -> list:
     """Type the top storey's bands (module docstring), in place; one record per room, also in ``level_inference``."""
     from wenart.ingest import completion as CP, edge_guards as EG, room_names as RN, rule_guards as RG
@@ -126,7 +166,7 @@ def apply(b: dict, warn=None) -> list:
     typed = {f.get("room_id") for f in b.get("furniture") or []
              if f.get("level_id") == lid and str(f.get("type") or "") not in EG.UNTYPED}
     out = []
-    model = EG.roof_model_of(b)
+    model = EG.roof_model_of(b, warn, "open_ring")
     for r in rooms:
         if not RN.unnamed(r) or str(r.get("room_type") or "") not in EG.UNTYPED or r["id"] in typed:
             continue
@@ -157,9 +197,22 @@ def apply(b: dict, warn=None) -> list:
         r["type_inferred"] = {"method": "open_ring", "decision": "eaves_void" if void else "terrace", "reason": why, **m}
         r.setdefault("evidence", []).append({"file": (r.get("evidence") or [{}])[0].get("file"), "method": "inferred",
                                              "confidence": 0.6, "rule": RULE, "text": why})
-        out.append({"room": r["id"], "level_id": lid, "decision": r["type_inferred"]["decision"], "reason": why, **m})
+        flagged = set()
+        for w in b.get("walls") or []:
+            if w.get("level_id") == lid and not w.get("exterior") and w.get("start") and w.get("end") \
+                    and _wall_faces_band(w, p, others):
+                w["drawn_exterior"] = bool(w.get("exterior"))
+                w["exterior"] = True
+                w["adjusted_by_ai"] = {"by": "code", "rule": RULE, "changed": {"exterior": False},
+                                       "reason": f"{w['id']} stands between {r['id']} ({kind}, open to the outside) and a room: "
+                                                 f"the weather side is on the band's face, so the wall is exterior (inferred)"}
+                flagged.add(w["id"])
+        reopened = _reopen_terraces(b, lid, flagged)
+        out.append({"room": r["id"], "level_id": lid, "decision": r["type_inferred"]["decision"], "reason": why,
+                    "walls_exterior": sorted(flagged), "terrace_openings_redone": reopened, **m})
         if warn is not None:
-            warn("open ring: " + why)
+            warn("open ring: " + why + (f"; {len(flagged)} wall(s) facing it are exterior ({', '.join(sorted(flagged))})"
+                                        if flagged else ""))
     if out:
         b.setdefault("level_inference", {}).setdefault(RULE, []).extend(out)
     return out

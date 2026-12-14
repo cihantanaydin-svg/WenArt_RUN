@@ -1608,6 +1608,52 @@ def _value_of(entry) -> Optional[float]:
         return None
 
 
+def near_axis_polygon(pts: list) -> bool:
+    """True when every edge of the closed ring ``pts`` runs within ``walls.ANGLED_DEG`` of an axis of the plan (pure): the
+    edges the near-axis walls of round S2 (a facade 0.7 deg off) make of a room that lies along them; the exact test of
+    ``terrace_opening`` (1e-6) no longer holds for such a room."""
+    import math
+
+    from wenart.ingest.generic import walls as GW
+    for p, q in zip(pts, pts[1:] + pts[:1]):
+        dx, dy = abs(q[0] - p[0]), abs(q[1] - p[1])
+        if dx + dy <= 1e-9:
+            continue
+        if math.degrees(math.atan2(min(dx, dy), max(dx, dy))) > GW.ANGLED_DEG:
+            return False
+    return True
+
+
+def near_axis_opening(pts: list, walls: list, reach_of) -> list:
+    """The room ring ``pts`` with its vertices that lie along a bounding wall moved across it (pure): a wall *bounds* the
+    room when every vertex lies on one side of its line (within 2 cm) and some vertices are within ``reach_of(wall)`` of
+    it; those vertices move along the wall's own normal to its centre line (an inner wall) or its outer face (an exterior
+    wall: the parapet stands on it), so the opening covers the wall's span however slanted it is. A wall that cuts the
+    room (vertices on both sides: an inner edge) is not crossed."""
+    import math
+
+    shifts = [[0.0, 0.0] for _ in pts]
+    for w in walls:
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length <= 1e-9:
+            continue
+        ux, uy = (x1 - x0) / length, (y1 - y0) / length
+        nx, ny = -uy, ux
+        d = [((px - x0) * nx + (py - y0) * ny) for px, py in pts]
+        t = [((px - x0) * ux + (py - y0) * uy) for px, py in pts]
+        reach = reach_of(w)
+        if not (all(v >= -0.02 for v in d) or all(v <= 0.02 for v in d)):
+            continue
+        sign = 1.0 if sum(d) >= 0 else -1.0                  # the room lies on this side of the wall
+        for k, (dk, tk) in enumerate(zip(d, t)):
+            if abs(dk) <= reach and -reach <= tk <= length + reach:
+                over = abs(dk) + (w["thickness"] / 2.0 if w.get("exterior") else 0.0)
+                shifts[k][0] -= sign * nx * over
+                shifts[k][1] -= sign * ny * over
+    return [[round(px + sx, 4) + 0.0, round(py + sy, 4) + 0.0] for (px, py), (sx, sy) in zip(pts, shifts)]
+
+
 def terrace_opening(room: dict, walls: list[dict], outline: Optional[list]) -> tuple[list, list]:
     """A roof terrace's opening in the roof (§1.6b row 13): the room's box grown over the walls around it, to the roof
     outline across an exterior wall (its parapet) and to the centre line of an inner wall; ``(polygon,
@@ -1653,6 +1699,10 @@ def terrace_opening(room: dict, walls: list[dict], outline: Optional[list]) -> t
             grown[side] = c
     if not rect:
         if not rectilinear:
+            if near_axis_polygon(pts):
+                # 13 Dec 2026 (S2 review pass 4, real17's street terrace beside a 0.72 deg facade wall): edges within the
+                # near-axis angle S2 builds walls at are axis edges; the opening grows over each wall that bounds the room
+                return near_axis_opening(pts, walls, reach_of=lambda w: w["thickness"] / 2.0 + 0.05), parapets
             return [list(p) for p in room["polygon"]], parapets
 
         def moved(v, lo, hi):

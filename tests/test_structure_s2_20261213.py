@@ -684,3 +684,75 @@ def test_a_void_room_is_never_furnished_and_a_terrace_has_the_outdoor_program():
     assert not void["groups"] and "no furniture" in void["reason"]
     terrace = program("terrace", "Alan")
     assert terrace["kind"] == "balcony" and terrace["groups"]
+
+
+def _terrace_beside_a_facade(slope_deg):
+    """An L-shaped roof terrace on a gable roof whose ridge runs across the south facade wall, the wall ``slope_deg`` off the
+    axis (round S2 builds it at its drawn angle): the roof opening and the parapet cuts the build makes from it."""
+    from wenart.blender import roof as R
+    from wenart.sheets import to_building as TB
+    k = math.tan(math.radians(slope_deg))
+
+    def wall(i, a, b):
+        return {"id": i, "level_id": "L1", "start": list(a), "end": list(b), "thickness": 0.2, "height": 2.7, "exterior": True,
+                "evidence": []}
+    y = lambda x: -k * x                                                           # noqa: E731
+    walls = [wall("w_s", (0, y(0)), (14, y(14))), wall("w_w", (2.9, y(2.9)), (2.9, 4.2)), wall("w_e", (11.1, y(11.1)), (11.1, 4.2))]
+    d = 0.1 / math.cos(math.radians(slope_deg))
+    room = {"id": "t", "level_id": "L1", "room_type": "balcony",
+            "polygon": [[3, y(3) + d], [11, y(11) + d], [11, 3], [8, 3], [8, 4], [3, 4]]}
+    polygon, parapets = TB.terrace_opening(room, walls, None)
+    b = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": 3.0}], "walls": walls,
+         "rooms": [room], "openings": []}
+    b["roof"] = {"type": "gable", "over_level_id": "L1", "outline": [(-1, -2), (15, -2), (15, 6), (-1, 6)],
+                 "planes": [{"points": [(-1, -2, 3.0), (7, -2, 5.0), (7, 6, 5.0), (-1, 6, 3.0)]},
+                            {"points": [(15, -2, 3.0), (7, -2, 5.0), (7, 6, 5.0), (15, 6, 3.0)]}],
+                 "openings": [{"id": "ro_1", "kind": "terrace", "room_id": "t", "polygon": polygon,
+                               "parapet_height": {"value": 1.0, "method": "drawn"}, "parapet_wall_ids": parapets}],
+                 "thickness": {"value": 0.2, "method": "drawn"}}
+    cuts = R.parapet_cuts(R.roof_model(b["roof"], b), b, b["levels"][1])
+    return polygon, parapets, cuts
+
+
+def test_a_terrace_beside_a_near_axis_facade_wall_gets_its_parapet_and_gable_closure_as_a_square_one_does():
+    square = _terrace_beside_a_facade(0.0)
+    slanted = _terrace_beside_a_facade(0.72)
+    assert slanted[1] == square[1] == ["w_s", "w_w", "w_e"]
+    assert sorted(slanted[2]) == sorted(square[2]) == ["w_e", "w_s", "w_w"]
+    assert "gable_from" in slanted[2]["w_s"][0] and "gable_from" in square[2]["w_s"][0]      # the gable end stays closed
+    # the opening covers the slanted wall's centre line over the room's whole span (it stopped 10 cm short of it before)
+    from wenart.blender import roof as R
+    assert R.segment_inside([0.0, 0.0], [14.0, -0.176], slanted[0])
+
+
+def test_the_near_axis_terrace_test_is_the_one_wall_angle_threshold():
+    from wenart.sheets import to_building as TB
+    from wenart.ingest.generic import walls as GW
+    ok = [(0, 0), (10, 10 * math.tan(math.radians(GW.ANGLED_DEG - 0.2))), (10, 5), (0, 5)]
+    assert TB.near_axis_polygon(ok)
+    assert not TB.near_axis_polygon([(0, 0), (10, 10 * math.tan(math.radians(GW.ANGLED_DEG + 0.5))), (10, 5), (0, 5)])
+
+
+def test_a_band_that_becomes_a_void_makes_the_walls_facing_it_exterior_and_the_roof_terrace_next_to_it_is_opened_again():
+    from wenart.ingest import open_ring as OR
+    b = _roofed(_GABLE)
+    b["walls"] = [{"id": "w_in", "level_id": "L1", "start": [4, 4], "end": [8, 4], "thickness": 0.2, "exterior": False,
+                   "evidence": []}]
+    OR.apply(b)
+    wall = b["walls"][0]
+    assert wall["exterior"] is True and wall["drawn_exterior"] is False and wall["adjusted_by_ai"]["rule"] == "open_ring"
+    assert b["level_inference"]["open_ring"][0]["walls_exterior"] == ["w_in"]
+
+
+def test_a_roof_model_that_cannot_be_derived_is_logged_not_silent(monkeypatch):
+    from wenart.blender import roof as R
+    from wenart.ingest import edge_guards as EG
+
+    def boom(roof, building):
+        raise ValueError("no planes")
+    monkeypatch.setattr(R, "roof_model", boom)
+    b = _roofed(_GABLE)
+    seen = []
+    assert EG.roof_model_of(b, seen.append, "open_ring") is None
+    assert b["level_inference"]["roof_model_errors"][0] == {"where": "open_ring", "error": "ValueError: no planes"}
+    assert seen and "no planes" in seen[0]
