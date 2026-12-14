@@ -7,7 +7,7 @@ mood, the pod fetches it with the style's assets, a missing file keeps the cloud
 and render manifests say which sky was used.
 
 Rule 2, neighbouring houses: a simple inferred house massing on each fenced neighbour plot, set back from its front,
-never on our plot or a tree, hidden from shadow and diffuse rays like the horizon context, and an obstacle of the
+never on our plot or a tree, hidden from the haze volume only (looks round L6), and an obstacle of the
 exterior cameras.
 
 CPU only. The bpy node check runs the pip ``bpy`` module in a subprocess and is skipped where it is not installed."""
@@ -299,7 +299,9 @@ def test_a_house_stands_on_each_neighbour_plot_set_back_and_never_on_ours():
         assert h["storeys"] in (1, 2) and h["roof"] in ("gable", "flat")      # no own storeys given: a street of 1 to 2
         assert h["inferred"] is True and h["source"] == "inferred" and h["context"] is True
         assert "inferred" in h["reason"]
-        assert h["hidden_rays"] == list(S.CONTEXT_HIDDEN_RAYS) and "visible_shadow" in h["hidden_rays"]
+        assert h["hidden_rays"] == ["visible_volume_scatter"]         # looks round L6: shadows and diffuse light stay on
+        assert "visible_shadow" not in h["hidden_rays"] and "visible_diffuse" not in h["hidden_rays"]
+        assert "neighbour" not in E.SHADOW_SKIP and "neighbour" not in E.BUILTIN["shadow_skip"]      # plan and render agree
         assert h["base_z"] < 0.0 < h["eave_z"] < h["top_z"] < 12.0
         gate = next(s for s in by_plot[h["plot"]]["fence"] if s["kind"] == "gate")      # the front holds the gate
         assert G.point_segment_distance(G.segment_midpoint(gate["start"], gate["end"]), a, b) < 1e-6

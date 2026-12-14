@@ -405,6 +405,7 @@ neighbour_houses:
   parapet_w_m: 0.25
   clear_m: 2.0
   tree_clear_m: 0.5
+  hidden_rays: [visible_volume_scatter]   # the houses cast shadows and take diffuse light (the planner counts them as casters); only the haze volume skips them
   storeys_max: 6
   storey_stride: 5
   storey_offset: 2

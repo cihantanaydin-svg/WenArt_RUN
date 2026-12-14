@@ -4773,9 +4773,10 @@ def _fence_ring(ring: Sequence, roads=None) -> list[dict]:
 # 2 Nov 2026 (user request: houses on the neighbouring plots; the fenced plots around the project stood empty and no
 # neighbouring building stood anywhere): a house per neighbour plot (``neighbour_houses``), set back ``front_m`` from the
 # plot's front (the fence edge with the gate, towards the road). Context, not design: every house is inferred and
-# labelled (site record, ``assumed``, manifest ``site_part`` ``neighbour_house``), hidden from shadow, diffuse and volume
-# rays like the horizon context (``CONTEXT_HIDDEN_RAYS``: it never darkens or tints our building; the camera, the panes
-# and the reflections see it), an obstacle of the exterior cameras (``exterior.build_model``, label ``neighbour``: no
+# labelled (site record, ``assumed``, manifest ``site_part`` ``neighbour_house``), hidden from the haze's volume scatter only
+# (``hidden_rays``; looks round L6: a house casts its shadows and takes diffuse light like any building, so its reveals, sills
+# and canopies read; the planner's sun record already counts it as a shadow caster: ``exterior.SHADOW_SKIP`` has no
+# ``neighbour``; the far horizon trees keep ``CONTEXT_HIDDEN_RAYS``), an obstacle of the exterior cameras (``exterior.build_model``, label ``neighbour``: no
 # camera stands in or behind one) and never on our plot (``keep_out``) or on a tree (``avoid``). Built with
 # ``site: full`` and the ``sky`` lever (the context lever: backdrop, haze, horizon trees); ``NEIGHBOUR_HOUSES["on"]`` or
 # ``WENART_NEIGHBOUR_HOUSES=off`` switch them off. Deterministic: the n-th plot takes the n-th entry of the cycles below.
@@ -4801,7 +4802,7 @@ def _fence_ring(ring: Sequence, roads=None) -> list[dict]:
 NEIGHBOUR_HOUSES = {
     "on": True, "front_m": 5.0, "side_m": 3.0, "rear_m": 4.0, "width_share": 0.5, "depth_share": 0.4,
     "shrink": [1.0, 0.85, 0.0], "storey_m": 2.9, "plinth_m": 0.3, "sink_m": 0.3, "eave_m": 0.4, "roof_t_m": 0.2,
-    "parapet_w_m": 0.25, "clear_m": 2.0, "tree_clear_m": 0.5,
+    "parapet_w_m": 0.25, "clear_m": 2.0, "tree_clear_m": 0.5, "hidden_rays": ["visible_volume_scatter"],
     "storeys_max": 6, "storey_stride": 5, "storey_offset": 2,
     "types": {
         "detached": {"label": "detached house", "storeys": [1, 2], "width_m": [8.0, 12.0], "depth_m": [7.0, 10.0],
@@ -5100,12 +5101,12 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             "chimney_look": {"material": c["chimney"], "colour": None},
             "chimney": {"s": round(side * (w / 2.0 - 1.6), 3), "t": round(d / 2.0, 3)} if chimney else None,
             "stair_head": {"s": round(-side * w * 0.2, 3), "t": round(d * 0.55, 3)} if tc.get("stair_head") else None,
-            "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(CONTEXT_HIDDEN_RAYS),
+            "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(c["hidden_rays"]),
             "reason": (f"a neighbouring house on {nb.get('id')}: a {int(storeys)}-storey {tc['label']} ({type_reason}) "
                        f"with a {roof} roof, {w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with "
                        f"the gate, towards the road), {facade_mat} in {colour} and {roof_slug}, windows with reveals, "
                        f"frames, sills and lintels, a door with a frame and a canopy, a plinth (no neighbours drawn; "
-                       f"site context, hidden from shadow and diffuse light; inferred)")})
+                       f"site context, hidden from the haze volume only; inferred)")})
     reason = (f"{len(houses)} neighbouring house(s) on the {len(neighbours)} fenced neighbour plot(s), "
               f"{len(skipped)} plot(s) left empty (no neighbours drawn; site context; inferred)")
     return {"houses": houses, "skipped": skipped, "own_storeys": own_storeys, "storey_range": [lo, hi], "reason": reason}
@@ -8209,7 +8210,8 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
     """The neighbouring houses of ``neighbour_houses`` (bpy; 2 Nov 2026, the comment above ``NEIGHBOUR_HOUSES``): one
     mesh object ``neighbour_houses`` (kind ``site_decor``, ``site_part`` ``neighbour_house``) of every house's
     ``neighbour_house_parts``, one material per look (``neighbour_house_looks`` through ``make_material``), hidden from
-    ``CONTEXT_HIDDEN_RAYS`` (no shadow on our building, no light from it). Looks round L6: ``glass`` (the build's glass
+    ``hidden_rays`` of ``NEIGHBOUR_HOUSES`` (the haze volume only: the houses cast shadows and take diffuse light; the far
+    horizon trees keep ``CONTEXT_HIDDEN_RAYS``). Looks round L6: ``glass`` (the build's glass
     material, as ``build_site`` gets it) is the material of the panes; without it the panes take the window look (a dark
     pane, as before). Returns the site record ``{"built", "houses", "faces", "hidden_rays", "looks", "inferred", "context",
     "records" (per house: id, plot, type, footprint, size, storeys, roof, setback, top, inferred, source, reason)}``; a
@@ -8251,7 +8253,7 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
                                     wenart_id=NEIGHBOUR_HOUSES_NAME, kind="site_decor", status="assumed",
                                     materials=mats, face_material_indices=slots)
         hidden = []
-        for attr in CONTEXT_HIDDEN_RAYS:
+        for attr in NEIGHBOUR_HOUSES["hidden_rays"]:
             if hasattr(ob, attr):
                 setattr(ob, attr, False)
                 hidden.append(attr)
