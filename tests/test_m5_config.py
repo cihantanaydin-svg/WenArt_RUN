@@ -115,7 +115,7 @@ def test_polish_config_ladder_and_grids():
     assert polish_config.CONFIG_PATH == ROOT / "wenart" / "polish" / "polish.yaml"
     assert (cfg["seed"], cfg["steps"], cfg["size"], cfg["determinism_view"]) == (0, 8, "native", None)
     keys = ("strength", "control", "scale", "size", "mode")
-    assert [tuple(a[k] for k in keys) for a in cfg["ladder"]] == [
+    assert [tuple(a[k] for k in keys) for a in cfg["ladder_m13"]] == [
         (0.375, "geometry", 0.8, "native", "plain"), (0.25, "canny", 0.8, "native", "plain"),
         (0.125, "depth", 0.8, "native", "plain")]                     # from run 1a's sweep
     sweep = cfg["grids"]["sweep"]
@@ -131,7 +131,7 @@ def test_polish_config_ladder_and_grids():
     smoke = cfg["grids"]["smoke"]
     assert [(a["strength"], a["control"]) for a in smoke] == [(0.25, "depth"), (0.375, "depth"),
                                                                (0.375, "canny"), (0.375, "geometry")]
-    for attempt in cfg["ladder"] + grid + smoke:
+    for attempt in cfg["ladder_m13"] + cfg["ladder_phase3"] + grid + smoke:
         size = attempt["size"]
         assert size == "native" or all(int(v) % 16 == 0 for v in size.split("x"))
 

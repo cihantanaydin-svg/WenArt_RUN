@@ -386,7 +386,7 @@ def test_ladder_outcome():
 def test_attempt_key_changes_with_every_input():
     cfg = PC.load_config()
     models = PC.models_record(cfg, {"models": {}})
-    attempt = PC.ladder(cfg)[0]
+    attempt = PC.ladder(cfg, phase3=False)[0]
     base = dict(seed=1, steps=8, sigmas=[0.375, 0.25, 0.125], prompt="p", control_sha256="c" * 64,
                 source_sha256="s" * 64, models=models, versions={"torch": "2.9.1", "diffusers": "0.40.0"})
     key = attempt_key(attempt, **base)
@@ -408,7 +408,7 @@ def test_attempt_key_changes_with_every_input():
 
 def test_ladder_and_grids_parse_into_checked_attempts(tmp_path):
     cfg = PC.load_config()
-    ladder = PC.ladder(cfg)
+    ladder = PC.ladder(cfg, phase3=False)
     assert [(a["role"], a["strength"], a["control"]) for a in ladder] == [
         ("ladder", 0.375, "geometry"), ("ladder", 0.25, "canny"), ("ladder", 0.125, "depth")]
     sweep = PC.grid(cfg, "sweep")

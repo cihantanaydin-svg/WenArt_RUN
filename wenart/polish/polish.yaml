@@ -26,11 +26,52 @@ seed: 0          # seed of attempt k = seed + k (§3.6)
 steps: 8         # default sigmas: get_default_z_image_sigmas(8) (§3.2)
 size: native     # native = 1920x1080 reflect-padded to 1920x1088; or WxH (multiples of 16) (§3.3)
 
-# Ordered attempts, each gated at once; the first accepted one is the view's
-# candidate (§3.6). Set from run 1a's sweep (results/final/<p>/sweep_report.md).
-# mode: plain = ZImageControlNetPipeline; anchor = ZImageControlNetInpaintPipeline
-# with an all-black mask (sweep only).
-ladder:   # set from run 1a's sweep (2 Oct 2026): each rung passed the calibrated gate on all 8 sweep views
+# Phase 3 of docs/roadmap_structure.md (user "go ahead" of 8 Dec 2026, round P1 of 14 Dec 2026): the polish is the lever
+# that makes the render look real, and the gate holds the walls and openings only. `phase3.enabled` is the switch (not `on`: YAML 1.1 reads a bare `on` key as True) (env
+# WENART_POLISH_PHASE3=on|off and `--phase3 on|off` of the CLI override it); off = `ladder_m13` and the whole-image gate.
+# The constants of the phase live in `phase3` below and in `wenart.polish.config.PHASE3_BUILTIN` (a test pins the two).
+phase3:
+  enabled: true
+  # A rung that leaves fewer forwards than this is refused at load (8 steps, strength 0.5 = 4 forwards: the Turbo
+  # model's own last four steps; below that the picture is not finished).
+  min_forwards: 4
+  # What the gate compares (wenart/gate/region.py): the walls and openings of the view. Outside it (sky, ground,
+  # vegetation, furniture, people, context) the polish is free. Kinds: walls (index-0 vertical surfaces that are
+  # planar), openings (door and window objects), ceiling, floor (off by default).
+  region:
+    kinds: [walls, openings]
+    coherence_min: 0.9          # a wall pixel needs the mean unit normal of its window to be this long (foliage is < 0.85)
+    coherence_window_px: 7
+    close_px: 5                 # holes of this size in the wall mask are closed (a bump map, a seam)
+    min_component_frac: 0.002   # a wall patch smaller than this share of the view is no wall (a trunk, a post)
+    grow_px: 4                  # the region grown by this: the outline pixels belong to it
+    min_share: 0.01             # a region under this share of the view: the whole-image gate decides that view (noted)
+  # Limits laid over wenart/gate/thresholds.yaml in phase 3 (null = the limit is withdrawn). The calibrated limits stay,
+  # but are measured inside the region only. colour.global_max is the mean per-pixel colour change: it measures the
+  # texture a strong polish adds, not the colour of the walls, so it is withdrawn; the colour of each wall and opening
+  # (colour.region_max 8.0) and the neutral walls (2.0) stay. NEEDS THE USER'S OK as looser than the calibration.
+  gate:
+    colour: {global_max: null}
+  # Prompts (wenart/polish/prompt.py): the context words and the negative list. Z-Image-Turbo runs without guidance
+  # (guidance_scale 0.0), so a negative prompt has no effect: the list is recorded in the manifest and its opposite is said
+  # in the positive words.
+  prompt:
+    context: true
+
+# Ordered attempts, each gated at once; the first accepted one is the view's candidate (§3.6).
+# mode: plain = ZImageControlNetPipeline; anchor = ZImageControlNetInpaintPipeline with an all-black mask (sweep only).
+# ladder_phase3 (round P1): strengths that change the look. strength is in step units: with 8 steps 0.75 runs the last 6
+# forwards (t_start 2, sigmas 0.75 .. 0.125, shifted first sigma 0.9), 0.6 runs the last 5 (t_start 3: int(8 - 4.8), so
+# it is 0.625, shifted 0.833) and 0.5 the last 4 (shifted 0.75); the tail ends on the Turbo schedule's own last sigma
+# (0.125, shifted 0.3), so no rung stops in the middle of the model's schedule. The control holds the structure: geometry
+# (inside the walls-and-openings region only, wenart/polish/controls.py) at scale 1.0, then depth at 0.95 and 0.9.
+ladder_phase3:
+  - {strength: 0.75, control: geometry, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.6, control: depth, scale: 0.95, size: native, mode: plain}
+  - {strength: 0.5, control: depth, scale: 0.9, size: native, mode: plain}
+# ladder_m13: the ladder of run 1a's sweep (2 Oct 2026), set so that the old whole-image gate passes on all 8 sweep views;
+# used when phase3.enabled is false.
+ladder_m13:
   - {strength: 0.375, control: geometry, scale: 0.8, size: native, mode: plain}
   - {strength: 0.25, control: canny, scale: 0.8, size: native, mode: plain}
   - {strength: 0.125, control: depth, scale: 0.8, size: native, mode: plain}
@@ -51,6 +92,15 @@ grids:
     - {role: grid, strength: 0.375, control: depth, scale: 0.8, size: native, mode: anchor}
     # Reported only (gate calibration, §4.3): no control -> ZImageImg2ImgPipeline.from_pipe.
     - {role: presumed_bad, strength: 0.75, control: null, scale: null, size: native, mode: plain}
+  # Round P1: the phase-3 strengths on both controls, for `python -m wenart.polish sweep --grid phase3` (every setting on
+  # every view, each gated, no early stop).
+  phase3:
+    - {role: grid, strength: 0.9, control: geometry, scale: 1.0, size: native, mode: plain}
+    - {role: grid, strength: 0.75, control: geometry, scale: 1.0, size: native, mode: plain}
+    - {role: grid, strength: 0.75, control: depth, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.6, control: geometry, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.6, control: depth, scale: 0.95, size: native, mode: plain}
+    - {role: grid, strength: 0.5, control: depth, scale: 0.9, size: native, mode: plain}
   # Run 0: 4 settings per view, timings (§3.6, §8.3).
   smoke:
     - {role: grid, strength: 0.25, control: depth, scale: 0.8, size: native, mode: plain}

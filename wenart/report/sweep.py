@@ -133,8 +133,8 @@ def _group_controls(items: list) -> list[list]:
 def _polish_ladder() -> list:
     """The ladder of the package's ``polish.yaml`` (when the sweep manifest does not record its config)."""
     try:
-        from wenart.polish.config import load_config
-        return list(load_config().get("ladder") or [])
+        from wenart.polish.config import ladder_entries, load_config
+        return list(ladder_entries(load_config()) or [])
     except Exception:  # noqa: BLE001 - the report then shows no current ladder
         return []
 

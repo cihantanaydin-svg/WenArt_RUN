@@ -816,8 +816,8 @@ def test_sweep_report_reads_the_ladder_from_polish_yaml_when_the_manifest_has_no
     sweep = sweep_manifest()
     sweep["config"] = {}
     md = S.report_markdown("toy", sweep, None, None)
-    from wenart.polish.config import load_config
-    rungs = "; ".join(f"s {a['strength']} {a['control']} x{a['scale']}" for a in load_config()["ladder"])
+    from wenart.polish.config import ladder_entries, load_config
+    rungs = "; ".join(f"s {a['strength']} {a['control']} x{a['scale']}" for a in ladder_entries(load_config()))
     assert f"Current ladder (polish.yaml): {rungs}." in md
 
 

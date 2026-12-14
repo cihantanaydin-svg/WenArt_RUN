@@ -258,8 +258,15 @@ def make_deps(backend=None, gate=None, expected=None, clock=None, writer=debug_w
     return deps, backend, gate
 
 
+@pytest.fixture(autouse=True)
+def _milestone_13_ladder(monkeypatch):
+    """The tests of this file are the Milestone 13 ladder and whole-image gate; phase 3 has tests/test_polish_phase3.py."""
+    monkeypatch.setenv(PC.PHASE3_ENV, "off")
+
+
 def cfg_with(**changes) -> dict:
     cfg = PC.load_config()
+    cfg["phase3"] = {**PC.phase3_params(cfg), "enabled": False}     # these tests are the Milestone 13 ladder and gate
     cfg.update(changes)
     return cfg
 
