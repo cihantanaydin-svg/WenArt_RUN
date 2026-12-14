@@ -776,7 +776,7 @@ def test_the_self_check_lists_the_levels_whose_labelled_area_has_no_room(open_fr
     assert [f["kind"] for f in res["findings"] if f.get("kind") == "label_no_room"] == ["label_no_room"] * 2
 
 
-def test_the_label_fields_are_taken_from_the_reader_s_label_block_and_both_readers_carry_them():
+def test_the_label_fields_are_taken_from_the_reader_s_label_block():
     from types import SimpleNamespace
 
     from wenart.ingest import label_rooms as LR
@@ -787,8 +787,48 @@ def test_the_label_fields_are_taken_from_the_reader_s_label_block_and_both_reade
     assert out["area_m2"] == 127.0 and out["area_text"] == "127.00m²" and out["evidence"] == [{"file": "x.dxf", "page": 1, "layer": "YAZI", "entity": "TEXT:7",
                                                                                            "method": "vector", "confidence": 1.0}]
     assert LR.label_fields(None) == {} and LR.label_fields(SimpleNamespace(area_m2=None, evidence=None)) == {}
-    for rel, n in (("wenart/ingest/generic/core.py", 2), ("wenart/ingest/pipeline.py", 2)):            # the records of the two places a label is found in no face
-        assert (ROOT / rel).read_text(encoding="utf-8").count("LRM.label_fields(") == n, rel
+
+
+def test_the_pipeline_builds_the_label_rooms_itself_and_its_label_records_carry_the_label_fields(tmp_path, monkeypatch):
+    """Review pass 2 (P2-4): ``run_project`` itself builds the rooms. Its own ``LRM.run`` gets the wall the reasoning reader's pin would add (a wrapper
+    round the real function), and the rooms must reach the returned building, ``building.json`` and the completions; the label records the reading hands
+    to it carry what ``label_fields`` gives (replaces a count of the call in the source)."""
+    if not (_SRC / "zemin_kat.dxf").exists():
+        pytest.skip("projects/synthetic-01 not present")
+    import ezdxf
+
+    from wenart.ingest import pipeline as P
+
+    proj, out = tmp_path / "project", tmp_path / "out"
+    proj.mkdir()
+    out.mkdir()
+    doc = ezdxf.readfile(str(_SRC / "zemin_kat.dxf"))
+    msp = doc.modelspace()
+    for e in list(msp):
+        if e.dxftype() == "LWPOLYLINE" and [(round(q[0]), round(q[1])) for q in e.get_points()] == [(0, 0), (9600, 0), (9600, 250), (0, 250)]:
+            msp.delete_entity(e)
+    doc.saveas(str(proj / "zemin_kat.dxf"))
+    shutil.copy(_SRC / "brief.yaml", proj / "brief.yaml")
+    seen = {}
+    real = P.LRM.run
+    ev = [{"file": "probe.dxf", "layer": "YAZI", "entity": "TEXT:1", "method": "vector", "confidence": 1.0}]
+
+    def with_pin(building, warn=None, decisions=None):
+        building["walls"].append(_south_wall())                                  # the pin's wall, as apply_building would add it
+        seen["places"] = [p for lv in building["levels"] for p in lv.get("reading_places") or [] if p.get("kind") == "unplaced_label"]
+        return real(building, warn, decisions=decisions)
+
+    monkeypatch.setattr(P.LRM, "run", with_pin)
+    monkeypatch.setattr(P.LRM, "label_fields", lambda block: {"evidence": ev})          # what the reader's label block would give
+    building, _build = P.run_project(proj, out, no_ai=True)
+    assert seen["places"] and all(p.get("evidence") == ev for p in seen["places"]), seen["places"]
+    ids = [r["id"] for r in building["rooms"]]
+    assert "r_L0_salon" in ids and "r_L0_yatak_odasi" in ids, ids
+    salon = next(r for r in building["rooms"] if r["id"] == "r_L0_salon")
+    assert salon["area_check"]["text_m2"] == 24.5 and any(e.get("file") == "probe.dxf" for e in salon["evidence"])         # the label's own evidence reaches the room
+    stored = json.loads((out / "building.json").read_text(encoding="utf-8"))
+    assert "r_L0_salon" in [r["id"] for r in stored["rooms"]]
+    assert any(c["kind"] == "label_room" for c in stored.get("completions") or [])
 
 
 def test_the_attribute_of_an_insert_is_decoded_too(tmp_path):
