@@ -56,8 +56,8 @@ BUILTIN = {
     "door_twin_entrance_room_types": ["hall", "corridor", "entry", "vestibule", "lobby", "foyer"],
     "fallback_opening_width_m": 0.90, "fallback_wall_thickness_m": 0.20,
     # round S10 (14 Dec 2026): a labelled floor area is a room; a run of glazing bays on the street front is a shopfront
-    "label_room_face_tol": 0.30, "label_room_text_tol": 0.05, "label_room_text_tol_m2": 1.0, "label_room_min_m2": 3.0, "label_room_max_m2": 800.0,
-    "label_room_overlap_max": 0.2, "label_room_shop_m2": [6.0, 600.0], "label_room_no_area_m2": [6.0, 300.0],
+    "label_room_min_m2": 3.0, "label_room_max_m2": 800.0,
+    "label_room_overlap_max": 0.2, "label_room_no_area_m2": [6.0, 300.0],
     "shopfront_bays_min": 3, "shopfront_run_min_m": 6.0, "shopfront_wall_max_m": 0.12, "shopfront_join_m": 0.35, "shopfront_probe_m": 0.5,
     "shopfront_margin_m": 0.05, "shopfront_sill_m": 0.0, "shopfront_height_max_m": 2.8, "shopfront_head_m": 0.3, "shopfront_bay_min_m": 0.6,
 }

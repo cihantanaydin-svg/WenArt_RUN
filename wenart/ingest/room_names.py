@@ -46,8 +46,31 @@ ROLE_WORDS = {
     "tr": {"porch": ["Girişi", "Giriş Kapısı", "Bina Girişi"], "canopy": ["Saçak", "Saçağı", "Sundurma"], "duct": ["Baca", "Bacası"]},
     "en": {"porch": ["Entrance", "Entry", "Main Entrance"], "canopy": ["Canopy", "Awning", "Porch Roof"], "duct": ["Duct", "Flue", "Chimney"]},
 }
-# a label that names one of these roles is not the role on the left, whatever else it says ('Giriş Saçağı' is a canopy, no entrance)
-ROLE_EXCLUDES = {"porch": ("canopy",)}
+# Round S10 (14 Dec 2026, review B1): the words of a shop, of the door of a building or a unit, and the missing words of a flue, a canopy and a hall, in
+# the same table (every language here, none in the code that asks, ``names_role``); a role's own name (``ROLE_NAMES``) stays the first word list. A
+# Turkish noun takes its endings, so the table lists the forms a drawing writes (``Dükkanı``, ``Mağazası``).
+_S10_WORDS = {
+    "tr": {"shop": ["Dükkanı", "Dükkanlar", "Mağaza", "Mağazası", "Mağazalar", "İşyeri", "İşyerleri", "Ticari", "Ticari Alan", "Ticarethane"],
+           "entrance": ["Giriş", "Girişi", "Bina Girişi", "Giriş Kapısı", "Çıkış", "Çıkışı", "Kaçış", "Kaçışı", "Yangın Çıkışı", "Kapısı"],
+           "hall": ["Holü", "Antre", "Antresi", "Lobi"]},
+    "en": {"shop": ["Retail", "Retail Unit", "Commercial Unit", "Commercial Space", "Showroom", "Boutique", "Store Front", "Shopfront"],
+           "entrance": ["Entrance", "Main Entrance", "Entry", "Exit", "Escape", "Fire Exit", "Door"], "hall": ["Lobby", "Foyer", "Vestibule"]},
+    "de": {"shop": ["Laden", "Ladenlokal", "Geschäft", "Verkaufsraum"], "entrance": ["Eingang", "Ausgang", "Notausgang"], "hall": ["Flur", "Diele", "Halle"],
+           "duct": ["Schornstein", "Abluft"], "canopy": ["Vordach", "Markise"]},
+    "fr": {"shop": ["Magasin", "Boutique", "Local Commercial", "Commerce"], "entrance": ["Entrée", "Sortie"], "hall": ["Hall", "Couloir"],
+           "duct": ["Conduit", "Cheminée"], "canopy": ["Auvent", "Marquise"]},
+    "es": {"shop": ["Tienda", "Local Comercial", "Comercio"], "entrance": ["Entrada", "Salida"], "hall": ["Vestíbulo", "Recibidor", "Pasillo"],
+           "duct": ["Chimenea", "Conducto"], "canopy": ["Marquesina", "Toldo"]},
+    "it": {"shop": ["Negozio", "Locale Commerciale", "Bottega"], "entrance": ["Ingresso", "Uscita"], "hall": ["Atrio", "Corridoio"],
+           "duct": ["Canna Fumaria", "Comignolo"], "canopy": ["Tettoia", "Pensilina"]},
+    "nl": {"entrance": ["Ingang", "Uitgang"], "shop": ["Winkel"]},
+}
+for _lang_key, _table in _S10_WORDS.items():
+    for _role_key, _words in _table.items():
+        ROLE_WORDS.setdefault(_lang_key, {}).setdefault(_role_key, []).extend(_words)
+# a label that names one of these roles is not the role on the left, whatever else it says ('Giriş Saçağı' is a canopy, no entrance; 'Entrance Hall',
+# 'Giriş Holü' are halls; 'Dükkan Girişi' is the shop's door, no shop)
+ROLE_EXCLUDES = {"porch": ("canopy",), "entrance": ("canopy", "hall"), "shop": ("entrance",)}
 PLACEHOLDERS = ("oda", "room")
 CORRIDOR_ASPECT = 3.0           # a hall face this many times longer than wide is a corridor
 # 28 Nov 2026 (ROOMS-5): 'walk-in' names a dressing room only with closet / wardrobe or alone ('WALK-IN SHOWER',
@@ -63,7 +86,7 @@ def names_role(text, role: str) -> bool:
     """True when ``text`` carries the name the ``ROLE_NAMES`` table gives ``role`` in ANY language of the table (every word of that
     name is a word of the text, folded): the one place a room's kind is read from its words (round R4, review B3: an entrance label
     is the table's porch role, no word of a language in the code that asks)."""
-    words = set(_fold(text).replace("-", " ").split())
+    words = set(re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", _fold(text).replace("-", " ")).split())     # 'dukkan2' is 'dukkan 2'
     if not words or any(_has_role(words, other) for other in ROLE_EXCLUDES.get(role, ())):
         return False
     return _has_role(words, role)
