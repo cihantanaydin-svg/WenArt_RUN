@@ -519,7 +519,7 @@ def test_the_open_ring_thresholds_match_defaults_yaml():
                      "opening_near_m": OR.OPENING_NEAR_M, "wrap_share": OR.WRAP_SHARE,
                      "outer_share_min": OR.OUTER_SHARE_MIN, "outline_close_m": OR.OUTLINE_CLOSE_M,
                      "roof_cover_min": OR.ROOF_COVER_MIN, "roof_clear_m": block["roof_clear_m"],
-                     "band_face_min": OR.BAND_FACE_MIN}
+                     "band_face_min": OR.BAND_FACE_MIN, "room_side_min_m": OR.ROOM_SIDE_MIN_M}
     from wenart.ingest import edge_guards as EG
     assert OR.ROOF_COVER_MIN == EG.ROOF_COVER_MIN and block["roof_clear_m"] == EG.ROOF_CLEAR_M
 
@@ -757,3 +757,42 @@ def test_a_roof_model_that_cannot_be_derived_is_logged_not_silent(monkeypatch):
     assert EG.roof_model_of(b, seen.append, "open_ring") is None
     assert b["level_inference"]["roof_model_errors"][0] == {"where": "open_ring", "error": "ValueError: no planes"}
     assert seen and "no planes" in seen[0]
+
+
+def _facade_rooms(band_to, terrace_from, thickness=0.2):
+    """A band above a wall along y = 2 (x 0-10), a terrace beside it, an indoor room below the whole wall."""
+    from shapely.geometry import box
+    wall = {"id": "w", "level_id": "L1", "start": [0, 2], "end": [10, 2], "thickness": thickness, "exterior": False}
+    band = box(0, 0, band_to, 2)
+    terrace = box(terrace_from, 0, 10, 2)
+    room = box(0, 2, 10, 6)
+    return wall, band, terrace, room
+
+
+def test_a_wall_with_a_room_on_one_side_and_a_terrace_on_the_other_is_never_flagged_whatever_the_band_share():
+    from wenart.ingest import open_ring as OR
+    # the band is the face of 0.9 of the wall (over the threshold), a 1 m stretch has the terrace over the room
+    wall, band, terrace, room = _facade_rooms(9, 9)
+    assert OR._wall_faces_band(wall, band, [room, terrace], [room], [terrace]) is False
+    # the same wall with no terrace beside the band is flagged (0.9 of it is the band's face): the room rule kept it interior
+    wall, band, _t, room = _facade_rooms(9, 9)
+    assert OR._wall_faces_band(wall, band, [room], [room], []) is True
+
+
+def test_a_room_wall_with_a_0_7_band_share_stays_interior_even_if_the_share_threshold_is_lowered(monkeypatch):
+    from wenart.ingest import open_ring as OR
+    wall, band, terrace, room = _facade_rooms(7, 7)
+    assert OR._wall_faces_band(wall, band, [room, terrace], [room], [terrace]) is False
+    monkeypatch.setattr(OR, "BAND_FACE_MIN", 0.5)
+    assert OR._wall_faces_band(wall, band, [room, terrace], [room], [terrace]) is False     # the rule, not the threshold
+    # without the terrace stretch the lower threshold would flip it: the share is the second guard
+    assert OR._wall_faces_band(wall, band, [room], [room], []) is True
+    monkeypatch.setattr(OR, "BAND_FACE_MIN", 0.8)
+    assert OR._wall_faces_band(wall, band, [room], [room], []) is False
+
+
+def test_the_room_side_stretch_is_a_named_pinned_length():
+    from wenart.ingest import open_ring as OR
+    assert OR.ROOM_SIDE_MIN_M == 0.5
+    wall, band, terrace, room = _facade_rooms(9.8, 9.8)        # a 0.2 m sliver of terrace is no room's wall
+    assert OR._wall_faces_band(wall, band, [room, terrace], [room], [terrace]) is True

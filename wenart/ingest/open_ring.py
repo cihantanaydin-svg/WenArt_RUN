@@ -54,6 +54,8 @@ OUTER_SHARE_MIN = 0.3           # the band's outer edge is at least this share o
 OUTLINE_CLOSE_M = 0.3           # ... on the storey's outline (the rooms closed over walls up to twice this thick)
 BAND_FACE_MIN = 0.8             # a wall is exterior when the band is its face over at least this share of its length (a wall
                                 # that is half the band's wall and half a terrace's keeps its flag)
+ROOM_SIDE_MIN_M = 0.5           # a wall with an indoor room on one side and an open-air room (a terrace, a balcony) on the other along
+                                # at least this length is that room's wall, never flagged (a terrace parapet is not a room's wall)
 ROOF_COVER_MIN = 0.5            # a closed roof over at least this share of the band: an eaves void; else a terrace
                                 # (the value of ``edge_guards.ROOF_COVER_MIN``: one number for the guards and for this)
 RULE = "open_ring"
@@ -117,9 +119,11 @@ def _drawn_on_outer_edge(b: dict, lid: str, p: Polygon, others: list) -> list:
     return out
 
 
-def _wall_faces_band(w: dict, p: Polygon, rooms: list) -> bool:
+def _wall_faces_band(w: dict, p: Polygon, rooms: list, indoor: Optional[list] = None, open_air: Optional[list] = None) -> bool:
     """True when wall ``w`` stands between the band ``p`` and a room of the storey over at least ``BAND_FACE_MIN`` of its
-    length: the band's face of it is the weather side."""
+    length: the band's face of it is the weather side. The rule under the share: a wall with an indoor room (``indoor``)
+    on one side and an open-air room (``open_air``: a terrace, a balcony) on the other over ``ROOM_SIDE_MIN_M`` or more is
+    that room's wall, never flagged whatever the band's share of it (the share is the second guard)."""
     (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
     length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
     if length < 2 * OPENING_NEAR_M:
@@ -127,13 +131,18 @@ def _wall_faces_band(w: dict, p: Polygon, rooms: list) -> bool:
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
     reach = float(w.get("thickness") or 0.2) / 2.0 + 0.05
     k = max(3, int(length / 0.25))
-    hit = 0
+    hit = room_side = 0
     for i in range(k):
         t = length * (i + 0.5) / k
         cx, cy = x0 + ux * t, y0 + uy * t
         a, c = Point(cx - uy * reach, cy + ux * reach), Point(cx + uy * reach, cy - ux * reach)
         if (p.contains(a) and any(q.contains(c) for q in rooms)) or (p.contains(c) and any(q.contains(a) for q in rooms)):
             hit += 1
+        if indoor and open_air and ((any(q.contains(a) for q in indoor) and any(q.contains(c) for q in open_air))
+                                    or (any(q.contains(c) for q in indoor) and any(q.contains(a) for q in open_air))):
+            room_side += 1
+    if room_side * (length / k) >= ROOM_SIDE_MIN_M:
+        return False
     return hit >= BAND_FACE_MIN * k
 
 
@@ -200,9 +209,10 @@ def apply(b: dict, warn=None) -> list:
         r.setdefault("evidence", []).append({"file": (r.get("evidence") or [{}])[0].get("file"), "method": "inferred",
                                              "confidence": 0.6, "rule": RULE, "text": why})
         flagged = set()
+        open_air = [_poly(x) for x in rooms if x is not r and str(x.get("room_type") or "") in CP.OPEN_AIR]
         for w in b.get("walls") or []:
             if w.get("level_id") == lid and not w.get("exterior") and w.get("start") and w.get("end") \
-                    and _wall_faces_band(w, p, every):
+                    and _wall_faces_band(w, p, every, others, open_air):
                 w["drawn_exterior"] = bool(w.get("exterior"))
                 w["exterior"] = True
                 w["adjusted_by_ai"] = {"by": "code", "rule": RULE, "changed": {"exterior": False},

@@ -499,3 +499,4 @@ open_ring:
   roof_cover_min: 0.5          # a closed roof over at least this share of the band (and of a space, edge_guards): an eaves void, no guards; else a terrace
   roof_clear_m: 0.3            # edge_guards: a space under a closed pitched roof has no guard on a wall the roof's underside meets below the guard's top + this
   band_face_min: 0.8           # open_ring: a wall between the band and a room is exterior when the band is its face over this share of its length
+  room_side_min_m: 0.5         # open_ring: a wall with an indoor room on one side and a terrace or balcony on the other over this length is never flagged exterior
