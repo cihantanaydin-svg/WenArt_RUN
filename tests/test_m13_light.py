@@ -281,7 +281,8 @@ def test_project_white_balance_helpers(tmp_path):
     assert not R.sun_hidden_for({}, "exterior")
     # 2 Nov 2026 (pin changed on purpose): the sky the exterior camera sees (the cloud layer's HDRI id or "physical")
     assert set(R.WORLD_PROPS) == {"wenart_world_exterior", "wenart_world_interior", "wenart_world_exterior_sun_disc",
-                                  "wenart_world_exterior_disc_camera_only", "wenart_world_exterior_sky"}
+                                  "wenart_world_exterior_disc_camera_only", "wenart_world_exterior_sky",
+                                  "wenart_exterior_look"}           # 14 Dec 2026 (looks round L5): the exterior look's record
 
 
 # --------------------------------------------------------------------------

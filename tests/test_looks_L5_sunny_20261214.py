@@ -294,3 +294,35 @@ def test_the_horizon_ring_exists_at_the_terrains_edge_in_a_built_context():
         assert angle >= S.AERIAL["far_min_angle_deg"] - 0.05
     assert half["outer_half_m"][0] > half["half_m"][0]                      # two rows
     assert ctx["count"] == len(ctx["trees"]) <= S.HORIZON_CONTEXT["max_trees"]
+
+
+# --------------------------------------------------------------------------
+# Section 4: the per-view record in the render manifest
+# --------------------------------------------------------------------------
+
+def test_the_exterior_look_record_names_the_sky_the_sun_and_the_haze_all_inferred():
+    world = M.exterior_cloud_sky({"mood": "warm daylight", "sun_elevation_deg": 35.0})
+    assert world["class"] in ("few_clouds", "clear")
+    sunny = {"sun": {"azimuth_deg": 120.0, "elevation_deg": 35.0}, "turn": {"turned": False, "accepted": False},
+             "north_drawn": False, "elevation": {"elevation_deg": 35.0, "changed": False, "reason": "inside the band"},
+             "views": {"ext_1": {"ok": True, "modelled_share": 0.6}}}
+    rec = B.exterior_look_record(sunny, dict(world, clouds={"used": False, "reason": "file missing"}))
+    assert rec["inferred"] and rec["sun"]["inferred"] and rec["sun"]["elevation_deg"] == 35.0
+    assert rec["views"]["ext_1"]["ok"] and rec["haze"]["density_per_m"] == S.HAZE["density"]
+    assert rec["sky"]["used"] is False and rec["sky"]["reason"] == "file missing" and rec["sky"]["class"] == world["class"]
+
+
+def test_render_reads_the_record_per_exterior_camera_and_not_under_the_interior_world():
+    import json
+
+    from wenart.blender import render as R
+
+    assert "wenart_exterior_look" in R.WORLD_PROPS
+    raw = json.dumps({"sky": {"hdri": "x", "class": "few_clouds"}, "sun": {"elevation_deg": 35.0},
+                      "views": {"ext_1": {"ok": True}, "ext_2": {"ok": False}}, "inferred": True})
+    props = {"wenart_world_exterior": "WorldExt", "wenart_world_interior": "WorldInt", "wenart_exterior_look": raw}
+    a = R.exterior_look_for(props, "exterior", "ext_2")
+    assert a["view"] == {"ok": False} and a["sky"]["class"] == "few_clouds" and "views" not in a and a["inferred"]
+    assert R.exterior_look_for(props, "interior", "room_1") is None
+    assert R.exterior_look_for({k: v for k, v in props.items() if k != "wenart_exterior_look"}, "exterior", "ext_1") is None
+    assert R.exterior_look_for(dict(props, wenart_exterior_look="{not json"), "exterior", "ext_1") is None

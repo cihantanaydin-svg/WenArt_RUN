@@ -3028,6 +3028,10 @@ def main(argv: list[str]) -> int:
         clouds = light_info["world_exterior"]["clouds"]
         if sky_choice.get("hdri") and not clouds["used"] and not args.no_textures:
             warnings.append(f"exterior sky: {clouds['reason']}")
+    if whole:
+        # looks round L5: the exterior look's decisions, read back by render.py into each exterior view's manifest entry
+        scene["wenart_exterior_look"] = json.dumps(exterior_look_record(sunny_log, light_info.get("world_exterior")),
+                                                   default=str)
     bpy.context.view_layer.update()
     add_box3d(manifest_objects, warnings)
     # fix round after P5 (22 Oct 2026): a searched interior camera whose lens touches a built box (decor, the rig's
@@ -3983,6 +3987,31 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict) -
                             "reason": res["reason"]},
                    "views": out_views, "ok_views": [n for n, r in out_views.items() if r["ok"]],
                    "bands": {"elevation_deg": list(SU.ELEVATION_DEG), "modelling_deg": list(SU.MODELLING_DEG)}}
+
+
+def exterior_look_record(sunny_log: dict, world: Optional[dict]) -> dict:
+    """What the exterior look of a build decided (pure; looks round L5), for the render manifest's per-view
+    ``exterior_look`` (``render.exterior_look_for``): ``{"sky": {hdri, class, classes, sun_deg, sun_offset_deg, used, reason,
+    azimuth_error_deg}, "sun": {azimuth_deg, elevation_deg, turn, north_drawn}, "views": {name: modelling record}, "haze":
+    {density_per_m, reach_m, transmittance_over_reach}, "inferred": True}``. Every part is inferred (the documents draw
+    no sky, no sun disc and no haze)."""
+    from wenart.blender import site as S
+
+    world = world or {}
+    clouds = world.get("clouds") or {}
+    plan = clouds.get("plan") or {}
+    sky = {"hdri": world.get("hdri") or world.get("exterior_sky"), "class": world.get("class"), "classes": world.get("classes"),
+           "sun_deg": world.get("sun_deg"), "sun_offset_deg": world.get("sun_offset_deg"), "used": bool(clouds.get("used")),
+           "reason": clouds.get("reason") or world.get("reason"), "azimuth_error_deg": plan.get("azimuth_error_deg")}
+    sun = dict(sunny_log.get("sun") or {})
+    if sunny_log.get("elevation"):
+        sun.setdefault("elevation_deg", sunny_log["elevation"].get("elevation_deg"))
+        sun["elevation_step"] = sunny_log["elevation"].get("reason")
+    sun.update(turn=sunny_log.get("turn"), north_drawn=sunny_log.get("north_drawn"), inferred=True)
+    return {"sky": sky, "sun": sun, "views": dict(sunny_log.get("views") or {}),
+            "haze": {"density_per_m": S.HAZE["density"], "reach_m": S.HAZE["reach_m"],
+                     "transmittance_over_reach": S.AERIAL["reach_transmittance"]},
+            "inferred": True}
 
 
 def unverified_items(building: dict) -> list[dict]:
