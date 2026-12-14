@@ -15051,6 +15051,8 @@ Lesson (text for `lessons add`, the coordinator numbers it): "The look of a day 
 | 12 | thresholds in code | `exterior_sky.classes_by_mood`, `exterior_sky.default_elevation_deg`, `sunny.camera_side_min_offset_deg` in the yaml and the module copy, pinned; `EXTERIOR_CLOUD_DEFAULT` removed |
 | 14 | the `max_reach_m` comment was false | the backdrop reach is narrowed so its rim stays inside the clip end along a view's axis (`backdrop_reach_m`, `AERIAL` `clip_end_m` 3000 pinned to `exterior.CLIP_END`); along the diagonals (corner views) the square rim still stands 3.9-4.1 km out as before, cut at the clip end behind the haze (about 0.06 deg lower); no formula change without a render |
 
+**Known deviation (review pass 2, item 5).** Commit `74993e3f` carries two findings (items 3 and 13: a mood with its own sky keeps its elevation, and `mood_is_default` reads the typed `mood_source`); history is not rewritten.
+
 **Merge notes for round L6.** Only L5 bumps `RENDER_CODE_VERSION` to `m13.9` (a later round takes the next number). Expect conflicts in `site.site_plan` / `build_site` (backdrop reach, far ring) and an append conflict at the end of this file (keep both paragraphs). `SHADOW_SKIP` semantics changed for the sunlit guard (labels in `shadow_skip` cast no shadow in the sunlit share); neighbour houses are not the own building, so with the own-building metering index their walls never fill the facade basis.
 
 **Still not verifiable without a GPU.** The renders themselves (a blue sky with white clouds, the sun side of the facades, the far tree line, the EV of real13 `ext_6`); the Blender render test uses a synthetic sky at 256 x 128 and shows the layer's sun at the lamp's azimuth, not the look of a real HDRI.
