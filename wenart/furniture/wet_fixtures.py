@@ -40,6 +40,7 @@ import re
 from typing import Optional
 
 from wenart import geometry as G
+from wenart import robust as RB
 
 WET_TYPES = ("shower", "bathtub", "washbasin", "toilet", "bidet", "washing_machine", "technical", "cabinet", "none")
 ROLE_OF = {"shower": "bath", "bathtub": "bath", "washbasin": "basin", "toilet": "wc"}
@@ -688,7 +689,7 @@ def room_context(building: dict, room: dict, mates: list, missing: Optional[set]
     from shapely.geometry import Polygon
 
     try:
-        poly = Polygon(room["polygon"]).buffer(0)
+        poly = RB.outline_polygon(room)
     except (KeyError, TypeError, ValueError):
         poly = None
     filled = {role for role, types in ROLE_TYPES.items()

@@ -17,6 +17,8 @@ from typing import Sequence
 
 from shapely.geometry import Polygon
 
+from wenart import robust as RB
+
 
 def clip(outline: Sequence, building: dict, level_id) -> tuple:
     """The module docstring. A staged rule (13 Nov 2026): it runs only when the reading switched it on
@@ -25,7 +27,7 @@ def clip(outline: Sequence, building: dict, level_id) -> tuple:
     staged = ((building.get("level_inference") or {}).get("rules_staged") or {}) if isinstance(building, dict) else {}
     if not outline or len(outline) < 3 or not level_id or not staged.get("party_eaves"):
         return list(outline or []), []
-    poly = Polygon([tuple(p[:2]) for p in outline]).buffer(0)
+    poly = RB.largest_polygon(Polygon([tuple(p[:2]) for p in outline]).buffer(0))   # D2: a MultiPolygon has no exterior
     if poly.is_empty:
         return list(outline), []
     walls = [w for w in building.get("walls") or [] if w.get("level_id") == level_id

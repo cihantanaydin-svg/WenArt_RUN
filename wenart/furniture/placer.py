@@ -103,6 +103,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import nearest_points, unary_union
 
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.furniture import schemas
 
 CHECKS: tuple[str, ...] = ("inside_room", "no_overlap", "clearance_ok", "doors_free", "windows_free", "wall_contact")
@@ -589,7 +590,9 @@ def room_context(building: dict, room: dict, walkways: bool = True) -> RoomConte
     architect's F2 through ``plausibility.door_measures``)."""
     polygon = orient(Polygon(room["polygon"]), 1.0)   # CCW: left normal points inward
     if not polygon.is_valid:
-        polygon = polygon.buffer(0)
+        # round D2 (14 Dec 2026, real20): a self-crossing outline is made valid and reduced to its largest part (a
+        # MultiPolygon has no exterior); the stage that wrote it records the reduction on the room
+        polygon = orient(RB.valid_outline(polygon)[0], 1.0)
     ring = list(polygon.exterior.coords)
     segments = [(tuple(ring[i]), tuple(ring[i + 1])) for i in range(len(ring) - 1)
                 if G.distance(ring[i], ring[i + 1]) > 1e-6]

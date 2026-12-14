@@ -122,6 +122,7 @@ import re
 
 from shapely.geometry import Polygon
 
+from wenart import robust as RB
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, schemas
 
@@ -405,14 +406,14 @@ def _area(room: dict) -> float:
 
 def min_width(polygon: Polygon) -> float:
     """The room's smaller side of its minimum rotated rectangle (a corridor's width)."""
-    rect = polygon.minimum_rotated_rectangle
+    rect = RB.largest_polygon(polygon).minimum_rotated_rectangle
     pts = list(rect.exterior.coords)
     sides = sorted(math.dist(pts[i], pts[i + 1]) for i in range(4))
     return sides[0] if sides else 0.0
 
 
 def longest_wall(polygon: Polygon) -> float:
-    pts = list(polygon.exterior.coords)
+    pts = list(RB.largest_polygon(polygon).exterior.coords)
     return max((math.dist(a, b) for a, b in zip(pts, pts[1:])), default=0.0)
 
 
@@ -767,7 +768,7 @@ def room_program(building: dict, room_id: str, brief: Optional[dict] = None, cho
     if rtype in NOT_FURNISHED or rtype in schemas.NOT_FURNISHED_ROOM_TYPES:
         out["reason"] = f"{rtype} room: no furniture groups"
         return out
-    polygon = Polygon(room["polygon"]).buffer(0)
+    polygon = RB.outline_polygon(room)
     area = _area(room)
     subtype = room.get("room_subtype")
     # 1. Groups by zone (or the room as one zone).

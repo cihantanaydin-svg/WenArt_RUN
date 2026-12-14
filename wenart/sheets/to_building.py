@@ -24,6 +24,7 @@ from shapely.geometry import LineString, Point, Polygon
 
 from wenart import building as B
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.sheets import exterior as EX
 from wenart.drawn import keep_drawn
 
@@ -487,7 +488,7 @@ def void_fit(poly: list, level_id: str, rooms: list, stairs_above: Optional[list
         if r.get("level_id") != level_id or len(r.get("polygon") or []) < 3:
             continue
         rp = Polygon(r["polygon"])
-        rp = rp if rp.is_valid else rp.buffer(0)
+        rp = rp if rp.is_valid else RB.largest_polygon(rp.buffer(0))    # round D2: a MultiPolygon has no exterior
         if rp.intersection(p).area <= 0.01:                # a sliver along a shared wall face is no overlap
             continue
         kind = _closedness(r)

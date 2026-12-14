@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
+from wenart import robust as RB
 from wenart.ingest import agent_reading as AR
 
 NON_WALL = ("notation", "frame", "stair_edge", "furniture")
@@ -180,7 +181,7 @@ def room_needing(building: dict, wall: dict, p: dict) -> Optional[str]:
             continue
         g = Polygon(r["polygon"])
         if not g.is_valid:
-            g = g.buffer(0)
+            g = RB.largest_polygon(g.buffer(0))          # round D2: a MultiPolygon has no exterior
         if seg.length > 0 and g.exterior.buffer(reach).intersection(seg).length / seg.length >= p["line_notation_room_share"]:
             return r.get("id")
     return None

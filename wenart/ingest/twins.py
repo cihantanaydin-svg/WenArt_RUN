@@ -36,6 +36,7 @@ from typing import Optional
 
 from shapely.geometry import Point, Polygon
 
+from wenart import robust as RB
 from wenart.ingest import tag_grammar as TG
 from wenart.drawn import keep_drawn
 
@@ -1217,7 +1218,7 @@ def split_core_landings(rooms: list[dict], openings: list[dict], furniture: list
         lvl_open = [o for o in openings if o.get("level_id") == r["level_id"]]
         small = sub_space_of(hall, r, rooms, lvl_open)
         if small is not None and not any(
-                o.get("center") and not o.get("virtual") and stair_part.exterior.distance(Point(o["center"][:2])) <= 0.3
+                o.get("center") and not o.get("virtual") and RB.exterior_distance(stair_part, Point(o["center"][:2])) <= 0.3
                 and hall.exterior.distance(Point(o["center"][:2])) > 0.3 for o in lvl_open):
             small = None            # sealing the part off would leave the stair with no way to the floor
         lifts = [_poly(x) for x in rooms if x.get("level_id") == r["level_id"] and x.get("room_type") == "shaft"

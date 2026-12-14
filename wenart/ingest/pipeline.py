@@ -3759,6 +3759,14 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
             else "metric"
     _write_questions(build, out_dir, asked, answers)
     _mount_wall_cabinets(building)
+    # round D2 (14 Dec 2026): a room outline is one valid polygon for every later stage; one that still is not (a
+    # self-crossing ring, several parts) is reduced to its largest part, logged and recorded on the room
+    from wenart import robust as RB
+    for red in RB.sanitise_room_outlines(building, "reading.end"):
+        build.warn(f"{red['room_id']}: {red['reason']}")
+        if red["suspect"]:
+            build.review(f"room outline {red['room_id']}: {red['dropped_m2']:.2f} m2 dropped to keep one polygon "
+                         f"(two rooms read as one?)")
 
     # Conflicts: stable order and ids.
     build.raw_conflicts.sort(key=lambda c: CONFLICT_ORDER.index(c["kind"]) if c["kind"] in CONFLICT_ORDER else 99)
