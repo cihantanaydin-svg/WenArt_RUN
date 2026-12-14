@@ -308,6 +308,19 @@ def test_a_corner_slot_left_empty_searches_its_own_ring_up_to_the_far_pavement(m
     assert not [p for p in plans0 if p.get("ring")] and len([d for d in dropped0 if d.get("view") == "corner"]) >= len(ringed)
 
 
+def test_a_replayed_exterior_camera_keeps_its_composition_record():
+    """Review 1 of round L6: ``cameras.REPLAY_OPTIONAL`` had no ``composition``, so a replayed camera lost the share, the
+    move and the ring it was framed with."""
+    from wenart.blender import cameras as C
+
+    assert "composition" in C.REPLAY_OPTIONAL and "ring" in C.REPLAY_OPTIONAL
+    comp = {"ok": True, "share": 0.06, "moved": "moved 3 m along the facade (left) off the neighbours"}
+    rec = {"name": "ext_1", "position": [1.0, -20.0, 1.6], "target": [5.0, 0.0, 1.6], "lens_mm": 35.0, "kind": "exterior",
+           "view": "corner", "composition": comp, "ring": {"offset_deg": 15.0, "distance_m": 34.0, "places_tried": 3}}
+    plan = C.replay_cameras({"cameras": [rec], "build_fingerprint": "x"})["plans"][0]
+    assert plan["composition"] == comp and plan["ring"]["offset_deg"] == 15.0
+
+
 def test_an_entrance_place_that_shows_the_door_beats_a_clean_one_that_does_not(monkeypatch):
     """Review 1 of round L6: a composition-clean place without the door won over a place that broke only the composition
     rule, whose door was never measured. The door is the view's subject: the order is door + composition, door only,
