@@ -434,11 +434,33 @@ def _place(rec: dict):
     return None
 
 
+RULE_MOVED = "d2_outline_split_move"
+
+
+def _label_moved(rec: dict, field: str, old: str, new_id: str) -> None:
+    """The label of a moved record (``adjusted_by_ai`` by code with the reason, the drawn value kept by the caller): an
+    existing label keeps its rule, ours joins ``rules`` (the convention of ``furniture.fit``) and the reason is chained
+    in ``move_reason``."""
+    text = f"moved to {new_id} by the outline split of {old}"
+    label = rec.get("adjusted_by_ai")
+    if not isinstance(label, dict):
+        rec["adjusted_by_ai"] = {"by": "code", "rule": RULE_MOVED, "reason": f"{rec.get('id')}: {text}",
+                                 "changed": {field: old}}
+        return
+    rules = list(label.get("rules") or ([label["rule"]] if label.get("rule") else []))
+    if RULE_MOVED not in rules:
+        rules.append(RULE_MOVED)
+    label["rules"] = rules
+    label["move_reason"] = f"{label['move_reason']}; {text}" if label.get("move_reason") else text
+    if isinstance(label.get("changed"), dict):
+        label["changed"].setdefault(field, old)
+
+
 def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
     """What a split moves with the part (round D2, review pass 2): the records of the lists in ``LINK_LISTS`` whose place
     lies in the part (not in the room that stays) get the new room's id (``drawn_room_id`` kept: ``keep_drawn``), the doors
     whose centre lies in or touches the part (and is nearer it than the room that stays) open into the new room
-    (``swing_side``), and ``has_documented_furniture`` of both rooms is computed from the furniture each now holds."""
+    (``swing_side``), each moved record is labelled ``adjusted_by_ai`` with the reason (``_label_moved``), and ``has_documented_furniture`` of both rooms is computed from the furniture each now holds."""
     from shapely.geometry import Point
 
     from wenart.drawn import keep_drawn
@@ -455,6 +477,7 @@ def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
             if part.contains(pt) and not main.contains(pt):
                 keep_drawn(rec, "room_id", room["id"])
                 rec["room_id"] = new["id"]
+                _label_moved(rec, "room_id", room["id"], new["id"])
                 moved.setdefault(key, []).append(rec.get("id"))
     for op in building.get("openings") or []:
         if not isinstance(op, dict) or op.get("swing_side") != room["id"] or not op.get("center"):
@@ -464,6 +487,7 @@ def _move_links(building: dict, room: dict, new: dict, main, part) -> dict:
         if dp <= DOOR_REACH_M and dp + 1e-9 < dm:
             keep_drawn(op, "swing_side", room["id"])
             op["swing_side"] = new["id"]
+            _label_moved(op, "swing_side", room["id"], new["id"])
             moved.setdefault("openings", []).append(op.get("id"))
     furn = building.get("furniture") or []
     new["has_documented_furniture"] = any(f.get("room_id") == new["id"] for f in furn)
