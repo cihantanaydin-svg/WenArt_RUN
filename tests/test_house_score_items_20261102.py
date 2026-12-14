@@ -272,7 +272,7 @@ def test_the_structure_profile_polishes_the_exterior_renders_in_phase_3_without_
         o.stage_detect = lambda p: calls.append("detect")
         return o, calls
 
-    pr = SimpleNamespace(active=True, base=None, name="p", gate_decision=None)
+    pr = SimpleNamespace(active=True, base=None, name="p", gate_decision=None, parts={})
     o, calls = orch()
     o.phase6_project(pr)
     assert calls == [("skip", "gate", "structure profile"), "polish", ("skip", "detect", "structure profile")]
@@ -281,6 +281,19 @@ def test_the_structure_profile_polishes_the_exterior_renders_in_phase_3_without_
     assert calls == [("skip", "gate", "structure profile"),
                      ("skip", "polish", "structure profile: no exterior view in the scene"),
                      ("skip", "detect", "structure profile")]
+    # a render that failed is not "no exterior view in the scene": the polish record says what happened
+    o, calls = orch(render_status="failed")
+    o.finish = lambda p, stage, status, note=None, **kw: calls.append(("finish", stage, status, note))
+    o.phase6_project(pr)
+    assert ("finish", "polish", "skipped", "render failed: nothing to polish") in calls
+    assert ("skip", "polish", "structure profile: no exterior view in the scene") not in calls
+    # a bad switch value is logged, not swallowed
+    monkeypatch.setenv("WENART_POLISH_PHASE3", "maybe")
+    o, calls = orch()
+    lines = []
+    o.out = lines.append
+    assert o.phase3_polish() is False and any("maybe" in ln and "phase 3 polish switch" in ln for ln in lines)
+    monkeypatch.delenv("WENART_POLISH_PHASE3")
     o, calls = orch(polish_on=False)
     o.phase6_project(pr)
     assert calls == [("skip", "gate", "polish off"), ("skip", "polish", "polish off"), ("skip", "detect", "polish off")]

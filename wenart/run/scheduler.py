@@ -3276,7 +3276,8 @@ class Orchestrator:
         try:
             from wenart.polish import config as PC
             return PC.phase3_on(PC.load_config())
-        except Exception:  # noqa: BLE001 - an unreadable polish config keeps the calibrated whole-image gate
+        except Exception as exc:  # noqa: BLE001 - an unreadable polish config keeps the calibrated whole-image gate
+            self.out(f"phase 3 polish switch not read ({type(exc).__name__}: {exc}); the calibrated whole-image gate is used")
             return False
 
     def phase6(self) -> None:
@@ -3299,10 +3300,15 @@ class Orchestrator:
             # The polish of phase 3 holds the walls and openings with the gate's own limits (wenart.gate.region), so it
             # runs on the renders as they are; there is no check and no detect (their inputs are not made).
             self.skip(pr, "gate", "structure profile")
-            if self.status_of(pr, "render") in ("ok", "reused", "warning"):
+            status = self.status_of(pr, "render")
+            if status in ("ok", "reused", "warning"):
                 self.stage_polish(pr)
-            else:
+            elif status in (None, "skipped"):
                 self.skip(pr, "polish", "structure profile: no exterior view in the scene")
+            else:
+                # A render that failed or is incomplete is not "no exterior view in the scene": say what happened.
+                pr.parts.pop("polish", None)
+                self.finish(pr, "polish", "skipped", f"render {status}: nothing to polish", outputs=[])
             self.skip(pr, "detect", "structure profile")
             return
         self.stage_gate(pr)
