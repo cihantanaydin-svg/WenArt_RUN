@@ -3384,12 +3384,14 @@ def _reading_section(b: dict, build: Optional[ProjectBuild] = None) -> list[str]
     """Milestone 12 (track R, docs/milestone12.md §4.1): what the reading step did: the symbols moved out of the
     furniture (by kind, each with its reason and crop), the pieces left for a person (needs review), the misread fixed
     equipment it adjusted, the open-kitchen zones and the counts of its context rules."""
+    from wenart import robust as RB
     symbols = b.get("symbols") or []
     review = b.get("needs_review") or []
     adjusted = [f for f in b["furniture"] if (f.get("adjusted_by_ai") or {}).get("rule") == "reading.fixed_equipment"]
     zones = [(r["id"], z) for r in b["rooms"] for z in r.get("zones") or []]
     stats = getattr(build, "reading", None) or {}
-    if not (symbols or review or adjusted or zones or stats):
+    reductions = [x for x in b.get("outline_reductions") or [] if isinstance(x, dict)]
+    if not (symbols or review or adjusted or zones or stats or reductions):
         return []
     lines = ["", "## Reading (Milestone 12)", ""]
     if stats:
@@ -3425,6 +3427,15 @@ def _reading_section(b: dict, build: Optional[ProjectBuild] = None) -> list[str]
             lines.append(f"| {f['id']} | {f['type']} | {d['size'][0]:.2f} x {d['size'][1]:.2f} | "
                          f"{f['footprint']['size'][0]:.2f} x {f['footprint']['size'][1]:.2f} | "
                          f"{_cell(f['adjusted_by_ai']['reason'])} |")
+    if reductions:
+        lines += ["", "Room outlines reduced to one valid polygon (round D2, code adjustments; a part over the suspect share is "
+                  "kept as a second room labelled inferred):", "",
+                  "| Room | Level | Where | Kind | Dropped m2 | Share | Second room | Reason |", "|---|---|---|---|---|---|---|---|"]
+        for x in reductions:
+            lines.append(f"| {x.get('room_id') or '-'} | {x.get('level_id') or '-'} | {x.get('where') or '-'} | "
+                         f"{x.get('level') or '-'} | {x.get('dropped_m2', 0):.4f} | {100 * (x.get('dropped_share') or 0):.1f} % | "
+                         f"{', '.join(x.get('second_rooms') or []) or ('(this is the part)' if x.get('part_of') else '-')} | "
+                         f"{_cell((x.get('reason') or '') + ('; ' + RB.stranded_text(x) if x.get('in_dropped_part') else ''))} |")
     if zones:
         lines += ["", "Open-kitchen zones:", "", "| Room | Zone | Pieces |", "|---|---|---|"]
         for rid, z in zones:
@@ -3764,6 +3775,12 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
             else "metric"
     _write_questions(build, out_dir, asked, answers)
     _mount_wall_cabinets(building)
+    # round D2 (14 Dec 2026): a room outline is one valid polygon for every later stage; one that still is not (a
+    # self-crossing ring, several parts) is reduced to its largest part, a second part over the suspect share is kept as
+    # a second room labelled inferred, everything is recorded on the rooms, in the warnings, in ``outline_reductions``
+    # (the report's section and the reading check's RC6 finding read it); never a stop of the building
+    from wenart import robust as RB
+    RB.sanitise_room_outlines(building, "reading.end")
 
     # Conflicts: stable order and ids.
     build.raw_conflicts.sort(key=lambda c: CONFLICT_ORDER.index(c["kind"]) if c["kind"] in CONFLICT_ORDER else 99)

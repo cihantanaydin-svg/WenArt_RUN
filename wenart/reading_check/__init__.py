@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Optional
 
 from wenart.levels.rules import BUILTIN_PARAMS as _LEVEL_RULES      # round R7 (cause 4): the wall-partner numbers have one source
+from wenart import robust as _RB                                        # round D2 (14 Dec 2026): the reduction records
 
 STACK_TOL_M = 0.05
 STACK_CRITICAL_M = 0.30
@@ -123,6 +124,45 @@ def stage_failed_findings(building: dict) -> list:
                                 f"stage {e.get('stage')} failed ({e.get('error')}: {str(e.get('message') or '')[:160]}):"
                                 f" its items are left out, the levels keep their walls, rooms and openings (stage_failed)",
                                 stage_failed=e.get("stage"), error=e.get("error")))
+    return out
+
+
+def outline_reduction_findings(building: dict) -> list:
+    """14 Dec 2026 (round D2, ``wenart.robust.reduce_room``): a room outline that was not one valid polygon and was reduced to
+    its largest part (``outline_reductions``). A second part over the suspect share, kept as a second room labelled
+    inferred ("part of <room> read as one room"), is an RC6 major finding: the reading took two rooms for one; a part
+    dropped (over the sliver area, under the share) is minor; a sliver is not a finding (it is in the report). The pod is
+    never stopped by it."""
+    from wenart.schema.contracts import check_outline_row
+
+    out = []
+    for i, x in enumerate(building.get("outline_reductions") or []):
+        bad = check_outline_row(x, f"outline_reductions/{i}")      # a row a later stage reads is valid, else it is a finding
+        if bad:
+            out.append(_finding("RC6", "major", x.get("level_id") if isinstance(x, dict) else None,
+                                "a room-outline reduction record is malformed and is not read: " + "; ".join(bad)[:300],
+                                claim="outline_reductions_invalid"))
+            continue
+        if x.get("part_of"):
+            continue                          # the second room's own entry repeats its room's
+        if x.get("level") == "split":
+            second = ", ".join(x.get("second_rooms") or [])
+            out.append(_finding("RC6", "major", x.get("level_id"),
+                                f"room {x.get('room_id')} was read as one outline of several parts "
+                                f"({', '.join(f'{a:.2f}' for a in x.get('parts_m2') or [])} m2): the largest part stays the "
+                                f"room, the other part(s) are kept as {second or 'a second room'} labelled inferred "
+                                f"({x.get('where')}); two rooms read as one? (a reading to review)"
+                                + (f"; {_RB.stranded_text(x)}" if x.get("in_dropped_part") else ""),
+                                claim="outline_split",         # what the finding is (its kind: packet identity, ``reading_agent.draft``)
+                                element_ids=[x.get("room_id")] + list(x.get("second_rooms") or [])))
+        elif x.get("level") == "part":
+            sizes = "; ".join(f"{d.get('area_m2', 0):.2f} m2, {d.get('width_m', 0):.2f} m wide" for d in x.get("dropped_parts") or [])
+            out.append(_finding("RC6", "minor", x.get("level_id"),
+                                f"room {x.get('room_id')}: a part of {x.get('dropped_m2', 0):.2f} m2 "
+                                f"({100 * (x.get('dropped_share') or 0):.1f} % of its outline"
+                                f"{'; ' + sizes if sizes else ''}) was dropped to keep one polygon, it is no room "
+                                f"({x.get('where')})" + (f"; {_RB.stranded_text(x)}" if x.get("in_dropped_part") else ""),
+                                claim="outline_part_dropped", element_ids=[x.get("room_id")]))
     return out
 
 
@@ -988,6 +1028,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
                                  f"of the model: {lo.get('reason')}", region=lo.get("region_id")))
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
+    findings += outline_reduction_findings(building)               # round D2 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
     from wenart import views as _V

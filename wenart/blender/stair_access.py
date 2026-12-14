@@ -52,6 +52,7 @@ import math
 from typing import Optional
 
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 second fix round, S3: the structure type)
 from wenart.drawn import keep_drawn
 
@@ -163,8 +164,10 @@ def _bounds(geom) -> str:
 
 
 def _ring(poly) -> list:
-    """The outer ring of a polygon as a counter-clockwise list of rounded points."""
-    pts = [(round(x, 4) + 0.0, round(y, 4) + 0.0) for x, y in list(poly.exterior.coords)[:-1]]
+    """The outer ring of a polygon as a counter-clockwise list of rounded points. Round D2 (14 Dec 2026): ``_poly`` is the
+    ``buffer(0)`` of a ring, which is several polygons when the ring pinches (a MultiPolygon has no exterior): the ring of
+    its largest part."""
+    pts = [(round(x, 4) + 0.0, round(y, 4) + 0.0) for x, y in list(RB.largest_polygon(poly).exterior.coords)[:-1]]
     if G.polygon_signed_area(pts) < 0:
         pts.reverse()
     return [list(p) for p in pts]

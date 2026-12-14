@@ -244,6 +244,7 @@ from typing import Optional
 from shapely.geometry import Point
 
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.furniture import groups as GR
 from wenart.furniture import placer, plausibility as PL, schemas
 from wenart.ingest import structure_type as ST  # noqa: E402  (G3 fix round, F3)
@@ -1232,7 +1233,7 @@ def _seat_on_part(building: dict, room: dict, f: dict, ftype: str, part: dict, m
 def _room_poly(room: dict):
     try:
         from shapely.geometry import Polygon
-        p = Polygon(room["polygon"]).buffer(0)
+        p = RB.outline_polygon(room, "infer._room_poly")
         return p if not p.is_empty else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -2618,8 +2619,8 @@ def _room_ring(room: dict):
     from shapely.geometry import Polygon
     from shapely.geometry.polygon import orient
 
-    poly = orient(Polygon(room["polygon"]), 1.0)
-    return (poly if poly.is_valid else poly.buffer(0)).exterior
+    poly = orient(RB.outline_polygon(room, "infer._room_ring"), 1.0)
+    return poly.exterior
 
 
 def duplicate_symbols(building: dict) -> list[dict]:

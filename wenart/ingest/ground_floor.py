@@ -48,6 +48,7 @@ from shapely.ops import unary_union
 
 from wenart import building as B
 from wenart import geometry as G
+from wenart import robust as RB
 from wenart.ingest import completion as CP
 from wenart.ingest import rule_guards as RG
 from wenart.drawn import keep_drawn
@@ -275,10 +276,8 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
         p0 = rooms_before.get(r["id"])
         if p0 is None:
             continue
-        p1 = p0.intersection(keep_area)
-        if p1.geom_type != "Polygon":
-            parts = [g for g in getattr(p1, "geoms", []) if g.geom_type == "Polygon"]
-            p1 = max(parts, key=lambda g: g.area) if parts else Polygon()
+        cut_geom = p0.intersection(keep_area)
+        p1 = RB.largest_polygon(cut_geom)
         if p1.area >= p0.area - 0.05:
             continue
         if p1.is_empty or p1.area < max(ROOM_MIN_M2, 0.2 * p0.area):
@@ -286,10 +285,15 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
             rec["rooms_dropped"].append(r["id"])
             continue
         keep_drawn(r, "polygon", [list(c) for c in r["polygon"]])
-        r["polygon"] = [[round(x, 4), round(y, 4)] for x, y in list(p1.exterior.coords)[:-1]]
-        r["area_computed"] = round(p1.area, 3)
         r["adjusted_by_ai"] = {"by": "code", "rule": "ground_cut", "reason": why + f": {r['id']} cut at the "
                                f"footprint line ({p0.area:.1f} -> {p1.area:.1f} m2)", "changed": {"area": round(p0.area, 2)}}
+        # round D2 (14 Dec 2026): the cut can leave a room in several parts (a footprint line through it) and hairline
+        # spikes that fold over themselves once rounded to 4 decimals (an invalid ring that buffer(0) made two polygons).
+        # The room becomes its largest part, every other part of a room's size inside the footprint its own room labelled
+        # inferred, every dropped part recorded (``wenart.robust.reduce_room``); never one part silently lost.
+        red = RB.reduce_room(b, r, cut_geom, "ground_floor.cut", keep=RB.keep_part(0.0))
+        if red is not None and red.get("kept_rings"):
+            rec.setdefault("rooms_split", []).extend(r2["id"] for r2 in b["rooms"] if r2.get("part_of") == r["id"])
         rec["rooms_cut"].append(r["id"])
     b["rooms"] = [r for r in b.get("rooms") or [] if r["id"] not in gone_rooms]
     _repoint_same_as(b, gone_rooms | set(rec["rooms_cut"]))
