@@ -123,7 +123,7 @@ def mark_uses(building: dict, warn=None) -> list:
     from wenart.blender import complete as C
     from wenart.ingest import rule_guards as RG
 
-    if RG.switched_off(RULE_ROOM, building):
+    if not RG.active("s10_label_room", building):     # the key by its name: test_rule_guards lists the asked keys
         return []
     made = []
     for r in building.get("rooms") or []:
@@ -246,7 +246,7 @@ def complete_labels(building: dict, decisions=None, warn=None) -> list:
     from wenart.ingest import agent_build as AB
     from wenart.ingest import rule_guards as RG
 
-    if RG.switched_off(RULE_ROOM, building):
+    if not RG.active("s10_label_room", building):     # the key by its name: test_rule_guards lists the asked keys
         return []
     cp = _p()
     p = AB._p()
@@ -378,7 +378,7 @@ def shopfronts(building: dict, warn=None) -> list:
     from wenart.ingest import rule_guards as RG
     from wenart.levels import model as LM
 
-    if RG.switched_off(RULE_FRONT, building):
+    if not RG.active("s10_shopfront", building):     # the key by its name: test_rule_guards lists the asked keys
         return []
     cp = _p()
     g = LM.ground_level(building)

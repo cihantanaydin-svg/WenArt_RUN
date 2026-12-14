@@ -75,6 +75,8 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT / "agent_reading.py").read_text(encoding="utf-8")
     # 13 Dec 2026 (round S2, review pass 2): the top storey's terrace band asks its key in its own module
     src += (ROOT / "open_ring.py").read_text(encoding="utf-8")
+    # 14 Dec 2026 (round S10): the labelled rooms and the shopfronts ask their keys in their own module
+    src += (ROOT / "label_rooms.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
