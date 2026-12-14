@@ -105,6 +105,73 @@ def exterior(tmp_path_factory):
             "ref_whole": whole.prepare(view, data["rgb"]), "ref": phase3.prepare(view, data["rgb"])}
 
 
+def _cornice_arrays():
+    """A wall under a depth-0 sky with a 6 px cornice on top of it (the thin element of review pass 2)."""
+    yy, xx = np.mgrid[0:EH, 0:EW]
+    d = np.zeros((EH, EW))
+    n = np.zeros((EH, EW, 3))
+    rgb = np.zeros((EH, EW, 3))
+    rgb[:] = [150, 190, 235]
+    g = yy >= 400
+    d[g] = 12 - 6 * (yy[g] - 400) / 140
+    n[g] = [0, 0, 1]
+    rgb[g] = [90, 140, 70]
+    wall = (yy >= 200) & (yy < 400) & (xx >= 250) & (xx < 710)
+    d[wall] = 10
+    n[wall] = [0, -1, 0]
+    rgb[wall] = [225, 220, 205]
+    corn = (yy >= 194) & (yy < 200) & (xx >= 246) & (xx < 714)
+    d[corn] = 9.7
+    n[corn] = [0, -1, 0]
+    rgb[corn] = [90, 85, 80]
+    rgb += np.random.default_rng(0).normal(0, 1.5, (EH, EW))[:, :, None]
+    data = {"rgb": np.clip(rgb, 0, 255).astype(np.uint8), "index": np.zeros((EH, EW), np.uint16),
+            "depth_mm": V.encode_depth_mm(d), "normal": V.encode_normal(n, np.abs(n).sum(axis=2) > 0)}
+    return data, corn
+
+
+def test_a_thin_cornice_against_the_sky_stays_in_both_regions_and_a_raised_one_is_rejected(tmp_path):
+    data, corn = _cornice_arrays()
+    out = tmp_path / "corn"
+    (out / "renders").mkdir(parents=True)
+    (out / "scene").mkdir()
+    entry = write_view(out / "renders", "ext_1", data)
+    (out / "renders" / "render_manifest.json").write_text(json.dumps({"schema_version": "0.1", "renders": [entry]}))
+    (out / "scene" / "scene_manifest.json").write_text(json.dumps(scene_manifest()))
+    view = V.load_views(out / "renders")["ext_1"]
+    gate = api.Gate(thresholds=START_THRESHOLDS, models=FakeModels(), device="cpu")
+    gate.configure_structure(RG.BUILTIN, PHASE3_GATE)
+    ref = gate.prepare(view, data["rgb"])
+    top = np.zeros_like(corn)
+    top[192:197, 250:710] = True                                              # the silhouette against the sky
+    edge = V.geometry_edges(data["index"], data["depth_mm"], data["normal"]) & top
+    assert edge.sum() > 400
+    assert (edge & ref.region_mask).sum() >= 0.98 * edge.sum()               # gate region (grown)
+    regs = ref.regions
+    full = V.regions(data["index"], data["depth_mm"], data["normal"], {})
+    ctl = RG.control_mask(full, data["index"], data["depth_mm"], data["normal"])
+    assert (edge & ctl).sum() >= 0.98 * edge.sum()                           # control region
+    assert RG.planar_depth(data["depth_mm"], 7, 0.003)[195, 300:700].all()   # the cornice rows are planar on themselves
+    yy, xx = np.mgrid[0:EH, 0:EW]
+    img = data["rgb"].copy()
+    img[corn] = [150, 190, 235]
+    raised = (yy >= 184) & (yy < 190) & (xx >= 246) & (xx < 714)             # the cornice 10 px higher
+    img[raised] = [90, 85, 80]
+    res = gate.compare(ref, texture(img, 6))
+    assert res["decision"] == "reject", res["reasons"]
+    assert gate.compare(ref, texture(data["rgb"], 6))["decision"] == "accept"
+
+
+def test_the_growth_must_cover_the_band_the_plane_fit_leaves():
+    with pytest.raises(ValueError, match="grow_px"):
+        RG.params_of({"grow_px": 3})
+    with pytest.raises(ValueError, match="grow_px"):
+        RG.control_params_of({"grow_px": 2})
+    assert RG.params_of({"planar_window_px": 5, "grow_px": 3})["grow_px"] == 3
+    assert RG.CONTROL_BUILTIN["min_component_frac"] < RG.BUILTIN["min_component_frac"]
+    assert RG.control_params_of()["min_component_frac"] == RG.CONTROL_BUILTIN["min_component_frac"]
+
+
 def test_the_exterior_region_holds_the_shell_and_leaves_sky_and_ground_free(exterior):
     ref, parts = exterior["ref"], exterior["parts"]
     assert ref.region_info["mode"] == RG.MODE_REGION
@@ -240,10 +307,18 @@ def test_planar_depth_reads_a_slanted_plane_as_one_plane_and_a_step_as_not():
     step = np.full((h, w), 4000, np.uint16)
     step[:, 60:] = 4300
     ok = RG.planar_depth(step, 7, 0.003)
-    assert not ok[:, 58:62].any() and ok[:, :50].all()                       # the edge itself is not a plane
+    assert ok[:, :50].all() and ok[:, 70:].all()                             # each side of a step is a plane (edge-preserving)
+    assert RG.planar_depth(step, 7, 0.003)[:, 56:64].all()                   # ... up to the step itself
+    stripe = np.full((h, w), 4000, np.uint16)
+    stripe[:, 60:62] = 4300                                                  # a 2 px stripe: thinner than the half window
+    assert not RG.planar_depth(stripe, 7, 0.003)[:, 60:62].any()
+    thick = np.full((h, w), 4000, np.uint16)
+    thick[:, 60:66] = 4300                                                   # a 6 px stripe: planar on itself
+    assert RG.planar_depth(thick, 7, 0.003)[10:70, 61:65].all()
     hole = np.full((h, w), 4000, np.uint16)
     hole[40, 60] = 0
-    assert not RG.planar_depth(hole, 7, 0.003)[38:43, 58:63].any()           # a depth-0 pixel in the window
+    ok = RG.planar_depth(hole, 7, 0.003)
+    assert not ok[40, 60] and ok[38:43, 58:63].sum() == 24                   # a depth-0 pixel is no plane; its neighbours are
 
 
 def test_slanted_surfaces_are_their_own_kind():
@@ -397,7 +472,7 @@ def test_compare_enforces_the_record_contract(room):
 
 def test_a_low_kept_wall_share_is_warned(room):
     gate = api.Gate(thresholds=START_THRESHOLDS, models=FakeModels(), device="cpu")
-    gate.configure_structure({**RG.BUILTIN, "min_walls_kept": 0.9999}, PHASE3_GATE)
+    gate.configure_structure({**RG.BUILTIN, "min_walls_kept": 1.01}, PHASE3_GATE)
     ref = gate.prepare(room["view"], room["data"]["rgb"])
     assert any("walls" in w and "kept" in w for w in ref.warnings), ref.warnings
 

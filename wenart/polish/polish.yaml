@@ -43,11 +43,12 @@ phase3:
   # are free. Kinds: walls, openings, slanted, floor, ceiling, objects.
   region:
     kinds: [walls, openings, slanted, ceiling]
-    planar_window_px: 7         # a surface is planar when its window is one plane on the depth pass (inverse depth, local fit)
+    planar_window_px: 7         # a pixel is planar when the best of its four one-sided half windows (7 x 4) is one plane on the
+                                # depth pass (inverse depth, local fit): a surface 4 px thick (a cornice) keeps its rows
     planar_residual_rel: 0.003  # residual std of the fit, relative to the mean inverse depth (foliage is > 0.03, a wall ~0)
     close_px: 5                 # holes of this size in a kept surface are closed (a seam, a post)
     min_component_frac: 0.002   # a patch smaller than this share of the view is no surface (a trunk, a lamp)
-    grow_px: 4                  # the region grown by this: the outline pixels belong to it (and the planarity band at an edge)
+    grow_px: 4                  # the region grown by this: the outline pixels belong to it; at least planar_window_px // 2 + 1
     min_share: 0.01             # a region under this share of the view: the whole-image gate decides that view (noted)
     min_walls_kept: 0.5         # warn when less of a view's wall pixels is planar (the rest of the walls is then free)
   # What the rung-1 geometry control draws: the building, not the gate region. Every planar index-0 surface in any
@@ -57,6 +58,7 @@ phase3:
   control_region:
     kinds: [walls, openings, slanted, floor, ceiling, objects]
     drop_object_kinds: [furniture, decor, unknown]
+    min_component_frac: 0.0002   # smaller than the gate's 0.002: a slab front 8 x 400 px of a 1920 x 1080 view stays
   # Limits laid over wenart/gate/thresholds.yaml in phase 3 (a number replaces a limit, null withdraws it). None shipped:
   # every calibrated limit holds, measured inside the region (so a changed sky or ground never enters colour.global). A
   # looser limit needs the user's OK, written here as `user_ok: <date>` beside it.

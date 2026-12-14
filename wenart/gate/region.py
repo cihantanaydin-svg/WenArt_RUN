@@ -19,14 +19,15 @@ ground, a terrace, a slab top; the gate leaves it free because a slab top cannot
 ``ceiling`` (nz < -0.9: soffits, slab undersides), ``openings`` (door and window objects), ``objects`` (every other object
 region not in ``drop_object_kinds``, control region only).
 
-Planarity (``planar_depth``): the surface must be a plane over a ``planar_window_px`` window. Measured on the depth pass:
+Planarity (``planar_depth``): the surface must be a plane over a one-sided half window of ``planar_window_px`` x
+``planar_window_px // 2 + 1`` (the best of four: left, right, up, down; edge-preserving). Measured on the depth pass:
 inverse depth of a plane is affine in the pixel coordinates, so the residual of a local least-squares plane fit of 1/z, taken
 relative to the mean 1/z, is ~0 on a wall, a roof plane or the ground, whatever its tilt, and large on foliage (leaf cards at
 many depths), a hedge's edge, a depth step. The shading-normal pass is not used: the PBR normal maps of cladding and stone
 (materials.py ShaderNodeNormalMap) change it at every pixel of a wall that is geometrically flat (review of round P1, a
-bump-mapped base kept 2 % of its pixels under a normal-coherence rule); they do not touch depth. A window that holds a
-depth-0 (sky) pixel is not planar, so the shell loses a band of ``planar_window_px // 2`` px at its silhouette, which
-``grow_px`` gives back. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
+bump-mapped base kept 2 % of its pixels under a normal-coherence rule); they do not touch depth. A half window that holds a
+depth-0 (sky) pixel is not planar, so a surface keeps every row at least ``planar_window_px // 2 + 1`` px thick and ``grow_px``
+(at least that band, ``params_of`` refuses less) gives back the rest of its silhouette. The mask is then closed (``close_px``) and a patch under ``min_component_frac`` of the view dropped
 (a trunk, a post, a lamp).
 
 Leaking the safe way: a hedge face or a plot wall that is planar is checked like a wall (stricter than needed); a wall that
@@ -56,21 +57,32 @@ SLANTED_NZ_MAX = V.FLOOR_NZ_MIN
 # the three equal).
 BUILTIN = {"kinds": ["walls", "openings", "slanted", "ceiling"], "planar_window_px": 7, "planar_residual_rel": 0.003,
            "close_px": 5, "min_component_frac": 0.002, "grow_px": 4, "min_share": 0.01, "min_walls_kept": 0.5}
+# The control region has its own, smaller ``min_component_frac``: a slab front of 8 x 400 px is 0.15 % of a 1920 x 1080 view
+# and must stay (the gate's 0.2 % would drop it; a thin building edge is part of what the control holds).
 CONTROL_BUILTIN = {"kinds": ["walls", "openings", "slanted", "floor", "ceiling", "objects"],
-                   "drop_object_kinds": ["furniture", "decor", "unknown"]}
+                   "drop_object_kinds": ["furniture", "decor", "unknown"], "min_component_frac": 0.0002}
 STRUCT_OF_KIND = {"walls": V.STRUCT_WALLS, "ceiling": V.STRUCT_CEILING, "floor": V.STRUCT_FLOOR,
                   "slanted": V.STRUCT_SLANTED}
 PARAM_KEYS = ("planar_window_px", "planar_residual_rel", "close_px", "min_component_frac", "grow_px", "min_share",
               "min_walls_kept")
 
 
+def _check_grow(out: dict) -> None:
+    """The growth must give back the silhouette band the plane fit leaves: at least ``planar_window_px // 2 + 1`` px."""
+    need = int(out["planar_window_px"]) // 2 + 1
+    if int(out["grow_px"]) < need:
+        raise ValueError(f"region grow_px {out['grow_px']} is under planar_window_px // 2 + 1 = {need}: the growth must "
+                         f"cover the band the plane fit leaves at a silhouette")
+
+
 def params_of(given: Optional[dict] = None) -> dict:
-    """``BUILTIN`` under ``given`` (a ``polish.yaml phase3.region`` dict); the kinds are checked."""
+    """``BUILTIN`` under ``given`` (a ``polish.yaml phase3.region`` dict); the kinds and the growth are checked."""
     out = {**BUILTIN, **(given or {})}
     out["kinds"] = list(out["kinds"])
     bad = [k for k in out["kinds"] if k not in KINDS]
     if bad:
         raise ValueError(f"region kinds {bad} are none of {', '.join(KINDS)}")
+    _check_grow(out)
     return out
 
 
@@ -83,36 +95,52 @@ def control_params_of(given: Optional[dict] = None, region: Optional[dict] = Non
     bad = [k for k in out["kinds"] if k not in KINDS]
     if bad:
         raise ValueError(f"control region kinds {bad} are none of {', '.join(KINDS)}")
+    _check_grow(out)
     return out
 
 
 def planar_depth(depth_mm, window_px: int, residual_rel: float) -> np.ndarray:
-    """bool H x W: the pixels whose ``window_px`` window is one plane on the depth pass (see the module docstring).
+    """bool H x W: the pixels that lie on one plane of the depth pass (see the module docstring).
 
-    The plane fit is a least-squares fit of the inverse depth u = 1 / z over the window (box filters of u, x, y and their
-    products, so it costs a handful of filters); a pixel is planar when its window has no depth-0 pixel and the residual
-    standard deviation is at most ``residual_rel`` of the mean inverse depth."""
+    Edge-preserving plane fit (review of round P1, pass 2): a pixel is planar when the best of its four one-sided half
+    windows (``window_px`` x ``window_px // 2 + 1``: left, right, up, down) is one plane. A surface at least
+    ``window_px // 2 + 1`` px thick (a cornice, a coping, a slab edge) so has planar rows on itself even when its far side
+    is the sky or another depth, and ``grow_px`` covers the rest. A foliage patch is noisy in every half window and stays
+    non-planar. The fit is a least-squares fit of the inverse depth u = 1 / z over the window (box filters of u, x, y and
+    their products); a window is a plane when it has no depth-0 pixel and the residual standard deviation is at most
+    ``residual_rel`` of the mean inverse depth."""
     import cv2
     z = np.asarray(depth_mm, dtype=np.float64) / 1000.0
     valid = z > 0
     u = np.where(valid, 1.0 / np.where(valid, z, 1.0), 0.0)
     h, w = z.shape
     k = max(3, int(window_px) | 1)
+    half = k // 2 + 1
     xs = np.broadcast_to(np.arange(w, dtype=np.float64), (h, w))
     ys = np.broadcast_to(np.arange(h, dtype=np.float64)[:, None], (h, w))
+    vf = valid.astype(np.float64)
+    prods = {"u": u, "x": xs, "y": ys, "uu": u * u, "xx": xs * xs, "yy": ys * ys, "xu": xs * u, "yu": ys * u}
+    prods = {n: np.ascontiguousarray(a, dtype=np.float64) for n, a in prods.items()}
 
-    def box(a):
-        return cv2.blur(np.ascontiguousarray(a, dtype=np.float64), (k, k), borderType=cv2.BORDER_REFLECT_101)
+    def plane_in(kw: int, kh: int, ax: int, ay: int) -> np.ndarray:
+        def box(a):
+            return cv2.blur(a, (kw, kh), anchor=(ax, ay), borderType=cv2.BORDER_REFLECT_101)
+        full = box(vf) > 1.0 - 1e-9
+        mu, mx, my = box(prods["u"]), box(prods["x"]), box(prods["y"])
+        vu = box(prods["uu"]) - mu * mu
+        vx = np.maximum(box(prods["xx"]) - mx * mx, 1e-9)
+        vy = np.maximum(box(prods["yy"]) - my * my, 1e-9)
+        cxu = box(prods["xu"]) - mx * mu
+        cyu = box(prods["yu"]) - my * mu
+        resid = np.sqrt(np.maximum(vu - cxu * cxu / vx - cyu * cyu / vy, 0.0))
+        return full & (mu > 0) & (resid <= float(residual_rel) * mu)
 
-    full = box(valid.astype(np.float64)) > 1.0 - 1e-9
-    mu, mx, my = box(u), box(xs), box(ys)
-    vu = box(u * u) - mu * mu
-    vx = np.maximum(box(xs * xs) - mx * mx, 1e-9)
-    vy = np.maximum(box(ys * ys) - my * my, 1e-9)
-    cxu = box(xs * u) - mx * mu
-    cyu = box(ys * u) - my * mu
-    resid = np.sqrt(np.maximum(vu - cxu * cxu / vx - cyu * cyu / vy, 0.0))
-    return full & (mu > 0) & (resid <= float(residual_rel) * mu)
+    c = k // 2
+    out = plane_in(half, k, half - 1, c)                   # left: columns x-3 .. x
+    out |= plane_in(half, k, 0, c)                         # right: x .. x+3
+    out |= plane_in(k, half, c, half - 1)                  # up: rows y-3 .. y
+    out |= plane_in(k, half, c, 0)                         # down: y .. y+3
+    return out
 
 
 def _close_and_filter(mask, close_px: int, min_px: int) -> np.ndarray:
