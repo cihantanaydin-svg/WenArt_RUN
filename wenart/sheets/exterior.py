@@ -1700,7 +1700,8 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
                    conflict: Callable, cover: Optional[dict]) -> Optional[dict]:
     """Round S8: the roof of a building whose section or elevation draws a curve over it. The order (logged in
     ``roof.decision``): (a) a roof plan, (b) the section's profile, (c) the elevations' top outline, (d) a terrace plan of
-    the top storey decides only that the terrace is open, never that the roof is flat, (e) the region's convention for a
+    the top storey decides only that the terrace is open, never that the roof is flat, (e) the top storey's parapet evidence
+    (its parapet walls make ``roof_default_parapet_share`` of its outer walls: flat), (f) the region's convention for a
     roof nothing draws (``blender.complete.roofs``). A roof the roof plan gave (type_source roof_plan or plan_roof_lines)
     stays, the curve is listed; a straight section profile whose ridge stands higher than the curve's apex stays
     (listed); else the vault is the roof."""
@@ -1720,7 +1721,7 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     if found is None:
         return roof
     vault = found["vault"]
-    order = ["roof_plan", "section", "elevation", "terrace_plan", "region_default"]
+    order = ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
     source = found["role"]
     ridge = ((heights.get("roof") or {}).get("ridge_z") or {}).get("value")
     if roof is not None and roof.get("type_source") in ("roof_plan", "plan_roof_lines"):

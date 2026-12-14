@@ -282,15 +282,18 @@ roof:
   vault_end_wall_min_h_m: 0.50     # review 1: an edge of the roof's outline whose underside stands this much over the storey's floor or less gets no end wall (the curve's springing)
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
-  vault_covering: standing seam metal sheet   # a vault's covering when no drawing names one (inferred)
+  vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
   curve_apex_snap_m: 0.05          # review 1: the profile's top point is the printed apex mark when it lies within this of it
   facade_axis_tol_deg: 10.0        # review 1: an elevation's facade is along an axis of the building when its normal is within this of it
   vault_north_default_deg: 0.0     # review 1: no north drawn: the compass bearing of the plan's +Y (up = north), assumed and listed
   vault_chord_note_tol_m: 0.05     # review 1: the footprint and the vault's chord differ by more than this: noted (the vault runs on or is cut)
+  roof_default_parapet_share: 0.5  # review 1 (S2): the top storey's parapet walls make at least this share of its outer walls' length: its roof is flat (the parapet evidence, before the default)
+  roof_parapet_height_max_m: 1.5   # review 1 (S2): a wall flagged parapet counts as one at this height or less
+  roof_default_max_storeys: 4      # review 1 (S9): the hipped default is for buildings of at most this many storeys above the ground; a taller one is flat with a parapet (inferred, a default to put to the user)
   language_word_min: 2             # review 1: a language is the drawing's when this many of its room words are in the labels (region of the default roof)
   roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred
-    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay tile}       # the convention of the language table's code tr (blender/site.LANGUAGE_WORDS): a hipped tile roof at 30 %
-    default: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: roof tile}  # a region with no convention of its own
+    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay_tiles}       # the convention of the language table's code tr (blender/site.LANGUAGE_WORDS): a hipped tile roof at 30 %
+    default: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: concrete_tiles}  # a region with no convention of its own
 
 complete:
   slab_tol_m: 0.05                 # f1_slab_cover: a room this close inside the slab's outline is covered

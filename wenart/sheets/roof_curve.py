@@ -75,7 +75,7 @@ BUILTIN = {
     "curve_apex_snap_m": 0.05,
     "facade_axis_tol_deg": 10.0,
     "vault_north_default_deg": 0.0,
-    "vault_covering": "standing seam metal sheet",
+    "vault_covering": "standing_seam",
 }
 
 

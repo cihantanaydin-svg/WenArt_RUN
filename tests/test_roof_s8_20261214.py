@@ -103,7 +103,7 @@ def test_the_thresholds_are_pinned_between_yaml_and_the_module():
     for key, value in CR.ROOF_BUILTIN.items():
         assert block[key] == value, key
     assert block["vault_covering"] and block["vault_end_wall_t_m"] == 0.20
-    assert block["roof_default_by_region"]["tr"] == {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay tile"}
+    assert block["roof_default_by_region"]["tr"] == {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay_tiles"}
     assert yaml.safe_load((ROOF := ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["brief"]["roof_default"] == "auto"
 
 
@@ -122,7 +122,7 @@ def _decision(roof, sections, elevations=(), **kw):
 def test_the_order_is_logged_and_a_section_curve_makes_the_vault():
     out, w, _c = _decision(None, [section()])
     assert out["type"] == "vault" and out["type_source"] == "section"
-    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "terrace_plan", "region_default"]
+    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
     assert out["decision"]["chosen"] == "section" and out["vault"]["rise_m"] == pytest.approx(2.65, abs=0.05)
     assert out["roof_over_attic"] is False and any("roof: decision" in x for x in w)
 
@@ -172,7 +172,7 @@ def test_a_terrace_title_no_longer_forces_a_flat_roof_when_a_section_shows_a_roo
     assert not any(w.get("parapet") for w in walls) and levels[1]["roof_terrace_overridden"]["rule"] == "roof_over_attic"
     roof = TB.roof_block(sheets, levels, rooms, walls)
     assert roof["type"] == "vault" and roof["over_level_id"] == "L1" and roof["roof_over_attic"] is True
-    assert roof["vault"]["profile"] and roof["decision"]["chosen"] == "section" and roof["covering"]
+    assert roof["vault"]["profile"] and roof["decision"]["chosen"] == "section" and roof["covering_default"] == "standing_seam" and roof["covering"] is None
     assert roof["covering_source"] == "inferred" and roof["overhang"]["method"] == "derived"
     assert roof["overhang"]["value"] == pytest.approx((19.4 - 18.25) / 2, abs=0.1)     # the chord less the outer faces
     assert roof.get("profile") is None
@@ -207,22 +207,25 @@ def test_nothing_drawn_gives_the_regions_hipped_roof_labelled_inferred():
     from wenart.blender.complete import roofs as CR
 
     tr = CR.default_roof(_plain_house(("Salon", "Yatak Odasi", "Mutfak", "Banyo")))
-    assert tr["type"] == "hip" and tr["covering"] == "clay tile" and tr["inferred"] is True
+    assert tr["type"] == "hip" and tr["covering_default"] == "clay_tiles" and tr["covering"] is None and tr["covering_source"] == "inferred" and tr["inferred"] is True
     assert tr["inference"]["region"] == "tr" and tr["inference"]["pitch_pct"] == 30.0 and tr["inference"]["rule"] == "f1_roof_cover"
     assert tr["pitches_deg"][0]["value"] == pytest.approx(math.degrees(math.atan(0.3)), abs=0.01)
     assert tr["pitches_deg"][0]["method"] == "assumed" and tr["overhang"]["value"] == 0.5 and tr["overhang"]["method"] == "assumed"
     assert tr["evidence"][0]["method"] == "inferred" and "Turkish" not in tr["note"] and "(tr)" in tr["note"]
     other = CR.default_roof(_plain_house(("Living", "Bedroom", "Kitchen", "Bath")))
-    assert other["type"] == "hip" and other["covering"] == "roof tile" and other["inference"]["region"] == "default"
+    assert other["type"] == "hip" and other["covering_default"] == "concrete_tiles" and other["inference"]["region"] == "default"
 
 
 def test_a_terrace_top_plan_with_a_parapet_or_the_brief_gives_flat_and_the_brief_pitched_forces_the_convention():
     from wenart.blender.complete import roofs as CR
 
     b = _plain_house()
-    b["walls"][-1]["parapet"] = True
+    for w in b["walls"]:
+        w["parapet"] = w["level_id"] == "L1"                                    # the top storey's outer walls are a parapet
+        w["height"] = 1.1 if w["parapet"] else 2.7
     flat = CR.default_roof(b)
     assert flat["type"] == "flat" and "parapet" in flat["inference"]["reason"] and flat["inferred"] is True
+    assert flat["inference"]["parapet_evidence"]["share"] == 1.0 and flat["decision"]["order"][-2:] == ["parapet_evidence", "region_default"]
     assert CR.default_roof(_plain_house(), "flat")["type"] == "flat"
     b2 = _plain_house()
     b2["levels"][1]["roof_terrace"] = True
@@ -505,3 +508,77 @@ def test_no_north_drawn_reads_the_plans_up_as_north_for_the_facade_axis_and_list
                             {"datum": {"relative": None, "value": None}, "roof": {}}, None, None, [], lambda *a: None, None)
     assert [e["facade_axis"] for e in out["vault"]["seen_in"] if e["role"] == "elevation"] == ["x"]
     assert any("no north is drawn" in a for a in out["assumed"])
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S1
+def test_an_inferred_covering_reaches_the_build_as_inferred_and_a_drawn_one_stays_from_the_documents():
+    from wenart.blender import exterior as X
+    from wenart.blender import build as B
+    from wenart.blender.complete import roofs as CR
+    from wenart.style import finishes as F
+
+    b = _plain_house()
+    b["roof"] = CR.default_roof(b)
+    look = X.resolve_looks(b, {})["roof"]
+    assert look["material"] == "clay_tiles" and look["source"] == "inferred" and look["assumed"] is True
+    assert look["material"] in F.FINISHES if hasattr(F, "FINISHES") else True
+    drawn = dict(b["roof"], covering="slate", covering_source="elevation", covering_default=None)
+    b2 = dict(b, roof=drawn)
+    assert X.resolve_looks(b2, {})["roof"]["source"] == "documents"
+    style = {"exterior": {"roof": {"material": "concrete_tiles", "colour": "anthracite", "source": "style"}}}
+    assert X.resolve_looks(b, style)["roof"]["source"] == "style"                      # the style ranks above the inference
+    # a vault keeps a covering the drawings name; a style tile on a vault becomes the sheet
+    cov, _f, _n = B.roof_slot_looks({"type": "vault"}, {"roof": {"material": "slate", "colour": "grey", "source": "documents"}})
+    assert cov["material"] == "slate"
+    cov2, _f, _n = B.roof_slot_looks({"type": "vault"}, {"roof": {"material": "slate", "colour": "grey", "source": "style"}})
+    assert cov2["material"] == "standing_seam"
+
+
+def test_the_covering_names_of_the_defaults_are_finishes_of_the_table():
+    import yaml
+    from wenart.style import finishes as F
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    names = {c["covering"] for c in block["roof_default_by_region"].values()} | {block["vault_covering"]}
+    table = {n for n in dir(F) if isinstance(getattr(F, n), dict)}
+    known = set().union(*[set(getattr(F, n)) for n in table if all(isinstance(k, str) for k in getattr(F, n))])
+    assert names <= known, names - known
+
+
+# ---------------------------------------------------------------------------------------------------- review 1: S2, S9b
+def test_four_balcony_parapet_stubs_never_make_a_flat_roof_whichever_reading_finds_them():
+    """real20 and real21 are one drawing: a reading with four 0.15 m parapet stubs and one without give the same (hipped) roof."""
+    from wenart.blender.complete import roofs as CR
+
+    plain = _plain_house()
+    stubs = _plain_house()
+    stubs["walls"] += [{"id": f"st{k}", "level_id": "L1", "start": [10 + k, 0], "end": [10.15 + k, 0], "thickness": 0.1, "height": 1.0,
+                        "parapet": True} for k in range(4)]
+    a, b = CR.default_roof(plain), CR.default_roof(stubs)
+    assert a["type"] == b["type"] == "hip"
+    ev = b["inference"]["parapet_evidence"]
+    assert ev["count"] == 4 and ev["length_m"] == pytest.approx(0.6) and ev["share"] < 0.05 and ev["decides"] is False
+    assert ev["walls"] == ["st0", "st1", "st2", "st3"]                              # the stubs are listed as evidence
+    tall = _plain_house()
+    for w in tall["walls"]:
+        w["parapet"], w["height"] = w["level_id"] == "L1", 2.7                      # a 2.7 m wall is a wall, not a parapet
+    assert CR.default_roof(tall)["type"] == "hip"
+
+
+def test_a_tall_block_gets_a_flat_roof_with_a_parapet_the_hipped_default_is_for_at_most_four_storeys():
+    from wenart.blender.complete import roofs as CR
+
+    def block(n):
+        b = _plain_house()
+        b["levels"] = [{"id": f"L{k}", "elevation": 3.0 * k, "ceiling_height": 2.7, "order": k} for k in range(n)]
+        b["walls"] = [{"id": f"w{k}{i}", "level_id": f"L{k}", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7}
+                      for k in range(n) for i, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])]
+        return b
+    assert CR.default_roof(block(4))["type"] == "hip"
+    five = CR.default_roof(block(5))
+    assert five["type"] == "flat" and five["inferred"] is True and "5 storeys" in five["inference"]["reason"]
+    assert CR.default_roof(block(5), "pitched")["type"] == "hip"                    # the brief still decides
+    import yaml
+
+    block_yaml = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    assert block_yaml["roof_default_max_storeys"] == 4 and block_yaml["roof_default_parapet_share"] == 0.5

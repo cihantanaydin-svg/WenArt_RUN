@@ -344,7 +344,8 @@ def test_the_brief_flat_or_a_parapet_or_a_terrace_top_plan_keeps_the_flat_roof()
     assert [m["kind"] for m in made] == ["roof_flat"] and b["roof"]["type"] == "flat" and b["roof"]["inferred"] is True
     b = house()
     b["roof"] = None
-    b["walls"][-1].update(level_id="L1", parapet=True)
+    for w in b["walls"]:
+        w["parapet"] = w["level_id"] == "L1"
     made = CO.run(b, {"warnings": [], "assumed": []}, "roof")
     assert [m["kind"] for m in made] == ["roof_flat"] and "parapet" in made[0]["reason"]
     b = house()

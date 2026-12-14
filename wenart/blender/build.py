@@ -3348,9 +3348,9 @@ def roof_slot_looks(roof: dict, looks: dict) -> tuple[dict, dict, dict | None]:
         # round S8 (14 Dec 2026): a vault is covered with a sheet (standing seam metal in the style's roof colour, the
         # drawn covering when one is named), its eaves and verges edged by a fascia in the gutter's look
         from wenart.blender import facade as FA
-        if str(covering.get("material") or "") not in FLAT_COVERINGS:
+        if str(covering.get("material") or "") not in FLAT_COVERINGS and covering.get("source") != "documents":
             covering = dict(covering, material="standing_seam", assumed=True, source="build",
-                            reason=VAULT_COVERING_REASON)
+                            reason=VAULT_COVERING_REASON)       # review 1 (S1): a drawn covering is never replaced
         material, colour, _why = FA.KIT_LOOKS["gutter"]
         fascia = {"material": material, "colour": colour, "rgb": None, "asset": None, "source": "build",
                   "assumed": True, "reason": PITCHED_FASCIA_REASON.format(material=material), "evidence": []}

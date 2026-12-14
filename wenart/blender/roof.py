@@ -1031,13 +1031,13 @@ FULL_STOREY_SLAB_M = 0.20        # 27 Nov 2026 (R07 e): a full storey's eaves st
 PITCH_AGREE_DEG = 2.0
 EAVES_CEILING_TOL_M = 0.30       # eaves this far under a full storey's ceiling still stand on it (the eaves edge drops)
 PITCH_MIN_DEG = {"tiled": 10.0, "metal": 3.0, "membrane": 1.0}
-METAL_COVER_WORDS = ("metal", "sheet", "steel", "zinc", "copper", "aluminium", "sandwich", "trapez", "panel", "sac")
+METAL_COVER_WORDS = ("metal", "sheet", "seam", "steel", "zinc", "copper", "aluminium", "sandwich", "trapez", "panel", "sac")
 MEMBRANE_COVER_WORDS = ("membrane", "bitum", "epdm", "pvc", "felt", "membran")
 
 
 def covering_kind(roof: dict) -> str:
     """'tiled' (the default of a pitched roof), 'metal' or 'membrane' from the roof's drawn covering (pure)."""
-    text = str(roof.get("covering") or "").lower()
+    text = str(roof.get("covering") or roof.get("covering_default") or "").lower().replace("_", " ")
     if any(w in text for w in MEMBRANE_COVER_WORDS):
         return "membrane"
     if any(w in text for w in METAL_COVER_WORDS):
@@ -2702,7 +2702,8 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
              "planes_source": source, "equations": eqs, "outline": outline, "openings": openings,
              "thickness": thickness, "eaves_z": eaves, "ridge_z": ridge, "convex": convex,
              "covering": roof.get("covering"), "covering_colour": roof.get("covering_colour"),
-             "covering_source": roof.get("covering_source"), "assumed": assumed, "warnings": warnings,
+             "covering_source": roof.get("covering_source"), "covering_default": roof.get("covering_default"),
+             "assumed": assumed, "warnings": warnings,
              "notes": notes, "derived_check": check, "profile": roof.get("profile"),
              "kind": roof.get("kind"), "parapet": 0.0,
              # 26 Oct 2026: how the derived roof follows its drawn section (follow_section; drawn planes stay as drawn)

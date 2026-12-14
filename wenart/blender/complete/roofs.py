@@ -29,11 +29,17 @@ RULE = "f1_roof_cover"
 # PyYAML is missing (Blender).
 ROOF_BUILTIN = {
     "roof_default_by_region": {
-        "tr": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay tile"},
-        "default": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "roof tile"},
+        "tr": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "clay_tiles"},
+        "default": {"type": "hip", "pitch_pct": 30.0, "overhang_m": 0.5, "covering": "concrete_tiles"},
     },
+    "roof_default_parapet_share": 0.5,   # a top storey whose parapet walls make at least this share of its outer walls' length has a flat roof
+    "roof_parapet_height_max_m": 1.5,    # ... a wall flagged parapet counts at this height or less (a taller wall is a wall, not a parapet)
+    "roof_default_max_storeys": 4,       # the hipped default is for buildings of at most this many storeys above the ground; a taller one is flat with a parapet
     "language_word_min": 2,              # a language is the drawing's when this many of its room words are in the labels
 }
+
+
+DECISION_ORDER = ["roof_plan", "section", "elevation", "terrace_plan", "parapet_evidence", "region_default"]
 
 
 def _poly(points) -> Optional[Polygon]:
@@ -108,14 +114,46 @@ def region_of(building: dict, p: Optional[dict] = None) -> tuple[str, list]:
     return "default", []
 
 
-def terrace_top(vb: dict, top: dict) -> Optional[str]:
-    """Why the top plan keeps a flat roof: it is a roof terrace floor (its title says so) or a wall of the storey is a drawn
-    parapet; None when it is a storey plan (pure)."""
+def _wall_len(w: dict) -> float:
+    try:
+        return math.dist([float(v) for v in w["start"][:2]], [float(v) for v in w["end"][:2]])
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
+def parapet_evidence(vb: dict, top: dict, p: Optional[dict] = None) -> dict:
+    """The parapet evidence of the top storey (round S8 review S2; pure): the walls flagged ``parapet`` at ``roof_parapet_height_max_m``
+    or less, their length against the length of the storey's outer walls: ``{"walls", "length_m", "perimeter_m", "share",
+    "threshold", "decides"}``; ``decides`` when the share reaches ``roof_default_parapet_share``. A few stubs of a balcony are
+    listed and never decide: the same drawing gives the same roof whichever reading finds them."""
+    p = p or roof_params()
+    walls = [w for w in vb.get("walls") or [] if w.get("level_id") == top["id"]]
+    outer = [w for w in walls if w.get("exterior")] or walls
+    perimeter = sum(_wall_len(w) for w in outer)
+    top_h = float(p["roof_parapet_height_max_m"])
+    para = [w for w in walls if w.get("parapet") and (w.get("height") is None or float(w["height"]) <= top_h + 1e-9)]
+    length = sum(_wall_len(w) for w in para)
+    share = length / perimeter if perimeter > 1e-9 else 0.0
+    thr = float(p["roof_default_parapet_share"])
+    return {"walls": [w["id"] for w in para][:12], "count": len(para), "length_m": round(length, 3),
+            "perimeter_m": round(perimeter, 3), "share": round(share, 3), "threshold": thr, "height_max_m": top_h,
+            "decides": bool(para) and share >= thr - 1e-9}
+
+
+def storeys_above_ground(vb: dict) -> int:
+    """The number of storeys of the building from the ground up (levels of order 0 or more that stand on their own; pure)."""
+    return len([lv for lv in vb.get("levels") or [] if not lv.get("base_level_id") and (lv.get("order") is None or lv.get("order") >= 0)])
+
+
+def terrace_top(vb: dict, top: dict, p: Optional[dict] = None) -> Optional[str]:
+    """Why the top plan keeps a flat roof: it is a roof terrace floor (its title says so) or its parapet walls make
+    ``roof_default_parapet_share`` of the storey's outer walls (``parapet_evidence``); None when it is a storey plan (pure)."""
     if top.get("roof_terrace"):
         return f"the top plan {top['id']} is a roof terrace floor ({top.get('label') or 'its title'})"
-    para = [w["id"] for w in vb.get("walls") or [] if w.get("level_id") == top["id"] and w.get("parapet")]
-    if para:
-        return f"the top storey {top['id']} draws a parapet ({len(para)} wall(s), e.g. {para[0]})"
+    ev = parapet_evidence(vb, top, p)
+    if ev["decides"]:
+        return (f"the top storey {top['id']} draws a parapet ({ev['count']} wall(s), e.g. {ev['walls'][0]}: {ev['length_m']:.1f} m of "
+                f"{ev['perimeter_m']:.1f} m of outer walls, {round(100 * ev['share'])} % at least {round(100 * ev['threshold'])} %)")
     return None
 
 
@@ -133,8 +171,12 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
     if mode == "flat":
         flat_why = "the brief says roof_default: flat"
     elif mode != "pitched" and top is not None:
-        flat_why = terrace_top(vb, top)
-    region, words = region_of(vb)
+        flat_why = terrace_top(vb, top, p)
+    region, words = region_of(vb, p)
+    storeys = storeys_above_ground(vb)
+    if flat_why is None and mode != "pitched" and top is not None and storeys > int(p["roof_default_max_storeys"]):
+        flat_why = (f"the building has {storeys} storeys above the ground, more than the {int(p['roof_default_max_storeys'])} of the "
+                    f"hipped default (roof_default_max_storeys): a tall block gets a flat roof with a parapet")
     conv = (p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"])
     if flat_why is not None or top is None or conv.get("type") == "flat":
         rec = R.flat_roof(vb)
@@ -143,7 +185,9 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
                   f"storey {top['id'] if top else '?'} is completed, because {why}; its height, outline and thickness "
                   f"assumed ({RULE})")
         rec["inferred"] = True
-        rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat"}
+        rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat",
+                            "parapet_evidence": parapet_evidence(vb, top, p) if top else None, "storeys": storeys}
+        rec["decision"] = {"order": DECISION_ORDER, "chosen": "region_default", "reason": reason}
         rec["evidence"] = [C.evidence(RULE, reason)]
         return rec
     pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
@@ -157,10 +201,12 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
                              "note": f"{note}: {unit}"}
     rec = {"type": str(conv["type"]), "type_source": "assumed", "over_level_id": top["id"], "outline": None,
            "planes": [], "openings": [], "pitches_deg": [value(pitch_deg, f"{conv['pitch_pct']:g} %")],
-           "overhang": value(float(conv["overhang_m"]), "eaves overhang"), "covering": conv["covering"],
-           "covering_source": "inferred", "inferred": True, "status": "assumed", "note": reason,
+           "overhang": value(float(conv["overhang_m"]), "eaves overhang"), "covering": None,
+           "covering_default": conv["covering"], "covering_source": "inferred", "inferred": True, "status": "assumed", "note": reason,
            "inference": {"rule": RULE, "reason": reason, "region": region, "convention": conv["type"],
-                         "pitch_pct": float(conv["pitch_pct"]), "words": words},
+                         "pitch_pct": float(conv["pitch_pct"]), "words": words,
+                         "parapet_evidence": parapet_evidence(vb, top, p), "storeys": storeys},
+           "decision": {"order": DECISION_ORDER, "chosen": "region_default", "reason": reason},
            "assumed": [f"no roof evidence: the {region} convention ({conv['type']} roof, {conv['pitch_pct']:g} %, "
                        f"{conv['overhang_m']:g} m overhang, {conv['covering']}); height, outline and thickness assumed"],
            "evidence": [C.evidence(RULE, reason)]}
