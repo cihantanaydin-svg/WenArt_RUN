@@ -357,6 +357,9 @@ def test_the_shop_the_door_the_flue_and_the_canopy_are_roles_of_the_one_table():
     assert not N("9. NOLU DÜKKAN GİRİŞİ", "shop") and not N("SHOP ENTRANCE", "shop")      # the door of a shop is no shop
     assert not N("GİRİŞ HOLÜ", "entrance") and not N("ENTRANCE HALL", "entrance")          # a hall is no door
     assert not N("SALON", "shop") and not N("DÜKKAN'A AİT EKLENTİ", "shop")               # the annex 'of the shop' is not the shop
+    for text in ("DÜKKAN EKLENTİ", "DÜKKAN EKLENTİSİ", "Çay Ocağı", "Shop Office", "Anbau", "Annexe", "Anexo", "Annesso", "Bijgebouw"):      # P2-1: the annex role
+        assert N(text, "annex"), text
+        assert not N(text, "shop"), text
 
 
 def test_the_rule_modules_carry_no_word_of_a_language():
@@ -395,6 +398,8 @@ def test_the_rule_modules_carry_no_word_of_a_language():
     ("DÜKKAN", "other", True), ("Ladenlokal", "other", True), ("9. NOLU DÜKKAN GİRİŞİ", "hall", False),
     ("DÜKKAN WC", "wc", False), ("MAĞAZA DEPOSU", "storage", False), ("SHOP STORAGE", "storage", False),
     ("7 NOLU DÜKKAN AİT DEPO", "storage", False), ("DÜKKAN'A AİT EKLENTİ", "other", False), ("SALON", "living", False),
+    # review pass 2 (P2-1): a room that belongs to a shop is not the shop, whatever its own word is (three forms of 'the shop's annex', the tea kitchen, an office)
+    ("DÜKKAN EKLENTİ", "other", False), ("DÜKKAN EKLENTİSİ", "other", False), ("DÜKKAN ÇAY OCAĞI", "other", False), ("Shop Office", "other", False),
 ])
 def test_a_label_that_names_a_room_of_a_shop_keeps_its_own_type(label, room_type, is_shop):
     """S5: the shop word types a room only when nothing else does; the room of a shop is that room."""

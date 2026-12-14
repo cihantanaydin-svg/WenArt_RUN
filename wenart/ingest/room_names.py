@@ -52,25 +52,31 @@ ROLE_WORDS = {
 _S10_WORDS = {
     "tr": {"shop": ["Dükkanı", "Dükkanlar", "Mağaza", "Mağazası", "Mağazalar", "İşyeri", "İşyerleri", "Ticari", "Ticari Alan", "Ticarethane"],
            "entrance": ["Giriş", "Girişi", "Bina Girişi", "Giriş Kapısı", "Çıkış", "Çıkışı", "Kaçış", "Kaçışı", "Yangın Çıkışı", "Kapısı"],
-           "hall": ["Holü", "Antre", "Antresi", "Lobi"]},
+           "hall": ["Holü", "Antre", "Antresi", "Lobi"],
+           "annex": ["Eklenti", "Eklentisi", "Ek Bina", "Ek Binası", "Çay Ocağı", "Ofis", "Ofisi", "Büro", "Bürosu"]},
     "en": {"shop": ["Retail", "Retail Unit", "Commercial Unit", "Commercial Space", "Showroom", "Boutique", "Store Front", "Shopfront"],
-           "entrance": ["Entrance", "Main Entrance", "Entry", "Exit", "Escape", "Fire Exit", "Door"], "hall": ["Lobby", "Foyer", "Vestibule"]},
+           "entrance": ["Entrance", "Main Entrance", "Entry", "Exit", "Escape", "Fire Exit", "Door"], "hall": ["Lobby", "Foyer", "Vestibule"],
+           "annex": ["Annex", "Annexe", "Extension", "Office", "Back Office", "Tea Kitchen", "Tea Room", "Staff Room"]},
     "de": {"shop": ["Laden", "Ladenlokal", "Geschäft", "Verkaufsraum"], "entrance": ["Eingang", "Ausgang", "Notausgang"], "hall": ["Flur", "Diele", "Halle"],
+           "annex": ["Anbau", "Nebenraum", "Büro", "Teeküche"],
            "duct": ["Schornstein", "Abluft"], "canopy": ["Vordach", "Markise"]},
     "fr": {"shop": ["Magasin", "Boutique", "Local Commercial", "Commerce"], "entrance": ["Entrée", "Sortie"], "hall": ["Hall", "Couloir"],
+           "annex": ["Annexe", "Bureau", "Arrière-boutique"],
            "duct": ["Conduit", "Cheminée"], "canopy": ["Auvent", "Marquise"]},
     "es": {"shop": ["Tienda", "Local Comercial", "Comercio"], "entrance": ["Entrada", "Salida"], "hall": ["Vestíbulo", "Recibidor", "Pasillo"],
+           "annex": ["Anexo", "Oficina", "Trastienda"],
            "duct": ["Chimenea", "Conducto"], "canopy": ["Marquesina", "Toldo"]},
     "it": {"shop": ["Negozio", "Locale Commerciale", "Bottega"], "entrance": ["Ingresso", "Uscita"], "hall": ["Atrio", "Corridoio"],
+           "annex": ["Annesso", "Ufficio", "Retrobottega"],
            "duct": ["Canna Fumaria", "Comignolo"], "canopy": ["Tettoia", "Pensilina"]},
-    "nl": {"entrance": ["Ingang", "Uitgang"], "shop": ["Winkel"]},
+    "nl": {"entrance": ["Ingang", "Uitgang"], "shop": ["Winkel"], "annex": ["Bijgebouw", "Kantoor", "Theekeuken"]},
 }
 for _lang_key, _table in _S10_WORDS.items():
     for _role_key, _words in _table.items():
         ROLE_WORDS.setdefault(_lang_key, {}).setdefault(_role_key, []).extend(_words)
 # a label that names one of these roles is not the role on the left, whatever else it says ('Giriş Saçağı' is a canopy, no entrance; 'Entrance Hall',
-# 'Giriş Holü' are halls; 'Dükkan Girişi' is the shop's door, no shop)
-ROLE_EXCLUDES = {"porch": ("canopy",), "entrance": ("canopy", "hall"), "shop": ("entrance",)}
+# 'Giriş Holü' are halls; 'Dükkan Girişi' is the shop's door, no shop; 'Dükkan Eklentisi', 'Shop Office' belong to a shop and are no sales floor: annex)
+ROLE_EXCLUDES = {"porch": ("canopy",), "entrance": ("canopy", "hall"), "shop": ("entrance", "annex")}
 PLACEHOLDERS = ("oda", "room")
 CORRIDOR_ASPECT = 3.0           # a hall face this many times longer than wide is a corridor
 # 28 Nov 2026 (ROOMS-5): 'walk-in' names a dressing room only with closet / wardrobe or alone ('WALK-IN SHOWER',
