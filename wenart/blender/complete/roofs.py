@@ -153,7 +153,7 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
               f"{conv['overhang_m']:g} m eaves overhang, is completed over it (inferred; the region is read from "
               f"{', '.join(words) if words else 'nothing: the default convention'}) ({RULE})")
     note = f"the {region} convention (roof_default_by_region)"
-    value = lambda v, unit: {"value": v, "method": "inferred", "confidence": 0.3, "evidence": [C.evidence(RULE, reason)],
+    value = lambda v, unit: {"value": v, "method": "assumed", "confidence": 0.0, "evidence": [C.evidence(RULE, reason)],
                              "note": f"{note}: {unit}"}
     rec = {"type": str(conv["type"]), "type_source": "assumed", "over_level_id": top["id"], "outline": None,
            "planes": [], "openings": [], "pitches_deg": [value(pitch_deg, f"{conv['pitch_pct']:g} %")],

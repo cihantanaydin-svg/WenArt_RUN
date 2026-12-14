@@ -354,7 +354,7 @@
         }}},
         "covering": {"type": ["string", "null"], "description": "Drawn covering only (elevation / roof plan label or hatch): exterior vocabulary slug without colour (clay_tiles, concrete_tiles, slate, standing_seam, green_roof); null = the build resolves it from brief > style > style.exterior_fallback (assumed, scene manifest)"},
         "covering_colour": {"type": ["string", "null"]},
-        "covering_source": {"enum": ["elevation", "roof_plan", null]},
+        "covering_source": {"enum": ["elevation", "roof_plan", "inferred", null]},
         "assumed": {"type": "array", "items": {"type": "string"}, "description": "What no drawing gives (e.g. 'hip/gable choice across the section', 'overhang')"},
         "status": {"enum": ["verified", "unverified", "assumed"]},
         "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
