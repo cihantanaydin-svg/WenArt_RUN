@@ -53,7 +53,7 @@ WARN_RULES = (
     # 8 Dec 2026 (round F1 review): the build's completion lines (``completion f1_slab_cover: ...``, written by
     # ``wenart.blender.complete.log_lines``); a rule that could not run ("completion f1_x could not run") is no
     # completion: the ``failed`` rule below reads it
-    ("completion", re.compile(r"^completion f1_[a-z_]+: ", re.I), "info", "completion",
+    ("completion", re.compile(r"^completion (?:f1|m3|r5)_[a-z0-9_]+: ", re.I), "info", "completion",
      "a part the build completed where the drawing is silent, labelled inferred (a record in building['completions'])"),
     ("shortfall", re.compile(r"\bplaced (\d+) of (\d+)\b", re.I), "major", "silent",
      "a stage placed fewer items than it planned"),

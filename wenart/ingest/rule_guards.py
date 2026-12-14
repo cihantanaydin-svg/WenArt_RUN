@@ -274,6 +274,10 @@ RULES = {
     "f1_slab_cover": (("F1-SLAB",), "a slab under every room, balcony and terrace of every built level: the floor slab "
                                     "of a storey grows to the rooms the drawn or derived slab leaves off it (a void, a "
                                     "stair well or a light well keeps its opening)"),
+    # 13 Dec 2026 (merge round M3): a roof slab over every part of a storey that the storey above does not cover
+    "m3_storey_cover": (("M3-COVER",), "a part of a storey's outline that the storey above does not cover (and no terrace, "
+                                       "roof surface or roof model covers) gets a ceiling slab: the slab under the storey above "
+                                       "grows to it, and the exposed roof finishes it under the open sky"),
     "f1_stair_arrival": (("F1-STAIR",), "an open stair (an end in a room cut off from the main floor, on no floor, or on the "
                                         "foot of the next stair) is completed: it continues up the next stair, gets a "
                                         "landing where the storey draws none and a passage to the main floor"),

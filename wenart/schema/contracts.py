@@ -332,7 +332,7 @@ def check_level(level, where: Optional[str] = None) -> list:
 # ---------------------------------------------------------------------------------------------------- completions
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
-                    "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin")
+                    "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
 
 
 def check_completion(rec, where: str = "completions") -> list:
@@ -1548,6 +1548,54 @@ def check_street_storey(building) -> list:
     return out
 
 
+def check_storey_cover(building) -> list:
+    """``building["level_inference"]["storey_cover"]`` (merge round M3, 13 Dec 2026; written by ``blender.complete.slabs.storey_cover``,
+    rule ``m3_storey_cover``; read by the report and the audit): ``built`` rows (``id``, ``level_id`` and ``above_level_id`` that name
+    levels of the building, ``slab`` that names a slab of the building, ``area_m2`` above 0, ``polygon`` a ring, ``covered_by`` a text
+    list, ``method`` ``inferred``, a ``reason``, the ``completion`` record that made it) and ``noted`` rows (a part left without a slab:
+    ``level_id``, ``area_m2``, ``polygon`` a ring, a ``reason``). A part is never silently dropped: it is built or noted."""
+    li = building.get("level_inference") if isinstance(building, dict) else None
+    rec = (li or {}).get("storey_cover") if isinstance(li, dict) else None
+    if rec is None:
+        return []
+    where = "level_inference/storey_cover"
+    if not isinstance(rec, dict):
+        return [f"{where}: a record is {type(rec).__name__}"]
+    out = []
+    ids = {lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)}
+    slabs = {s.get("id") for s in building.get("slabs") or [] if isinstance(s, dict)}
+    done = {c.get("id") for c in building.get("completions") or [] if isinstance(c, dict)}
+    for key in ("built", "noted"):
+        if not isinstance(rec.get(key), list):
+            out.append(f"{where}/{key}: is {type(rec.get(key)).__name__}, not a list")
+            continue
+        for i, row in enumerate(rec[key]):
+            name = f"{where}/{key}/{i}"
+            if not isinstance(row, dict):
+                out.append(f"{name}: a row is {type(row).__name__}")
+                continue
+            if row.get("level_id") not in ids:
+                out.append(f"{name}: level_id {row.get('level_id')!r} is not a level of the building")
+            if not _num(row.get("area_m2")) or row["area_m2"] <= 0:
+                out.append(f"{name}: area_m2 {row.get('area_m2')!r} is not above 0")
+            if not _ring_ok(row.get("polygon")):
+                out.append(f"{name}: polygon is not a ring")
+            if not _text(row.get("reason")):
+                out.append(f"{name}: reason is missing")
+            if key == "built":
+                if row.get("above_level_id") not in ids:
+                    out.append(f"{name}: above_level_id {row.get('above_level_id')!r} is not a level of the building")
+                if row.get("slab") not in slabs:
+                    out.append(f"{name}: slab {row.get('slab')!r} is not a slab of the building")
+                if row.get("method") != "inferred":
+                    out.append(f"{name}: a built part is labelled inferred (method {row.get('method')!r})")
+                if row.get("completion") not in done:
+                    out.append(f"{name}: completion {row.get('completion')!r} is no record of completions")
+                if not isinstance(row.get("covered_by"), list) or not all(_text(x) for x in row["covered_by"]):
+                    out.append(f"{name}: covered_by is not a list of texts")
+    return out
+
+
 def check_building(building) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
@@ -1575,6 +1623,7 @@ def check_building(building) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_street_storey(building)
+    out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),

@@ -18,6 +18,7 @@ all on; ``WENART_RULES_OFF=f1_slab_cover`` or the brief's ``rules_off`` switches
 | 4 | ``f1_hull_closed`` | ``hulls`` | an outer wall end that leaves an unexplained gap is closed along the line of a wall or at an L corner, never on a free diagonal |
 | 6 | ``f1_door_landing`` | ``landings`` | E1's option for a drawn door of an upper storey that steps onto nothing: a landing room outside it |
 | 7 | ``r5_door_from_twin`` | ``doors`` | a level that draws no interior door (its entrance doors, if any, are no interior doors): each room it cannot enter gets the way in of its twin on a level that draws doors (round R5) |
+| 8 | ``m3_storey_cover`` | ``slabs`` (``storey_cover``) | a roof slab over every part of a storey that the storey above does not cover (round M3) |
 
 Where it runs: ``build.prepare_once`` (pure, before the slabs and the roof are planned), on the variant's building the build
 works on, so ``scene/building_built.json`` carries the completions; the pre-flight's ``completeness`` check
@@ -36,6 +37,7 @@ from typing import Optional
 BUILTIN = {
     "slab_tol_m": 0.05, "slab_close_m": 0.30, "slab_piece_min_m2": 0.25, "slab_room_min_m2": 0.25, "slab_thickness_m": 0.20,
     "slab_no_types": ["void", "light_well", "lightwell", "air_shaft", "shaft", "well", "atrium_void"],
+    "cover_min_area_m2": 0.2, "cover_min_width_m": 0.15, "cover_rise_min_m": 0.5, "cover_tol_m": 0.05,
     "stair_continue_share": 0.50, "stair_patch_margin_m": 0.30, "stair_door_width_m": 0.90, "stair_door_height_m": 2.10,
     "stair_door_search_m": 3.0, "stair_door_step_m": 0.10, "stair_wall_gap_m": 0.10,
     "stair_floor_min_m2": 20.0, "stair_bridge_max_m": 6.0,
@@ -126,6 +128,9 @@ def run(vb: dict, out: dict, stage: str) -> list:
 
         if RG.active("f1_slab_cover", vb):
             step("f1_slab_cover", S.complete)
+
+        if RG.active("m3_storey_cover", vb):
+            step("m3_storey_cover", S.storey_cover)
     if stage == "landing_slabs":
         # E1's option ``door_landing`` was carried out (``architect_actions.act_door_landing``): its records are logged
         # here and the new rooms get their floor (the slab completion is idempotent)
