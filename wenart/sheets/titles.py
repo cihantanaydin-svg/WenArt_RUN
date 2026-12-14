@@ -433,6 +433,32 @@ SLOPE_BARE_PCT = (5.0, 150.0)       # 28 Nov 2026 (fix-up, SECTIONS-7): a bare n
 PLAN_ANGLES_DEG = (45.0, 90.0)      # ... and a bare angle on a roof plan of 45 or 90 degrees is a plan angle, no pitch
 
 
+_DXF_ESCAPES = (("%%%", "%"), ("%%d", "°"), ("%%D", "°"), ("%%p", "±"), ("%%P", "±"), ("%%c", "Ø"), ("%%C", "Ø"))
+
+
+def unescape_dxf(text: str) -> str:
+    """A DXF text with its ``%%`` escapes read (pure; round S8 pass 2, B2: ``'%%% 35'`` is ``'% 35'``, ``%%d`` a degree sign):
+    the one place of the slope and roof readers; a shared decoder of the texts (round S10's) replaces it when the rounds merge."""
+    out = text or ""
+    for a, b in _DXF_ESCAPES:
+        out = out.replace(a, b)
+    return out
+
+
+_SLOPE_WORD_RE = re.compile(r"\b" + _SLOPE_WORD + r"\b")
+_SLOPE_NUMBER_RE = re.compile(r"^\s*[%:=]?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*$")
+
+
+def has_slope_word(text: str) -> bool:
+    """True when the text holds a slope word ('EĞİMİ', 'SLOPE', 'PENTE', 'NEIGUNG') (pure)."""
+    return bool(_SLOPE_WORD_RE.search(fold(unescape_dxf(text))))
+
+
+def is_slope_number(text: str) -> bool:
+    """True when the text is a slope's number alone ('%35', '% 35', '35 %', '35'; DXF escapes read) (pure)."""
+    return bool(_SLOPE_NUMBER_RE.match(unescape_dxf(text)))
+
+
 def slope_reading(text: str, roof: bool = False) -> Optional[dict]:
     """``{"pct", "deg", "unit": "percent" | "degrees", "form"}`` of a slope text, or None (pure): ``SLOPE_PCT_RE`` (a
     '%' sign), then degrees (a degree sign or 'DERECE' next to a slope word; on a roof plan, ``roof``, a bare angle),
@@ -444,7 +470,7 @@ def slope_reading(text: str, roof: bool = False) -> Optional[dict]:
     plan's corner or hip angle) and has the form "bare angle" (the roof plan reader counts it only inside the eaves
     loop and never on a dimension layer)."""
     import math as _m
-    raw = (text or "").replace("°", " DEG ").replace("º", " DEG ").replace("˚", " DEG ")
+    raw = unescape_dxf(text or "").replace("°", " DEG ").replace("º", " DEG ").replace("˚", " DEG ")
     folded = fold(raw)
     m = SLOPE_PCT_RE.search(folded)
     if m:

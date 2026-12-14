@@ -1724,7 +1724,7 @@ def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: li
     if found is None:
         return roof
     vault = found["vault"]
-    order = ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
+    from wenart.sheets.roof_hint import DECISION_ORDER as order
     source = found["role"]
     ridge = ((heights.get("roof") or {}).get("ridge_z") or {}).get("value")
     if roof is not None and roof.get("type_source") in ("roof_plan", "plan_roof_lines"):

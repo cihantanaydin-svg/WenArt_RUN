@@ -288,6 +288,7 @@ roof:
   vault_end_wall_min_run_m: 0.30   # an end wall run shorter than this is a sliver and not built
   vault_raise_wall_min_h_m: 1.80   # a drawn wall this high or higher under the roof is raised to its underside (a railing is not)
   vault_end_confidence: 0.5        # the confidence of an end wall's inference
+  roof_slope_join_heights: 6.0     # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
   attic_tol_m: 0.30                # review 1 (S3): an attic word counts when it stands under the roof's line and at most this far under its lowest end

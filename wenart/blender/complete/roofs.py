@@ -39,7 +39,7 @@ ROOF_BUILTIN = {
 }
 
 
-DECISION_ORDER = ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
+from wenart.sheets.roof_hint import DECISION_ORDER  # noqa: E402 - the one list of the decision's steps (exterior.vault_decision reads it too)
 
 
 def _slope_range() -> tuple[float, float]:
@@ -173,22 +173,32 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
     p = p or roof_params()
     top = top_level(vb)
     mode = str(brief_value or "auto")
-    flat_why = None
+    hint = vb.get("roof_hint") if isinstance(vb.get("roof_hint"), dict) else {}
+    # a roof plan or a ridge mark drawn anywhere (roof_hint) is evidence of a pitched roof: it overrides the storey limit and the
+    # unused block definitions (they are for the roof nothing says anything about); a terrace or a parapet that is drawn stays
+    drawn_pitched = bool(hint.get("roof_plan_words")) and mode != "flat"
+    flat_why, chosen = None, "region_default"
     if mode == "flat":
-        flat_why = "the brief says roof_default: flat"
+        flat_why, chosen = "the brief says roof_default: flat", "brief"
     elif mode != "pitched" and top is not None:
         flat_why = terrace_top(vb, top, p)
+        if flat_why is not None:
+            chosen = "terrace_plan" if top.get("roof_terrace") else "parapet_evidence"
     region, words = region_of(vb, p)
     storeys = storeys_above_ground(vb)
-    if flat_why is None and mode != "pitched" and top is not None and storeys > int(p["roof_default_max_storeys"]):
-        flat_why = (f"the building has {storeys} storeys above the ground, more than the {int(p['roof_default_max_storeys'])} of the "
-                    f"hipped default (roof_default_max_storeys): a tall block gets a flat roof with a parapet")
-    hint = vb.get("roof_hint") if isinstance(vb.get("roof_hint"), dict) else {}
+    if mode == "pitched":
+        chosen = "brief"
+    elif drawn_pitched and flat_why is None:
+        chosen = "roof_words"
+    if flat_why is None and mode != "pitched" and not drawn_pitched and top is not None \
+            and storeys > int(p["roof_default_max_storeys"]):
+        flat_why, chosen = (f"the building has {storeys} storeys above the ground, more than the {int(p['roof_default_max_storeys'])} of the "
+                            f"hipped default (roof_default_max_storeys): a tall block gets a flat roof with a parapet"), "storey_limit"
     blocks = hint.get("blocks") if isinstance(hint.get("blocks"), dict) else {}
-    if flat_why is None and mode != "pitched" and top is not None and blocks.get("kind") == "flat":
+    if flat_why is None and mode != "pitched" and not drawn_pitched and top is not None and blocks.get("kind") == "flat":
         # round S8 (review S9a): the section and elevation block definitions no layout inserts are drawings of the building:
         # they draw a roof housing or a parapet and no slope, so the roof is flat (inferred, at their lower confidence)
-        flat_why = f"{blocks.get('note')} (lower confidence than a placed sheet, {blocks.get('confidence')})"
+        flat_why, chosen = f"{blocks.get('note')} (lower confidence than a placed sheet, {blocks.get('confidence')})", "block_definitions"
     conv = dict(p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"])
     seen = [x["region_id"] + ": " + "; ".join(t for ws in x["words"].values() for t in ws[:1]) for x in hint.get("regions") or []][:3]
     seen_text = (f"; roof words are drawn in {', '.join(seen)}" + ("" if hint.get("pitch_pct") else " (no slope text)")) if seen else ""
@@ -207,12 +217,13 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
         rec["inferred"] = True
         rec["inference"] = {"rule": RULE, "reason": reason, "region": region, "convention": "flat",
                             "parapet_evidence": parapet_evidence(vb, top, p) if top else None, "storeys": storeys}
-        rec["decision"] = {"order": DECISION_ORDER, "chosen": "region_default", "reason": reason}
+        rec["decision"] = {"order": DECISION_ORDER, "chosen": chosen if flat_why else "region_default", "reason": reason}
         rec["evidence"] = [C.evidence(RULE, reason)]
         return rec
     pitch_deg = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
     reason = (f"no roof geometry is read (no roof plan, section or elevation gives one) and the top plan "
-              f"{top['id']} is a storey plan, not a terrace: the convention of the drawing's language ({region}), a "
+              f"{top['id']} is a storey plan, not a terrace"
+              f"{'; a roof plan or a ridge mark is drawn (' + ', '.join(hint.get('roof_plan_words') or []) + '), so the roof is pitched whatever the number of storeys' if drawn_pitched else ''}: the convention of the drawing's language ({region}), a "
               f"{conv['type']} {conv['covering'].replace('_', ' ')} roof at {conv['pitch_pct']:g} % ({pitch_deg:.1f} degrees"
               f"{', the slope text ' + repr(hint.get('pitch_text')) if pitch_from_text is not None else ''}) with a "
               f"{conv['overhang_m']:g} m eaves overhang, is completed over it (inferred; the region is read from "
@@ -232,7 +243,7 @@ def default_roof(vb: dict, brief_value: str = "auto", p: Optional[dict] = None) 
            "inference": {"rule": RULE, "reason": reason, "region": region, "convention": conv["type"],
                          "pitch_pct": float(conv["pitch_pct"]), "words": words,
                          "parapet_evidence": parapet_evidence(vb, top, p), "storeys": storeys},
-           "decision": {"order": DECISION_ORDER, "chosen": "region_default", "reason": reason},
+           "decision": {"order": DECISION_ORDER, "chosen": chosen, "reason": reason},
            "assumed": [f"no roof evidence: the {region} convention ({conv['type']} roof, {conv['pitch_pct']:g} %, "
                        f"{conv['overhang_m']:g} m overhang, {conv['covering']}); height, outline and thickness assumed"],
            "evidence": [C.evidence(RULE, reason)]}

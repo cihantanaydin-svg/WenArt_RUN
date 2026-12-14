@@ -16,11 +16,67 @@ How: no word list of its own (``titles.ROOF_WORDS``); the building carries the r
 """
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from wenart.sheets import titles as T
 
 KEEP_TEXTS = 4                      # texts per word class kept in the record
+
+# A copy of the ``roof:`` block's key of defaults.yaml (a test pins it).
+HINT_BUILTIN = {
+    "roof_slope_join_heights": 6.0,   # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
+}
+
+# The steps of the roof decision, in order (round S8 pass 2, S6): ``roof.decision.order``; ``chosen`` names the one that decided.
+DECISION_ORDER = ["brief", "roof_plan", "section", "elevation", "roof_words", "block_definitions", "terrace_plan",
+                  "parapet_evidence", "storey_limit", "region_default"]
+
+
+def params() -> dict:
+    """``HINT_BUILTIN`` over the ``roof:`` block of ``defaults.yaml`` where PyYAML and the file are there."""
+    out = dict(HINT_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("roof") or {}
+        out.update({k: float(v) for k, v in block.items() if k in HINT_BUILTIN})
+    except (ImportError, OSError, ValueError, TypeError):
+        pass
+    return out
+
+
+def _gap_heights(a, b) -> float:
+    """The gap between the boxes of two texts, in text heights (pure)."""
+    (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = a.box, b.box
+    dx = max(bx0 - ax1, ax0 - bx1, 0.0)
+    dy = max(by0 - ay1, ay0 - by1, 0.0)
+    h = max(float(a.height or 0.0), float(b.height or 0.0), 1e-9)
+    return math.hypot(dx, dy) / h
+
+
+def joined_slope(texts, max_heights: float) -> Optional[dict]:
+    """The slope two neighbouring texts give together (pure): a text with a slope word and no number ('EĞİMİ') and the number text
+    next to it ('%%% 35' for '% 35') within ``max_heights`` text heights; the nearest pair that reads, as
+    ``{"pct", "text", "id", "ids"}``, else None."""
+    words = [t for t in texts if T.has_slope_word(t.text) and T.slope_reading(t.text) is None]
+    numbers = [t for t in texts if T.is_slope_number(t.text)]
+    best = None
+    for w in words:
+        for n in numbers:
+            gap = _gap_heights(w, n)
+            if gap > max_heights:
+                continue
+            first, second = (w, n) if w.point[0] <= n.point[0] + 1e-9 else (n, w)
+            both = f"{w.text} {n.text}"
+            rd = T.slope_reading(both) or T.slope_reading(f"{first.text} {second.text}")
+            if rd is not None and (best is None or gap < best[0]):
+                best = (gap, rd, w, n, both)
+    if best is None:
+        return None
+    _gap, rd, w, n, both = best
+    return {"pct": rd["pct"], "text": " ".join(T.unescape_dxf(both).split())[:60], "id": f"{w.id}+{n.id}", "ids": [w.id, n.id]}
 
 
 def build(regions: list, docs: Optional[list] = None) -> dict:
@@ -39,6 +95,12 @@ def build(regions: list, docs: Optional[list] = None) -> dict:
                         slope = {"pct": rd["pct"], "text": " ".join(t.text.split())[:60], "id": t.id, "region_id": r.id}
         if not words:
             continue
+        if slope is None and {"roof_plan_title", "ridge_mark"} & set(words):
+            # a roof plan prints its slope as two texts ('EĞİMİ' and '%%% 35'): the pair is the slope text of this region
+            jn = joined_slope(getattr(r, "texts", None) or [], params()["roof_slope_join_heights"])
+            if jn is not None:
+                slope = {"pct": jn["pct"], "text": jn["text"], "id": jn["id"], "region_id": r.id, "joined": jn["ids"]}
+                words.setdefault("roof_slope", []).append(jn["text"])
         rec = {"region_id": r.id, "cls": getattr(r, "cls", None), "words": words}
         if slope is not None:
             rec["slope"] = slope

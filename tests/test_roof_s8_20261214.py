@@ -130,7 +130,8 @@ def _decision(roof, sections, elevations=(), **kw):
 def test_the_order_is_logged_and_a_section_curve_makes_the_vault():
     out, w, _c = _decision(None, [section()])
     assert out["type"] == "vault" and out["type_source"] == "section"
-    assert out["decision"]["order"] == ["roof_plan", "section", "elevation", "block_definitions", "terrace_plan", "parapet_evidence", "region_default"]
+    assert out["decision"]["order"] == ["brief", "roof_plan", "section", "elevation", "roof_words", "block_definitions", "terrace_plan",
+                                        "parapet_evidence", "storey_limit", "region_default"]
     assert out["decision"]["chosen"] == "section" and out["vault"]["rise_m"] == pytest.approx(2.65, abs=0.05)
     assert out["roof_over_attic"] is False and any("roof: decision" in x for x in w)
 
@@ -233,7 +234,7 @@ def test_a_terrace_top_plan_with_a_parapet_or_the_brief_gives_flat_and_the_brief
         w["height"] = 1.1 if w["parapet"] else 2.7
     flat = CR.default_roof(b)
     assert flat["type"] == "flat" and "parapet" in flat["inference"]["reason"] and flat["inferred"] is True
-    assert flat["inference"]["parapet_evidence"]["share"] == 1.0 and flat["decision"]["order"][-2:] == ["parapet_evidence", "region_default"]
+    assert flat["inference"]["parapet_evidence"]["share"] == 1.0 and flat["decision"]["chosen"] == "parapet_evidence"
     assert CR.default_roof(_plain_house(), "flat")["type"] == "flat"
     b2 = _plain_house()
     b2["levels"][1]["roof_terrace"] = True
@@ -1019,3 +1020,62 @@ def test_the_end_walls_carry_an_inference_with_the_section_arc_as_evidence():
     assert ev[0]["confidence"] == R.VAULT_BUILTIN["vault_end_confidence"] and ev[0]["file"] == "x.dwg"
     src = (ROOT / "wenart" / "blender" / "roof.py").read_text(encoding="utf-8")
     assert '"method": "inferred",\n            "evidence": list(model.get("end_wall_evidence")' in src       # on the manifest object too
+
+
+# ---------------------------------------------------------------------------------------------------- pass 2: B2
+def _split_slope_region(gap=0.0, plan_word="ÇATI KAT PLANI", ridge="MAHYA"):
+    """A roof plan that prints its slope as two texts, a slope word and '%%% 35' (the DXF escape for '% 35')."""
+    reg = section(arc=False, region_id="r3")
+    reg.cls = "floor_plan"
+    for i, (text, box) in enumerate([(plan_word, (0, 0, 10, 2)), (ridge, (0, 5, 10, 7)),
+                                     ("EĞİMİ", (20, 20, 24, 22)), ("%%% 35", (20 - gap - 4, 20, 20 - gap, 22))]):
+        reg.texts.append(Txt(id=f"TEXT:J{i}", text=text, box=box, height=2.0))
+    return reg
+
+
+def test_a_slope_word_and_the_number_next_to_it_are_one_slope_and_the_dxf_percent_escape_is_folded():
+    from wenart.sheets import roof_hint as RH
+    from wenart.sheets import titles as T
+
+    assert T.unescape_dxf("%%% 35") == "% 35" and T.unescape_dxf("30%%d") == "30°"
+    assert T.slope_reading("EĞİMİ %%% 35")["pct"] == 35.0
+    hint = RH.build([_split_slope_region(gap=0.0)], [])
+    assert hint["pitch_pct"] == 35.0 and hint["pitch_evidence"]["region_id"] == "r3"
+    assert hint["pitch_text"] == "EĞİMİ % 35" and "roof_slope" in hint["regions"][0]["words"]
+    # the number is too far from the word (more than the join distance in text heights): no slope
+    far = RH.build([_split_slope_region(gap=RH.HINT_BUILTIN["roof_slope_join_heights"] * 2.0 + 1.0)], [])
+    assert far["pitch_pct"] is None
+    # a region with no roof word does not read a slope from two stray texts
+    reg = _split_slope_region()
+    reg.texts = [t for t in reg.texts if t.id in ("TEXT:J2", "TEXT:J3")] + [Txt(id="TEXT:Z", text="SALON", box=(0, 0, 1, 1), height=1.0)]
+    assert RH.build([reg], [])["pitch_pct"] is None
+
+
+def test_the_join_distance_is_pinned_to_the_yaml():
+    import yaml
+    from wenart.sheets import roof_hint as RH
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    for key, value in RH.HINT_BUILTIN.items():
+        assert block[key] == value, key
+
+
+def test_a_drawn_roof_plan_or_ridge_mark_makes_a_pitched_roof_over_a_tall_block_at_the_drawn_slope():
+    """Pass 2, B2 (a six-storey block whose roof plan draws ridge marks and 'EĞİMİ %35' was made a flat lid)."""
+    from wenart.blender.complete import roofs as CR
+    from wenart.sheets import roof_hint as RH
+
+    b = _plain_house()
+    b["levels"] = [{"id": f"L{k}", "elevation": 3.0 * k, "ceiling_height": 2.7, "order": k} for k in range(6)]
+    b["walls"] = [{"id": f"w{k}{i}", "level_id": f"L{k}", "start": list(a), "end": list(c), "thickness": 0.25, "height": 2.7}
+                  for k in range(6) for i, (a, c) in enumerate([((0, 0), (8, 0)), ((8, 0), (8, 6)), ((8, 6), (0, 6)), ((0, 6), (0, 0))])]
+    assert CR.default_roof(b)["type"] == "flat"                                       # no roof word: the storey limit
+    b["roof_hint"] = RH.build([_split_slope_region()], [])
+    rec = CR.default_roof(b)
+    assert rec["type"] == "hip" and rec["inference"]["pitch_pct"] == 35.0 and rec["decision"]["chosen"] == "roof_words"
+    assert "pitched whatever the number of storeys" in rec["note"]
+    ridge_only = dict(b, roof_hint=RH.build([_split_slope_region(plan_word="SALON")], []))
+    assert CR.default_roof(ridge_only)["type"] == "hip"                                 # a ridge mark alone is evidence too
+    assert CR.default_roof(b, "flat")["type"] == "flat"                                 # the brief still decides
+    b["roof_hint"]["blocks"] = {"kind": "flat", "note": "blocks draw a parapet", "confidence": 0.4}
+    assert CR.default_roof(b)["type"] == "hip"                                          # a placed roof word beats an unused block
