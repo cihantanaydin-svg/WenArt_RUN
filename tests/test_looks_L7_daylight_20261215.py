@@ -127,6 +127,34 @@ def test_the_sunlit_check_of_the_model_can_refuse_an_hour_and_the_next_is_taken(
     assert len(seen) == 2 and h["clock"] == seen[1] and h["refused"] == [{"hour": 10.0, "why": "shaded by a neighbour"}]
 
 
+def test_when_every_tried_hour_is_refused_the_sun_of_round_l5_or_the_next_hour_not_refused_is_kept_with_a_note():
+    """Review L7 R2: the first refused hour was used as a clean, feasible choice with no note."""
+    view = _view(0.0)
+    l5 = {"azimuth_deg": 160.0, "elevation_deg": 35.0}
+    res = DL.choose_project({"v": view}, 0.0, True, 50.0, accept=lambda n, c: "shaded (sunlit share 0.1)", held=l5)
+    h = res["views"]["v"]
+    assert h["fallback"] == "refused" and h["hour"] is None and h["clock"] == "L5 sun" and h["azimuth_deg"] == 160.0
+    assert len(h["refused"]) == DL.VERIFY_TRIES and "refused" in h["note"] and "round L5's sun is kept" in h["note"]
+    assert h["decided_by"] == "code" and h["inferred"] is True and h["note"] and "L5" in h["rule"]
+    assert h["feasible"] is True and h["behind_deg"] == pytest.approx(SU.angle_diff_deg(160.0, 180.0))
+    # no L5 sun to keep: the next hour down the list that is not refused is taken
+    seen = []
+
+    def accept(name, cand):
+        seen.append(cand["clock"])
+        return "shaded" if len(seen) <= DL.VERIFY_TRIES else None
+
+    h = DL.choose_project({"v": view}, 0.0, True, 50.0, accept=accept)["views"]["v"]
+    assert h["fallback"] == "next_hour" and h["clock"] == seen[DL.VERIFY_TRIES] and len(h["refused"]) == DL.VERIFY_TRIES
+    assert "next hour it does not refuse" in h["note"] and h["hour"] is not None
+    # every hour refused and no L5 sun: the first is kept, said so
+    h = DL.choose_project({"v": view}, 0.0, True, 50.0, accept=lambda n, c: "shaded")["views"]["v"]
+    assert h["fallback"] == "refused" and "unchecked" in h["note"] and len(h["refused"]) == len(DL.sun_path(50.0))
+    # an hour that stands is not a fallback and has no note
+    h = DL.choose_project({"v": view}, 0.0, True, 50.0, accept=lambda n, c: None)["views"]["v"]
+    assert h["fallback"] is None and h["note"] is None
+
+
 def test_of_equal_hours_the_sun_nearest_the_preferred_elevation_wins_not_the_noon_sun():
     # at latitude 40 the equinox noon sun stands 50 degrees up; 35 is the pipeline's sun: the hour with the lower sun is taken
     res = DL.choose_project({"v": _view(0.0)}, 0.0, True, 40.0)
@@ -441,6 +469,54 @@ def test_the_sun_stays_where_the_agent_the_brief_or_the_mood_fixed_it(box_model)
     from wenart.schema import contracts as K
 
     assert K.check_exterior_light(dict(sunny, daylight=agent)) == []
+
+
+def test_a_drawn_north_keeps_round_l5s_sun_unless_the_hour_is_freed_and_the_sky_and_the_meter_still_act(box_model):
+    """Review L7 R1: ``sunny.turn_max_deg_north_drawn`` 0 says a drawn north keeps the sun; the hour moved it 7-67 degrees."""
+    from wenart.schema import contracts as K
+
+    assert DEFAULTS["daylight"]["retime_north_drawn"] is False and DL.BUILTIN["retime_north_drawn"] is False
+    assert SU.TURN_MAX_DEG_NORTH_DRAWN == 0
+    b, m, plans, style, sunny, _ = _built(box_model)
+    drawn = dict(b, site=dict(b["site"], north_deg={"value": 30.0, "method": "vector"}))
+    style, sunny = B.apply_sun_modelling(m, plans, style, drawn)
+    l5 = sunny["sun"]
+    rec = B.apply_daylight(m, plans, style, drawn, None, sunny)
+    assert rec["applied"] is True and rec["north_drawn"] is True and rec["retimed"] is False and rec["north_turn_deg"] == 0.0
+    assert "keeps round L5's sun" in rec["reason"] and "retime_north_drawn" in rec["reason"]
+    assert set(rec["views"]) == {p["name"] for p in plans}
+    for name, v in rec["views"].items():
+        assert v["sun"]["azimuth_deg"] == pytest.approx(l5["azimuth_deg"], abs=1e-3)       # the sun did not move
+        assert v["sun"]["elevation_deg"] == pytest.approx(l5["elevation_deg"]) and v["sun"]["hour"] is None
+        assert v["hour"]["fallback"] == "north_drawn" and v["hour"]["note"] and v["window"]["band_deg"]
+    assert K.check_exterior_light(dict(sunny, daylight=rec)) == []
+    assert any("keeps round L5's sun" in line for line in B.daylight_lines(rec))
+    assert B.daylight_warnings(rec) == []                  # a kept sun is a decision, not a warning
+    # the sky candidates still act on the kept sun
+    world = {"clouds": {"used": False, "reason": "no pure sky"}, "sun_lamp_wm2": 700.0}
+    B.apply_daylight_skies(rec, world, {"classes": ["clear"]}, {}, None, loader=lambda path: None)
+    assert all(v["world"]["elevation_deg"] == pytest.approx(l5["elevation_deg"]) for v in rec["views"].values())
+    # the key frees the hour: the sun moves per view again
+    free = B.apply_daylight(m, plans, style, drawn, None, sunny, cfg={"retime_north_drawn": True})
+    assert free["retimed"] is True and all(v["hour"].get("fallback") in (None, "refused", "next_hour") for v in free["views"].values())
+    assert any(abs(SU.angle_diff_deg(v["sun"]["azimuth_deg"], l5["azimuth_deg"])) > 1.0 for v in free["views"].values())
+    assert K.check_exterior_light(dict(sunny, daylight=free)) == []
+
+
+def test_a_view_whose_hours_were_all_refused_is_a_build_warning(box_model):
+    b, m, plans, style, sunny, _ = _built(box_model)
+    rec = B.apply_daylight(m, plans, style, b, None, sunny)
+    name = next(iter(rec["views"]))
+    h = DL.held_hour(0.0, _view(0.0)["facades"], 160.0, 35.0, "the sunlit check on the model refused the hours tried: kept", "refused",
+                     refused=[{"hour": 10.0, "why": "shaded"}])
+    rec["views"][name] = dict(rec["views"][name], hour=h, sun=dict(rec["views"][name]["sun"], hour=None, clock="L5 sun"), feasible=h["feasible"])
+    warned = B.daylight_warnings(rec)
+    assert any(name in t and "refused" in t for t in warned)
+    from wenart.schema import contracts as K
+
+    assert K.check_exterior_light(dict(sunny, daylight=rec)) == []
+    rec["views"][name]["hour"] = dict(h, note=None)
+    assert any("needs a note" in t for t in K.check_exterior_light(dict(sunny, daylight=rec)))
 
 
 def test_the_skies_of_a_view_are_measured_turned_ranked_and_carry_the_numbers_of_its_sun(box_model):

@@ -498,6 +498,7 @@ daylight:
   sun_elevation_preferred_deg: 35.0  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg, the pipeline's sun)
   north_step_deg: 15.0             # where no north is drawn the sun path is turned in steps of this ...
   north_turn_max_deg: 180.0        # ... at most this far
+  retime_north_drawn: false        # a drawn north keeps round L5's sun (sunny.turn_max_deg_north_drawn 0): no hour is chosen, the sky and the meter still act; true = the hour is free (proposal, the user decides)
   verify_tries: 3                  # the hours tried per view until one is sunlit on the model
   sample_px: [128, 64]             # the HDRI is measured on a copy of this size (width, height)
   sky_band_deg: [6.0, 45.0]        # the elevations of the sky measured (the cloud layer's fade ends at 6 degrees)

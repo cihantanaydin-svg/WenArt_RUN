@@ -55,6 +55,7 @@ BUILTIN = {
     "sun_elevation_preferred_deg": 35.0,  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg: the pipeline's sun)
     "north_step_deg": 15.0,               # where no north is drawn the sun path is turned in steps of this ...
     "north_turn_max_deg": 180.0,          # ... at most this far (the compass means nothing without a drawn north)
+    "retime_north_drawn": False,          # a drawn north keeps round L5's sun (sunny.turn_max_deg_north_drawn 0): no hour is chosen; true = the hour is free (a proposal for the user)
     "verify_tries": 3,                    # the hours tried per view until one is sunlit on the model (exterior.sun_view_record)
     "sample_px": [128, 64],               # the HDRI is measured on a copy of this size (width, height)
     "sky_band_deg": [6.0, 45.0],          # the elevations of the sky measured: above the horizon haze (the cloud layer's fade ends at 6) up to this
@@ -192,26 +193,67 @@ def hour_candidates(view_az: float, facades: Sequence[dict], path: Sequence[dict
     return out
 
 
+def held_hour(view_az: float, facades: Sequence[dict], sun_az: float, sun_el: float, why: str, kind: str,
+              cfg: Optional[dict] = None, refused: Optional[Sequence[dict]] = None) -> dict:
+    """A view that keeps round L5's sun, no hour chosen (pure): the same record as ``choose_hour`` returns, with ``hour`` None,
+    ``clock`` "L5 sun", ``fallback`` ``kind`` (``"north_drawn"``: a drawn north keeps the sun, ``daylight.retime_north_drawn`` off;
+    ``"refused"``: every hour tried was refused by the sunlit check) and a ``note`` that says why (``why``). ``sun_az`` /
+    ``sun_el``: the L5 sun, building frame. ``feasible`` tells whether that sun stands behind the camera as an hour would need."""
+    c = cfg_of(cfg)
+    az = float(sun_az) % 360.0
+    behind = behind_camera_deg(az, view_az)
+    elevation_ok = float(c["sun_elevation_min_deg"]) - 1e-9 <= float(sun_el) <= float(c["sun_elevation_max_deg"]) + 1e-9
+    limit = float(c["sun_behind_camera_max_deg"])
+    band = SU.ELEVATION_DEG
+    share = float(SU.modelling_record(facades, view_az, az)["modelled_share"])
+    return {"hour": None, "clock": "L5 sun", "azimuth_deg": round(az, 3), "compass_azimuth_deg": None,
+            "elevation_deg": float(sun_el), "behind_deg": behind, "feasible": bool(elevation_ok and behind <= limit + 1e-9),
+            "elevation_ok": bool(elevation_ok), "modelled_share": share,
+            "in_l5_band": bool(band[0] - 1e-9 <= float(sun_el) <= band[1] + 1e-9),
+            "rule": f"round L5's sun kept (no hour): azimuth {az:g}, {float(sun_el):g} degrees up, {behind:g} degrees off straight "
+                    f"behind the camera, models {share:.0%} of the seen facades",
+            "note": why, "refused": list(refused or []), "decided_by": "code", "inferred": True, "candidates": 0,
+            "behind_max_deg": limit, "fallback": kind}
+
+
 def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], frame_offset_deg: float,
-                cfg: Optional[dict] = None, accept: Optional[Callable[[dict], Optional[str]]] = None) -> dict:
+                cfg: Optional[dict] = None, accept: Optional[Callable[[dict], Optional[str]]] = None,
+                held: Optional[dict] = None) -> dict:
     """The hour of one view (pure). ``accept(candidate)`` returns None when the caller's own check (the build's sunlit check on
     the model) lets the hour stand, else why not; the next candidate is tried (``verify_tries`` at most), the refusals are kept.
     Returns the chosen candidate (``hour_candidates``) plus ``rule`` (text), ``note`` (None, or why no hour gives a sun behind the
-    camera), ``refused``, ``decided_by: "code"``, ``inferred: True``. ``feasible`` False means the nearest hour was taken."""
+    camera), ``refused``, ``decided_by: "code"``, ``inferred: True``. ``feasible`` False means the nearest hour was taken.
+    Review L7 R2: when the first ``verify_tries`` hours are all refused, ``held`` (``{azimuth_deg, elevation_deg}``, round L5's sun
+    in the building frame, which passed the sunlit check) is kept (``held_hour``, ``fallback: "refused"``); without it the hours
+    further down the list are asked, the first not refused is taken (``fallback: "next_hour"``), and when every hour is refused
+    the first is kept with ``fallback: "refused"``. Each of these has a ``note``."""
     c = cfg_of(cfg)
     ranked = hour_candidates(view_az, facades, path, frame_offset_deg, c)
     if not ranked:
         raise ValueError("choose_hour: the sun path has no hour")
-    chosen, refused = ranked[0], []
+    chosen, refused, fallback = ranked[0], [], None
     if accept is not None:
-        for cand in ranked[:max(1, int(c["verify_tries"]))]:
+        tries = max(1, int(c["verify_tries"]))
+        for cand in ranked[:tries]:
             why = accept(cand)
             if not why:
                 chosen = cand
                 break
             refused.append({"hour": cand["hour"], "why": why})
         else:
-            chosen = ranked[0]
+            names = ", ".join(clock_text(r["hour"]) for r in refused)
+            if held is not None:
+                return held_hour(view_az, facades, held["azimuth_deg"], held["elevation_deg"],
+                                 f"the sunlit check on the model refused the hours tried ({names}): round L5's sun is kept", "refused",
+                                 c, refused)
+            for cand in ranked[tries:]:
+                why = accept(cand)
+                if not why:
+                    chosen, fallback = cand, "next_hour"
+                    break
+                refused.append({"hour": cand["hour"], "why": why})
+            else:
+                chosen, fallback = ranked[0], "refused"
     limit = float(c["sun_behind_camera_max_deg"])
     if chosen["feasible"]:
         note = None
@@ -225,18 +267,25 @@ def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], f
         note = (f"{why}: the nearest hour, {chosen['clock']}, has the sun {chosen['behind_deg']:g} degrees off straight behind the "
                 f"camera, {chosen['elevation_deg']:g} degrees up")
         rule = f"nearest hour to a sun behind the camera: {chosen['clock']} ({chosen['behind_deg']:g} degrees off)"
+    if fallback:
+        asked = ", ".join(clock_text(r["hour"]) for r in refused)
+        extra = (f"the sunlit check on the model refused {asked}; the next hour it does not refuse, {chosen['clock']}, is taken"
+                 if fallback == "next_hour" else
+                 f"the sunlit check on the model refused every hour ({asked}): the first, {chosen['clock']}, is kept unchecked")
+        note = f"{note}; {extra}" if note else extra
     return dict(chosen, rule=rule, note=note, refused=refused, decided_by="code", inferred=True,
-                candidates=len(ranked), behind_max_deg=limit)
+                candidates=len(ranked), behind_max_deg=limit, fallback=fallback)
 
 
 def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_deg: float, cfg: Optional[dict] = None,
-                   accept: Optional[Callable[[str, dict], Optional[str]]] = None) -> dict:
+                   accept: Optional[Callable[[str, dict], Optional[str]]] = None, held: Optional[dict] = None) -> dict:
     """The hours of every exterior view of a project (pure). ``views``: ``{name: {"facades": [...], "view_az"}}`` (the
     ``sunny.view_facades`` groups and ``sunny.view_direction_az``, building frame). ``north_deg``: the compass bearing of the
     building's +Y axis (``site.north_deg``). A drawn north fixes the sun path's frame; where none is drawn the path is
     turned (``north_step_deg`` steps, at most ``north_turn_max_deg``) to the frame that gives the most views a feasible hour,
     then the most modelled facade, then the least turn (one north for the project). ``accept(name, candidate)``: see
-    ``choose_hour``. Returns ``{"latitude_deg", "declination_deg", "north_deg", "north_drawn", "north_turn_deg", "frame_offset_deg",
+    ``choose_hour``; ``held``: round L5's sun (``{azimuth_deg, elevation_deg}``, building frame) for a view whose hours are all
+    refused. Returns ``{"latitude_deg", "declination_deg", "north_deg", "north_drawn", "north_turn_deg", "frame_offset_deg",
     "hour_range", "views": {name: choose_hour record}, "feasible_views": [names], "inferred": True, "decided_by": "code"}``."""
     c = cfg_of(cfg)
     path = sun_path(latitude_deg, c)
@@ -263,7 +312,7 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
     out_views = {}
     for n, v in views.items():
         out_views[n] = choose_hour(v["view_az"], v["facades"], path, offset, c,
-                                   accept=(lambda cand, n=n: accept(n, cand)) if accept else None)
+                                   accept=(lambda cand, n=n: accept(n, cand)) if accept else None, held=held)
     return {"latitude_deg": float(latitude_deg), "declination_deg": float(c["declination_deg"]), "north_deg": float(north_deg),
             "north_drawn": bool(north_drawn), "north_turn_deg": float(turn), "frame_offset_deg": round(offset, 3),
             "hour_range": list(c["hour_range"]), "views": out_views,

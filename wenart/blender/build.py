@@ -2988,8 +2988,7 @@ def main(argv: list[str]) -> int:
                 sunny_log["daylight"] = apply_daylight(model, ext_plans, style, building, sun_applied, sunny_rec)
                 for line in daylight_lines(sunny_log["daylight"]):
                     print(line, flush=True)
-                    if "no hour" in line or "nearest hour" in line:
-                        warnings.append(line)
+                warnings.extend(daylight_warnings(sunny_log["daylight"]))
                 print(f"EXTERIOR_SUN_MODELLING {len(sunny_rec['ok_views'])} of {len(sunny_rec['views'])} view(s) show a "
                       f"facade the sun models; turn: {sunny_rec['turn']['reason']}", flush=True)
             created = E.create_cameras(ext_plans, ext_col, manifest_objects)
@@ -4120,11 +4119,12 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
     from wenart.blender import daylight as DL
     from wenart.blender import exterior as E
     from wenart.blender import site as S
+    from wenart.blender import sunny as SU
 
     c = DL.cfg_of(cfg)
     base = {"enabled": bool(c["enabled"]), "applied": False, "inferred": True, "decided_by": "code", "views": {},
             "config": {k: c[k] for k in ("hour_range", "hour_step", "declination_deg", "sun_behind_camera_max_deg",
-                                         "sun_elevation_min_deg", "sun_elevation_max_deg")}}
+                                         "sun_elevation_min_deg", "sun_elevation_max_deg", "retime_north_drawn")}}
     why = daylight_unapplied_reason(style, sun_applied)
     if why:
         return dict(base, reason=why)
@@ -4141,7 +4141,22 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
         rec = E.sun_view_record(model, by_name[name], {"azimuth_deg": cand["azimuth_deg"], "elevation_deg": cand["elevation_deg"]})
         return None if rec["status"] == "sunlit" else f"{rec['status']} (sunlit share {rec['sunlit_share']})"
 
-    res = DL.choose_project(views, north, drawn, lat, c, accept=accept)
+    l5_sun = {"azimuth_deg": float(sunny_rec["sun"]["azimuth_deg"]), "elevation_deg": float(sunny_rec["sun"]["elevation_deg"])}
+    if drawn and not c["retime_north_drawn"]:
+        # review L7 R1: round L5 keeps a drawn north's sun (``sunny.TURN_MAX_DEG_NORTH_DRAWN`` 0, raising it is the user's decision);
+        # no hour is chosen (``daylight.retime_north_drawn`` off), the views keep that sun, the sky candidates and the meter still act
+        why = (f"the north is drawn: round L5 keeps its sun (sunny.turn_max_deg_north_drawn {SU.TURN_MAX_DEG_NORTH_DRAWN:g}); "
+               f"daylight.retime_north_drawn is off, no hour is chosen")
+        held_views = {n: DL.held_hour(v["view_az"], v["facades"], l5_sun["azimuth_deg"], l5_sun["elevation_deg"], why, "north_drawn", c)
+                      for n, v in views.items()}
+        res = {"north_turn_deg": 0.0, "frame_offset_deg": round((-float(north)) % 360.0, 3), "declination_deg": float(c["declination_deg"]),
+               "views": held_views, "feasible_views": [n for n, h in held_views.items() if h["feasible"]]}
+        summary = (f"a drawn north keeps round L5's sun for {len(held_views)} view(s) (no hour chosen: daylight.retime_north_drawn "
+                   f"is off); sun path of latitude {lat:g} ({lat_src}) not used")
+    else:
+        res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun)
+        summary = (f"{len(res['feasible_views'])} of {len(views)} view(s) have an hour with the sun behind the "
+                   f"camera; sun path of latitude {lat:g} ({lat_src}), design day declination {res['declination_deg']:g}")
     out_views = {}
     for n, h in res["views"].items():
         sun = {"azimuth_deg": h["azimuth_deg"], "elevation_deg": h["elevation_deg"], "hour": h["hour"], "clock": h["clock"],
@@ -4150,12 +4165,22 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
                                                                            E.RESOLUTION[1] / E.RESOLUTION[0], c),
                         "sunlit": E.sun_view_record(model, by_name[n], sun), "feasible": h["feasible"],
                         "decided_by": "code", "inferred": True}
-    return dict(base, applied=True, reason=(f"{len(res['feasible_views'])} of {len(out_views)} view(s) have an hour with the sun behind the "
-                                            f"camera; sun path of latitude {lat:g} ({lat_src}), design day declination "
-                                            f"{res['declination_deg']:g}"),
+    return dict(base, applied=True, reason=summary, retimed=not (drawn and not c["retime_north_drawn"]),
                 latitude_deg=lat, latitude_source=lat_src, climate=climate, declination_deg=res["declination_deg"],
                 north_deg=float(north), north_drawn=drawn, north_turn_deg=res["north_turn_deg"],
                 frame_offset_deg=res["frame_offset_deg"], views=out_views, feasible_views=res["feasible_views"])
+
+
+def daylight_warnings(rec: Optional[dict]) -> list[str]:
+    """The build warnings of a daylight record (pure): a view with no hour that puts the sun behind the camera (the nearest hour
+    was taken) and a view whose every hour the sunlit check refused (review L7 R2: the next hour or round L5's sun was taken). A drawn
+    north's kept sun is a decision, not a warning."""
+    out = []
+    for n, v in ((rec or {}).get("views") or {}).items():
+        h = v.get("hour") or {}
+        if h.get("note") and (h.get("fallback") in ("refused", "next_hour") or (not h.get("fallback") and not v.get("feasible"))):
+            out.append(f"exterior daylight {n}: {h['note']}")
+    return out
 
 
 def daylight_lines(rec: Optional[dict], skies: bool = False) -> list[str]:

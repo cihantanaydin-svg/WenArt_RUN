@@ -2098,9 +2098,12 @@ def _check_daylight_view(name: str, v, where: str) -> list:
     if not isinstance(v, dict):
         return [f"{where} daylight/{name}: is not a record"]
     sun = v.get("sun")
-    if not (isinstance(sun, dict) and _num(sun.get("azimuth_deg")) and _num(sun.get("elevation_deg")) and _num(sun.get("hour"))
-            and _text(sun.get("clock"))):
-        out.append(f"{where} daylight/{name}: sun needs azimuth_deg, elevation_deg and hour (numbers) and clock (text)")
+    held = isinstance(v.get("hour"), dict) and bool(v["hour"].get("fallback") == "north_drawn" or (
+        v["hour"].get("fallback") == "refused" and isinstance(sun, dict) and sun.get("hour") is None))
+    if not (isinstance(sun, dict) and _num(sun.get("azimuth_deg")) and _num(sun.get("elevation_deg"))
+            and (_num(sun.get("hour")) or (held and sun.get("hour") is None)) and _text(sun.get("clock"))):
+        out.append(f"{where} daylight/{name}: sun needs azimuth_deg, elevation_deg and hour (numbers; hour None only where round L5's "
+                   f"sun is kept) and clock (text)")
     if not _is_bool(v.get("feasible")):
         out.append(f"{where} daylight/{name}: feasible is not a boolean")
     if v.get("decided_by") != "code" or v.get("inferred") is not True:
@@ -2108,8 +2111,9 @@ def _check_daylight_view(name: str, v, where: str) -> list:
     hour = v.get("hour")
     if not (isinstance(hour, dict) and _text(hour.get("rule"))):
         out.append(f"{where} daylight/{name}: hour needs a rule (text)")
-    elif v.get("feasible") is False and not _text(hour.get("note")):
-        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera needs a note (text)")
+    elif (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
+        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
+                   f"the next hour, every hour refused), needs a note (text)")
     sky = v.get("sky")
     if sky is not None:
         cands = sky.get("candidates") if isinstance(sky, dict) else None
