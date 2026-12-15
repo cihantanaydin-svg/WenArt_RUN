@@ -58,8 +58,9 @@ def _check(m, pos=POS, lens=26.0):
     return E.composition_check(m, pos, rec["target"], lens, rec["shift_y"], AIM)
 
 
-def _try(m, relax):
-    return E._try(m, BUILDING, [], "ext_1", "corner", [(POS, "34 m")], AIM, lens_mm=26.0, moves=False, relax=relax)
+def _try(m, relax, cheap_first=False):
+    return E._try(m, BUILDING, [], "ext_1", "corner", [(POS, "34 m")], AIM, lens_mm=26.0, moves=False, relax=relax,
+                  cheap_first=cheap_first)
 
 
 def test_the_new_thresholds_are_named_in_both_places():
@@ -92,7 +93,8 @@ def test_an_inferred_neighbour_at_27_percent_is_changed_and_the_view_is_kept():
     plan = _try(m, relax=True)
     assert not plan.get("dropped") and plan["composition"]["ok"]
     rec = plan["composition"]["neighbour_relaxed"]
-    assert rec["share_before"] > 0.15 >= rec["share_after"] and "inferred neighbour(s) only" in rec["reason"]
+    assert rec["share_before"] > 0.15 >= rec["share_after"] and "inferred neighbour house(s) neighbour_1_house changed" in rec["reason"]
+    assert rec["drawn_untouched"] == [] and rec["inferred_changed"] == ["neighbour_1_house"]
     steps = [(s["house"], s["step"]) for s in rec["steps"]]
     assert steps[0] == ("neighbour_1_house", "smaller") and steps[-1][1] in ("far_side", "garden")
     assert "inferred neighbour changed for this view" in plan["warning"]
@@ -126,7 +128,7 @@ def test_every_change_is_undone_when_an_inferred_neighbour_is_not_the_whole_stor
     orig = [list(h["footprint"]) for h in m.neighbour_site["houses"]]
     c = _check(m)
     assert not c["ok"] and set(c["offenders"]) == {"neighbour_1_house", "neighbour_2_house"}
-    plan = _try(m, relax=True)
+    plan = _try(m, relax=True, cheap_first=True)
     assert plan.get("dropped")
     assert [h["footprint"] for h in m.neighbour_site["houses"]] == orig and not m.relax_log
     assert "relaxed" not in m.neighbour_site and all("relaxed" not in h for h in m.neighbour_site["houses"])
@@ -267,3 +269,169 @@ def test_the_neighbour_object_is_built_again_from_the_changed_records(monkeypatc
         assert rec["built"] is False and rec["left_as_garden"] and assumed[0]["value"] is None
         assert [x["wenart_id"] for x in manifest] == ["other"]
     assert assumed[1] == {"object": "site", "field": "context", "value": 1, "reason": "kept"}
+
+
+# ---- review pass 1 of round L8 ------------------------------------------------------------------------------------
+
+PLOT2 = [(10, -30), (26, -30), (26, -8), (10, -8)]          # a second plot in front on the right: 7 % of the frame on its own
+
+
+def test_one_house_at_a_time_the_house_the_view_does_not_need_stays():
+    # F3: both inferred; the first (28 %) alone brings the share under the rule; the second is left as it is
+    m = _model()
+    add_house(m, PLOT2, True, "neighbour_2")
+    before2 = list(m.house("neighbour_2_house")["footprint"])
+    c = _check(m)
+    assert c["offenders"] == ["neighbour_1_house", "neighbour_2_house"] and c["share"] > 0.30
+    plan = _try(m, relax=True)
+    assert not plan.get("dropped")
+    rec = plan["composition"]["neighbour_relaxed"]
+    assert {s["house"] for s in rec["steps"]} == {"neighbour_1_house"} and rec["inferred_changed"] == ["neighbour_1_house"]
+    h2 = m.house("neighbour_2_house")
+    assert h2 is not None and h2["footprint"] == before2 and "relaxed" not in h2
+    assert {t["house"] for t in m.relax_tries} == {"neighbour_1_house"} and all(t["view"] == "ext_1" for t in m.relax_tries)
+    assert m.relax_tries[-1]["status"] == "kept" and m.relax_tries[-1]["share_after"] <= 0.15
+
+
+def test_a_step_that_does_not_lower_the_share_is_no_change_it_is_undone_and_logged():
+    # F3: the share stays where it was (a house the rays meet at its edge only, a constant stub): nothing is kept
+    m = _model()
+    orig = [list(h["footprint"]) for h in m.neighbour_site["houses"]]
+    comp = _check(m)
+    same = lambda: dict(comp)                                                      # the measure never moves
+    got, rec = E.relax_neighbours(m, comp, same)
+    assert rec is None and got is comp
+    assert [h["footprint"] for h in m.neighbour_site["houses"]] == orig and not m.relax_log
+    assert [t["status"] for t in m.relax_tries] == ["undone", "undone", "undone"]
+    assert [t["step"] for t in m.relax_tries] == ["smaller", "far_side", "garden"]
+    assert all("did not fall" in t["reason"] and t["share_before"] == comp["share"] for t in m.relax_tries)
+
+
+def test_a_relax_that_ends_unclean_is_logged_with_every_step_and_why_it_was_undone():
+    # F4: an inferred and a drawn house; the view stays refused; the rows are in the drop record and on the model
+    m = _model()
+    add_house(m, [(-2, -30), (14, -30), (14, -8), (-2, -8)], inferred=False, pid="neighbour_2")
+    plan = _try(m, relax=True, cheap_first=True)
+    assert plan.get("dropped") and not m.relax_log
+    rows = plan["neighbour_tries"]
+    assert rows == m.relax_tries and rows and {r["house"] for r in rows} == {"neighbour_1_house"}
+    assert {r["status"] for r in rows} == {"undone"} and all(r["view"] == "ext_1" for r in rows)
+    assert any("every change undone" in r["reason"] for r in rows if r["step"] == "garden")
+    kept_then = [r for r in rows if r["share_after"] is not None and r["share_after"] < r["share_before"]]
+    assert kept_then and all("no step made the view clean" in r["reason"] for r in kept_then)    # lowered the share, undone with the rest
+
+
+def test_the_relax_record_says_which_offenders_were_drawn_and_untouched():
+    # F9: the inferred house is changed, the drawn one (7 %) is among the offenders and stays
+    m = _model()
+    add_house(m, PLOT2, False, "neighbour_2")
+    before2 = list(m.house("neighbour_2_house")["footprint"])
+    plan = _try(m, relax=True)
+    assert not plan.get("dropped")
+    rec = plan["composition"]["neighbour_relaxed"]
+    assert rec["inferred_changed"] == ["neighbour_1_house"] and rec["drawn_untouched"] == ["neighbour_2_house"]
+    assert "drawn house(s) neighbour_2_house among them, never changed" in rec["reason"] and "only" not in rec["reason"]
+    assert m.house("neighbour_2_house")["footprint"] == before2
+
+
+def test_an_inferred_house_that_blocks_the_building_is_changed_before_the_view_is_given_up():
+    # F5: view_check, not the composition rule, refuses the place: a house stands in front of the building
+    blocker = [(-6, -34), (16, -34), (16, -4), (-6, -4)]                      # its 11 x 10 m house stands in front of the building
+    m = _model(plot=blocker)
+    pos, lens = (5.0, -40.0, 1.6), 35.0
+    rec = E.frame_fixed(pos, AIM, E.building_points(m), lens)
+    chk = E.view_check(m, pos, rec["target"], lens, rec["shift_y"], AIM)
+    assert not chk["ok"] and chk["blocked"] > E.MAX_BLOCKED and chk["offenders"] == ["neighbour_1_house"]
+    drawn = _model(plot=blocker, inferred=False)
+    plan = E._try(drawn, BUILDING, [], "ext_1", "corner", [(pos, "40 m")], AIM, lens_mm=lens, moves=False, relax=True)
+    assert plan.get("dropped") and not drawn.relax_tries                          # a drawn house is never changed
+    plan = E._try(m, BUILDING, [], "ext_1", "corner", [(pos, "40 m")], AIM, lens_mm=lens, moves=False, relax=True)
+    assert not plan.get("dropped")
+    got = plan["score"]["neighbour_relaxed"]
+    assert got["kind"] == "view_blocked" and got["inferred_changed"] == ["neighbour_1_house"]
+    assert got["blocked_after"] <= E.MAX_BLOCKED < got["blocked_before"]
+    assert any(t["kind"] == "view_blocked" and t["status"] == "kept" for t in m.relax_tries)
+    off = E._try(m, BUILDING, [], "ext_1", "corner", [(pos, "40 m")], AIM, lens_mm=lens, moves=False, relax=False)
+    assert not off.get("dropped")                                                 # (the house was changed: the street is the new one)
+
+
+def test_a_slot_whose_view_an_inferred_house_blocks_is_found_by_the_relaxed_ring_and_the_other_house_stays():
+    # F5: two inferred houses beside the front corners: the right-front view is blocked by one of them (the unchanged search
+    # filled the slot with another corner's view and lost a back slot); the relaxed ring changes that house only
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    b = L2._box()
+    m, plan = L2._model(b)
+    add_house(m, [(-16, -21), (2, -21), (2, 1), (-16, 1)], True, "neighbour_a", first=True)
+    add_house(m, [(18, -21), (36, -21), (36, 1), (18, 1)], True, "neighbour_b")
+    a_before = list(m.house("neighbour_a_house")["footprint"])
+    plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+    ext2 = next(p for p in plans if p["name"] == "ext_2")
+    assert ext2["sides"] == ["right", "front"] and ext2["composition"]["neighbour_relaxed"]
+    assert len([p for p in plans if not p.get("dropped")]) >= E.COMPOSITION["exterior_views_min"]
+    assert m.house("neighbour_a_house")["footprint"] == a_before and not m.house("neighbour_a_house").get("relaxed")
+    assert {t["house"] for t in m.relax_tries if t["status"] == "kept"} == {"neighbour_b_house"}
+    assert E.exterior_views_finding(plans, dropped) is None
+
+
+def test_the_lost_slot_counts_the_places_of_both_passes(monkeypatch):
+    # F8: the unchanged ring and the relaxed ring each measure places; the record sums them
+    m, plans, dropped = _plan_with(monkeypatch, False)
+    lost = [d for d in dropped if d.get("view") == "corner" and d.get("composition_places_tried")]
+    assert lost
+    for d in lost:
+        assert len(d["composition_places_by_pass"]) == 2 and d["composition_places_tried"] == sum(d["composition_places_by_pass"])
+        assert all(n >= E.COMPOSITION["composition_places_min"] for n in d["composition_places_by_pass"])
+
+
+def test_kept_views_are_measured_again_on_the_changed_street(monkeypatch):
+    # F10
+    m, plans, dropped = _plan_with(monkeypatch, True)
+    assert m.relax_log
+    seen = [p for p in plans if (p.get("composition") or {}).get("remeasured")]
+    assert seen
+    for p in seen:
+        r = p["composition"]["remeasured"]
+        assert r["houses_changed"] == ["neighbour_9_house"] and "share_after" in r and "blocked_after" in r
+    rows = E.remeasure_after_relax(m, plans, (5.0, 5.0, 6.0))
+    assert {r["view"] for r in rows} == {p["name"] for p in seen}
+
+
+def test_a_view_that_does_not_know_relax_is_not_asked_for_it():
+    # F2: a model without the relax fields (a duck model of another test) plans with relax off
+    import types
+
+    m = _model()
+    duck = types.SimpleNamespace(**{k: v for k, v in vars(m).items() if k not in ("relax_log", "relax_tries", "relax_view")})
+    for name in ("cast", "arrays", "inside", "fence_on_sight", "neighbour_snapshot", "house_is_inferred", "house"):
+        setattr(duck, name, getattr(m, name))
+    plan = E._try(duck, BUILDING, [], "ext_1", "corner", [(POS, "34 m")], AIM, lens_mm=26.0, moves=False, relax=False)
+    assert plan.get("dropped")                                                    # refused as before, no AttributeError
+
+
+def test_the_relaxed_street_is_stored_and_replayed_by_the_site_plan():
+    # F7
+    m = _model()
+    plan = _try(m, relax=True)
+    assert not plan.get("dropped")
+    record = S.neighbour_relax_record(m.neighbour_site)
+    assert record and record["relaxed"] == m.neighbour_site["relaxed"]
+    fresh = S.neighbour_houses([{"id": "neighbour_1", "polygon": PLOT, "fence": []}], m.terrain, keep_out=[m.outline])
+    assert fresh["houses"] and "relaxed" not in fresh
+    got = S.apply_neighbour_relax(fresh, record)
+    assert got["relaxed"] == record["relaxed"]
+    assert [h["id"] for h in got["houses"]] == [h["id"] for h in m.neighbour_site["houses"]]
+    assert [h["footprint"] for h in got["houses"]] == [h["footprint"] for h in m.neighbour_site["houses"]]
+    assert [g["house"] for g in got["skipped"] if g.get("relaxed")] == [g["house"] for g in m.neighbour_site["skipped"] if g.get("relaxed")]
+    # another street: the record is ignored
+    other = S.neighbour_houses([{"id": "elsewhere", "polygon": PLOT, "fence": []}], m.terrain, keep_out=[m.outline])
+    assert "relaxed" not in S.apply_neighbour_relax(other, record)
+    assert S.neighbour_relax_record({"houses": [], "skipped": []}) is None
+
+
+def test_the_finding_names_the_slot_and_cuts_no_reason():
+    long = "x" * 400
+    f = E.exterior_views_finding([{"name": "ext_3", "view": "corner"}], [
+        {"name": "ext_2", "view": "corner", "corner": 2, "sides": ["east", "south"], "dropped": True, "dropped_reason": long}])
+    assert long in f["reason"] and "corner 2" in f["reason"] and "east/south" in f["reason"]
+    assert f["dropped"][0]["corner"] == 2

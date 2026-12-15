@@ -5379,6 +5379,48 @@ def house_resized(house: dict, terrain: dict, width: float, depth: float, front_
     return out
 
 
+def neighbour_relax_record(nh: Optional[dict]) -> Optional[dict]:
+    """The relaxed neighbour set of a site plan's ``neighbour_houses`` as a record to store (pure; review pass 1, F7, looks
+    round L8): ``{"houses": [the records of the houses that were changed and still stand], "garden": [the ``skipped`` entries of
+    the plots left as garden], "relaxed": [the relax records]}``, or None when nothing was relaxed. ``build.main`` writes it into
+    the built building's site record; ``site_plan`` replays it (``apply_neighbour_relax``), so the CPU models made after the
+    build (the exterior checks, the agent's tools, the critic) see the street the scene was built with."""
+    import copy
+
+    if not isinstance(nh, dict) or not nh.get("relaxed"):
+        return None
+    return {"houses": [copy.deepcopy(h) for h in nh.get("houses") or [] if h.get("relaxed")],
+            "garden": [copy.deepcopy(x) for x in nh.get("skipped") or [] if x.get("relaxed")],
+            "relaxed": copy.deepcopy(nh["relaxed"])}
+
+
+def apply_neighbour_relax(nh: dict, record: Optional[dict]) -> dict:
+    """``nh`` (a ``neighbour_houses`` result) with the stored relax record replayed (pure; ``nh`` changes in place and is
+    returned): a stored house replaces the house of the same id, a plot left as garden loses its house (its ``skipped`` entry
+    comes from the record), the relax records are kept. A record whose house is not in ``nh`` is ignored (the street changed:
+    the record belonged to another one)."""
+    import copy
+
+    if not isinstance(record, dict) or not isinstance(nh, dict):
+        return nh
+    by_id = {h.get("id"): at for at, h in enumerate(nh.get("houses") or [])}
+    hit = False
+    for h in record.get("houses") or []:
+        at = by_id.get(h.get("id"))
+        if at is not None:
+            nh["houses"][at] = copy.deepcopy(h)
+            hit = True
+    for g in record.get("garden") or []:
+        at = next((i for i, h in enumerate(nh["houses"]) if h.get("id") == g.get("house")), None)
+        if at is not None:
+            nh["houses"].pop(at)
+            nh.setdefault("skipped", []).append(copy.deepcopy(g))
+            hit = True
+    if hit:
+        nh["relaxed"] = copy.deepcopy(record.get("relaxed") or [])
+    return nh
+
+
 def house_far_side_t(house: dict, plot_ring: Sequence, cfg: Optional[dict] = None) -> Optional[float]:
     """The setback (front wall to the plot's front edge) that puts the house at the far side of its plot (pure; looks
     round L8): the plot's depth along ``axes.n`` less the house's depth and ``rear_m``; None when that is not deeper than
@@ -9128,6 +9170,9 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
                                   own_storeys=own_storeys_of(levels, default_z), climate=climate["climate"],
                                   family=(options or {}).get("style_family"),
                                   roof_context=neighbour_roof_context(building))
+        # review pass 1 of looks round L8 (F7): the street the scene was built with (a view changed a house)
+        houses = apply_neighbour_relax(houses, ((building.get("site") or {}) if isinstance(building, dict) else {})
+                                       .get("neighbour_houses_relaxed"))
         for h in houses["houses"]:
             assumed.append({"field": f"neighbour_house:{h['id']}", "value": h["footprint"], "reason": h["reason"]})
         for s in houses["skipped"]:

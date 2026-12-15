@@ -15665,8 +15665,9 @@ build warning) naming each dropped view and why. (6) `build.main` builds the nei
 (`site.rebuild_neighbour_object`) when a view changed a house, because the planner runs after `build_site`.
 
 **Defaults added (proposals for the user's OK; `exterior_composition` of defaults.yaml and `COMPOSITION`):** `composition_places_min: 6`,
-`ring_angles_more_deg: [30, -30, 40, -40]`, `relax_enabled: true`, `relax_steps: [smaller, far_side, garden]`,
-`relax_smaller_share: 0.7`, `exterior_views_min: 5`; `neighbour_houses.far_gain_m: 1.0`.
+`ring_angles_more_deg: [30, -30, 40, -40]`, `relax_steps: [smaller, far_side, garden]`, `relax_smaller_share: 0.7`,
+`exterior_views_min: 5`, `relax_gain_min: 0.001`, `relax_smaller_tol_m: 0.05`; `neighbour_houses.far_gain_m: 1.0`. `relax_enabled: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour).
 
 **Tests** (`tests/test_looksL8_neighbour_relax_20261215.py`, 12): a synthetic inferred house at 28 % share: the view is kept, the
 house changed (smaller, then set back, then garden as needed), the record says so and the share ends under 15 %; the same share
@@ -15677,6 +15678,22 @@ views names why; the neighbour object is built again from the changed records (b
 
 **Not verified.** A pod build of real13 (whether its ext_2 place is clean after the change, and how the changed house looks); the
 real `rebuild_neighbour_object` under Blender (stubbed in the test).
+
+**Review pass 1 (F2-F5, F7-F10).** (F2) `_try.step` read `model.relax_log` with `relax` off (the p4b test's duck model): now only with `relax`.
+(F3) `relax_neighbours` works ONE HOUSE AT A TIME, the one the rays meet most first, step by step, and stops at the first step that makes
+the view clean; a step that lowers the share by less than `relax_gain_min` is no change (undone, logged). On today's real13 ext_4 the
+first pass removed both houses (16.5 %), now only what the view needs. (F4) every step tried is a row of `model.relax_tries` (view, house,
+step, share before / after, `kept` | `undone` | `not_applied`, the reason); an unclean relax is undone with the rows kept as `undone`;
+rows are in the plan's `composition.neighbour_relaxed.tries`, the drop record's `neighbour_tries`, the scene manifest
+(`whole_building.exterior_neighbour_tries`) and one warning per view. (F5) the relax also covers a place `view_check` refuses because an
+inferred house blocks the building (`kind: view_blocked`, `view_check.offenders`), and a slot another corner's view fills while its own
+default was refused by the neighbours gets its own ring again, relaxed (the displaced view takes a lost slot when it stands apart); the
+finding names corner and facades of each lost view and cuts no reason. (F7) the relaxed street is stored in the built building
+(`site.neighbour_houses_relaxed`, `site.neighbour_relax_record`) and replayed by `site_plan` (`apply_neighbour_relax`), so the exterior
+checks, the agent's tools and the critic measure the street the scene has. (F8) `composition_places_tried` sums both ring passes
+(`composition_places_by_pass`). (F9) the record names the inferred houses changed and the drawn ones left alone. (F10)
+`remeasure_after_relax`: every kept view with a composition record is measured again on the changed street (`composition.remeasured`; a
+warning when it is no longer clean). Tests: 11 new in `tests/test_looksL8_neighbour_relax_20261215.py`.
 
 ### Cause 3: the roof of an inferred neighbour came from a list, not from its context
 

@@ -3011,6 +3011,21 @@ def main(argv: list[str]) -> int:
                                        manifest_objects, assumed, whole_info["site"], glass=library.thin_glass())
             for rec in relaxed_nb:
                 warnings.append(f"neighbouring house changed for an exterior view: {rec['reason']}")
+            # review pass 1 (F7): the relaxed street goes into the built building, so the CPU models made after the build
+            # (exterior checks, agent tools, critic) read it (``site.apply_neighbour_relax`` in ``site_plan``)
+            stored = S.neighbour_relax_record(prep["site"]["neighbour_houses"])
+            if stored is not None and isinstance(prep.get("building"), dict):
+                if not isinstance(prep["building"].get("site"), dict):
+                    prep["building"]["site"] = {}
+                prep["building"]["site"]["neighbour_houses_relaxed"] = stored
+        # review pass 1 (F4): every step tried for a neighbouring house, kept or undone, with the measure after it
+        tries = list(getattr(model, "relax_tries", [])) if views["exterior"] else []
+        if tries:
+            whole_info["exterior_neighbour_tries"] = tries
+            for view in sorted({str(t["view"]) for t in tries}):
+                mine = [t for t in tries if str(t["view"]) == view]
+                warnings.append(f"{view}: {len(mine)} neighbouring-house step(s) tried: " + "; ".join(
+                    f"{t['house']} {t['step']} {t['status']}" for t in mine))
         # and the set of exterior views is never cut below ``exterior_views_min`` without a finding that names why
         finding = E.exterior_views_finding(ext_plans, dropped) if views["exterior"] else None
         if finding is not None:
