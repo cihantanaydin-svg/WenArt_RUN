@@ -477,7 +477,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
             conflict("level_mark_mismatch", [title_rid.get(a, ""), title_rid.get(c, "")],
                      f"the plans' title marks {float(title_el[a]):+.2f} (storey {a}) and {float(title_el[c]):+.2f} (storey {c}) "
                      f"stand {st:+.2f} m a storey apart (storeys are {TITLE_STOREY_M[0]:.1f}-{TITLE_STOREY_M[1]:.1f} m)",
-                     "no title mark of the two is used as a floor; the floors keep the assumed heights")
+                     "the plans' title marks are no one frame, so none of them is used as a floor; "
+                     + ("the floors keep the assumed heights" if floors_assumed else "the floors a section gave keep their heights"))
     # 24 Nov 2026 (review of f706c8a1, real13: once the section's bands were matched by height its storey marks were no
     # longer 'no storeys', and their ground floor +3.70 stood 1.20 m off the plans' titles '+2.50 KOTU' and the ground
     # floor's own floor mark): the floor elevations the plans' titles print outrank a section's storey marks whose

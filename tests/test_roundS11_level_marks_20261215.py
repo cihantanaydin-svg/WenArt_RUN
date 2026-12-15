@@ -156,7 +156,9 @@ def test_title_marks_that_are_no_storey_apart_are_a_conflict_with_the_marks_that
     assert [e for _i, e, _s in elevations(b)] == [0.0, 3.0, 6.0]                   # the floors keep the defaults
     odd = [c for c in b["conflicts"] if c["kind"] == "level_mark_mismatch" and "title marks" in c["description"]]
     assert odd and "+0.00" in odd[0]["description"] and "+1.00" in odd[0]["description"]
-    assert "none is used" in odd[0]["resolution"] or "no title mark" in odd[0]["resolution"]
+    res = odd[0]["resolution"]
+    assert "none of them is used as a floor" in res and "no title mark of the two" not in res          # one bad pair drops every title mark
+    assert "the floors keep the assumed heights" in res                                              # (the heights are assumed here)
 
 
 # ------------------------------------------------------------------------------------------------------------------ (e)
