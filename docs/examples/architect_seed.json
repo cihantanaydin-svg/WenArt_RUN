@@ -1,0 +1,83 @@
+{
+ "note": "the architect's default searches of this building (wenart/blender/build.py seed_key); a later plan of the same building starts from them",
+ "seeds": {
+  "3ae1c2df2292ca70c8f3f3d693c2b2712f743c4cb43b22a8123bd78f4db43e0d": {
+   "defaults": {
+    "W3:win_L1_001": {
+     "option": "french_window",
+     "params": {
+      "door_id": "win_L1_001"
+     },
+     "by": "architect",
+     "choice": "french_window",
+     "answer": "the safe default",
+     "reason": "win_L1_001 on level L1 (6.0 m over the ground) has its sill at 0.60 m",
+     "where": {
+      "kind": "window",
+      "level_id": "L1",
+      "centre": [
+       0.125,
+       4.125
+      ]
+     },
+     "signature": {
+      "v": 1,
+      "rule": "W3",
+      "key": "W3:win_L1_001",
+      "kind": "window",
+      "level": "L1",
+      "width": 1.2,
+      "wall_deg": 90.0,
+      "sides": [
+       "other|oyun odasi",
+       "outside"
+      ],
+      "out_deg": 180.0,
+      "outside": "air"
+     }
+    }
+   },
+   "refused": {},
+   "saved_utc": "2026-12-14T12:02:37Z"
+  },
+  "c7c666b1787569757f87bea37a08809f9fc0a3b0046751356d12d428999eba5e": {
+   "defaults": {
+    "W3:win_L1_001": {
+     "option": "french_window",
+     "params": {
+      "door_id": "win_L1_001"
+     },
+     "by": "architect",
+     "choice": "french_window",
+     "answer": "the safe default",
+     "reason": "win_L1_001 on level L1 (6.0 m over the ground) has its sill at 0.60 m",
+     "where": {
+      "kind": "window",
+      "level_id": "L1",
+      "centre": [
+       0.125,
+       4.125
+      ]
+     },
+     "signature": {
+      "v": 1,
+      "rule": "W3",
+      "key": "W3:win_L1_001",
+      "kind": "window",
+      "level": "L1",
+      "width": 1.2,
+      "wall_deg": 90.0,
+      "sides": [
+       "other|oyun odasi",
+       "outside"
+      ],
+      "out_deg": 180.0,
+      "outside": "air"
+     }
+    }
+   },
+   "refused": {},
+   "saved_utc": "2026-12-14T12:05:16Z"
+  }
+ }
+}
