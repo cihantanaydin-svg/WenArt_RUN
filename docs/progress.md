@@ -15645,4 +15645,4 @@ levels and the shop's sills as in the pod run (`o_L-1_s1` 0.205 m, `o_L-1_s6` 0.
 build z in the top-down headers and the report would have made the S10 review read the levels right: proposals, not built (camera policy and report
 are not the levels model). (b) The terrain takes `lm_019` (-1.36, L-3 plan) and `lm_025` (-1.75, L-1 plan), 0.18 m apart, as two points of one
 ground (slope 2.2 between them): a rule for near-identical ground marks of two plans is a separate round (it moves the shop's south ground by
-about 0.1 m). (c) `fuzz --gate` (see below).
+about 0.1 m). (c) the fuzz gate holds (100 projects, mean 93.74 as on 59608af7, no project over 90 s).
