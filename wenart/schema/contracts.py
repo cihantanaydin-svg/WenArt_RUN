@@ -1642,6 +1642,77 @@ def check_street_storey(building) -> list:
     return out
 
 
+ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks")
+
+
+def check_elevation_inference(building) -> list:
+    """The record of how a level's elevation was gotten (round S11 review, 15 Dec 2026: ``sheets.to_building`` writes it, ``reading_check.
+    level_elevation_findings`` and the report read it): per base level ``elevation_source`` (absent or one of ``ELEVATION_SOURCES``),
+    ``elevation_rule`` (absent or a text, and never on an assumed default: a default has no drawing that gave it) and ``elevation_inference``
+    (absent or ``{inferred: true, rule, note}`` with a rule of ``ELEVATION_INFERENCE_RULES`` and a note that is None or a text)."""
+    out = []
+    for i, lv in enumerate(building.get("levels") or [] if isinstance(building, dict) else []):
+        if not isinstance(lv, dict):
+            continue
+        where = f"levels/{i} {_id(lv)}"
+        src = lv.get("elevation_source")
+        if src is not None and src not in ELEVATION_SOURCES:
+            out.append(f"{where}: elevation_source {src!r} is not one of {', '.join(ELEVATION_SOURCES)}")
+        if "elevation_rule" in lv:
+            if not _text(lv["elevation_rule"]):
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} is not a text")
+            elif src == "assumed_default":
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} on an assumed default (no drawing gave the elevation)")
+        inf = lv.get("elevation_inference")
+        if inf is None:
+            continue
+        if not isinstance(inf, dict):
+            out.append(f"{where}: elevation_inference is {type(inf).__name__}, not a record")
+            continue
+        if inf.get("inferred") is not True:
+            out.append(f"{where}: elevation_inference.inferred {inf.get('inferred')!r} is not true")
+        if inf.get("rule") not in ELEVATION_INFERENCE_RULES:
+            out.append(f"{where}: elevation_inference.rule {inf.get('rule')!r} is not one of {', '.join(ELEVATION_INFERENCE_RULES)}")
+        if inf.get("note") is not None and not _text(inf.get("note")):
+            out.append(f"{where}: elevation_inference.note {inf.get('note')!r} is not a text")
+    return out
+
+
+def check_level_marks_refused(building) -> list:
+    """``building["level_inference"]["level_marks_refused"]`` (round S11, 15 Dec 2026; written by ``levels.model._level_elevations``,
+    read by ``reading_check.level_elevation_findings`` and the report): the floor marks of a level the storeys' order refused, as rows
+    with ``level_id`` (a base level of the building), ``mark_ids`` (a list of texts, the marks that lost), numeric ``value`` (what the
+    marks read) and ``elevation`` (what the level keeps), ``rule`` ``storey_order``, a ``reason`` and ``kept`` ``elevation``. A refused
+    mark is never silent: it is also a ``level_mark_mismatch`` conflict naming the mark and why."""
+    li = building.get("level_inference") if isinstance(building, dict) else None
+    rows = (li or {}).get("level_marks_refused") if isinstance(li, dict) else None
+    if rows is None:
+        return []
+    where = "level_inference/level_marks_refused"
+    if not isinstance(rows, list):
+        return [f"{where}: is {type(rows).__name__}, not a list"]
+    ids = {lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)}
+    out = []
+    for i, r in enumerate(rows):
+        name = f"{where}/{i}"
+        if not isinstance(r, dict):
+            out.append(f"{name}: a row is {type(r).__name__}")
+            continue
+        if r.get("level_id") not in ids:
+            out.append(f"{name}: level_id {r.get('level_id')!r} is not a level of the building")
+        if not isinstance(r.get("mark_ids"), list) or not all(_text(m) for m in r["mark_ids"]):
+            out.append(f"{name}: mark_ids is not a list of mark ids")
+        for key in ("value", "elevation"):
+            if not _num(r.get(key)):
+                out.append(f"{name}: {key} {r.get(key)!r} is not a number")
+        if r.get("rule") != "storey_order" or r.get("kept") != "elevation":
+            out.append(f"{name}: rule must be storey_order and kept elevation")
+        if not _text(r.get("reason")):
+            out.append(f"{name}: reason is missing")
+    return out
+
+
 def check_storey_cover(building) -> list:
     """``building["level_inference"]["storey_cover"]`` (merge round M3, 13 Dec 2026; written by ``blender.complete.slabs.storey_cover``,
     rule ``m3_storey_cover``; read by the report and the audit): ``built`` rows (``id``, ``level_id`` and ``above_level_id`` that name
@@ -1718,6 +1789,8 @@ def check_building(building, live: bool = False) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_street_storey(building)
+    out += check_level_marks_refused(building)
+    out += check_elevation_inference(building)
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
