@@ -1165,15 +1165,20 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
                            region_of: dict) -> list[str]:
     """15 Dec 2026 (round S11: "a storey whose plan carries a level mark takes that elevation; storeys without a mark are placed
     by the storey height measured between marked storeys, inferred"): the floors the heights still only assume, where the plans'
-    titles print a mark for two or more storeys (``title_el``: order -> mark, one frame) and at least one storey has no mark
-    of its own or no storey below the marked ones has a read floor. The storey height is the median step per storey
-    between neighbouring marked storeys (every step ``TITLE_STEP_M``, else the marks are no frame and nothing is placed; the caller lists that refusal). With a read floor among the marked storeys (``fill_title_marks`` or the marks of the
-    ground floor), an unmarked storey between two read floors is placed at the same share of the span, one outside them at
-    the measured height from the nearest read floor. With no read floor (the ground floor prints no mark, so the marks have
-    no z 0), the ground floor stays at z 0, the lowest marked storey stands the measured height times its order away, and
-    the marked storeys keep their printed differences. Every storey placed stays an assumed floor (the levels model's own
-    floor marks may still move it) with the rule ``PITCH_MARKS_RULE``, the marks and the measured height in its evidence
-    (its level's ``elevation_inference`` says so); its floor to floor and its slab follow. Returns the log lines."""
+    titles print a mark for two or more storeys (``title_el``: order -> mark, one frame) and at least one storey is left
+    without a floor of its own. The storey height is the median step per storey between neighbouring marked storeys (every step
+    within ``title_storey_min_m`` to ``title_storey_max_m``, else the marks are no frame and nothing is placed: the caller lists that
+    refusal). With a read floor among the marked storeys (``fill_title_marks`` or the marks of the ground floor), an unmarked
+    storey between two read floors is placed at the same share of the span, one outside them at the measured height from the
+    nearest read floor. With no read floor (the ground floor prints no mark, so the marks have no z 0) three frames are tried
+    in this order and the first whose every storey step lies in the range is taken: (1) the marks are printed in the ground
+    floor's frame (its own mark is +-0.00: z is the printed mark, the ground floor 0); (2) the ground floor lies between two
+    marked storeys: it stands at the same share of their span in the printed frame and z is the printed mark less that; (3) the
+    ground floor lies outside the marked ones: the lowest marked storey stands the measured height times its order from it. The
+    marked storeys always keep their printed differences. A floor the heights read is never moved. Every storey placed stays an
+    assumed floor (the levels model's own floor marks may still move it) with the rule ``PITCH_MARKS_RULE``, the marks and the frame
+    in its evidence (its level's ``elevation_inference`` says so); its floor to floor and its slab follow. Returns the log
+    lines."""
     prm = storey_marks_params()
     lo_m, hi_m = float(prm["title_storey_min_m"]), float(prm["title_storey_max_m"])
     conf = float(prm["placed_confidence"])
@@ -1182,6 +1187,10 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
     marked = sorted(o for o in title_el if orders.get(o) in by_id)
     if len(marked) < 2:
         return []
+
+    def rises(zz: dict) -> bool:          # every step between neighbouring storeys of ``zz`` is a storey's height
+        ks = sorted(zz)
+        return all(lo_m - 1e-9 <= (zz[c] - zz[a]) / max(1, c - a) <= hi_m + 1e-9 for a, c in zip(ks, ks[1:]))
     steps = []
     for a, c in zip(marked, marked[1:]):
         step = (float(title_el[c]) - float(title_el[a])) / max(1, c - a)
@@ -1195,6 +1204,7 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
         fz = (e or {}).get("floor_z") or {}
         return fz.get("value") if fz.get("method") not in (None, "assumed") and fz.get("value") is not None else None
     z: dict = {}
+    frame = "the difference of its title mark from the marked storeys"
     read_orders = sorted(o for o in orders if read(o) is not None)
     if read_orders:
         for o in read_orders:
@@ -1205,14 +1215,29 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
                 a = min(anchors, key=lambda k: (abs(k - o), k))
                 z[o] = z[a] + float(title_el[o]) - float(title_el[a])
     else:
-        anchor = marked[0]
-        base0 = 0.0 if anchor == 0 else anchor * pitch
-        for o in marked:
-            z[o] = base0 + float(title_el[o]) - float(title_el[anchor])
-        if 0 not in z:
-            z[0] = 0.0
-        if any(z[o] <= z[a] + 0.05 for a, o in zip(sorted(z), sorted(z)[1:])):
-            return []               # the placed marks and the ground floor would not rise: no frame, the floors stay
+        t = {o: float(title_el[o]) for o in marked}
+        trial = dict(t)
+        trial[0] = 0.0 if 0 not in t else t[0]
+        below = [o for o in marked if o < 0]
+        above = [o for o in marked if o > 0]
+        if 0 not in t and rises(trial):                   # (1) the marks are printed in the ground floor's +-0.00 frame
+            z, frame = trial, "its title mark, printed in the ground floor's frame (+-0.00)"
+        elif 0 not in t and below and above:              # (2) the ground floor between two marked storeys: the same share
+            a, c = below[-1], above[0]
+            g = t[a] + (t[c] - t[a]) * (0 - a) / (c - a)
+            zz = {o: t[o] - g for o in marked}
+            zz[0] = 0.0
+            if not rises(zz):
+                return []
+            z, frame = zz, f"its title mark less {g:+.2f}, the mark the ground floor would print at the same share between {orders[a]} and {orders[c]}"
+        else:                                             # (3) the ground floor outside the marked storeys: the measured height
+            anchor = min(marked, key=lambda o: abs(o))
+            base0 = 0.0 if anchor == 0 else anchor * pitch
+            zz = {o: base0 + t[o] - t[anchor] for o in marked}
+            zz.setdefault(0, 0.0)
+            if not rises(zz):
+                return []
+            z, frame = zz, f"its title mark, the ground floor {pitch:.2f} m a storey from {orders[anchor]}"
     lo_known = sorted(z)
     lines, changed = [], []
     for o in sorted(orders):
@@ -1221,8 +1246,7 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
             continue
         if o in z:
             nz = z[o]
-            how = ("the printed difference of its title mark from the marked storeys" if o in marked
-                   else "the ground floor, building z 0 (its title prints no mark)")
+            how = frame if o in marked else "the ground floor, building z 0 (its title prints no mark)"
         else:
             below = [k for k in lo_known if k < o]
             above = [k for k in lo_known if k > o]

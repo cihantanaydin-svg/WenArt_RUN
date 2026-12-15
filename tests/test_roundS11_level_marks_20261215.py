@@ -92,6 +92,9 @@ def test_no_finding_where_the_marks_gave_the_elevations(marked):
 
 # ------------------------------------------------------------------------------------------------------------------ (b)
 def test_a_ground_floor_with_no_mark_does_not_stop_the_marks_of_the_storeys_above(root):
+    # The synthetic truth has the ground floor at -0.50 but no title prints it: the drawing says +2.80, +5.60, +8.40 and nothing else, so
+    # the only frame the drawing gives is the ground floor's own +-0.00: z 0, 2.80, 5.60, 8.40. The truth's -0.50 is printed nowhere and
+    # cannot be read (the placed floors are inferred, listed, and move to a floor mark where the drawing prints one).
     b = read_storeys(root, "noground", {1, 2, 3})
     assert [(i, e) for i, e, _s in elevations(b)] == [("L0", 0.0), ("L1", 2.8), ("L2", 5.6), ("L3", 8.4)]   # not 0, 3, 6, 9
     assert {s for _i, _e, s in elevations(b)} == {"assumed_default"}               # a placed floor stays assumed: the floor marks may still move it
@@ -254,3 +257,44 @@ def test_the_storey_marks_defaults_are_the_builtin_values():                    
     assert data["storey_marks"] == HT.STOREY_MARKS_BUILTIN
     from wenart import sheets as S
     assert S.TITLE_STOREY_M == (HT.STOREY_MARKS_BUILTIN["title_storey_min_m"], HT.STOREY_MARKS_BUILTIN["title_storey_max_m"])
+
+
+
+def _storeys(root, tag, rows):
+    """rows: [(order, title, mark or None)], building read from a DXF whose ground floor is the order 0 plan."""
+    plans = []
+    for i, (order, title, mark) in enumerate(rows):
+        plan = FP.stair_house(f"p{i}", (10.0 + 22 * i, 10.0), CV.mark_title(title, mark, "bracket") if mark is not None else title)
+        if order != 0:
+            FP.upper_floor(plan)
+        plans.append(plan)
+    levels = [TruthLevel(f"L{o}", t, m or 0.0, o, f"p{i}") for i, (o, t, m) in enumerate(rows)]
+    project = FC.FailureProject(f"s11-{tag}", "fuzz", "UL-S11", tag, plans, levels, dict(CV.BRIEF))
+    FC.generate_failure_project(project, root / tag)
+    building, _ = PL.run_project(root / tag / project.name, root / tag / "out", no_ai=True)
+    return building
+
+
+def test_basements_with_marks_and_nothing_above_keep_their_printed_floors(root):                                  # M2
+    b = _storeys(root, "basements", [(-2, "2. BODRUM KAT PLANI", -6.0), (-1, "1. BODRUM KAT PLANI", -3.2), (0, "ZEMİN KAT PLANI", None),
+                                     (1, "1. KAT PLANI", None)])
+    z = {lv["id"]: round(lv["elevation"], 2) for lv in b["levels"]}
+    assert z["L-2"] == -6.0 and z["L-1"] == -3.2 and z["L0"] == 0.0 and 2.7 <= z["L1"] <= 2.9      # the ground floor is the printed +-0.00 frame
+    assert b["levels"][0]["elevation_inference"]["rule"] == "pitch_between_marks"
+
+
+def test_an_unmarked_ground_floor_between_marked_storeys_stands_at_the_same_share(root):                          # M2
+    b = _storeys(root, "between", [(-1, "BODRUM KAT PLANI", -0.5), (0, "ZEMİN KAT PLANI", None), (1, "1. KAT PLANI", 5.2),
+                                   (2, "2. KAT PLANI", 7.9)])
+    assert [round(lv["elevation"], 2) for lv in b["levels"]] == [-2.85, 0.0, 2.85, 5.55]               # -0.50 / +5.20 / +7.90: the ground floor prints +2.35
+    assert not any("level_elevation_default" == f.get("claim") for f in RC.level_elevation_findings(b))
+
+
+def test_the_ground_floors_frame_is_taken_only_where_every_step_is_a_storey():                                     # M2
+    out, levels = _heights()
+    HT.place_unmarked_storeys(out, levels, {1: 4.0, 2: 7.0}, 0.2, "p.dxf", {})                  # in the +-0.00 frame the ground floor to L1 is 4.0 m: ok
+    assert [e["floor_z"]["value"] for e in out["levels"][:3]] == pytest.approx([0.0, 4.0, 7.0])
+    out, levels = _heights()
+    HT.place_unmarked_storeys(out, levels, {1: 1.0, 2: 3.8}, 0.2, "p.dxf", {})                  # 1.0 m above the ground floor is no storey: the pitch of the marks
+    z = [e["floor_z"]["value"] for e in out["levels"][:3]]
+    assert z[0] == 0.0 and z[1] == pytest.approx(2.8) and z[2] == pytest.approx(5.6)
