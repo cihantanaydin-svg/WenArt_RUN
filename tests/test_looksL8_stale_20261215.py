@@ -189,3 +189,77 @@ def test_the_audit_and_the_reading_pack_list_the_live_views_only(tmp_path):
     (results / "renders" / "real13").symlink_to(out)
     tops, ext = pack._renders(results, "real13")
     assert sorted(p.name for p in ext) == ["ext_10_preview.jpg", "ext_2_preview.jpg"]
+
+
+def test_the_job_flow_prep_copy_then_final_copy_leaves_no_dropped_camera_in_the_results(tmp_path):
+    # review pass 1, F1: the copy at the start of the job takes the previous run's previews (live in the previous
+    # manifest); the run then stashes them on the volume; the final copy moves the results' copies out of the live folder
+    from wenart.run import copy as CP
+    from wenart.run.projects import ProjectRef
+
+    out, res = tmp_path / "outputs" / "real13", tmp_path / "results"
+    ren = out / "renders"
+    ren.mkdir(parents=True)
+    for cam in ("ext_1", "ext_2", "ext_3"):
+        _write_camera(ren, cam, b"14dec")
+    (ren / "render_manifest.json").write_text(json.dumps({"scene_sha256": OLD, "renders": [
+        dict(_entry(c), scene_sha256=OLD) for c in ("ext_1", "ext_2", "ext_3")], "dropped_stale": []}), encoding="utf-8")
+    ref = ProjectRef(name="real13", private=False, project_dir=out, out_dir=out, results_dir=res)
+    CP.copy_project(ref)                                         # the prep-time copy
+    rr = res / "renders" / "real13"
+    assert (rr / "ext_1_preview.jpg").is_file()                  # live then
+    items = []
+    for cam in ("ext_1", "ext_2"):                               # today's render drops two cameras and renders ext_3 again
+        got = SR.stash(ren, cam, reason="no such camera in the scene", scene_sha256=OLD, render_key="k")
+        items.append({"camera": cam, "reason": "no such camera in the scene", "scene_sha256": OLD, "files": got["files"], **got})
+    _write_camera(ren, "ext_3", b"15dec")
+    (ren / "render_manifest.json").write_text(json.dumps({"scene_sha256": NEW, "renders": [_entry("ext_3")],
+                                                          "dropped_stale": items}), encoding="utf-8")
+    CP.copy_project(ref)                                         # the final copy
+    assert [p.name for p in SR.camera_files(rr, "ext_1")] == [] and [p.name for p in SR.camera_files(rr, "ext_2")] == []
+    assert (rr / "ext_3_preview.jpg").read_bytes() == b"15dec"
+    assert sorted(p.name for p in (rr / "earlier_run" / "ext_1").iterdir() if p.suffix == ".jpg") == [
+        "ext_1_alt_preview.jpg", "ext_1_preview.jpg"]            # moved, never deleted
+    note = json.loads((rr / "earlier_run" / "ext_1" / "earlier_run.json").read_text(encoding="utf-8"))
+    assert note["camera"] == "ext_1" and note["scene_sha256"] == OLD and "no such camera" in note["reason"]
+    man = json.loads((rr / "render_manifest.json").read_text(encoding="utf-8"))
+    assert contracts.check_render_stale(man, rr, results=True) == []
+    assert [c for c, _p in SR.live_previews(rr)] == ["ext_3"]
+    CP.copy_project(ref)                                         # idempotent
+    assert [p.name for p in SR.camera_files(rr, "ext_1")] == []
+
+
+def test_the_contract_in_results_mode_does_not_ask_for_a_stale_folder_the_copy_never_takes(tmp_path):
+    out = _folder(tmp_path)
+    SR.sweep(out)
+    man = json.loads((out / "render_manifest.json").read_text(encoding="utf-8"))
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / "ext_2_preview.jpg").write_bytes(b"x")
+    assert contracts.check_render_stale(man, results)                    # the volume's check wants stale/ beside the renders
+    assert contracts.check_render_stale(man, results, results=True) == []
+    (results / "ext_1_preview.jpg").write_bytes(b"y")                   # a live-name file of a dropped camera is still a problem
+    assert any("ext_1" in p for p in contracts.check_render_stale(man, results, results=True))
+
+
+def test_the_podcheck_critic_takes_its_views_from_the_manifest(tmp_path, monkeypatch):
+    # review pass 1, F12: the dev harness listed `cam_<room>_*_preview.jpg` by name in the results
+    from wenart.agent import podcheck as PC
+
+    ren = tmp_path / "results" / "renders" / "p"
+    ren.mkdir(parents=True)
+    _write_camera(ren, "cam_r1_1", b"x")
+    _write_camera(ren, "cam_r1_2", b"x")
+    (ren / "render_manifest.json").write_text(json.dumps({"renders": [_entry("cam_r1_2")], "dropped_stale": [
+        {"camera": "cam_r1_1", "reason": "no such camera", "files": []}]}), encoding="utf-8")
+    src = tmp_path / "results" / "furniture" / "p"
+    src.mkdir(parents=True)
+    (src / "building_final.json").write_text("{}", encoding="utf-8")
+    seen = {}
+    monkeypatch.setattr(PC, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(PC, "plant_errors", lambda b: (b, [{"room_id": "r1", "piece_id": "x"}]))
+    monkeypatch.setattr(PC.TD, "draw_room", lambda *a, **k: None)
+    monkeypatch.setattr(PC.CV, "critique_room", lambda *a, **k: seen.update(previews=k["previews"]) or {
+        "kept": [], "dropped": [], "error": None})
+    PC.planted_critic(None, "p", tmp_path / "o")
+    assert [c for c, _p in seen["previews"]] == ["cam_r1_2"]

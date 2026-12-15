@@ -2201,13 +2201,15 @@ def check_structure_region(rec, where: str = "structure_region") -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- render manifest
-def check_render_stale(manifest, folder=None, where: str = "render_manifest") -> list:
+def check_render_stale(manifest, folder=None, where: str = "render_manifest", results: bool = False) -> list:
     """The ``dropped_stale`` list of a render manifest against the folder beside it (looks round L8, 15 Dec 2026: the
     files of dropped cameras lay beside today's renders under the same names and a sheet showed them as today's).
     Consumers: every reader that lists previews by file name (``wenart.stale_renders.live_previews``, the report sheets,
     the audit, the results copy). Holds: each item names a ``camera``, a ``reason`` and the ``files`` list; no dropped
     camera is also a live view (``renders`` without ``stale_build``); with ``folder``: no dropped camera has a live file
-    beside the renders, and an item with ``stale_dir`` has that folder with its ``stale.json`` and the files it names."""
+    beside the renders, and an item with ``stale_dir`` has that folder with its ``stale.json`` and the files it names.
+    ``results`` (review pass 1, F6): the folder is a results copy, which never holds ``stale/`` (the copy takes only the
+    files directly in a folder): only the live-name check is made."""
     from pathlib import Path
 
     from wenart import stale_renders as SR
@@ -2239,7 +2241,7 @@ def check_render_stale(manifest, folder=None, where: str = "render_manifest") ->
             out.append(f"{tag}: {', '.join(beside)} still lie beside the renders (a stale file under a live name; "
                        f"wenart.stale_renders moves them to {SR.STALE_DIR}/{cam}/)")
         d = item.get("stale_dir")
-        if d:
+        if d and not results:
             sd = Path(folder) / d
             if not (sd / SR.STALE_JSON).is_file():
                 out.append(f"{tag}: stale_dir {d} has no {SR.STALE_JSON}")

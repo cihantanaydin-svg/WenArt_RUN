@@ -15630,6 +15630,16 @@ maker (`live_previews`, `metrics13._views`, `sheets13._view_map`, the audit, the
 **Not verified.** The pod render (a real Blender run that drops a camera on a volume that holds its files); the Blender
 render tests of `test_blender_render.py` ran on this tree (see the round's report).
 
+**Review pass 1 (F1, F6, F12).** The job copies the project at its start, while the previous manifest still lists the dropped
+cameras as live; the results kept those previews under live names. `copy.sweep_results_renders` (called at the end of
+`copy_project`, for the project and its alternatives): every results file of a camera the source manifest lists under
+`dropped_stale` (and not under `renders`) moves to `renders/<p>/earlier_run/<camera>/` of the results with an `earlier_run.json`
+(camera, reason, scene hash, `from_run`, the run that found them stale, the files); never deleted; then
+`check_render_stale(..., results=True)` (a results folder never holds `stale/`: only the live-name check) and its problems print.
+Tests: `test_the_job_flow_prep_copy_then_final_copy_leaves_no_dropped_camera_in_the_results` (fails without the sweep),
+`test_the_contract_in_results_mode_...`, `test_the_podcheck_critic_takes_its_views_from_the_manifest` (`agent/podcheck`
+listed `cam_<room>_*_preview.jpg` by name; now `live_previews`).
+
 ### Cause 2: an inferred neighbour cost a view
 
 **Case.** real13 has no site plan (`plot_source: none`); its neighbour plots, fences and houses are the pipeline's own guess
