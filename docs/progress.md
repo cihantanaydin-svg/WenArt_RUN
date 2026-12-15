@@ -15904,3 +15904,36 @@ After: `real26: REGRESSED` on wall counts only (L-1 25 -> 18, L0 56 -> 40, L1 57
 **Open, not fixed here (advisory of the review).**
 - A1: five real26 doors read differently since S2, and the same on the base: `d_L1/L2/L3_008` at (4.40, 13.89), 0.8 m, is now a virtual separator of 0.75 m (which adds a WC room on L1 to L3 by separators); the L-1/L0 door at (5.6, 18.93) is now an opening, and a door appears at (4.5, 18.46). "Doors within tolerance" above only says the counts are close.
 - A2: 0.34 m of drawn wall at the real26 L-1 north-west corner (ends of 0.21 m and 0.13 m) is under no wall; L-1 25 -> 18 walls holds with the axis-only fallback too, so it is not from R26-D.
+
+## Merge M9 (15 Dec 2026)
+
+Merged onto `Fable_2nd` after the pod run 20261215-102902-full: looks round L7 (sun hour and sky rotation per view,
+Opus review pass 2 clean), looks round L8 (stale renders out of the results folder, an inferred neighbour never costs a
+view, neighbour roofs by context; review pass 2 clean, N1 fixed in a last commit), structure round S11 (unmarked storeys
+placed between the drawn title marks, refused marks as conflicts, the elevation finding and contracts; review pass 2
+clean, M5 fixed in a last commit) and round R26-D (near-axis angled walls rebuilt without losing drawn walls, run-ons need
+ink and no door arc, no inferred wall bridges a blank; review pass 3 clean, its real-project sentence corrected at the
+merge). Lessons renumbered at the merge: L7 UL859, L8 UL860-UL862, S11 UL863, R26-D UL864.
+
+**Gates on the merged tree (6e6662d2).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7);
+`fuzz --gate` holds against 850329063b84, mean 94.74 (was 93.74), 34 failing (was 44); replay of the 20 real projects:
+18 ok, real11 and real12 stop at review as before; pre-flight real13 ready (452 walls, 22 major), real19 ready (221
+walls, 2 major), real26 fix before a pod run (172 walls, was 112; 15 major, was 16; 2 stairs open as before), gate 0
+worse, stored. Test groups 0 and 1: 11843 passed, 13 failed, every failure on the known base list (UL330, g3_fix1 stair
+type, generality, looksL2/L2b real19, m13_ingest_fixround x2, mirror_halves x2, audit_round5a real17, locked bath swap,
+blender_look fingerprint, blender_variants whole building); groups 2a and 2b: see the next paragraph when they finish.
+
+**Not merged.** Structure round S12 (real19's drawn corner columns and the openings of the cut ground facade, branch
+`struct-S12` at 61c4b957): Opus review pass 1 not clean. Three tests pass on the base and fail on the branch (RC17
+`column_in_the_way` has no cause in `JUDGE_RULE_CAUSE`; the lessons' checks lack the `test:` prefix); the column rule
+changes real26 (21 columns, four of them in the drawn stairs, three drawn wardrobes through a column) and real13 (three
+inferred columns in the shop) without measuring it; `column_set` builds ducts and nightstands as columns; the rule has
+no switch; four records cross stages without a contract. The user stopped new work on 15 Dec, so S12 waits for its
+builder's fixes (`review/S12/pass1.md`). Its commits are kept outside the repository as a git bundle.
+
+**Open for the user** (every new default of these rounds is a coordinator decision pending the user's OK): L7 F5/F6/F13
+(thin meter margins, every "warm daylight" brief re-timed, different hours per view); L8 `relax_enabled`,
+`roof_context_on`, `composition_places_min` 6, `exterior_views_min` 5, `relax_gain_min`, `relax_smaller_tol_m`; S11
+`storey_marks` (2-6 m, 1.8 m ceiling guard, 0.6 confidence, `ground_frame_pitch_tol_m` 1.0); R26-D `angled_rebuild`
+keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the real26 and 26 Nov regression baselines
+(not refreshed); the polish A/B pod (about $6.67, over $5).
