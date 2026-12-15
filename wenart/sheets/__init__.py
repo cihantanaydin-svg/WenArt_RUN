@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from wenart.sheets import heights as _HT_S11
 from wenart.sheets.model import Region, round_box
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schema" / "sheets.schema.json"
@@ -37,7 +38,7 @@ REPORT_MD = "sheets_report.md"
 DEBUG_DIR = "sheets_debug"
 QUESTIONS_DIR = "sheets"
 NO_PLAN_REASON = "no readable plan region"
-TITLE_STOREY_M = (2.0, 6.0)          # 19 Nov 2026 (review A3, A3C-6): the plans' title floors stand this far a storey apart
+TITLE_STOREY_M = (_HT_S11.storey_marks_params()["title_storey_min_m"], _HT_S11.storey_marks_params()["title_storey_max_m"])          # 19 Nov 2026 (review A3, A3C-6): the plans' title floors stand this far a storey apart
 #                                      (``levels.model.STOREY_MIN_M`` / ``STOREY_MAX_M``)
 
 
@@ -469,6 +470,15 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
             f"{TITLE_STOREY_M[1]:.1f} m above the one below): the floors keep the assumed heights")
         hw.append(line)
         warnings.append(line)
+    if odd and len(title_el) >= 2:
+        # 15 Dec 2026 (round S11): a mark that contradicts the stacking is a conflict, listed with the marks that lost
+        # (it was only a warning, and only when the ground floor printed a mark)
+        for a, c, st in odd:
+            conflict("level_mark_mismatch", [title_rid.get(a, ""), title_rid.get(c, "")],
+                     f"the plans' title marks {float(title_el[a]):+.2f} (storey {a}) and {float(title_el[c]):+.2f} (storey {c}) "
+                     f"stand {st:+.2f} m a storey apart (storeys are {TITLE_STOREY_M[0]:.1f}-{TITLE_STOREY_M[1]:.1f} m)",
+                     "the plans' title marks are no one frame, so none of them is used as a floor; "
+                     + ("the floors keep the assumed heights" if floors_assumed else "the floors a section gave keep their heights"))
     # 24 Nov 2026 (review of f706c8a1, real13: once the section's bands were matched by height its storey marks were no
     # longer 'no storeys', and their ground floor +3.70 stood 1.20 m off the plans' titles '+2.50 KOTU' and the ground
     # floor's own floor mark): the floor elevations the plans' titles print outrank a section's storey marks whose
@@ -504,6 +514,13 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     lines = HT.fill_title_marks(heights_json, base_levels, title_el, read_plans[0].file if read_plans else None, title_rid)
     hw += lines
     warnings.extend(lines)
+    # 15 Dec 2026 (round S11): a storey whose plan prints no mark, among storeys whose plans print one (or the ground floor
+    # prints none), takes the storey height the marks measure, not the default (``heights.place_unmarked_storeys``)
+    if not odd:
+        lines = HT.place_unmarked_storeys(heights_json, base_levels, title_el, float(values.get("slab_thickness", 0.20)),
+                                          read_plans[0].file if read_plans else None, title_rid)
+        hw += lines
+        warnings.extend(lines)
     # 20 Nov 2026 (pre-pod review R03-01): floors still assumed take the storey pitch the CAD file's unused section
     # blocks of the same building give (``storeys.dwg_rung``), inferred
     floors_assumed = not any((e.get("floor_z") or {}).get("method") == "vector" for e in heights_json.get("levels") or [])

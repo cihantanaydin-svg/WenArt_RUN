@@ -99,6 +99,7 @@ export CHECK_MODELS="${CHECK_MODELS:-qwen glm}"
 export RENDER_SAMPLES="${RENDER_SAMPLES:-256}"
 # Milestone 13 (docs/milestone13.md §13.3): the licence mode of the fit; unset = the project brief (relaxed for real02/03/04) or defaults.yaml
 if [ -n "${WENART_LICENCE_MODE:-}" ]; then export WENART_LICENCE_MODE; fi
+export WENART_RUN_ID="$JOB"     # looks round L8: wenart.stale_renders records the job that moved a dropped camera's files
 export WENART_JOB_DIR="$JOB_DIR" WENART_RESULTS="$RESULTS" WENART_ASSETS="$ASSETS" WENART_FAST="$FAST" \
   WENART_POLISH_PY="$POLISH_PY" WENART_LOGS="$LOGS"
 RUN_PROJECTS="${RUN_PROJECTS:-}" PRIVATE_PROJECTS="${PRIVATE_PROJECTS:-}" AB_PROJECTS="${AB_PROJECTS:-}"

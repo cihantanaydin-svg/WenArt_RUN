@@ -806,6 +806,8 @@ def _assemble_level(build: ProjectBuild, level_id: str, works: list[PageWork]) -
     _mark_level(level, ex)
     if ex.label_outside:                               # RC6 reads the place of an outside label from here, not from the warning's text
         level["label_outside"] = [dict(p) for p in ex.label_outside]
+    if getattr(ex, "wall_decisions", None):               # R26-D: the wall reader's page-level decisions (RC6 reads the fallbacks)
+        level["wall_decisions"] = [dict(r) for r in ex.wall_decisions]
     if generic:
         from wenart.ingest.generic import topology as TP
         build.unions[level_id] = TP.bridged_union(ex.walls, [o for o in ex.openings if not o.virtual],

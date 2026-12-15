@@ -1130,9 +1130,13 @@ def exterior_renders(project_out, scene: Optional[dict] = None, render_dir: str 
         if img is not None:
             found[name] = {"image": str(img), "sides": list(cam.get("sides") or []), "kind": cam.get("view")}
     if not found:
+        from wenart import stale_renders as SR
+
         for d in dirs:
-            for img in sorted(d.glob("ext_*_preview.jpg")):
-                found.setdefault(img.name[:-len("_preview.jpg")], {"image": str(img), "sides": [], "kind": None})
+            # looks round L8: the views of the manifest's ``renders`` only (never a dropped camera's file by name)
+            for cam, img in SR.live_previews(d):
+                if cam.startswith("ext_"):
+                    found.setdefault(cam, {"image": str(img), "sides": [], "kind": None})
     return found
 
 

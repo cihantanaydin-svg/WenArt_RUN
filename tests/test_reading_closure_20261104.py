@@ -193,7 +193,7 @@ def test_a_closure_matching_an_outdoor_area_text_is_refused_and_says_so():
     blocks = _blocks_with_area([("SALON", 2.5, 4.0, None), ("YATAK ODASI", 2.5, -2.0, None), ("BALKON", 9.0, 1.0, "10.00 m²")])
     assert [b.area_m2 for b in blocks if b.name == "BALKON"] == [10.0]
     assert _state(walls, [], blocks)[3] == "building walls form 2 separate parts"
-    ex, got = _close(walls, [], blocks, [])
+    ex, got = _close(walls, [], blocks, _frames([((0.0, 1.0), (0.0, -0.283)), ((5.0, 1.0), (5.0, -0.283))]))      # the recess sides are drawn (a bridge over a blank is refused, R26-D)
     whys = [r["why"] for r in ex.report["outline_closure"]["refused"]]
     assert any("within 10% of the 'BALKON' label's area text 10.00 m2" in w for w in whys), whys
     # judged one by one: the first side's bridge makes no face and joins the parts; the second would close the 10 m2
@@ -205,7 +205,7 @@ def test_a_closure_matching_an_outdoor_area_text_is_refused_and_says_so():
     # 10.00 m2 balcony): both sides close
     blocks3 = _blocks_with_area([("SALON", 2.5, 4.0, None), ("YATAK ODASI", 2.5, -2.0, None),
                                  ("KİLER", 2.5, 1.0, None), ("BALKON", 9.0, 1.0, "10.00 m²")])
-    ex3, got3 = _close(walls, [], blocks3, [])
+    ex3, got3 = _close(walls, [], blocks3, _frames([((0.0, 1.0), (0.0, -0.283)), ((5.0, 1.0), (5.0, -0.283))]))
     assert got3 is not None and got3[6] is None
     assert not any("area text" in r["why"] for r in ex3.report["outline_closure"]["refused"])
     assert any(abs(f.area - 10.0) <= 0.5 for f in TP.faces(got3[0], got3[1]))

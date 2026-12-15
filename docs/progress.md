@@ -15590,3 +15590,350 @@ and 21 REGRESSED on the merged tree and on the base alike (identical numbers; ba
 commits, the new readings hold more levels and rooms), and real26 REGRESSED against its 7 Dec baseline (112 walls, not
 251) on a reading that crashes on the base: the drop predates these rounds (measured by the D2 review) and is round
 R26-D's case. The baselines are not refreshed (that needs the user's acceptance).
+
+## Looks round L7 (15 Dec 2026): the hour of day and the sky turned per exterior view
+
+**Case (user, 14 Dec: "Terrible renders", "Major improvements are needed"; my commitment: a sunny day in every exterior view).** Round L5 gave every view of a project one sky class and one sun azimuth (a drawn north is never turned: `turn_max_deg_north_drawn` 0). The views whose camera happens to look at the sunlit side with the HDRI's blue part behind the building read as a sunny day; the others keep a pale or hazy sky and a facade half in shade. The L5 meter judged them fine: its floor is a median saturation 0.12 and median luminance 0.4-0.8. **Correction of the coordinator (15 Dec):** six frames of the two before/after sheets are not today's renders (`dropped_stale`: real13 ext_1, ext_2, ext_7, real19 ext_1, ext_3, ext_4 are byte copies of earlier runs). Today's live views are real13 ext_3-ext_6 and real19 ext_2, ext_5, ext_6 (the `renders` list); the meter thresholds below are fitted on those only (real13 ext_3 the known-good view, real19 ext_2 the known-bad one).
+
+**Rule (`wenart/blender/daylight.py`, new; `build.apply_daylight` / `apply_daylight_skies`; `render.RenderRun.render`; `defaults.yaml` `daylight:`, a copy is `daylight.BUILTIN`).**
+
+| Step | Rule | Where |
+|---|---|---|
+| 1. Hour per view | The sun follows the real sun path: `solar_position` (latitude band from the project's climate, `latitude_by_climate` temperate 50 / mediterranean 40, else `latitude_deg` 50; design day `declination_deg` 0 = an equinox; solar time 09:00-17:00 in steps of 0.5 h). Per view `hour_candidates` ranks the hours: feasible = the sun within `sun_behind_camera_max_deg` (60) of straight behind the camera and 25-50 degrees up; among them the best modelled share of the seen facades (L5's `modelling_record`), the hour in L5's elevation band, the sun nearest `sun_elevation_preferred_deg` 35 (the pipeline's sun), the earlier hour. A view with no feasible hour (the camera looks towards the sun's side: a south-facing camera in the northern hemisphere) gets the hour whose sun is nearest to behind the camera and a note. The sunlit check of the model (`exterior.sun_view_record`) may refuse an hour (3 tries); when all 3 are refused the view keeps L5's sun (which passed the check) with a note and a build warning (`fallback: refused`; review R2). **A drawn north keeps L5's sun** (`sunny.turn_max_deg_north_drawn` 0): no hour is chosen unless `daylight.retime_north_drawn` is true (default false, a proposal for the user; review R1); the sky candidates and the meter still act, the record is `fallback: north_drawn`, `hour` None. A drawn north is the frame of the path (never moved); with no north drawn the path is turned as one for the project (15 degree steps, at most 180) to the frame that gives the most views an hour. `decided_by: code`, `inferred: True`. Not applied (logged with the reason) where the agent fixed the sun, the brief names a mood that is not a daylight mood of `exterior_sky.classes_by_mood` with its sun inside 25-50 degrees (a bright noon at 65 keeps its sun; the real projects' styles carry `warm daylight` at 35 with `mood_source: brief`, which is re-timed: found on the real13 build, where the first version of the rule left every real project untouched), the mood has a sky of its own, the style has no sun, or `daylight.enabled` is false. | `choose_hour`, `choose_project`, `build.apply_daylight` |
+| 2. Sky turned | The HDRI is measured on a 128 x 64 copy: per image column the solid-angle weighted saturated blue (`blue_amount`: blue the largest channel, its saturation) over the elevations the view sees above the horizon haze (6 degrees up to the top of its frame, at most 45). `choose_rotation` tries the turns in 15 degree steps and takes the bluest field of view; a turn is allowed when the HDRI's own sun then stands at the chosen sun's azimuth (L5's tolerance 1 degree) or at least `hdri_sun_clear_deg` (20) outside the view's horizontal field (no second sun in the image); a turn that gains less than 0.02 is not made. Per view the candidates are the skies of the mood's classes whose sun is within 16 degrees of THIS view's sun elevation, each at its best turn (and the sun-consistent turn of the first as a later try), best class first, a sky under `sky_blue_min` 0.45 behind the others, at most 6. The Background strength and the disc intensity are those of the view's elevation (`exterior_sky_strength`, `sky_sun_intensity`), the cloud gain that of the HDRI at that elevation. | `sky_profile`, `choose_rotation`, `build.apply_daylight_skies` |
+| 3. Meter and tries | `sunny_meter`: a view whose sky is at least `sky_sunny_min_share` (0.20) of the frame must have, as rendered (after the pull), median saturation >= `sky_saturation_sunny_min` and median luminance in `sky_median_sunny_min` .. `sky_median_sunny_max`. A miss renders the view again with the next candidate (at most `max_tries` 3 renders; if none meets the targets the best try by `meter_score` keeps its files and entry, copied aside after the try and put back: no render is repeated, review F7); every try (candidate, turn, meter, measured node values) is in `exterior_light.daylight_applied.tries` of the render manifest. `render.render` applies the view's sun and sky (`apply_view`) and restores the scene after each render (an interior camera sees the build's lamp). | `sunny_meter`, `render.RenderRun.render` |
+| 4. Record | The per-view `exterior_light.sun` of the render manifest is the sun the view was rendered under (the project's is `sun.project_sun`; review F11); the final report has a section "Sun and sky of the exterior views" with the hour, sun, tries and sky as rendered per exterior view (`report.final.daylight_views`); `contracts.check_daylight_applied`. `whole_building.exterior_light.daylight` (summary and per view: hour, clock, azimuth and elevation in the building frame and as compass, angle off straight behind, rule, note, window, sunlit check, sky candidates, world numbers) and the same per view in the scene property `wenart_exterior_light` -> `render_manifest.json` `exterior_light.view.daylight` (+ `daylight_applied`). Contracts `check_exterior_light` and `check_exterior_light_record` (`_check_daylight`, `_check_daylight_view`). `RENDER_CODE_VERSION` `m13.10`. Log lines `EXTERIOR_DAYLIGHT ...` in `build.log` (a view without a feasible hour is also a warning). | `contracts.py`, `build.exterior_light_record` |
+
+**Numbers measured (live views of `runs/20261215-102902-full`, sky pull record per camera, `median_after / saturation_after / sky share`: the numbers the meter reads at render time, review pass 1 R3; the pull changes only the pulled views).**
+
+| View | median | saturation | share | looks | L5 meter | L7 meter |
+|---|---|---|---|---|---|---|
+| real13 ext_3 | 0.566 | 0.174 | 0.40 | sunny, blue with white clouds | ok | ok |
+| real13 ext_6 | 0.605 | 0.168 | 0.64 | sunny | ok | ok |
+| real19 ext_6 | 0.643 | 0.177 | 0.26 | sunny | ok | ok |
+| real19 ext_2 | 0.721 | 0.152 | 0.27 | pale, hazy sky, facade half in shade | ok | **miss** (median over 0.68, saturation under 0.16) |
+| real13 ext_4 (after the pull; 0.628 / 0.108 before it) | 0.485 | 0.161 | 0.37 | half grey, pulled 1 stop | pulled | **miss** (median 0.4846 under 0.50: a dark sky; the saturation 0.1608 passes by 0.0008) |
+| real13 ext_5, real19 ext_5 | 0.65, 0.67 | 0.078, 0.073 | 0.16, 0.14 | aerials: a sliver of horizon | pulled | not judged (share under 0.20) |
+| real13 ext_6, 14 Dec (before L5) | 0.344 | 0.196 | 0.64 | stormy dark | ok | **miss** (median under 0.50) |
+
+So `sky_saturation_sunny_min` 0.16 (the good views are 0.168-0.177, the pale one 0.152, real13 ext_4 0.161 after its pull; L5's floor was 0.12), `sky_median_sunny_min` 0.50 (good 0.566-0.643, real13 ext_4 after the pull 0.485, dark 0.344), `sky_median_sunny_max` 0.68 (good 0.566-0.643, pale 0.721). The margins on the saturation (0.152 against 0.168), on the median ceiling (0.643 against 0.721) and on the median floor (0.485 against 0.566, only 0.015 under the floor) are thin: seven live views, four good, three bad; a pod run adds to the sample, and the thresholds are the user's to move. On the previews (a sky box of each frame, the pipeline's own `masked_median` / `masked_saturation`): real13 ext_3 0.54 / 0.24 (ok), real19 ext_2 0.74 / 0.13 (miss).
+
+Hours the rule gives on today's views (illustration from their manifest facades; real13 is a mediterranean-climate project with no drawn north, so latitude 40 and its path is turned 150 degrees; real19 has no drawn north either and stays at 0, latitude 50): real13 ext_3 15:30 (sun 5.1 degrees off straight behind the camera, 27.8 up), ext_4 11:00 (14.1 off, 47.7 up), ext_5 15:30 (28.4 off), ext_6 11:00 (52.6 off); real19 ext_2, ext_5, ext_6 all 10:00 (17.8, 12.1, 52.6 off; 33.8 up; L5 had azimuth 135, the rule 143: **real19 ext_2's sun was already behind the camera, so the hour alone does not change that view; its pale sky is for the sky candidates and the tries**). Run through the real `build.main` on real13 (CPU Blender build of this tree, no HDRI files on this machine): the four views get the hours 15:30, 12:00 (before the elevation tie-break), 15:30, 12:00, all feasible and sunlit on the model, the record holds its contract, and the sky step logs "no pure sky candidate (the HDRI is missing)" and leaves the physical sky, as L5 does.
+
+**Tests.** `tests/test_looks_L7_daylight_20261215.py` (34 after review pass 1: a drawn north, every hour refused, the best try's files, the lens shift, the named numbers, the manifest sun and the report section, a different sky file, a None image and a failed apply in Blender): the yaml and BUILTIN pin and the node names of the world; the sun path (noon, solstice, symmetry, an equinox sunrise in the east); a camera facing north, east and west gets the sun behind it (and the facade modelled); a camera facing south gets the nearest hour with the note; a drawn north turns the path and an undrawn one is searched once for the project (the least turn); the model's sunlit check refuses an hour and the next is taken; the hour range, step and elevation floor; the band measure on a synthetic sky (blue top, white band at the horizon: the band above the haze sees the blue, the band at the horizon none); the rotation puts the blue block into the view's field and never puts the HDRI's sun into the field away from the lamp; the view window from lens and pitch; sky choices by class and the view's elevation; a measured Poly Haven 1k sky (needs `WENART_PURESKY_DIR`); the meter on today's numbers and on today's render manifests (`WENART_POD_RENDERS`) and on the previews of real13 ext_3 and real19 ext_2; the retry's pure parts; the build on a box (the record, its contract and a broken one, the cases where the sun is not re-timed, the sky candidates with a loader, a world without the cloud layer); and a Blender test of 3 s (`tests/fixtures/looks_daylight_view.py`): the production exterior world with the cloud layer, a view's record applied: the lamp, both sky textures, the disc (the render's brightest direction at the view's azimuth and elevation), the Background strengths, the disc intensity, the cloud gain and rotation, `restore_view` puts everything back, and `build.load_pure_sky` reads the image.
+
+**Not verified (needs the pod).** (1) The renders: whether the pale sky of real19 ext_2 and the grey part of real13 ext_4 become blue through the sky candidates and the tries (the tries cost up to 3 renders of a view; a pod run must show them in `exterior_light.daylight_applied`). (2) The hours chosen on the real exterior models (`build.apply_daylight` ran on a box, not on real13 / real19 plans with their sunlit checks; the pre-flight below is the CPU check). (3) The exposure of a view under its own sun (the meter sees the lamp it is rendered under; the elevation changes the Background strength by at most about 6 percent between 30 and 40 degrees). (4) Whether the sun path's frame for an undrawn north (turned up to 180 degrees) reads right to the user: where no north is drawn this is the same freedom L5's `turn_max_deg` 90 had, wider. (5) That 25-50 degrees up and 09:00-17:00 on an equinox at 50 degrees latitude gives the light the user means by a sunny day: it gives 27-40 degrees. (6) The interior views and the window light keep the build's lamp (L5), only the exterior views are re-timed.
+
+**Defaults added or changed (all new keys under `daylight:`; a proposal for the user's decision, none was approved).** No existing default changed; review pass 1 added `retime_north_drawn` false, `share_bin` 0.05 and `median_miss_weight` 4.0, and made two numbers read from their source (`sky_band_deg` lower edge None = `EXTERIOR_CLOUDS["fade_deg"][1]`, 6; `sun_elevation_preferred_deg` None = `EXTERIOR_SKY_LOOK["default_elevation_deg"]`, 35); L5's `sunny:` and `exterior_sky:` stay. New: `enabled` true; `hour_range` [9, 17]; `hour_step` 0.5; `declination_deg` 0 (equinox); `latitude_deg` 50 and `latitude_by_climate` {temperate 50, mediterranean 40}; `sun_behind_camera_max_deg` 60; `sun_elevation_min_deg` 25, `sun_elevation_max_deg` 50 and `sun_elevation_preferred_deg` 35 (read from the pipeline's sun); `north_step_deg` 15 and `north_turn_max_deg` 180 (undrawn north only); `verify_tries` 3; `sample_px` [128, 64]; `sky_band_deg` [6, 45]; `rotation_step_deg` 15, `rotation_gain_min` 0.02, `hdri_sun_clear_deg` 20; `sky_blue_min` 0.45; `max_candidates` 6; `max_tries` 3; `sky_saturation_sunny_min` 0.16 (L5's pull floor 0.12 unchanged), `sky_median_sunny_min` 0.50, `sky_median_sunny_max` 0.68 (the pull's `median_max` 0.8 unchanged), `sky_sunny_min_share` 0.20. `RENDER_CODE_VERSION` `m13.9` -> `m13.10`.
+
+Lesson (text for `lessons add`, numbered by `add_lesson`): see UL859 in `wenart/blender/architect_lessons.json`.
+
+**Review pass 1 (15 Dec 2026), fixes.** R1 a drawn north keeps L5's sun (new key `retime_north_drawn`, default false, for the user): the hour had moved it 7-67 degrees; R2 all tried hours refused: L5's sun (or the next hour not refused) with a note and a warning; R3 the meter is fitted and documented on the after-pull numbers (real13 ext_4 0.4846 / 0.1608: caught by the median floor alone, 0.015 under; the saturation floor passes it by 0.0008); R4 the sky window's top follows the lens shift in sensor-width units (real19 ext_6 34.1 degrees, not 28.0); F7 the best try keeps its files (no 4th render); F10 two numbers named, two read from their source; F11 the per-view `exterior_light.sun` and a report section name the hour; F12 `apply_view` restores on an exception, `restore_view` puts a None image back, the Blender test swaps to a different sky file and checks the clip. Left to the user (not fixed): F5 the meter's margins are thin (saturation +0.008 / -0.008, median ceiling +0.037 / -0.041, median floor -0.015 on real13 ext_4); F6 every real brief's `warm daylight` is re-timed (it changes L5's rule that a named mood keeps its sun; cool daylight named in a brief keeps its sun, from a style family it is re-timed). Not done (minor): F8 the deadline is checked once per camera, not per try; F13 the circumsolar brightening of a turned HDRI may disagree with the shadows on one side of the frame, and views of one building show different hours.
+
+## Looks round L8 (15 Dec 2026)
+
+Three causes found by the D19 diagnosis of the run `20261215-102902-full` (real13 "grey box", real19 "box over a smaller
+ground floor"), one commit each.
+
+### Cause 1: stale renders stayed under live names
+
+**Case.** In that run `render_manifest.json` of real13 listed ext_1, ext_2, ext_7 and of real19 ext_1, ext_3, ext_4 under
+`dropped_stale` ("no such camera in the scene"), yet their files (`ext_N.png`, `_preview.jpg`, passes, depth, index, normal)
+lay beside today's renders under the same names, byte-identical to the 13 / 14 Dec runs. A sheet that listed previews by
+file name showed them as today's: the user judged two builds that no longer exist.
+
+**Rule.** A results folder holds only the run's own renders. `wenart/stale_renders.py` (stdlib only): `stash` moves every
+file of a dropped camera into `renders/<p>/stale/<camera>/` with a `stale.json` (reason, scene hash, render key, the run it
+came from when the item names it, the job that moved it from `WENART_RUN_ID` which `full.sh` exports, the files, their newest
+modified time); a second build of the same camera gets `stale/<camera>.2`. `RenderRun` (`wenart/blender/render.py`) stashes
+every dropped camera before it renders and at the deadline cut; the manifest item gets `stale_dir`, `from_run`,
+`moved_by_run`, `files_modified_utc` (schema extended), and its `files` list names what is in `stale/`. `sweep` (the copy of
+the results, `python -m wenart.stale_renders sweep <renders>`) does the same for a volume that holds files of an older run.
+Contract `contracts.check_render_stale`: each item has camera, reason, files; no dropped camera is also a live view; with
+the folder, no dropped camera has a live file beside the renders and a `stale_dir` has its `stale.json` and files;
+`write_manifest` runs it (a problem is a manifest warning and a log line, never a stop of a render).
+
+**Readers checked.** By manifest already: `wenart.views.load_views`, `report.sheets13` / `metrics13` (`_views`; now also
+without a `stale_build` entry), `report.latest`, `report.final` (`stale_view_reason`), the polish stage (`views.load_views`), the audit's inputs
+(`final/`, which the report writes from its manifest). By file name, fixed to read `stale_renders.live_previews` (the manifest's `renders`; without a manifest the files
+directly in the folder, never `stale/`): `audit.plan_vs_model.exterior_renders`, `reading_check.pack._renders`. The
+results copy (`run.copy.copy_project`) sweeps first and takes only files directly in a folder, so `stale/` is never copied;
+the `scripts/jobs/*.sh` collections use `find -maxdepth 1`, which does not enter `stale/`.
+
+**Tests** (`tests/test_looksL8_stale_20261215.py`, 10; `test_blender_render.py` updated for the new place of the files):
+a tmp renders folder with a stale ext_1 and live ext_2 / ext_10: the contract fails before the pass, ext_1's files are
+under `stale/ext_1` with `stale.json` after it (bytes equal), the manifest item says so, the contract passes, a sheet
+maker (`live_previews`, `metrics13._views`, `sheets13._view_map`, the audit, the reading pack) lists ext_2 and ext_10 only,
+`ext_1` never takes `ext_10`'s files, the suffix list equals `RenderRun.files`, the copy sweeps.
+
+**Not verified.** The pod render (a real Blender run that drops a camera on a volume that holds its files); the Blender
+render tests of `test_blender_render.py` ran on this tree (see the round's report).
+
+**Review pass 1 (F1, F6, F12).** The job copies the project at its start, while the previous manifest still lists the dropped
+cameras as live; the results kept those previews under live names. `copy.sweep_results_renders` (called at the end of
+`copy_project`, for the project and its alternatives): every results file of a camera the source manifest lists under
+`dropped_stale` (and not under `renders`) moves to `renders/<p>/earlier_run/<camera>/` of the results with an `earlier_run.json`
+(camera, reason, scene hash, `from_run`, the run that found them stale, the files); never deleted; then
+`check_render_stale(..., results=True)` (a results folder never holds `stale/`: only the live-name check) and its problems print.
+Tests: `test_the_job_flow_prep_copy_then_final_copy_leaves_no_dropped_camera_in_the_results` (fails without the sweep),
+`test_the_contract_in_results_mode_...`, `test_the_podcheck_critic_takes_its_views_from_the_manifest` (`agent/podcheck`
+listed `cam_<room>_*_preview.jpg` by name; now `live_previews`).
+
+### Cause 2: an inferred neighbour cost a view
+
+**Case.** real13 has no site plan (`plot_source: none`); its neighbour plots, fences and houses are the pipeline's own guess
+(`site.NEIGHBOURS`, `NEIGHBOUR_HOUSES`, lesson UL172). In the run of 15 Dec 2026 ext_2 (right-front corner view) was refused by
+`exterior.COMPOSITION` at 27 % neighbour share (`composition_refused`: one place quoted), ext_1 was dropped by the sun rule, so the
+project had four exterior views and no right-front one: a view of a real facade lost to a house nobody drew.
+
+**Rule.** (1) `composition_check` returns `offenders` (the ids of the neighbouring houses its rays meet; `ExteriorModel.owners`
+tags every triangle, `cast(want_index=True)` returns the hit). (2) `exterior.relax_neighbours`: a place the composition rule
+refuses changes the offending INFERRED houses (record `inferred` not False and `source: inferred`; a drawn house is never
+touched) one step at a time and measures again: `smaller` (0.7 of the size, at least the type's smallest; `site.house_resized`
+recomputes footprint, heights, chimney, stair head), `far_side` (set back to the plot's far side, `site.house_far_side_t`, not
+within `clear_m` of our building or a tree), `garden` (the plot is left as garden: the house leaves the records, a `skipped`
+entry with the reason). The first clean measure is kept with a record (`composition.neighbour_relaxed`: steps with from / to,
+share before / after, reason; the house's `relaxed` list; `site.neighbour_houses.relaxed`; its `assumed` line); when no step makes
+the view clean (a drawn thing, a fence, nothing inferred) every change is undone. A change is also undone when the place is then
+refused for another reason or is not the slot's view (sun, apart). (3) Order: the existing search runs first and untouched
+(including the slot's ring); only a corner slot still lost gets the same ring again with `relax=True`, so no project that has a clean
+set today changes. (4) The ring measures at least `composition_places_min` (6) places before a slot is given up
+(`ring_angles_more_deg` are added until it does); a lost slot's record carries `composition_places_tried`. (5)
+`exterior_views_finding`: fewer than `exterior_views_min` (5) exterior views are a finding (`whole_building.exterior_views`, a
+build warning) naming each dropped view and why. (6) `build.main` builds the neighbour object again
+(`site.rebuild_neighbour_object`) when a view changed a house, because the planner runs after `build_site`.
+
+**Defaults added (proposals for the user's OK; `exterior_composition` of defaults.yaml and `COMPOSITION`):** `composition_places_min: 6`,
+`ring_angles_more_deg: [30, -30, 40, -40]`, `relax_steps: [smaller, far_side, garden]`, `relax_smaller_share: 0.7`,
+`exterior_views_min: 5`, `relax_gain_min: 0.001`, `relax_smaller_tol_m: 0.05`; `neighbour_houses.far_gain_m: 1.0`. `relax_enabled: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour).
+
+**Tests** (`tests/test_looksL8_neighbour_relax_20261215.py`, 12): a synthetic inferred house at 28 % share: the view is kept, the
+house changed (smaller, then set back, then garden as needed), the record says so and the share ends under 15 %; the same share
+with a drawn house is refused and nothing changes; an inferred house beside a drawn one: everything is undone; a change is undone
+when `view_check` refuses the place; `plan_exterior`: the relaxed ring finds the lost slot for an inferred house, a drawn house
+loses it only after at least `composition_places_min` places, the angles are added to reach the minimum; the finding for 4 of 6
+views names why; the neighbour object is built again from the changed records (bpy stubbed).
+
+**Not verified.** A pod build of real13 (whether its ext_2 place is clean after the change, and how the changed house looks); the
+real `rebuild_neighbour_object` under Blender (stubbed in the test).
+
+**Review pass 1 (F2-F5, F7-F10).** (F2) `_try.step` read `model.relax_log` with `relax` off (the p4b test's duck model): now only with `relax`.
+(F3) `relax_neighbours` works ONE HOUSE AT A TIME, the one the rays meet most first, step by step, and stops at the first step that makes
+the view clean; a step that lowers the share by less than `relax_gain_min` is no change (undone, logged). On today's real13 ext_4 the
+first pass removed both houses (16.5 %), now only what the view needs. (F4) every step tried is a row of `model.relax_tries` (view, house,
+step, share before / after, `kept` | `undone` | `not_applied`, the reason); an unclean relax is undone with the rows kept as `undone`;
+rows are in the plan's `composition.neighbour_relaxed.tries`, the drop record's `neighbour_tries`, the scene manifest
+(`whole_building.exterior_neighbour_tries`) and one warning per view. (F5) the relax also covers a place `view_check` refuses because an
+inferred house blocks the building (`kind: view_blocked`, `view_check.offenders`), and a slot another corner's view fills while its own
+default was refused by the neighbours gets its own ring again, relaxed (the displaced view takes a lost slot when it stands apart); the
+finding names corner and facades of each lost view and cuts no reason. (F7) the relaxed street is stored in the built building
+(`site.neighbour_houses_relaxed`, `site.neighbour_relax_record`) and replayed by `site_plan` (`apply_neighbour_relax`), so the exterior
+checks, the agent's tools and the critic measure the street the scene has. (F8) `composition_places_tried` sums both ring passes
+(`composition_places_by_pass`). (F9) the record names the inferred houses changed and the drawn ones left alone. (F10)
+`remeasure_after_relax`: every kept view with a composition record is measured again on the changed street (`composition.remeasured`; a
+warning when it is no longer clean). Tests: 11 new in `tests/test_looksL8_neighbour_relax_20261215.py`.
+
+**Review pass 2 (N1, N2).** (N1) Planning again on a building that carries `site.neighbour_houses_relaxed` lost the relaxed view: on the
+relaxed street the slot is no longer refused, so the ring never ran. Every house keeps its first, unchanged record in
+`neighbour_houses.relax_original` (`relax_house`, `apply_neighbour_relax`) and `plan_exterior` starts with
+`ExteriorModel.neighbour_unrelax()`, so a replan relaxes again and gives the same views (a model that is only measured keeps the relaxed
+street). Test: `test_planning_again_on_a_relaxed_street_gives_the_same_views`. (N2) The second pass can change view sets that were
+already clean: over 72 synthetic setups 4 gain a view, 68 are the same and none loses one; in 2 of them only the aerial's sides change.
+
+### Cause 3: the roof of an inferred neighbour came from a list, not from its context
+
+**Case.** In the 14 Dec frames of real13 and real19 the neighbouring houses had a gable or a flat roof from the per-type list
+(`NEIGHBOUR_HOUSES.types.*.roofs`: gable, gable, flat), whatever roof the project building has. Next to a hipped tile roof (the S8
+convention) a gabled or flat neighbour read as a different place. (The windows without glass of those frames were the old massing;
+since round L6 the houses are built with reveals, frames, glass, sills and lintels, `neighbour_house_parts`.)
+
+**Rule.** `site.neighbour_roof_context(building)` (pure): the house takes the project building's roof type when it is drawn or decided
+(S8 `roof.decision`) and is one of `roof_context_types` (hip, gable, flat); a vault, a shed, a mansard, a gambrel (never copied) or no
+roof record gives the region's convention (`complete.roofs.region_of` + `roof_default_by_region`, S8: a hip roof at 30 %). The record
+`roof_context` carries `type`, `from` (drawn | decided | region_default), the pitch (the building's, inside `roof_context_pitch_deg`,
+else the convention's), the covering kind (tiled | metal | membrane, `roof.covering_kind`), the region and the reason; every house record
+carries `roof_type` and `roof_source: context` (`default` where the switch `roof_context_on` is off: the old list). The roof look is of
+the same material family (`_roof_slugs`: a metal covering keeps `metal_roofs`, a tiled one the other looks, the region's covering first
+for a region default). A hip roof is built with the S8 builders (`roof._rect_planes`, `roof.roof_solid`) over the footprint grown by
+`eave_m`: soffit and fascia are `trim`, the covering is `roof`, no gable triangle, no chimney, no stair head (`_hip_solid`, in the
+shell for the planner and in the parts for the build; `_house_top`, `house_resized` follow). `site_plan` passes the context.
+
+**Defaults added (proposals for the user's OK; `neighbour_houses` of defaults.yaml and `NEIGHBOUR_HOUSES`):**
+`roof_context_types: [hip, gable, flat]`, `roof_context_pitch_deg: [15, 45]`, `metal_roofs: [standing_seam]`. `roof_context_on: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour: it changes the neighbour roofs
+of every project, real13: gable and flat -> hip).
+
+**Tests** (`tests/test_looksL8_neighbour_roof_20261215.py`, 10): a decided hip roof gives hip houses with `roof_source: context`; a drawn
+flat roof gives flat houses with the apartment stair head; a vault, a shed, a mansard and no roof give the region convention (with a
+differing convention: gable, `from: region_default`, "not copied" in the reason); the covering family; the old list without a context;
+the hip mesh (top = eave + half the short side x tan, closed volume, eaves overhang, no gable triangle, windows with glass kept, shell and
+parts agree, `house_resized`); `site_plan` hands the building's roof to the houses.
+
+**Not verified.** A pod render of real13 and real19 (how the hipped neighbour looks in the frames; whether a hip roof next to a large
+apartment block reads well); the real Blender build of a hip house (the CPU tests build the mesh, not the bpy object).
+
+**Review pass 1 (F12).** The region-default branch of `neighbour_roof_context` took `tiled` as a constant; it now reads the covering kind
+from the S8 region default's own covering (`roof.covering_kind`), so a metal convention gives the metal family of looks.
+
+## Structure round S11 (15 Dec 2026)
+
+**Case.** In the pod run of 15 Dec 2026 (`runs/20261215-102902-full`) real13's shop level L-1 is built at -3.00 m and no exterior
+view shows a shop; the S10 review read "the L-1 floor is -3.00 m in the build while the drawing marks -0.50" as a levels fault: the
+levels model stacked the storeys by a default height and ignored the level marks (brief of this round).
+
+**Diagnosis (evidence in `scratchpad/looks/review/S11/diagnosis.md`).** The premise does not hold. All eight storeys of real13 take their
+elevation from the floor mark in their plan's title (`elevation_source: level_mark`, `elevation_rule: plan_title_marks`; -5.50, -3.00,
+-0.50, +2.50, +5.20, +7.90, +10.60, +13.30), in the frame the sheets stage states (`heights.datum +2.50`: the ground-floor storey's floor
+is the build's z 0), so the drawn -0.50 is -3.00 in the build and the printed ±0.00 (`lm_027`) is -2.50: S5 made L-1 the street storey by
+that pavement, the shop floor is 0.50 m under it as drawn, the section A-A draws the same. The glazed south front stands on a ground at
+or under its floor (-3.97 at the west end to -2.90 at the east end), so it is not buried; no camera looks at that side (`ext_1`, `ext_2`,
+the front corners, were dropped by the camera policy: sun azimuth and neighbours). The build writes its frame nowhere ("floor -3.00 m"
+in the top-down headers, the drawing's -0.50 nowhere). The levels of real13 are therefore unchanged by this round (before and after:
+-8.00, -5.50, -3.00, 0.00, 2.70, 5.40, 8.10, 10.80, all `level_mark`).
+
+**Gaps the diagnosis did find** (a DXF of four storeys with title marks -0.50, +2.80, +5.60, +8.40, marks removed one at a time):
+the ground floor with no mark dropped the marks of every storey above in silence (0/3/6/9 against the marks' 0/2.8/5.6/8.4 in the ground floor's ±0.00 frame; the synthetic truth's ground floor, -0.50, is printed by no
+title, so no reader can know it: the title marks were used only when the ground floor printed one); a storey with no mark between two marked ones kept the 3.00 m default (3.00
+against 3.05 and 6.00 against 6.10); title marks no storey apart were a warning, only when the ground floor printed a mark; a floor
+mark refused by the storeys' order (real18 L-2 -4.35) was one warning line; nothing in the reading check said that a level's elevation is
+a default while its plan prints a mark.
+
+**Rule built.** (1) `heights.place_unmarked_storeys` (rule `pitch_between_marks`, called after `fill_title_marks`): a storey with no mark of
+its own takes the storey height the marks of the others measure (the median step of the title marks, each step 2 to 6 m, `storey_marks:` in `defaults.yaml`); between two
+read floors at the same share of their span; with no read floor (the ground floor prints no mark) three frames are tried in this order and
+the first whose every storey step is 2 to 6 m is taken: (a) the marks are printed in the ground floor's ±0.00 frame (z is the mark, the ground floor 0),
+(b) the ground floor lies between two marked storeys (the same share of their span: -0.50 / (none) / +5.20 / +7.90 gives -2.85 / 0 / 2.85 / 5.55), (c) the
+ground floor lies outside them (the measured height times the order); the marked storeys always keep their printed differences from each other; a floor a
+section or a title read is never moved, and the sections' pitch (`apply_pitch`, rule `dwg_block_marks`) no longer overwrites a floor this rule placed; the placed floor stays
+an assumed floor (the levels model's own floor marks may still move it), its evidence names the marks, the level carries
+`elevation_inference` (`rule`, `note`; contract `contracts.check_elevation_inference`), its floor to floor and slab follow; inferred, logged. (2) Title marks out of storey range
+(2 to 6 m a storey) are a `level_mark_mismatch` conflict naming both marks (a warning before, only with a marked ground floor); a floor mark
+the storeys' order refuses is a conflict and a `level_inference.level_marks_refused` row (level, mark ids, value, kept elevation, reason; contract
+`contracts.check_level_marks_refused`, in `check_building`). (3) Reading check: `reading_check.level_elevation_findings`, advisory RC6
+(claims `level_elevation_default`, major when the other storeys give the plans' frame and the elevation is off the mark in it, else minor;
+`level_mark_refused`, minor). The thresholds (storey range 2.0 to 6.0 m, ceiling guard 1.8 m, confidence 0.6 of a placed floor) are the `storey_marks:` block of `defaults.yaml` with
+a BUILTIN copy in `heights.STOREY_MARKS_BUILTIN` (a test pins the two; changing a default is the user's decision); the 1.0 m lower bound of `TITLE_STEP_M` stays in
+`fill_title_marks` and cannot be reached there behind the 2 m storey gate; the elevation record keeps its shape (new optional `elevation_inference.rule` value). The ground, the street and `raise_sills_to_ground`
+of S5 and S10 are untouched: they were right.
+
+**Tests (`tests/test_roundS11_level_marks_20261215.py`, 22).** A four-storey DXF through the whole reading: all titles marked (0.00, 3.30, 6.10, 8.90, level_mark, street storey = the ground
+floor with the entrance), ground floor unmarked (0.00, 2.80, 5.60, 8.40 in the ground floor's ±0.00 frame, inferred, no finding; the synthetic truth's -0.50 is printed nowhere), a middle storey unmarked (3.05), the top one unmarked (marks
+differences), marks 1 m apart (conflict, defaults); the placing units (no frame places nothing, floor to floor and slab follow, a read floor is never moved); the finding
+fires where a default won (major, -0.10 m in the frame) and is minor with no frame, through `reading_check.check` as advisory RC6; the refused mark of
+the stored real18 reading (row, conflict, finding), the contract names a bad row. Review pass 1 (below) adds: the pitch of the sections does not overwrite a placed floor, basements -6.00 / -3.20 keep their marks, an unmarked ground floor between marked storeys stands at the same share, the defaults pin, the elevation contract, the conflict text. Levels, S5, street, S1, sheets, contract and reading-check files (about 900 tests)
+pass except three known failures of the base (`test_streets_access ... step_up` and two of `test_sheets_real04`; same on 59608af7).
+
+**Measured.** real13 re-read (`regress`): levels identical to the stored reading (8 of 8 `level_mark`), conflicts 168 -> 168, no new finding. `score --gate`
+holds (synthetic 98.5, overall 98.7, as on 59608af7). Replay real13, real19, real03: ok (22 ok, 2 warning each). Regress real19: REGRESSED with the numbers of the
+base (L0 rooms 18 -> 21, L1 room area 440.6 -> 210.5 m2: a baseline of 26 Nov, not this round). Pre-flight real13: `ready` (stage structural, 1834 s), built
+levels and the shop's sills as in the pod run (`o_L-1_s1` 0.205 m, `o_L-1_s6` 0.11 m, four bays sill 0).
+
+**Not verified, and open for the user.** (a) The pod render: the south front of the shop is shown by no camera; a south corner view
+(or no drop of `ext_1`/`ext_2` when the glazed front is the only facade of a storey) and the drawing's printed mark beside the
+build z in the top-down headers and the report would have made the S10 review read the levels right: proposals, not built (camera policy and report
+are not the levels model). (b) The terrain takes `lm_019` (-1.36, L-3 plan) and `lm_025` (-1.75, L-1 plan), 0.18 m apart, as two points of one
+ground (slope 2.2 between them): a rule for near-identical ground marks of two plans is a separate round (it moves the shop's south ground by
+about 0.1 m). (c) the first version placed an unmarked ground floor by pitch times order and so moved printed basement marks (review pass 1, fixed in M2); a section's floor off the plans' frame is now a finding too (only where the frame is known); an outlier title mark among otherwise consistent ones (a duplicate or a unit slip) still drops every title mark of the project (the conflict now says so): dropping only the outlier is a possible next round, not built.
+
+**Review pass 1 of 15 Dec 2026 (Opus, verdict clean, four minors and five advisories, all fixed; commits on `struct-S11`).** M1: `sheets.run` placed the unmarked
+storeys and then `apply_pitch` of the drawing's section blocks overwrote them (0/2.80/5.60/8.40 became 0/3.20/6.40/9.60) while the finding stayed silent; `apply_pitch` skips a floor of
+rule `pitch_between_marks`, and the finding counts a level as placed only for that rule. M2: with no ground-floor mark the three frames above (first the ±0.00 frame, then the same share,
+then the pitch): basements -6.00 / -3.20 stay -6.00 / -3.20 / 0 / 2.80 (they were -5.60 / -2.80), -0.50 / (none) / +5.20 / +7.90 gives -2.85 / 0 / 2.85 / 5.55 (was -2.775 / 0 / 2.925 / 5.625). M3: contract
+`check_elevation_inference` (`elevation_source`, `elevation_rule`, `elevation_inference`), in `check_building`. M4: the conflict text now says the plans' title marks are no one frame, so none is used as a floor (a duplicated or
+centimetre mark drops every title mark, not "the two"), and "the floors keep the assumed heights" only where the floors are assumed. A1: named thresholds. A2: the range is 2 to 6 m
+(`TITLE_STOREY_M`). A3: the RC6 list in the module docstring. A4: heading wording.
+
+**Review pass 2 (M5).** The ±0.00 frame of an unmarked ground floor is accepted only while the ground floor's step per storey to its nearest marked storey is within
+`ground_frame_pitch_tol_m` (1.0 m, `storey_marks:` in `defaults.yaml` and BUILTIN) of the marks' pitch: real13 without the ground floor's title (+5.20, +7.90, +10.60) built 0 / 5.20 / 7.90 / 10.60 (5.20 m is inside 2 to 6 m)
+and now builds 0 / 2.70 / 5.40 / 8.10 by the pitch of the marks (frame 3); basements-only (0.40 m off the pitch) keeps frame 1.
+
+**Measured after the review fixes.** The round file 22 tests; levels, S1, S3, S4, S5, street, sheets, contract, reading-check and S7 files plus `test_lessons`: 827 passed, 2 skipped, 4 failed (all four fail the same way on 59608af7:
+`test_streets_access ... test_a_flush_entrance_gets_a_step_up_into_the_house`, the two `test_sheets_real04` tests `test_the_site_plan_holds_two_twin_blocks` and `test_pools_terraces_parking_trees_and_marks`, and UL330 in `test_lessons`). `score --gate`: holds against 381016c0d787 (synthetic gated overall 98.5, overall 98.7). `fuzz --gate --seed 20261207 --count 100`: holds
+against 850329063b84 (mean 93.74, 44 failing as before, no project over 90 s). Replay real13, real18, real03: ok (22 ok, 2 warning each; real03 620 s over the 600 s budget, under load of the shared cores). `regress` real13: levels
+-8.00, -5.50, -3.00, 0.00, 2.70, 5.40, 8.10, 10.80, all `level_mark`, 168 conflicts as before. Not verified: no pod run, no render.
+
+## Round R26-D (15 Dec 2026)
+
+**Case.** Round S2 (commit c0fc8a39, `walls.py::angled_face_walls`) treats every drawn line 0.5 degrees or more off the plan's axes as an angled-wall candidate. The caller then removed every pixel of all member face-pair primitives from the axis mask. On real26 (every facade 1.53 to 1.63 degrees off, frame angle 0.0) this stripped about 4 m of drawn wall (returns, stubs) and left six "wall-like component without an elongated main-style part dropped" notes, so the facade closure had nothing to attach to. The bisect of the base found c0fc8a39 as the first bad commit. Against its 7 Dec baseline, real26 fell from 251 to 112 walls over all levels (L0 56 walls and 8 rooms became 17 walls and 3 rooms) and L0 to L3 were low confidence. The S2 rule itself (face pairs, grouping of collinear pieces, `angled_enough`) is right and its tests stay green.
+
+**The rule now (what changed in S2).**
+1. The mask loses only what the angled wall covers: its footprint grown by `cover_dilate_m` (0.03 m), for each member primitive, not the whole primitive.
+2. A remnant (a dropped weak component) that touches an angled wall and is at least `remnant_min_m` long is kept; one that lies `remnant_covered_share` inside the walls built is noted as covered; a corner square under 0.25 m at an angled end is noted as the corner of its run-on. Only the rest keeps the old "dropped" note.
+3. An angled wall's own ends run on to the next wall within `end_reach_m` (0.60 m; 0.35 m for the others) only where drawn wall material (mask ink) lies along the run beyond 0.35 m (`run_on_ink_share` 0.8) and no door swing arc lies over it (review R1); otherwise the end stops at the old reach.
+4. A page with near-axis angled walls is built twice, with them and axis-only. If more than `angled_rebuild_max_loss_share` (0.02) of the axis-only walls' drawn length lies under no rebuilt wall (review M1: coverage, not net length; run-ons and merges add 1 to 6 % of net length), or the bare walls' closed faces fall (counted before the door gaps are cut, so 0 against 0 on a plan whose rooms have doors; on real26 all five levels read 0 against 0 and the length alone decides), the page keeps the axis-only walls. The decision is a reading decision (`decided_by: code`, measured numbers, reason) in the notes and warnings, in `level.wall_decisions` (contract `check_wall_decisions`, schema) and as an RC6 minor finding (`angled_rebuild_refused`) when refused.
+5. All numbers are in the new `angled_rebuild` block of `defaults.yaml` and in `walls.REBUILD_BUILTIN`, read through `walls.rebuild_params()`. **These are new defaults, a proposal for the user, not approved** (the list of every new threshold is in the last paragraph of this round).
+
+**Two more general changes found on the way (both measured on real26).**
+- `core._unplaced`: when no wall component encloses any indoor label, `topology.split_plot` keeps every wall as a building wall and `_unclosed` read 0 although every label stood in no closed face; so the glazed-facade and open-outline passes never ran. They now count the labels in no closed face of the walls in that case (`topology.NO_LABELLED_BUILDING`).
+- `facade.face_of`: only where the first closing (square joins, `SLIT_M`) finds no face, the material is grown with square joins and shrunk with cut corners; this closes a slit between two pieces whose corners are offset (a wall turned 1.5 degrees next to a frame band; a 6 cm slit left the L1 and L2 kitchen open).
+
+**real26 regress (7 Dec baseline; before = 59608af7; after = this branch).**
+
+| Level | baseline walls | before | after | after: other |
+|---|---|---|---|---|
+| L-1 | 25 | 18 | 18 | |
+| L0 | 56 | 17 (rooms 8 -> 3) | 40 | rooms 8, area in tolerance |
+| L1 | 57 | 26 | 38 | MUTFAK closed, not low confidence |
+| L2 | 58 | 26 | 40 | MUTFAK closed, not low confidence |
+| L3 | 55 | 25 | 36 | |
+
+After: `real26: REGRESSED` on wall counts only (L-1 25 -> 18, L0 56 -> 40, L1 57 -> 38, L2 58 -> 40, L3 55 -> 36, L3 openings 3 -> 6); no level is newly low confidence, rooms and room areas are inside the tolerance; the door, window and opening counts differ by 1 to 3 per level (inside the 10 % or 2-item tolerance) but the doors themselves read differently since S2 (see A1 below). **Why the wall count stays under the baseline.** S2 merges collinear angled pieces into long walls that carry the windows (the axis reading built piers and inferred wall pieces over every window). The drawn length is unchanged: L0 75.3 m against 74.6 m axis-only, L1 96.3 m against 95.1 m. The baseline of 7 Dec predates S2; refreshing it needs the user's acceptance and is not done.
+
+**Tests.** `tests/test_structure_r26d_20261215.py` (15 test functions, 17 items after review pass 2): the wrong case (a 12 x 8 m house with partitions, door gap, return and pilaster stubs, every line 1.5 degrees off: kept wall length at least 98 % of axis-only, all rooms closed, no "dropped" note; it fails on 59608af7), the footprint, the fallback path, the rebuild check, the contract and the RC6 finding, the run-on, the pin of the thresholds against `defaults.yaml`, the level record, `_unplaced`, the facade slit. The S2, rules_walls, outline_walls, real02_walls, g4_thin, reading_closure, facade and topology files pass together with it.
+
+**Not verified.** The pod stages (no GPU work here). The effect of the `face_of` fallback and of `_unplaced` on projects beyond real26, real13 and real19 is measured only by the score gate and the replay (see the round's report). The baselines are not refreshed. The new defaults are not approved. Known base failures remain: `test_lessons` UL330 and the F3 stair-type test.
+
+**Review pass 1 (15 Dec 2026): what was fixed.**
+- R1 (major): the 0.60 m run-on closed a narrow drawn door (an 8 degree partition ending at a clear gap of 0.45 or 0.55 m lost its door). The extra run beyond 0.35 m now needs ink along 80 % of it and no swing arc over it. Test `test_an_angled_partition_stopping_at_a_drawn_door_is_not_run_on_through_the_door` (0.45, 0.55, 0.60 m: the door is read in all three; it fails with the old reach).
+- M1: the page guard measures coverage, not net length (see rule 4). M3: the note "under 0.25 m, not built" is written after the run-ons, from what was measured (the run-on metres). M4: the `defaults.yaml` comment names the real keys of `REBUILD_BUILTIN`.
+- R2 (major, fuzz gate), pass 1 answer, **withdrawn in review pass 2**: `fuzz-20261207-62` read a 14 m2 hall invented by the outer-ring closure (`room_invented`, `inferred_beyond 0 -> 1`) once the `_unplaced` change let the glazed-facade pass run in a plan with no labelled building. Pass 1 answered with a rule on the number of open labels (`core._fewer_open`, `whole_open_max_share` 0.5). That rule was fitted to case 62: three other cases make the same call (6 -> 5 open labels) and the rule undid their fixes, fuzz-11 (83.19 -> 100.0 -> 83.19), fuzz-92 (75.56 -> 100.0 -> 75.56) and fuzz-93 (83.19 -> 100.0 -> 83.19); the gate held only because they were already failing on the base; real26 L0 (8 -> 4 open labels) passed it only because 4 is not more than half of 8. It is removed.
+
+**Review pass 2 (15 Dec 2026): what was fixed.**
+- Q1 (the real cause of case 62): the invented hall comes from the outline closure, not from the first pass. It bridges the 3.25 m gap where the convention removed the corridor's north wall and its end, with no drawn line of any kind along the bridge (drawn wall lines 0 %, frames and other building lines 0 %). The same bridge, with the same 0 % / 0 %, is in six more fuzz cases that read `room_invented` on the base (16, 22, 31, 35, 68, 97). A free end was an "evident gap" with no condition at all; it now needs the building's drawn lines (any kind) along at least `free_support_min` (0.02) of the bridge, else the candidate is refused with the reason (a wall inferred over a blank would invent the room it closes). Review pass 3 measured the real projects (fresh reads at the head): the only free-end bridge the rule judges is real18's 6.10 m bridge on L-2, with 100 % drawn lines along it, and it stays; real11's ten bridges are corner bridges, which the free-end rule never judges; real26 makes no outline closure at all (its eight closure walls come from `room_outline_closure`; the 2.85 m named in an earlier draft of this note is a light well's width, not a bridge); real13, real14, real19, real20, real21, real09 and real10 have no free-end bridge; real01, 02, 03, 04, 06, 07, 08, 12, 15, 16 and 17 were not read (the scan stopped at real12 after 30 min under load). The threshold is not fitted: every value from 0.01 to 0.10 gives 100.0 on all ten fuzz cases, the blank bridges carry exactly 0.00 support, the other free-end candidates in the fuzz set 0.17 and 0.34 (refused for other reasons), the real one 1.00. The same-measure `_unplaced` of pass 1 stays. Per case, score base / pass 1 / pass 1 with `_fewer_open` / now: fuzz-11 83.19 / 100.0 / 83.19 / **100.0**; fuzz-62 82.56 / 98.90 (`room_invented`) / 82.56 / **100.0** (no `inferred_beyond`, no failing kind); fuzz-92 75.56 / 100.0 / 75.56 / **100.0**; fuzz-93 83.19 / 100.0 / 83.19 / **100.0**; the six cases of the same bridge, fuzz-16, 22, 31, 35, 68, 97: 98.90, 96.25, 99.11, 98.90, 96.25, 99.11 (`room_invented`) on the base and in pass 1, **100.0** now. Fuzz mean (stored base 93.74) / failing: pass 1 94.62 / 41 (gate fell on case 62), with `_fewer_open` 93.87 / 44 (gate held), now **94.74 / 34** (`GATE: holds against commit 850329063b84`).
+- Tests (end to end, generated plans read by the regression reader and scored by the fuzz gate's measure): `test_a_closure_that_the_drawing_confirms_is_kept_in_a_plan_with_no_labelled_building` (fuzz-92's plan: the two south rooms are read, no failing kind; it fails on pass 2's `_fewer_open` head) and `test_an_inferred_wall_never_bridges_a_blank_to_close_a_hall_the_drawing_does_not_close` (fuzz-62's plan: no hall on L0, no outline-closure wall, no `inferred_beyond`; it fails with `free_support_min` set to 0).
+- Q3: the threshold lives in `core.CLOSURE_BUILTIN`, read through `core.closure_params()`, with the `closure_judge:` block of `defaults.yaml` (pinned by a test); `walls.REBUILD_BUILTIN` and the `angled_rebuild:` block keep only the angled rebuild's keys. Q4: `contracts.check_wall_decision_row` checks `uncovered_m` (a number, at least 0, and `loss_share` is it over `length_axis_m`).
+
+**New thresholds of this round, every one a proposal pending the user's OK (none is approved; the architect's rule: a changed default is noted, never presented as approved).**
+- `angled_rebuild.cover_dilate_m` 0.03, `end_reach_m` 0.60, `angled_rebuild_max_loss_share` 0.02, `remnant_min_m` 0.25, `remnant_covered_share` 0.9, `face_close_m` 0.03, `face_min_m2` 0.5 (`walls.REBUILD_BUILTIN`).
+- `angled_rebuild.run_on_ink_share` 0.8: proposal pending the user's OK (review R1: a run-on beyond 0.35 m needs ink along this share of the extra run).
+- `closure_judge.free_support_min` 0.02: proposal pending the user's OK (review pass 2, Q1: a bridge from a free end needs the drawing's lines along this share of it). It changes the reading of seven fuzz cases for the better and of no stored real reading; it is a new default for every plan.
+
+**Per level, fresh reading of real26 (this branch, after review pass 2).** L-1 18 walls, 4 rooms; L0 40 walls, 8 rooms; L1 38 walls, 11 rooms; L2 40 walls, 11 rooms; L3 36 walls, 13 rooms; all 5 `wall_decisions` rows say `kept` (uncovered 0.0 m, faces 0 against 0). The regress line is the same as after pass 1 (`REGRESSED` on the wall counts L-1 25 -> 18, L0 56 -> 40, L1 57 -> 38, L2 58 -> 40, L3 55 -> 36 only).
+
+**Open, not fixed here (advisory of the review).**
+- A1: five real26 doors read differently since S2, and the same on the base: `d_L1/L2/L3_008` at (4.40, 13.89), 0.8 m, is now a virtual separator of 0.75 m (which adds a WC room on L1 to L3 by separators); the L-1/L0 door at (5.6, 18.93) is now an opening, and a door appears at (4.5, 18.46). "Doors within tolerance" above only says the counts are close.
+- A2: 0.34 m of drawn wall at the real26 L-1 north-west corner (ends of 0.21 m and 0.13 m) is under no wall; L-1 25 -> 18 walls holds with the axis-only fallback too, so it is not from R26-D.
+
+## Merge M9 (15 Dec 2026)
+
+Merged onto `Fable_2nd` after the pod run 20261215-102902-full: looks round L7 (sun hour and sky rotation per view,
+Opus review pass 2 clean), looks round L8 (stale renders out of the results folder, an inferred neighbour never costs a
+view, neighbour roofs by context; review pass 2 clean, N1 fixed in a last commit), structure round S11 (unmarked storeys
+placed between the drawn title marks, refused marks as conflicts, the elevation finding and contracts; review pass 2
+clean, M5 fixed in a last commit) and round R26-D (near-axis angled walls rebuilt without losing drawn walls, run-ons need
+ink and no door arc, no inferred wall bridges a blank; review pass 3 clean, its real-project sentence corrected at the
+merge). Lessons renumbered at the merge: L7 UL859, L8 UL860-UL862, S11 UL863, R26-D UL864.
+
+**Gates on the merged tree (6e6662d2).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7);
+`fuzz --gate` holds against 850329063b84, mean 94.74 (was 93.74), 34 failing (was 44); replay of the 20 real projects:
+18 ok, real11 and real12 stop at review as before; pre-flight real13 ready (452 walls, 22 major), real19 ready (221
+walls, 2 major), real26 fix before a pod run (172 walls, was 112; 15 major, was 16; 2 stairs open as before), gate 0
+worse, stored. Test groups 0 and 1: 11843 passed, 13 failed, every failure on the known base list (UL330, g3_fix1 stair
+type, generality, looksL2/L2b real19, m13_ingest_fixround x2, mirror_halves x2, audit_round5a real17, locked bath swap,
+blender_look fingerprint, blender_variants whole building); groups 2a and 2b: 5956 passed, 7 failed, all on the known list (raster real01 x2, run_agent and run_stages code lists, sheets_real04 x2, streets_access flush entrance).
+
+**Not merged.** Structure round S12 (real19's drawn corner columns and the openings of the cut ground facade, branch
+`struct-S12` at 61c4b957): Opus review pass 1 not clean. Three tests pass on the base and fail on the branch (RC17
+`column_in_the_way` has no cause in `JUDGE_RULE_CAUSE`; the lessons' checks lack the `test:` prefix); the column rule
+changes real26 (21 columns, four of them in the drawn stairs, three drawn wardrobes through a column) and real13 (three
+inferred columns in the shop) without measuring it; `column_set` builds ducts and nightstands as columns; the rule has
+no switch; four records cross stages without a contract. The user stopped new work on 15 Dec, so S12 waits for its
+builder's fixes (`review/S12/pass1.md`). Its commits are kept outside the repository as a git bundle.
+
+**Open for the user** (every new default of these rounds is a coordinator decision pending the user's OK): L7 F5/F6/F13
+(thin meter margins, every "warm daylight" brief re-timed, different hours per view); L8 `relax_enabled`,
+`roof_context_on`, `composition_places_min` 6, `exterior_views_min` 5, `relax_gain_min`, `relax_smaller_tol_m`; S11
+`storey_marks` (2-6 m, 1.8 m ceiling guard, 0.6 confidence, `ground_frame_pitch_tol_m` 1.0); R26-D `angled_rebuild`
+keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the real26 and 26 Nov regression baselines
+(not refreshed); the polish A/B pod (about $6.67, over $5).

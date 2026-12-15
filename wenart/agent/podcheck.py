@@ -38,6 +38,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Optional
 
+from wenart import stale_renders as SR
 from wenart.agent import critic_vision as CV
 from wenart.agent import log as LG
 from wenart.agent import model as M
@@ -204,7 +205,8 @@ def planted_critic(model: M.AgentModel, project: str, out_dir: Path) -> dict:
     for item in planted:
         rid = item["room_id"]
         topdown = TD.draw_room(planted_b, rid, out_dir / f"planted_{item['piece_id']}.png")
-        previews = [(p.name[:-len("_preview.jpg")], p) for p in sorted(renders.glob(f"cam_{rid}_*_preview.jpg"))][:2]
+        # looks round L8 review: the views of the render manifest only (a dropped camera's file is no view)
+        previews = [(cam, p) for cam, p in SR.live_previews(renders) if cam.startswith(f"cam_{rid}_")][:2]
         res = CV.critique_room(model, planted_b, rid, previews=previews, topdown=topdown, plan_crop=None,
                                code={"findings": [], "checks": []}, call_id=f"planted-{item['piece_id']}")
         flagged = [f for f in res["kept"] if f["target"] == item["piece_id"]]

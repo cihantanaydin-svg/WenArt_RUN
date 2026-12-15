@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-14",
+ "updated": "2026-12-15",
  "lessons": [
   {
    "id": "UL01",
@@ -8898,6 +8898,93 @@
    ],
    "request": "Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md): the AI polish is on at real strength, held by a gate on walls and openings only.",
    "lesson": "A gate is tuned to the change it was built to allow: when a stage is made stronger on purpose (the polish of phase 3), measure the gate on the new change before trusting it, name what it compares in every verdict (region share, checks, ids), and never let a stricter-than-needed whole-image check reject exactly the change the stage exists for; a YAML switch is never named on or off (YAML 1.1 reads them as booleans and the setting is silently ignored). A gate region that follows a surface measure is tested with the thing standing in front of the surface, not only beside it: whatever is planar within reach of a wall is held with it unless its depth says it belongs to something else; a reach (band) is derived from the window that makes it and pinned by a test, a core is read over every surface the region holds, and a 'behind a step' test uses the same definition of a step as the edge detector (an adjacent depth jump), never a window minimum, which reads any sloping surface as a step.",
+   "question": null
+  },
+  {
+   "id": "UL859",
+   "date": "2026-12-15",
+   "area": "daylight",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looks_L7_daylight_20261215.py::test_a_camera_facing_north_east_or_west_gets_a_sun_behind_it",
+    "test:tests/test_looks_L7_daylight_20261215.py::test_a_camera_facing_south_cannot_have_the_sun_behind_it_and_gets_the_nearest_hour_with_a_note",
+    "test:tests/test_looks_L7_daylight_20261215.py::test_the_rotation_puts_the_blue_part_behind_the_view_without_a_second_sun",
+    "test:tests/test_looks_L7_daylight_20261215.py::test_the_sunny_meter_separates_sunny_and_pale_or_hazy_skies_on_the_numbers_of_the_live_views",
+    "test:tests/test_looks_L7_daylight_20261215.py::test_the_build_chooses_an_hour_per_view_logs_it_and_the_record_holds_its_contract"
+   ],
+   "request": "Looks round L7 (15 Dec 2026): the user judged the exterior renders terrible and a sunny day in every exterior view was promised; round L5 gave every view of a project one sky class and one sun azimuth, so the views that faced the sun's side or a hazy part of the sky stayed grey.",
+   "lesson": "A sunny day is chosen per view, not per project: the north is the drawn north but the hour is the renderer's free choice. Per exterior view pick the hour of the real sun path (latitude band from the climate, a design day, 09:00-17:00 solar time) whose sun stands behind the camera within a named angle and above a named elevation, the nearest hour with a note where none does (a camera facing the sun's side), checked on the model; turn the HDRI to show its blue part above the horizon haze, measured on the HDRI itself, without a second sun (its sun at the chosen sun's azimuth or outside the view's field); meter the sky as rendered against named sunny targets measured on the live views (saturation and a median window: a pale or dark sky fails, not only a grey one), and render the view again with the next sky candidate when it misses, logging every try. Fit a meter's thresholds on views that were really rendered in the run (check the manifest's dropped_stale list before reading a before/after sheet), never on frames copied from an earlier run.",
+   "question": null
+  },
+  {
+   "id": "UL860",
+   "date": "2026-12-15",
+   "area": "process",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_stale_20261215.py::test_the_render_stage_moves_a_dropped_cameras_files_before_it_renders",
+    "test:tests/test_looksL8_stale_20261215.py::test_a_sheet_maker_given_the_folder_lists_the_live_view_only",
+    "test:tests/test_looksL8_stale_20261215.py::test_the_contract_fails_for_a_stale_file_under_a_live_name"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, the D19 diagnosis of the run 20261215-102902-full: the real13 'grey box' and the real19 'box over a smaller ground floor' were files of the 13 / 14 Dec builds): a results folder holds only the run's own renders.",
+   "lesson": "A camera that is no longer a view of the scene (its entry in dropped_stale) must not leave its files beside the run's renders under the same names: a reader or a sheet that lists previews by file name shows another build's picture as today's. The render stage moves every file of a dropped camera into renders/<p>/stale/<camera>/ with a stale.json (reason, scene hash, render key, the job that moved it) before it renders, the manifest item says where (stale_dir), the results copy sweeps older volumes the same way, the contract check_render_stale holds that no dropped camera has a live file beside the renders, and every reader that lists previews by name takes the manifest's renders (wenart.stale_renders.live_previews), never the folder. Nothing is deleted. A new reader of a renders folder is written against the manifest, and a test puts a stale file with a live name beside a live one.",
+   "question": null
+  },
+  {
+   "id": "UL861",
+   "date": "2026-12-15",
+   "area": "site",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_an_inferred_neighbour_at_27_percent_is_changed_and_the_view_is_kept",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_a_drawn_neighbour_at_the_same_share_is_never_changed_and_the_view_is_refused",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_a_slot_lost_to_a_drawn_neighbour_tries_the_named_number_of_places_first",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_fewer_views_than_the_minimum_are_a_finding_that_names_why"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13): an exterior view was refused at 27 % neighbour share by a house nobody drew (no site plan: the neighbour plots and houses are the pipeline's own guess), and the project had no right-front exterior view.",
+   "lesson": "A guess of the pipeline never costs a view of a real facade: when the composition rule refuses a view and the offending neighbour is inferred, the neighbour is changed first (a smaller house, a house set back to the plot's far side, the plot left as garden), the place is measured again, and every change is logged on the house's record and undone when the view is not used; only a drawn thing may refuse the view for good. A slot is given up only after the ring has measured composition_places_min places, and a project whose exterior views fall under exterior_views_min gets a finding naming why each was lost. The relaxed pass runs only for a slot that is still lost after the unchanged search, so a project with a clean set is untouched.",
+   "question": null
+  },
+  {
+   "id": "UL862",
+   "date": "2026-12-15",
+   "area": "site",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_decided_hip_roof_gives_hip_houses_that_say_where_the_roof_came_from",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_vault_is_never_copied_the_region_convention_is_taken_and_says_so",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_the_hip_house_is_built_from_the_s8_hip_planes_closed_with_no_gable_triangle"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13 and real19): the neighbouring houses had a gable or flat roof from a per-type list, whatever roof the project building has, and read as a different place beside its hipped tile roof; the frames also seemed to show windows without glass (the old massing, before round L6).",
+   "lesson": "The roof of an inferred neighbouring house comes from its context: the project building's roof type when it is drawn or decided (S8 roof.decision) and is a hip, gable or flat roof; otherwise (a vault, a shed, a mansard, no roof) the region's convention (S8 roof_default_by_region). The covering is of the same material family (tiled or metal). A hip roof is built with the S8 hip planes (roof._rect_planes, roof.roof_solid), never copied from a vault. The record carries roof_type, roof_source: context and the roof_context with its reason. The houses have real windows with glass (looks round L6); every new house type is checked for them.",
+   "question": null
+  },
+  {
+   "id": "UL863",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS11_level_marks_20261215.py::test_a_ground_floor_with_no_mark_does_not_stop_the_marks_of_the_storeys_above",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_the_finding_fires_where_a_default_won_over_a_drawn_mark",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_a_floor_mark_the_stacking_refuses_is_listed_with_the_mark_that_lost",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_basements_with_marks_and_nothing_above_keep_their_printed_floors",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_the_sections_pitch_never_overwrites_a_floor_the_title_marks_placed"
+   ],
+   "request": "Round S11 (15 Dec 2026): real13's shop level L-1 looked 3 m under the street in the pod run; the level marks must be source data for the floors, never a default, and a default that wins over a mark must never pass silently.",
+   "lesson": "Read the build's frame before calling a level wrong: a build's z 0 is the ground-floor storey's floor, which the drawing may print as +2.50, so a printed -0.50 is -3.00 in the build and the printed ±0.00 is -2.50 (real13's levels were the marks all along; its south front is shown by no camera). Real gaps are found by removing marks from a synthetic drawing one at a time: a title mark is a floor mark of its storey in the frame the drawing gives (the ground floor's printed ±0.00 when it prints no mark itself, else the same share of the span between two marked storeys, else the measured storey height times the order), a storey with no mark takes the storey height the marks of the others measure (median step 2 to 6 m, the same share of the span between two marked storeys; inferred, logged, level.elevation_inference), a floor the heights read from a drawing is never moved (the sections' pitch does not overwrite a floor the marks placed), marks no storey apart or refused by the storeys' order are a conflict naming the mark that lost and why (level_inference.level_marks_refused), and the reading check says it in an RC6 finding wherever a level's elevation is a default while its plan's title prints a mark. A fix measured on the case that raised it must first prove the case is the cause: here the cause was not in the levels.",
+   "question": null
+  },
+  {
+   "id": "UL864",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_r26d_20261215.py::test_a_plan_turned_one_and_a_half_degrees_keeps_its_drawn_wall_material"
+   ],
+   "request": "Round R26-D (15 Dec 2026): a plan whose every drawn line is about 1.5 degrees off its axes lost 4 m of drawn wall and most of its rooms in the angled-wall rule of round S2 (real26: 56 walls and 8 rooms became 17 walls and 3 rooms).",
+   "lesson": "A rule that treats a line as angled must remove from the axis mask only the pixels the angled wall covers (its footprint, grown by at most the thickness), never every pixel of the lines it read; a piece that remains beside an angled wall is kept or named as covered, never dropped silently; an angled end runs on to the face of the wall it meets, beyond the old short reach only along drawn wall material and never over a door's swing (a gap with nothing drawn is a door, not a hole to fill). A page that is rebuilt with a new rule is also built the old way, and falls back to the old walls when more than a named share of the old walls' drawn length lies under no new wall (coverage, never net length, which run-ons and merges raise); that decision is logged with the measured numbers, written into the building and shown as an RC6 minor finding. A closure judge that counts labels in no closed face must also count them when no wall part encloses any label at all, with the same measure before and after the closure; a rule that judges a closure by a count of open labels is fitted to one case and undoes other cases' fixes: judge the step that invents (an inferred wall built over a blank, with no drawn line of any kind along it, closed a hall the drawing leaves open); and a slit between two pieces whose corners are offset is closed with a second closing, only where the first found no face. Every threshold is named in defaults.yaml and in the module, and a test with a plan turned by a small angle (wall length, closed faces, no dropped note) pins the rule.",
    "question": null
   }
  ]

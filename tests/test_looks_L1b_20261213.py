@@ -166,7 +166,7 @@ def test_thresholds_of_part_two_are_in_defaults_yaml_and_the_builtin():
     for key, value in R.LOOKS_BUILTIN.items():
         assert data[key] == value, key
     assert 225.0 <= R.EXTERIOR_WALL_DISPLAY_SRGB <= 235.0 
-    assert R.EXTERIOR_GROUND_TARGET == R.EXPOSURE_TARGET and R.RENDER_CODE_VERSION == "m13.9"
+    assert R.EXTERIOR_GROUND_TARGET == R.EXPOSURE_TARGET and R.RENDER_CODE_VERSION == "m13.10"
 
 
 @pytest.mark.skipif(BLENDER is None, reason="no Blender binary (WENART_BLENDER, /workspace/tools/blender, PATH)")

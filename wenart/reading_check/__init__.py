@@ -14,7 +14,10 @@ CAD document) and returns the findings, each with its check, severity, level and
 - RC6 the reading's own review reasons (needs review) and the labels it found outside the building (major); the
   sheets' review reasons (critical: a pod's sheets stage stops the project) and their schema errors (major); round S8
   (14 Dec 2026, ``roof_findings``): the built roof differs from the section's or an elevation's roof by more than
-  ``roof_profile_tol_m`` in type or apex height (major), and the roof is the inferred default (minor);
+  ``roof_profile_tol_m`` in type or apex height (major), and the roof is the inferred default (minor); round S11
+  (15 Dec 2026, ``level_elevation_findings``, advisory): a level whose elevation is a default (or a section's floor off the
+  plans' frame) while its plan's title prints a floor mark (``level_elevation_default``; major off the plans' frame, minor
+  where no frame is known) and a floor mark the storeys' order refused (``level_mark_refused``, minor);
 - RC7 low-confidence places (4 Nov 2026, Milestone 14 R2; user: "never leave a level out; carry confidence instead"):
   a level built with ``reading_confidence: low`` (its ``reading_review`` reasons; major), every room label the level
   left in no closed face (``reading_places``; minor) and every wall the outline closure inferred (evidence rule
@@ -110,6 +113,67 @@ def storey_label_findings(building: dict) -> list:
     return out
 
 
+def level_elevation_findings(building: dict) -> list:
+    """15 Dec 2026 (round S11, the shop of real13 stood in a frame nobody had checked): a level whose elevation is a default while its
+    documents carry a mark is an RC6 finding (advisory), so a default never wins over a drawn mark in silence.
+    (a) A level whose ``elevation_source`` is assumed (None, ``assumed_default``) whose plan's title prints a floor mark
+    (``sheets.levels.title_elevations`` on the texts of its evidence; a floor a section gave counts only where the frame is known), and no
+    ``elevation_inference`` of rule ``pitch_between_marks`` says it was placed by the measured storey height: major when the marks of the other storeys give the plans' frame (the median of mark less
+    elevation over the storeys that took their title mark) and the elevation stands off the mark in that frame by more than
+    ``STACK_TOL_M``, else minor (the frame is unknown, the mark is listed). (b) The floor marks of a level the storeys' order
+    refused (``level_inference.level_marks_refused``), minor: the mark that lost and why."""
+    from wenart.sheets import levels as _SL
+
+    out = []
+    levels = [lv for lv in building.get("levels") or [] if isinstance(lv, dict) and not lv.get("base_level_id")]
+
+    def title_mark(lv):
+        for e in lv.get("evidence") or []:
+            el = _SL.title_elevations(e.get("text")) if isinstance(e, dict) and e.get("rule") == "title_keyword" else None
+            if el is not None and abs(el[1] - el[0]) < 0.005:
+                return float(el[0]), e.get("text")
+        return None
+
+    def elevation(lv):
+        v = lv.get("elevation")
+        v = v.get("value") if isinstance(v, dict) else v
+        return float(v) if isinstance(v, (int, float)) else None
+
+    shifts = sorted(tm[0] - elevation(lv) for lv in levels if lv.get("elevation_source") == "level_mark"
+                    and lv.get("elevation_rule") == "plan_title_marks" and elevation(lv) is not None
+                    for tm in [title_mark(lv)] if tm is not None)
+    frame = shifts[len(shifts) // 2] if shifts else None
+    for lv in levels:
+        src = lv.get("elevation_source")
+        if elevation(lv) is None or (src not in (None, "assumed_default", "assumed") and not (src == "section" and frame is not None)):
+            continue                     # a section's floor is a candidate only where the plans' frame is known (then a mark off it is a disagreement)
+        tm = title_mark(lv)
+        if tm is None:
+            continue
+        mark, text = tm
+        expected = None if frame is None else mark - frame
+        off = None if expected is None else elevation(lv) - expected
+        inf = lv.get("elevation_inference")
+        placed = isinstance(inf, dict) and inf.get("rule") == "pitch_between_marks"      # a pitch of the sections' blocks is no placing by the marks
+        if placed and (off is None or abs(off) <= STACK_TOL_M):
+            continue                     # placed by the storey height the marks measure (listed as inferred), and it agrees
+        if off is not None and abs(off) <= STACK_TOL_M:
+            continue                     # the default happens to agree with the mark
+        major = off is not None
+        out.append(_finding("RC6", "major" if major else "minor", lv.get("id"),
+                            f"level {lv.get('id')}: its elevation {elevation(lv):+.2f} m is a default ({lv.get('elevation_source') or 'none'}) "
+                            f"while its plan's title prints the floor mark {mark:+.2f} ('{str(text)[:60]}')"
+                            + (f"; in the plans' frame ({frame:+.2f} m) that is {expected:+.2f} m, {off:+.2f} m off" if major
+                               else " (no other storey gives the plans' frame)"),
+                            claim="level_elevation_default", element_ids=[lv.get("id")]))
+    for r in (building.get("level_inference") or {}).get("level_marks_refused") or []:
+        out.append(_finding("RC6", "minor", r.get("level_id"),
+                            f"level {r.get('level_id')}: the floor mark(s) {', '.join(r.get('mark_ids') or [])} read "
+                            f"{float(r.get('value')):+.2f} m, the elevation {float(r.get('elevation')):+.2f} m is kept: {r.get('reason')}",
+                            claim="level_mark_refused", element_ids=[r.get("level_id")] + list(r.get("mark_ids") or [])))
+    return out
+
+
 def _apply(tf, p):
     return (tf[0] * p[0] + tf[1] * p[1] + tf[2], tf[3] * p[0] + tf[4] * p[1] + tf[5])
 
@@ -165,6 +229,26 @@ def outline_reduction_findings(building: dict) -> list:
                                 f"{'; ' + sizes if sizes else ''}) was dropped to keep one polygon, it is no room "
                                 f"({x.get('where')})" + (f"; {_RB.stranded_text(x)}" if x.get("in_dropped_part") else ""),
                                 claim="outline_part_dropped", element_ids=[x.get("room_id")]))
+    return out
+
+
+def wall_decision_findings(building: dict) -> list:
+    """15 Dec 2026 (round R26-D, ``walls.rebuild_check``): a page whose near-axis walls were not rebuilt on their drawn angle because
+    the rebuild would have lost drawn wall material (``levels[].wall_decisions``, ``kept`` false) is an RC6 minor finding: the page
+    keeps its axis-only walls, the numbers and the reason are in the finding (pure)."""
+    from wenart.schema.contracts import check_wall_decision_row
+
+    out = []
+    for lv in building.get("levels") or []:
+        for i, x in enumerate((lv.get("wall_decisions") if isinstance(lv, dict) else None) or []):
+            if check_wall_decision_row(x, f"{lv.get('id')}/wall_decisions/{i}") or x.get("kept"):
+                continue
+            out.append(_finding("RC6", "minor", lv.get("id"),
+                                f"{x.get('near_axis_walls')} near-axis wall(s) of the page are not built on their drawn angle: "
+                                f"{x.get('reason')}; the page keeps its axis-only walls (decided by code, rule {x.get('rule')})",
+                                claim="angled_rebuild_refused", length_angled_m=x.get("length_angled_m"),
+                                length_axis_m=x.get("length_axis_m"), faces_angled=x.get("faces_angled"),
+                                faces_axis=x.get("faces_axis")))
     return out
 
 
@@ -1127,6 +1211,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
     findings += outline_reduction_findings(building)               # round D2 (14 Dec 2026)
+    findings += wall_decision_findings(building)                   # round R26-D (15 Dec 2026)
     scene = scene_manifest(out_dir)
     findings += roof_findings(building, sheets, scene)             # round S8 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
@@ -1313,6 +1398,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         f["advisory"] = True
     findings += regulations
     names = storey_label_findings(building)                   # round S4: room names from other storeys that need a look
+    names += level_elevation_findings(building)               # round S11: a default elevation against a drawn mark
     for f in names:
         f["advisory"] = True
     findings += names

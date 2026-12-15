@@ -1642,6 +1642,77 @@ def check_street_storey(building) -> list:
     return out
 
 
+ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks")
+
+
+def check_elevation_inference(building) -> list:
+    """The record of how a level's elevation was gotten (round S11 review, 15 Dec 2026: ``sheets.to_building`` writes it, ``reading_check.
+    level_elevation_findings`` and the report read it): per base level ``elevation_source`` (absent or one of ``ELEVATION_SOURCES``),
+    ``elevation_rule`` (absent or a text, and never on an assumed default: a default has no drawing that gave it) and ``elevation_inference``
+    (absent or ``{inferred: true, rule, note}`` with a rule of ``ELEVATION_INFERENCE_RULES`` and a note that is None or a text)."""
+    out = []
+    for i, lv in enumerate(building.get("levels") or [] if isinstance(building, dict) else []):
+        if not isinstance(lv, dict):
+            continue
+        where = f"levels/{i} {_id(lv)}"
+        src = lv.get("elevation_source")
+        if src is not None and src not in ELEVATION_SOURCES:
+            out.append(f"{where}: elevation_source {src!r} is not one of {', '.join(ELEVATION_SOURCES)}")
+        if "elevation_rule" in lv:
+            if not _text(lv["elevation_rule"]):
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} is not a text")
+            elif src == "assumed_default":
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} on an assumed default (no drawing gave the elevation)")
+        inf = lv.get("elevation_inference")
+        if inf is None:
+            continue
+        if not isinstance(inf, dict):
+            out.append(f"{where}: elevation_inference is {type(inf).__name__}, not a record")
+            continue
+        if inf.get("inferred") is not True:
+            out.append(f"{where}: elevation_inference.inferred {inf.get('inferred')!r} is not true")
+        if inf.get("rule") not in ELEVATION_INFERENCE_RULES:
+            out.append(f"{where}: elevation_inference.rule {inf.get('rule')!r} is not one of {', '.join(ELEVATION_INFERENCE_RULES)}")
+        if inf.get("note") is not None and not _text(inf.get("note")):
+            out.append(f"{where}: elevation_inference.note {inf.get('note')!r} is not a text")
+    return out
+
+
+def check_level_marks_refused(building) -> list:
+    """``building["level_inference"]["level_marks_refused"]`` (round S11, 15 Dec 2026; written by ``levels.model._level_elevations``,
+    read by ``reading_check.level_elevation_findings`` and the report): the floor marks of a level the storeys' order refused, as rows
+    with ``level_id`` (a base level of the building), ``mark_ids`` (a list of texts, the marks that lost), numeric ``value`` (what the
+    marks read) and ``elevation`` (what the level keeps), ``rule`` ``storey_order``, a ``reason`` and ``kept`` ``elevation``. A refused
+    mark is never silent: it is also a ``level_mark_mismatch`` conflict naming the mark and why."""
+    li = building.get("level_inference") if isinstance(building, dict) else None
+    rows = (li or {}).get("level_marks_refused") if isinstance(li, dict) else None
+    if rows is None:
+        return []
+    where = "level_inference/level_marks_refused"
+    if not isinstance(rows, list):
+        return [f"{where}: is {type(rows).__name__}, not a list"]
+    ids = {lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)}
+    out = []
+    for i, r in enumerate(rows):
+        name = f"{where}/{i}"
+        if not isinstance(r, dict):
+            out.append(f"{name}: a row is {type(r).__name__}")
+            continue
+        if r.get("level_id") not in ids:
+            out.append(f"{name}: level_id {r.get('level_id')!r} is not a level of the building")
+        if not isinstance(r.get("mark_ids"), list) or not all(_text(m) for m in r["mark_ids"]):
+            out.append(f"{name}: mark_ids is not a list of mark ids")
+        for key in ("value", "elevation"):
+            if not _num(r.get(key)):
+                out.append(f"{name}: {key} {r.get(key)!r} is not a number")
+        if r.get("rule") != "storey_order" or r.get("kept") != "elevation":
+            out.append(f"{name}: rule must be storey_order and kept elevation")
+        if not _text(r.get("reason")):
+            out.append(f"{name}: reason is missing")
+    return out
+
+
 def check_storey_cover(building) -> list:
     """``building["level_inference"]["storey_cover"]`` (merge round M3, 13 Dec 2026; written by ``blender.complete.slabs.storey_cover``,
     rule ``m3_storey_cover``; read by the report and the audit): ``built`` rows (``id``, ``level_id`` and ``above_level_id`` that name
@@ -1718,6 +1789,8 @@ def check_building(building, live: bool = False) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_street_storey(building)
+    out += check_level_marks_refused(building)
+    out += check_elevation_inference(building)
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
@@ -1734,6 +1807,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_agent_completion_skips(building)
     out += check_storey_labels(building)
     out += check_outline_reductions(building)
+    out += check_wall_decisions(building)
     return out
 
 
@@ -1812,6 +1886,68 @@ def check_outline_reductions(building) -> list:
     out = []
     for i, x in enumerate(rows):
         out += check_outline_row(x, f"outline_reductions/{i}", ids)
+    return out
+
+
+def check_wall_decision_row(x, where: str) -> list:
+    """One row of ``levels[].wall_decisions`` (round R26-D, 15 Dec 2026; producer ``walls.rebuild_check`` through ``generic.core``;
+    readers: ``reading_check.wall_decision_findings``, the ingest report): ``kind`` is ``angled_rebuild``, ``rule`` and ``reason``
+    non-empty text, ``decided_by`` is ``code``, ``kept`` a bool that says ``answer`` (``kept`` | ``axis_only``), ``near_axis_walls``
+    a count of at least 1, ``length_angled_m``, ``length_axis_m``, ``uncovered_m`` (at least 0; ``loss_share`` is it over ``length_axis_m``),
+    ``loss_share``, ``max_loss_share`` numbers (the share between 0
+    and 1), ``faces_angled`` and ``faces_axis`` counts. A refused rebuild (``kept`` false) holds a loss over ``max_loss_share`` or
+    fewer closed faces than the axis-only walls: no refusal without its measured reason."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    if x.get("kind") != "angled_rebuild":
+        out.append(f"{where}: kind {x.get('kind')!r} is not angled_rebuild")
+    if not _text(x.get("rule")) or not _text(x.get("reason")):
+        out.append(f"{where}: rule and reason must be non-empty text")
+    if x.get("decided_by") != "code":
+        out.append(f"{where}: decided_by {x.get('decided_by')!r} is not code")
+    if not isinstance(x.get("kept"), bool):
+        out.append(f"{where}: kept is not a bool")
+    elif x.get("answer") != ("kept" if x["kept"] else "axis_only"):
+        out.append(f"{where}: answer {x.get('answer')!r} does not say kept={x['kept']}")
+    n = x.get("near_axis_walls")
+    if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
+        out.append(f"{where}: near_axis_walls is not a count of at least 1")
+    for k in ("length_angled_m", "length_axis_m", "uncovered_m", "loss_share", "max_loss_share"):
+        if not _num(x.get(k)):
+            out.append(f"{where}: {k} is not a number")
+    if _num(x.get("uncovered_m")):
+        if x["uncovered_m"] < 0.0:
+            out.append(f"{where}: uncovered_m {x['uncovered_m']} is negative")
+        elif _num(x.get("length_axis_m")) and _num(x.get("loss_share")) and x["length_axis_m"] > 1e-9 \
+                and abs(x["uncovered_m"] / x["length_axis_m"] - x["loss_share"]) > 0.002:
+            out.append(f"{where}: loss_share {x['loss_share']} is not uncovered_m {x['uncovered_m']} over length_axis_m "
+                       f"{x['length_axis_m']}")
+    for k in ("loss_share", "max_loss_share"):
+        if _num(x.get(k)) and not 0.0 <= x[k] <= 1.0:
+            out.append(f"{where}: {k} {x[k]} is not a share between 0 and 1")
+    for k in ("faces_angled", "faces_axis"):
+        v = x.get(k)
+        if not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+            out.append(f"{where}: {k} is not a count")
+    if x.get("kept") is False and not out and not (x["loss_share"] > x["max_loss_share"] or x["faces_angled"] < x["faces_axis"]):
+        out.append(f"{where}: the rebuild is refused but neither the loss ({x['loss_share']}) is over {x['max_loss_share']} nor the "
+                   f"closed faces fall ({x['faces_angled']} against {x['faces_axis']})")
+    return out
+
+
+def check_wall_decisions(building) -> list:
+    """``levels[].wall_decisions`` (round R26-D): every row passes ``check_wall_decision_row``."""
+    out = []
+    for i, lv in enumerate(building.get("levels") or []):
+        rows = lv.get("wall_decisions") if isinstance(lv, dict) else None
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            out.append(f"levels/{i} {_id(lv)}: wall_decisions is not a list")
+            continue
+        for j, x in enumerate(rows):
+            out += check_wall_decision_row(x, f"levels/{i} {_id(lv)}/wall_decisions/{j}")
     return out
 
 
@@ -2089,6 +2225,99 @@ def _check_modelling_views(views, where: str) -> list:
     return out
 
 
+def _check_daylight_view(name: str, v, where: str) -> list:
+    """One view of a daylight record (looks round L7): ``sun`` (``azimuth_deg``, ``elevation_deg`` numbers, ``hour`` number, ``clock``
+    text), ``feasible`` boolean, ``decided_by`` ``"code"``, ``inferred`` True, the ``hour`` record's ``rule`` text, a ``note`` text
+    where the hour is not feasible, and ``sky`` (when present: ``candidates`` a list whose entries have ``hdri`` text,
+    ``rotation_deg`` and ``score`` numbers, ``consistent`` boolean)."""
+    out = []
+    if not isinstance(v, dict):
+        return [f"{where} daylight/{name}: is not a record"]
+    sun = v.get("sun")
+    held = isinstance(v.get("hour"), dict) and bool(v["hour"].get("fallback") == "north_drawn" or (
+        v["hour"].get("fallback") == "refused" and isinstance(sun, dict) and sun.get("hour") is None))
+    if not (isinstance(sun, dict) and _num(sun.get("azimuth_deg")) and _num(sun.get("elevation_deg"))
+            and (_num(sun.get("hour")) or (held and sun.get("hour") is None)) and _text(sun.get("clock"))):
+        out.append(f"{where} daylight/{name}: sun needs azimuth_deg, elevation_deg and hour (numbers; hour None only where round L5's "
+                   f"sun is kept) and clock (text)")
+    if not _is_bool(v.get("feasible")):
+        out.append(f"{where} daylight/{name}: feasible is not a boolean")
+    if v.get("decided_by") != "code" or v.get("inferred") is not True:
+        out.append(f"{where} daylight/{name}: needs decided_by 'code' and inferred True")
+    hour = v.get("hour")
+    if not (isinstance(hour, dict) and _text(hour.get("rule"))):
+        out.append(f"{where} daylight/{name}: hour needs a rule (text)")
+    elif (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
+        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
+                   f"the next hour, every hour refused), needs a note (text)")
+    sky = v.get("sky")
+    if sky is not None:
+        cands = sky.get("candidates") if isinstance(sky, dict) else None
+        if not isinstance(cands, list) or not all(isinstance(c, dict) and _text(c.get("hdri")) and _num(c.get("rotation_deg"))
+                                                  and _num(c.get("score")) and _is_bool(c.get("consistent")) for c in cands):
+            out.append(f"{where} daylight/{name}: sky.candidates needs hdri (text), rotation_deg and score (numbers) and consistent "
+                       f"(boolean) per entry")
+    return out
+
+
+def _check_daylight(rec, where: str, with_views: bool = True) -> list:
+    """The ``daylight`` record of the exterior light (looks round L7; ``build.apply_daylight``): ``enabled`` and ``applied``
+    booleans, ``reason`` text, ``inferred`` True; when applied: ``latitude_deg``, ``declination_deg`` and ``north_turn_deg``
+    numbers, ``north_drawn`` boolean and ``views`` ({camera name: ``_check_daylight_view``}, unless ``with_views`` is False: the
+    scene record keeps each view's record in its own ``views``); not applied: no views."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: daylight is not a record"]
+    out = []
+    if not (_is_bool(rec.get("enabled")) and _is_bool(rec.get("applied")) and _text(rec.get("reason"))):
+        out.append(f"{where}: daylight needs enabled and applied (booleans) and reason (text)")
+    if rec.get("inferred") is not True:
+        out.append(f"{where}: daylight.inferred must be True")
+    if rec.get("applied") is True:
+        for key in ("latitude_deg", "declination_deg", "north_turn_deg"):
+            if not _num(rec.get(key)):
+                out.append(f"{where}: daylight.{key} is not a number")
+        if not _is_bool(rec.get("north_drawn")):
+            out.append(f"{where}: daylight.north_drawn is not a boolean")
+        views = rec.get("views")
+        if not with_views:
+            pass                                   # the scene record keeps the views in its own ``views``
+        elif not isinstance(views, dict):
+            out.append(f"{where}: daylight.views is not {{camera name: record}}")
+        else:
+            for n, v in views.items():
+                out += _check_daylight_view(n, v, where)
+    return out
+
+
+def check_daylight_applied(rec) -> list:
+    """The ``exterior_light.daylight_applied`` of a view of the render manifest (looks round L7, review F11; written by
+    ``render.RenderRun.render``, read by ``report.final.daylight_views``): ``candidate`` an integer, ``hdri`` text or None,
+    ``rotation_deg`` a number or None, ``measured`` a record, ``meter`` (``ok`` boolean, ``reason`` text), ``tries`` a non-empty list
+    (each ``try`` and ``candidate`` integers, ``score`` number, ``meter`` record), ``chosen_try`` the number of one of them,
+    ``max_tries`` an integer, ``decided_by`` ``"code"``, ``inferred`` True."""
+    if not isinstance(rec, dict):
+        return ["daylight_applied: is not a record"]
+    out = []
+    if not isinstance(rec.get("candidate"), int) or isinstance(rec.get("candidate"), bool):
+        out.append("daylight_applied: candidate is not an integer")
+    if not ((rec.get("hdri") is None or _text(rec["hdri"])) and (rec.get("rotation_deg") is None or _num(rec["rotation_deg"]))):
+        out.append("daylight_applied: hdri needs text or None and rotation_deg a number or None")
+    meter = rec.get("meter")
+    if not (isinstance(meter, dict) and _is_bool(meter.get("ok")) and _text(meter.get("reason"))):
+        out.append("daylight_applied: meter needs ok (boolean) and reason (text)")
+    tries = rec.get("tries")
+    if not (isinstance(tries, list) and tries and all(isinstance(t, dict) and isinstance(t.get("try"), int) and _num(t.get("score"))
+                                                     and isinstance(t.get("meter"), dict) for t in tries)):
+        out.append("daylight_applied: tries needs a non-empty list of records with try (integer), score (number) and meter")
+    elif rec.get("chosen_try") not in [t["try"] for t in tries]:
+        out.append("daylight_applied: chosen_try is not one of the tries")
+    if rec.get("decided_by") != "code" or rec.get("inferred") is not True or not isinstance(rec.get("max_tries"), int):
+        out.append("daylight_applied: needs decided_by 'code', inferred True and max_tries (integer)")
+    return out
+
+
 def check_exterior_light(rec) -> list:
     """``whole_building["exterior_light"]`` of the scene manifest (looks round L5; written by ``build.main`` from
     ``build.apply_sun_elevation`` and ``build.apply_sun_modelling``, the source of the per-view ``exterior_light`` of the render
@@ -2122,6 +2351,7 @@ def check_exterior_light(rec) -> list:
         out += _check_modelling_views(rec.get("views"), "exterior_light")
         if not (isinstance(rec.get("ok_views"), list) and all(_text(n) for n in rec["ok_views"])):
             out.append("exterior_light: ok_views is not a list of camera names")
+    out += _check_daylight(rec.get("daylight"), "exterior_light")        # looks round L7
     if rec.get("inferred") is not None and rec["inferred"] is not True:
         out.append("exterior_light: inferred must be True (the sun and the sky are inferred)")
     return out
@@ -2149,6 +2379,12 @@ def check_exterior_light_record(rec) -> list:
             if sun.get(key) is not None and not _num(sun[key]):
                 out.append(f"exterior_light record: sun.{key} is not a number")
     out += _check_modelling_views(rec.get("views"), "exterior_light record")
+    for n, v in (rec.get("views") or {}).items():             # looks round L7: each view's hour and sky candidates
+        if isinstance(v, dict) and v.get("daylight") is not None:
+            out += _check_daylight_view(n, v["daylight"], "exterior_light record")
+    day = rec.get("daylight")
+    if day is not None:
+        out += _check_daylight(day, "exterior_light record", with_views=False)
     haze = rec.get("haze")
     if not (isinstance(haze, dict) and _num(haze.get("density_per_m")) and haze["density_per_m"] > 0
             and _num(haze.get("reach_m")) and haze["reach_m"] > 0 and _num(haze.get("transmittance_over_reach"))
@@ -2197,4 +2433,55 @@ def check_structure_region(rec, where: str = "structure_region") -> list:
             for check in ("edges", "added_lines", "depth", "masks", "colour", "neutral", "features"):
                 if not isinstance(comp.get(check), list):
                     out.append(f"{where}: compared.{check} is not a list of region ids")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------- render manifest
+def check_render_stale(manifest, folder=None, where: str = "render_manifest", results: bool = False) -> list:
+    """The ``dropped_stale`` list of a render manifest against the folder beside it (looks round L8, 15 Dec 2026: the
+    files of dropped cameras lay beside today's renders under the same names and a sheet showed them as today's).
+    Consumers: every reader that lists previews by file name (``wenart.stale_renders.live_previews``, the report sheets,
+    the audit, the results copy). Holds: each item names a ``camera``, a ``reason`` and the ``files`` list; no dropped
+    camera is also a live view (``renders`` without ``stale_build``); with ``folder``: no dropped camera has a live file
+    beside the renders, and an item with ``stale_dir`` has that folder with its ``stale.json`` and the files it names.
+    ``results`` (review pass 1, F6): the folder is a results copy, which never holds ``stale/`` (the copy takes only the
+    files directly in a folder): only the live-name check is made."""
+    from pathlib import Path
+
+    from wenart import stale_renders as SR
+
+    if not isinstance(manifest, dict):
+        return [f"{where}: is {type(manifest).__name__}, not a record"]
+    items = manifest.get("dropped_stale") or []
+    if not isinstance(items, list):
+        return [f"{where}: dropped_stale is not a list"]
+    live = set(SR.live_cameras(manifest))
+    out = []
+    for k, item in enumerate(items):
+        tag = f"{where}.dropped_stale[{k}]"
+        if not isinstance(item, dict) or not _text(item.get("camera")):
+            out.append(f"{tag}: has no camera name")
+            continue
+        cam = item["camera"]
+        tag = f"{where}.dropped_stale[{cam}]"
+        if not _text(item.get("reason")):
+            out.append(f"{tag}: reason is missing (text)")
+        if not isinstance(item.get("files"), list):
+            out.append(f"{tag}: files is not a list")
+        if cam in live:
+            out.append(f"{tag}: the camera is also a live view in renders")
+        if folder is None:
+            continue
+        beside = [p.name for p in SR.camera_files(folder, cam)]
+        if beside and cam not in live:
+            out.append(f"{tag}: {', '.join(beside)} still lie beside the renders (a stale file under a live name; "
+                       f"wenart.stale_renders moves them to {SR.STALE_DIR}/{cam}/)")
+        d = item.get("stale_dir")
+        if d and not results:
+            sd = Path(folder) / d
+            if not (sd / SR.STALE_JSON).is_file():
+                out.append(f"{tag}: stale_dir {d} has no {SR.STALE_JSON}")
+            missing = [n for n in item.get("files") or [] if not (sd / n).is_file()]
+            if missing:
+                out.append(f"{tag}: {', '.join(missing)} named in files but missing from {d}")
     return out

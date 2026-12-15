@@ -68,9 +68,17 @@ rendered again and the reason is printed. A ``--cameras`` subset merges into
 the previous manifest; entries of cameras that no longer exist in the scene
 are dropped with a warning and listed under ``dropped_stale`` (camera,
 reason, the entry's ``scene_sha256`` and ``render_key``, the names of its
-files still on disk). The files are never deleted; ``dropped_stale`` is
+files). The files are never deleted; ``dropped_stale`` is
 carried over by later runs while files of the camera remain and it has no
-entry again; readers take views from ``renders`` only. ``--force``
+entry again; readers take views from ``renders`` only. Looks round L8 (15 Dec
+2026, real13 / real19 of the run of 15 Dec: the dropped cameras' files lay
+beside today's renders under the same names and a sheet showed them as
+today's): before anything is rendered the files of every dropped camera move
+into ``<out>/stale/<camera>/`` with a ``stale.json`` (reason, scene hash,
+render key, the run it came from when the item names it, the job that moved them (``WENART_RUN_ID``), the files),
+the manifest item says where (``stale_dir``), and a results folder holds only
+the run's own renders (``wenart.stale_renders``; contract
+``contracts.check_render_stale``). ``--force``
 re-renders everything asked.
 
 Why no compositor: Blender 5.x replaced ``scene.node_tree`` by
@@ -441,7 +449,10 @@ DEPTH_BACKGROUND = 1e9  # Blender writes a huge value where no surface was hit
 # (was 20: real13 ext_6 had 13 facade blocks, fell back to the interior target 0.9 on the facade median and came out at EV -7.8,
 # 1.6 stops under the lawn cap, a grey wall and a dark olive lawn); without the bump a re-run on an unchanged scene would reuse
 # the dark small-facade views
-RENDER_CODE_VERSION = "m13.9"
+# m13.10 (15 Dec 2026, looks round L7): an exterior view is rendered under its own hour of day (the lamp, the sky's sun and the cloud
+# layer's turn follow the view's ``daylight`` record), and a view whose sky misses the sunny targets is rendered again with the next
+# candidate; without the bump a re-run on an unchanged scene would reuse the grey-sky views of m13.9
+RENDER_CODE_VERSION = "m13.10"
 PASSES = ("combined", "z", "normal", "object_index", "diffuse_color")
 VIEW_TRANSFORM = "AgX"
 LOOK = "AgX - Punchy"
@@ -2683,7 +2694,100 @@ def exterior_light_for(scene_props: dict, camera_kind: str | None, camera_name: 
         return None
     views = rec.pop("views", None) or {}
     rec["view"] = views.get(camera_name) if camera_name else None
+    # looks round L7 (review F11): a view timed by the build is rendered under its own sun; its ``sun`` shows that sun (building frame,
+    # as the project's), the project's own stays as ``project_sun``
+    day_sun = (((rec["view"] or {}).get("daylight") or {}).get("sun")) if camera_name else None
+    if isinstance(day_sun, dict) and isinstance(rec.get("sun"), dict) and isinstance(day_sun.get("azimuth_deg"), (int, float)):
+        project = dict(rec["sun"])
+        rec["sun"] = dict(project, azimuth_deg=day_sun["azimuth_deg"], elevation_deg=day_sun["elevation_deg"], hour=day_sun.get("hour"),
+                          clock=day_sun.get("clock"), source="daylight (looks round L7): the sun this view is rendered under",
+                          project_sun={k: project.get(k) for k in ("azimuth_deg", "elevation_deg")})
     return rec
+
+
+def daylight_view_for(scene_props: dict, camera_kind: str | None, camera_name: str | None,
+                      room_type: str | None = None) -> dict | None:
+    """The daylight record of one exterior view (pure; looks round L7, ``build.apply_daylight`` / ``apply_daylight_skies``): its
+    ``sun`` (azimuth and elevation in the building frame, the hour), ``world`` numbers and ``sky.candidates``. None for any camera
+    that is not an exterior view under the exterior sky, a scene built before round L7 and a view the build did not time."""
+    if camera_kind != "exterior" or not camera_name:
+        return None
+    rec = exterior_light_for(scene_props, camera_kind, camera_name, room_type)
+    day = ((rec or {}).get("view") or {}).get("daylight")
+    return day if isinstance(day, dict) and isinstance(day.get("sun"), dict) else None
+
+
+TRY_STASH_DIR = "stale"                 # the folder of files that are not the run's renders (the pod copy and round L8's sweep leave it)
+TRY_STASH_PREFIX = ".daylight_tries_"
+
+
+def sweep_try_stashes(out: Path) -> list[str]:
+    """Remove the temporary try folders a killed render run left (looks round L7, review N2): ``<out>/stale/.daylight_tries_*`` and, from
+    the first version of the rule, ``<out>/.daylight_tries_*``. Returns one log line per folder removed."""
+    import shutil
+
+    lines = []
+    for base in (out / TRY_STASH_DIR, out):
+        if not base.is_dir():
+            continue
+        for d in sorted(base.glob(TRY_STASH_PREFIX + "*")):
+            if d.is_dir():
+                shutil.rmtree(d, ignore_errors=True)
+                lines.append(f"DAYLIGHT: removed the leftover try folder {d.relative_to(out)} of a run that was stopped")
+    return lines
+
+
+def best_try(tries: list[dict]) -> dict | None:
+    """The try of a view to keep (pure): the first that meets the sunny targets (``meter.ok``), else the highest ``score`` (an
+    earlier try wins a tie); None for no try (looks round L7, review F7)."""
+    for t in tries:
+        if t["meter"]["ok"]:
+            return t
+    return max(tries, key=lambda t: (t["score"], -t["try"])) if tries else None
+
+
+def stash_try_files(files: dict, stash: Path) -> list[str]:
+    """Copy the files a try wrote (``RenderRun.files``) that exist into ``stash`` (a fresh directory; an older copy is replaced);
+    returns the names kept (looks round L7, review F7: the best try's files stay when a later try renders over them)."""
+    import shutil
+
+    if stash.exists():
+        shutil.rmtree(stash)
+    stash.mkdir(parents=True)
+    kept = []
+    for path in files.values():
+        if path.exists():
+            shutil.copy2(path, stash / path.name)
+            kept.append(path.name)
+    return kept
+
+
+def restore_try_files(files: dict, stash: Path) -> list[str]:
+    """Put the stashed files back as the view's files; a file the stash lacks (a try wrote it, the kept one did not: the alternative
+    preview, the legacy depth) is removed so the view's files are those of the kept try alone. Returns the names restored."""
+    import shutil
+
+    back = []
+    for path in files.values():
+        saved = stash / path.name
+        if saved.exists():
+            shutil.copy2(saved, path)
+            back.append(path.name)
+        elif path.exists():
+            path.unlink()
+    return back
+
+
+def sunny_meter_of(entry: dict) -> dict:
+    """The sunny-sky meter (``daylight.sunny_meter``) of a rendered view's manifest entry (pure): its sky pull's median and
+    saturation as written (after the pull) and the sky's share of the frame; a view without a sky pull record has no sky to judge."""
+    from wenart.blender import daylight as DL
+
+    sp = entry.get("sky_pull") or {}
+    if not sp:
+        return dict(DL.sunny_meter(0.0, 0.0, 0.0), reason="no sky pull record (the sky covers under the pull's minimum share): not judged")
+    return DL.sunny_meter(float(sp.get("median_after", sp.get("median_before", 0.0))),
+                          float(sp.get("saturation_after", sp.get("saturation_before", 0.0))), float(sp.get("sky_share") or 0.0))
 
 
 def sun_hidden_for(scene_props: dict, camera_kind: str | None, room_type: str | None = None) -> bool:
@@ -3953,6 +4057,8 @@ class RenderRun:
         self.manifest_path = self.out / "render_manifest.json"
         self.previous = load_previous(self.manifest_path)
         self.warnings: list[str] = []
+        for line in sweep_try_stashes(self.out):         # review L7 N2: a killed run's temporary try folders
+            print(line, flush=True)
         if ctx.fingerprint is None:
             self.warnings.append("scene has no file on disk: no fingerprint, every camera is rendered")
         # The manifest is cumulative: entries of cameras not asked for in this run are
@@ -3988,6 +4094,10 @@ class RenderRun:
             self.entries[name] = entry
         self.rendered = self.skipped = 0
         self.not_rendered: list[str] = []      # cameras the deadline stopped (docs/milestone6.md §5 row 12)
+        # Looks round L8: the files of every dropped camera leave the renders before anything is rendered
+        for name in sorted(self.dropped):
+            if name not in self.entries and name not in ctx.camera_names:
+                self.stash_stale(name)
 
     @property
     def incomplete(self) -> bool:
@@ -4007,17 +4117,35 @@ class RenderRun:
         self.dropped[cam.name] = stale_item(cam.name, entry, f"not re-rendered before {DEADLINE_ENV}; the entry "
                                                              f"was rendered from another scene build ({old})")
         self.carried.discard(cam.name)
+        self.stash_stale(cam.name)
         self.warnings.append(f"{cam.name}: not re-rendered before {DEADLINE_ENV}; its entry from another scene "
-                             f"build was dropped (listed under dropped_stale, files kept)")
+                             f"build was dropped (listed under dropped_stale, files moved to stale/)")
+
+    def stash_stale(self, name: str) -> None:
+        """Looks round L8: move the files of the dropped camera ``name`` into ``stale/<name>/`` (``stale.json``),
+        record where they went in its ``dropped_stale`` item; nothing is deleted."""
+        from wenart import stale_renders as SR
+
+        item = self.dropped.get(name)
+        if item is None:
+            return
+        got = SR.stash(self.out, name, reason=str(item.get("reason") or "dropped"), scene_sha256=item.get("scene_sha256"),
+                       render_key=item.get("render_key"), from_run=item.get("from_run"))
+        if got is not None:
+            item.update(got)
+            self.warnings.append(f"{name}: {len(got['files'])} file(s) of a dropped camera moved to "
+                                 f"{got['stale_dir']}/ (not a view of this run)")
 
     def dropped_stale(self) -> list[dict]:
-        """The ``dropped_stale`` list: cameras without an entry, with the files of them still on disk."""
+        """The ``dropped_stale`` list: cameras without an entry, with their files (in ``stale/<camera>/``, looks round L8)."""
+        from wenart import stale_renders as SR
+
         out = []
         for name in sorted(self.dropped):
             if name in self.entries:
                 continue                     # rendered (or reused) again in this run
             item = dict(self.dropped[name])
-            item["files"] = sorted(p.name for p in self.files(name).values() if p.exists())
+            item["files"] = SR.stale_files(self.out, item)
             if item["files"] or name not in self.carried:
                 out.append(item)             # a carried item without files left is not stale any more
         return out
@@ -4076,6 +4204,14 @@ class RenderRun:
             "deadline": ctx.deadline,
             "warnings": self.warnings,
         }
+        # looks round L8: the contract of the dropped cameras (no live file of a dropped camera beside the renders);
+        # a problem is a warning of the manifest and a line in the log, never a stop of the render
+        from wenart.schema import contracts
+
+        manifest["warnings"] = list(self.warnings)
+        for problem in contracts.check_render_stale(manifest, self.out):
+            manifest["warnings"].append(f"render contract: {problem}")
+            print(f"render contract: {problem}", file=sys.stderr)
         self.manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
 
     def files(self, cam_name: str) -> dict[str, Path]:
@@ -4131,6 +4267,81 @@ class RenderRun:
               f"depth={entry.get('depth')} indices={entry.get('index_values')}")
 
     def render(self, cam, key: str, reason: str) -> None:
+        """Render one camera. Looks round L7: an exterior view that the build timed (``daylight_view_for``) is rendered under its
+        own sun and sky candidate (``daylight.apply_view``); when its sky misses the sunny targets (``sunny_meter_of``) it is
+        rendered again with the next candidate, at most ``daylight.MAX_TRIES`` renders. The best try (``best_try``) keeps its files
+        (copied aside after the try, ``stash_try_files``) and its manifest entry: when it is not the last try they are put back
+        (``restore_try_files``), no render is repeated (review L7 F7). Every try is recorded in the entry's
+        ``exterior_light.daylight_applied``; the scene is restored after each render (an interior camera later in the run sees the
+        build's lamp). ``RenderRun`` is this class."""
+        import copy
+        import shutil
+
+        from wenart.blender import daylight as DL
+
+        scene = self.ctx.scene
+        props = {k: scene.get(k) for k in WORLD_PROPS}
+        day = daylight_view_for(props, cam.get("wenart_camera_kind"), cam.name, self.ctx.look.room_type(cam))
+        if not day:
+            return self._render_view(cam, key, reason)
+        n = max(1, min(DL.MAX_TRIES, len((day.get("sky") or {}).get("candidates") or [])))
+        tries: list[dict] = []
+        before = self.rendered
+        warned = len(self.warnings)
+        stash = self.out / TRY_STASH_DIR / f"{TRY_STASH_PREFIX}{cam.name}"       # review L7 N2: under stale/, not among the renders
+        kept: dict = {}                                   # the best try so far: its entry, its warnings, its stashed files
+
+        def attempt(k: int, why: str) -> dict:
+            start = len(self.warnings)
+            saved = DL.apply_view(scene, day, k)
+            try:
+                self._render_view(cam, key, why)
+            finally:
+                DL.restore_view(scene, saved)
+            meter = sunny_meter_of(self.entries[cam.name])
+            cand = ((day.get("sky") or {}).get("candidates") or [None] * (k + 1))[k]
+            rec = {"try": len(tries) + 1, "candidate": k, "hdri": (cand or {}).get("hdri"),
+                   "rotation_deg": (cand or {}).get("rotation_deg"), "meter": meter, "score": DL.meter_score(meter),
+                   "measured": saved["measured"], "decided_by": "code"}
+            tries.append(rec)
+            if best_try(tries) is rec:                    # a new best (or the first): its files and entry stay
+                stash_try_files(self.files(cam.name), stash)
+                kept.update(entry=copy.deepcopy(self.entries[cam.name]), warnings=list(self.warnings[start:]), rec=rec)
+            return rec
+
+        try:
+            rec = attempt(0, reason)
+            k = 1
+            while not rec["meter"]["ok"] and k < n:
+                why = (f"daylight try {k + 1}: the sky missed the sunny targets ({tries[-1]['meter']['reason']}); next candidate "
+                       f"{((day.get('sky') or {}).get('candidates') or [{}] * (k + 1))[k].get('hdri')}")
+                print(f"DAYLIGHT {cam.name}: {why}", flush=True)
+                rec = attempt(k, why)
+                k += 1
+            chosen = best_try(tries)
+            if chosen is not tries[-1]:
+                print(f"DAYLIGHT {cam.name}: no try met the sunny targets; the best (try {chosen['try']}) keeps its files "
+                      f"(no render is repeated)", flush=True)
+                restore_try_files(self.files(cam.name), stash)
+                self.entries[cam.name] = kept["entry"]
+            # the warnings of the kept try only (a view of four tries does not repeat its exposure warnings four times)
+            self.warnings[warned:] = kept["warnings"]
+        finally:
+            shutil.rmtree(stash, ignore_errors=True)
+        entry = self.entries[cam.name]
+        light = entry.get("exterior_light")
+        if isinstance(light, dict):
+            light["daylight_applied"] = {"candidate": chosen["candidate"], "hdri": chosen["hdri"], "rotation_deg": chosen["rotation_deg"],
+                                         "measured": chosen["measured"], "meter": chosen["meter"], "tries": tries, "chosen_try": chosen["try"],
+                                         "max_tries": DL.MAX_TRIES, "decided_by": "code", "inferred": True}
+            from wenart.schema.contracts import check_daylight_applied
+
+            for problem in check_daylight_applied(light["daylight_applied"]):       # a bookkeeping slip must not cost the render run
+                self.warnings.append(f"{cam.name}: {problem}")
+        self.rendered = before + 1                       # one view, however many tries
+        self.write_manifest()
+
+    def _render_view(self, cam, key: str, reason: str) -> None:
         import bpy
 
         ctx = self.ctx

@@ -457,8 +457,8 @@ def _views(run: Run) -> list[dict]:
         return [v for v in run.final["views"] if isinstance(v, dict) and v.get("camera")]
     out = []
     for e in (run.render or {}).get("renders") or []:
-        if not isinstance(e, dict) or not e.get("camera") or e.get("skipped"):
-            continue
+        if not isinstance(e, dict) or not e.get("camera") or e.get("skipped") or e.get("stale_build") is not None:
+            continue                     # looks round L8: an entry carried from another scene build is no view of this run
         out.append({"camera": e["camera"], "room_id": e.get("room_id"), "level_id": e.get("level_id"),
                     "view_kind": "interior" if e.get("room_id") else "exterior", "exposure": e.get("exposure"),
                     "json_crosscheck": None, "commercial_safe": None})

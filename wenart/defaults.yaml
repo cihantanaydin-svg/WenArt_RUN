@@ -480,6 +480,41 @@ sunny:
   turn_max_deg_north_drawn: 0.0    # ... and at most this far where a north is drawn: 0 = the drawn sun keeps its weight, logged only (the rule of round L2); raise it only on the user's OK; an agent's azimuth is never turned
   camera_side_min_offset_deg: 90.0 # the sun is on the camera's side of the facades (a view can be modelled by it) when it is this far off the view's direction
 
+# Looks round L7 (15 Dec 2026): the hour of day and the sky turned per exterior view (wenart/blender/daylight.py; a copy is BUILTIN
+# there: Blender's Python has no PyYAML; tests/test_looks_L7_daylight_20261215.py pins the two). PROPOSALS for the user's OK (the
+# round is not approved): every key is new. The sun follows the real sun path of the drawn north (a latitude band from the climate)
+# on a design day; per view the hour puts the sun behind the camera, the sky is turned to show its blue part, and a sky that
+# renders grey or dark is rendered again with the next candidate.
+daylight:
+  enabled: true                    # the switch: false = round L5's sun and sky for every view
+  hour_range: [9.0, 17.0]          # solar time, the hours a view may be lit at
+  hour_step: 0.5                   # hours tried in steps of this
+  declination_deg: 0.0             # the design day's solar declination (0 = an equinox)
+  latitude_deg: 50.0               # the site's latitude band where the climate is not known (temperate Europe)
+  latitude_by_climate: {temperate: 50.0, mediterranean: 40.0}   # ... from the project's climate (site.climate_of)
+  sun_behind_camera_max_deg: 60.0  # the sun stands within this of straight behind the camera
+  sun_elevation_min_deg: 25.0      # ... and at least this far above the horizon
+  sun_elevation_max_deg: 50.0      # ... and at most this (the upper end of sunny.elevation_deg)
+  sun_elevation_preferred_deg: null  # of equal hours the one whose sun stands nearest this; null = exterior_sky.default_elevation_deg (35, the pipeline's sun), read there
+  north_step_deg: 15.0             # where no north is drawn the sun path is turned in steps of this ...
+  north_turn_max_deg: 180.0        # ... at most this far
+  retime_north_drawn: false        # a drawn north keeps round L5's sun (sunny.turn_max_deg_north_drawn 0): no hour is chosen, the sky and the meter still act; true = the hour is free (proposal, the user decides)
+  verify_tries: 3                  # the hours tried per view until one is sunlit on the model
+  sample_px: [128, 64]             # the HDRI is measured on a copy of this size (width, height)
+  sky_band_deg: [null, 45.0]       # the elevations of the sky measured: from the lower edge, null = the end of the cloud layer's fade (materials EXTERIOR_CLOUDS fade_deg[1], 6 degrees, above the horizon haze), read there, up to this
+  rotation_step_deg: 15.0          # the HDRI is turned in steps of this
+  rotation_gain_min: 0.02          # a turn off the sun-consistent one must gain this much blue score
+  hdri_sun_clear_deg: 20.0         # a turned HDRI's sun stands at least this outside the view's horizontal field
+  sky_blue_min: 0.45               # a sky whose best blue score is under this goes behind the others
+  max_candidates: 6                # skies kept per view
+  max_tries: 3                     # renders of one view at most while the sky misses the sunny targets
+  sky_saturation_sunny_min: 0.16   # the sky as rendered: median HSV saturation at least this (measured on the live views of 15 Dec: sunny real13 ext_3 0.174, ext_6 0.168, real19 ext_6 0.177; real19 ext_2 0.152 (pale); real13 ext_4 is 0.161 AFTER the pull, which is what the meter reads, so it passes this floor by 0.0008 and the median floor catches it; before the pull it was 0.108; the pull's own floor stays 0.12)
+  sky_median_sunny_min: 0.50       # ... and median luminance at least this (sunny 0.566-0.643; real13 ext_4 after the pull 0.4846, 0.015 under: a dark sky; the dark storm sky of real13 ext_6 on 14 Dec: 0.344)
+  sky_median_sunny_max: 0.68       # ... and at most this (a pale, milky sky: real19 ext_2 0.721; the pull's own top, 0.8, stays)
+  share_bin: 0.05                  # hours whose modelled facade share differs by less than this rank as equal (then the elevation decides)
+  median_miss_weight: 4.0          # meter_score: a try's median miss from the target window costs this times the miss of the saturation ratio
+  sky_sunny_min_share: 0.20        # the meter judges a view whose sky is at least this share of the frame (an aerial's sliver of horizon, 0.14-0.16, is not judged)
+
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is
 # INFERRED_STREET in wenart/blender/site.py: Blender's Python has no PyYAML; tests/test_looksL3_street_20261213.py pins the
 # two). The street's width (6 m, site.ROADS["street_w_m"]), its pavement (1.8 m, STREET["pave_m"]) and the plot's margin
@@ -519,6 +554,7 @@ neighbour_houses:
   parapet_w_m: 0.25
   clear_m: 2.0
   tree_clear_m: 0.5
+  far_gain_m: 1.0                  # looks round L8: a house is set back to the plot's far side only when that gains this much
   hidden_rays: [visible_volume_scatter]   # the houses cast shadows and take diffuse light (the planner counts them as casters); only the haze volume skips them
   storeys_max: 6
   storey_stride: 5
@@ -568,6 +604,13 @@ neighbour_houses:
   sill_lap_m: 0.005
   ridge_cap_sink_m: 0.02
   flat_roof_t_m: 0.02
+  # looks round L8 (cause 3, 15 Dec 2026; ON by default from L8, coordinator decision pending the user's OK: roof_context_on false restores the per-type list of L6): the roof of a neighbouring house follows the project building's
+  # roof (drawn or decided) when its type is in roof_context_types, else the region's convention (roof: roof_default_by_region);
+  # the pitch is the building's when it is inside roof_context_pitch_deg; metal_roofs are the looks of the metal family
+  roof_context_on: true
+  roof_context_types: [hip, gable, flat]
+  roof_context_pitch_deg: [15.0, 45.0]
+  metal_roofs: [standing_seam]
   type_order:                  # a type that does not fit its plot falls back down this list
     apartment: [apartment, block_two, detached]
     block_two: [block_two, detached]
@@ -640,6 +683,25 @@ exterior_composition:
   ring_far_m: 12.0
   ring_budget: 24                    # places the ring of one slot evaluates at most
   ring_refine_steps: 2                # bisections between two neighbouring ring angles that fail for opposite reasons (composition, shade)
+  # Looks round L8 (15 Dec 2026; real13 ext_2 refused at 27 % neighbour share by an INFERRED neighbour house, one place quoted, no
+  # right-front view): a view refused only for an inferred neighbour (no document draws it) first changes that neighbour, then
+  # re-measures; a drawn thing is never changed. ``composition_places_min``: places of the slot's ring the composition rule measures
+  # before the slot is given up (the angles of ``ring_angles_more_deg`` are added until it is reached); ``relax_steps``: what a
+  # neighbouring house goes through, in this order and ONE HOUSE AT A TIME, the one the rays meet most first (smaller:
+  # ``relax_smaller_share`` of its size, at least the type's smallest, and ``relax_smaller_tol_m``: a house that would shrink by less
+  # than this is as small as it gets; far_side: set back to the plot's far side; garden: the plot is left as garden) until the view is
+  # clean; a step that lowers the share by less than ``relax_gain_min`` is no change (undone); every step tried is logged (kept or
+  # undone, with the share after it), and all are undone when none makes the view clean; ``exterior_views_min``: fewer exterior
+  # views than this are a finding of the scene (``exterior_views``) naming why. ``relax_enabled`` is ON by default from L8
+  # (coordinator decision, pending the user's OK; set it false to restore the L6 behaviour).
+  composition_places_min: 6
+  ring_angles_more_deg: [30.0, -30.0, 40.0, -40.0]
+  relax_enabled: true
+  relax_steps: [smaller, far_side, garden]
+  relax_smaller_share: 0.7
+  exterior_views_min: 5
+  relax_gain_min: 0.001
+  relax_smaller_tol_m: 0.05
 
 # Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
 # note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
@@ -666,6 +728,15 @@ room_outline:
   outline_drop_sliver_m2: 0.05
   outline_part_min_m2: 1.0
   outline_part_min_width_m: 0.9
+
+# Round S11 (15 Dec 2026): the storeys the plans' title marks place where one has no mark (wenart/sheets/heights.py
+# ``place_unmarked_storeys``; a copy is BUILTIN in ``heights.STOREY_MARKS_BUILTIN``, tests/test_roundS11_level_marks_20261215.py pins the two).
+storey_marks:
+  title_storey_min_m: 2.0
+  title_storey_max_m: 6.0
+  placed_ceiling_min_m: 1.8
+  placed_confidence: 0.6
+  ground_frame_pitch_tol_m: 1.0
 
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
@@ -921,6 +992,25 @@ angled_walls:
   recess_door_setback_m: 0.10  # a bare gap of a near-axis wall with a drawn door set back behind it by more than this ...
   recess_door_slack_m: 0.30    # ... and the gap wider than that door by this much is the mouth of a recess: the wall is cut there
   join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner
+
+# Structure round R26-D (15 Dec 2026): the rebuild of near-axis walls on their drawn angle never loses drawn wall material
+# (wenart/ingest/generic/walls.py REBUILD_BUILTIN, read through rebuild_params(); the keys cover_dilate_m, end_reach_m,
+# angled_rebuild_max_loss_share, remnant_min_m, remnant_covered_share, face_close_m, face_min_m2, run_on_ink_share;
+# tests/test_structure_r26d_20261215.py pins the copies). Changed defaults: new thresholds, noted here, not presented as approved.
+angled_rebuild:
+  cover_dilate_m: 0.03                 # only the mask pixels inside an angled wall's own footprint (centre line, half its thickness, this much more; at most its thickness) leave the axis mask
+  end_reach_m: 0.60                    # an angled wall's end that stops short of a wall it meets runs on to its face when that is at most this far (the join gap)
+  angled_rebuild_max_loss_share: 0.02  # a page whose drawn wall length falls by more than this share against the axis-only walls, or whose closed faces fall, keeps the axis-only walls
+  remnant_min_m: 0.25                  # a remnant of the mask that touches an angled wall stays as a short wall of its own when it is at least this long (a shorter one is the corner square the wall's run-on covers)
+  remnant_covered_share: 0.9           # a dropped remnant with at least this share of its pixels inside the walls built is covered, not lost (its note says so)
+  face_close_m: 0.03                   # the closed faces of a wall set are counted with each wall grown by this (the wedge of a near-axis corner is no gap)
+  face_min_m2: 0.5                     # ... and a closed face smaller than this is no room
+  run_on_ink_share: 0.8                # an angled wall's run-on beyond the old 0.35 m needs drawn wall material (mask ink) along this share of the extra run and no door arc over it; else the end stops at the old reach
+
+# Structure round R26-D, review pass 2 (15 Dec 2026): the outline closure's judge (wenart/ingest/generic/core.py CLOSURE_BUILTIN, read
+# through closure_params(); tests/test_structure_r26d_20261215.py pins the copy). A new threshold, a proposal, not approved.
+closure_judge:
+  free_support_min: 0.02               # a bridge from a free end needs the building's drawn lines (any kind) along at least this share of it; with none the wall would stand on a blank
 
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).

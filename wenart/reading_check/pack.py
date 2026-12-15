@@ -19,7 +19,10 @@ def _renders(results: Path, project: str) -> tuple[list[Path], list[Path]]:
     tops = sorted((results / "renders" / project).glob("top_*_plan.jpg"))
     ext = sorted((results / "final" / project).glob("ext_*_final_preview.jpg"))
     if not ext:
-        ext = sorted((results / "renders" / project).glob("ext_*_preview.jpg"))
+        from wenart import stale_renders as SR
+
+        # looks round L8: the views of the render manifest's ``renders`` only, never a dropped camera's file by name
+        ext = [p for cam, p in SR.live_previews(results / "renders" / project) if cam.startswith("ext_")]
     return tops, ext
 
 

@@ -523,11 +523,84 @@ def copy_project(ref: ProjectRef, since: Optional[float] = None) -> int:
         return 0
     run_id = this_run_id(out_dir)            # fix round part 3: the base project's run decides for its alternatives
     window = run_window(out_dir)             # 27 Nov 2026: the run-product folders carry only this run's files
+    sweep_stale_renders(out_dir)             # looks round L8: a dropped camera's files never reach the results
     count = _copy_tree(ref, out_dir, "", since, run_id, window)
     for vid in variant_folders(out_dir):
         count += _copy_tree(ref, out_dir / VARIANTS_DIR / vid, f"{VARIANTS_DIR}/{vid}", since, run_id, window)
+    count += sweep_results_renders(ref, out_dir)   # looks round L8 review: the results hold none of a dropped camera's files
     count += write_attributions(ref)
     return count
+
+
+def sweep_results_renders(ref: ProjectRef, out_dir: Path) -> int:
+    """Looks round L8 (review pass 1, F1): the copy at the start of a job takes the previous run's previews while the
+    previous manifest still lists them as live; the run then moves them to ``stale/`` on the volume and its manifest lists
+    them under ``dropped_stale``, but the results kept the copies under live names. After the copy, every results file of a
+    camera the source manifest lists under ``dropped_stale`` (and not under ``renders``) moves to
+    ``renders/<p>/earlier_run/<camera>/`` of the results with an ``earlier_run.json`` (the camera, the reason, the scene
+    hash, the run that found them stale; the files' own run is ``from_run`` when the manifest names it); never deleted.
+    Then ``check_render_stale`` (results mode) holds the folder and its problems print. Returns the files moved."""
+    from wenart import stale_renders as SR
+    from wenart.schema import contracts
+
+    moved = 0
+    for prefix, base in [("", Path(out_dir))] + [(f"{VARIANTS_DIR}/{v}", Path(out_dir) / VARIANTS_DIR / v)
+                                                  for v in variant_folders(out_dir)]:
+        manifest = SR.read_manifest(base / "renders")
+        if manifest is None:
+            continue
+        folder = ref.results_area("renders") / prefix if prefix else ref.results_area("renders")
+        if not folder.is_dir():
+            continue
+        live = set(SR.live_cameras(manifest, include_stale_build=True))
+        for item in manifest.get("dropped_stale") or []:
+            cam = item.get("camera") if isinstance(item, dict) else None
+            files = SR.camera_files(folder, cam) if cam and cam not in live else []
+            if not files:
+                continue
+            dest = folder / STALE_COPY_DIR / cam
+            dest.mkdir(parents=True, exist_ok=True)
+            names = []
+            for f in files:
+                target = dest / f.name
+                n = 1
+                while target.exists():
+                    target = dest / f"{f.stem}.{n}{f.suffix}"
+                    n += 1
+                f.replace(target)
+                names.append(target.name)
+            (dest / "earlier_run.json").write_text(json.dumps({
+                "camera": cam, "reason": item.get("reason"), "scene_sha256": item.get("scene_sha256"),
+                "render_key": item.get("render_key"), "from_run": item.get("from_run"), "found_stale_by_run": this_run_id(Path(out_dir)),
+                "files": names, "note": "files of a camera that is no longer a view of the scene (dropped_stale of the render "
+                                        "manifest); the copy at the start of the job took them while the previous manifest "
+                                        "listed them as live; moved, never deleted"}, indent=1, ensure_ascii=False) + "\n",
+                encoding="utf-8")
+            moved += len(names)
+            print(f"copy: {prefix + '/' if prefix else ''}{cam}: {len(names)} file(s) of a dropped camera moved to "
+                  f"renders/{STALE_COPY_DIR}/{cam}/ of the results", file=sys.stderr)
+        mine = SR.read_manifest(folder) or manifest
+        for problem in contracts.check_render_stale(mine, folder, "results_render_manifest", results=True):
+            print(f"copy: {problem}", file=sys.stderr)
+    return moved
+
+
+def sweep_stale_renders(out_dir: Path) -> list:
+    """Looks round L8 (15 Dec 2026, module ``wenart.stale_renders``): in ``renders/`` of the project and of each of its
+    alternatives, the files of the cameras the render manifest lists under ``dropped_stale`` (older volumes: they lay
+    beside the run's renders and the copy took their previews for views) move to ``renders/stale/<camera>/`` first;
+    the copy takes only files directly in a folder, so ``stale/`` is never copied. Moved, never deleted."""
+    from wenart import stale_renders as SR
+
+    moved = []
+    for base in [Path(out_dir)] + [Path(out_dir) / VARIANTS_DIR / v for v in variant_folders(out_dir)]:
+        folder = base / "renders"
+        if (folder / SR.MANIFEST).is_file() and not folder.is_symlink():
+            for item in SR.sweep(folder):
+                print(f"copy: {item['camera']}: {len(item['files'])} file(s) of a dropped camera moved to "
+                      f"renders/{item['stale_dir']}/", file=sys.stderr)
+                moved.append(item)
+    return moved
 
 
 def variant_folders(out_dir: Path) -> list[str]:

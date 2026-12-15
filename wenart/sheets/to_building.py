@@ -79,10 +79,14 @@ def level_fields(level: dict, record, sheets: dict, warn) -> None:
         # 27 Nov 2026 (audit H1/H2): which drawing gave the elevation (a section's slab bands, the storey marks a section
         # names, a plan's title mark): a printed storey mark is already the plans' height frame (``levels.model``)
         level["elevation_rule"] = rules[0]
-    if any(isinstance(e, dict) and e.get("rule") == "dwg_block_marks" for e in floor.get("evidence") or []):
+    inferred_rule = next((e.get("rule") for e in floor.get("evidence") or []
+                          if isinstance(e, dict) and e.get("rule") in ("dwg_block_marks", "pitch_between_marks")), None)
+    if inferred_rule:
         # 20 Nov 2026 (R03-01): the storey pitch of the drawing's unused section blocks (``storeys.dwg_rung``): the
-        # schema's source stays 'section', the inference is stated beside it
-        level["elevation_inference"] = {"inferred": True, "rule": "dwg_block_marks", "note": floor.get("note")}
+        # schema's source stays 'section', the inference is stated beside it. 15 Dec 2026 (round S11): the same for a
+        # storey with no mark of its own, placed by the storey height the marks of the others measure (it stays an
+        # assumed floor, so the levels model's own floor marks may still move it)
+        level["elevation_inference"] = {"inferred": True, "rule": inferred_rule, "note": floor.get("note")}
     ceiling = h.get("ceiling_height") or {}
     if ceiling.get("value") is not None:
         level["ceiling_height"] = round(float(ceiling["value"]), 3)

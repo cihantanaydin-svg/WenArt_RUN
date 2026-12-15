@@ -2984,6 +2984,11 @@ def main(argv: list[str]) -> int:
                                     "reason": sunny_rec["turn"]["reason"]})
                 if not sunny_rec["ok_views"]:
                     warnings.append(f"exterior light: {sunny_rec['turn']['reason']}")
+                # looks round L7: the hour of day per view (the sun path of the drawn north), checked on the model
+                sunny_log["daylight"] = apply_daylight(model, ext_plans, style, building, sun_applied, sunny_rec)
+                for line in daylight_lines(sunny_log["daylight"]):
+                    print(line, flush=True)
+                warnings.extend(daylight_warnings(sunny_log["daylight"]))
                 print(f"EXTERIOR_SUN_MODELLING {len(sunny_rec['ok_views'])} of {len(sunny_rec['views'])} view(s) show a "
                       f"facade the sun models; turn: {sunny_rec['turn']['reason']}", flush=True)
             created = E.create_cameras(ext_plans, ext_col, manifest_objects)
@@ -3003,6 +3008,34 @@ def main(argv: list[str]) -> int:
         whole_info["exterior_cameras"] = {"planned": [p["name"] for p in camera_plans if p.get("kind") == E.KIND],
                                           "dropped": [d["name"] for d in dropped], "reason": views["exterior_reason"],
                                           "from": views["exterior_from"]}
+        # looks round L8 (15 Dec 2026): a view that only an inferred neighbouring house refused changed that house
+        # (exterior.relax_neighbours, in the site plan's records): the object built before the planning is built again
+        relaxed_nb = ((prep["site"] or {}).get("neighbour_houses") or {}).get("relaxed")
+        if relaxed_nb and whole_info.get("site"):
+            S.rebuild_neighbour_object(prep["site"], site_col, lambda look: shell.look_material(library, look),
+                                       manifest_objects, assumed, whole_info["site"], glass=library.thin_glass())
+            for rec in relaxed_nb:
+                warnings.append(f"neighbouring house changed for an exterior view: {rec['reason']}")
+            # review pass 1 (F7): the relaxed street goes into the built building, so the CPU models made after the build
+            # (exterior checks, agent tools, critic) read it (``site.apply_neighbour_relax`` in ``site_plan``)
+            stored = S.neighbour_relax_record(prep["site"]["neighbour_houses"])
+            if stored is not None and isinstance(prep.get("building"), dict):
+                if not isinstance(prep["building"].get("site"), dict):
+                    prep["building"]["site"] = {}
+                prep["building"]["site"]["neighbour_houses_relaxed"] = stored
+        # review pass 1 (F4): every step tried for a neighbouring house, kept or undone, with the measure after it
+        tries = list(getattr(model, "relax_tries", [])) if views["exterior"] else []
+        if tries:
+            whole_info["exterior_neighbour_tries"] = tries
+            for view in sorted({str(t["view"]) for t in tries}):
+                mine = [t for t in tries if str(t["view"]) == view]
+                warnings.append(f"{view}: {len(mine)} neighbouring-house step(s) tried: " + "; ".join(
+                    f"{t['house']} {t['step']} {t['status']}" for t in mine))
+        # and the set of exterior views is never cut below ``exterior_views_min`` without a finding that names why
+        finding = E.exterior_views_finding(ext_plans, dropped) if views["exterior"] else None
+        if finding is not None:
+            whole_info["exterior_views"] = finding
+            warnings.append(f"exterior_views_short: {finding['reason']}")
 
     # pre-flight of pod P3: a camera record the build did not replay (its room is not a rendered room of this
     # building or level, or the build has no exterior views) is listed with the reason, never lost silently
@@ -3038,6 +3071,11 @@ def main(argv: list[str]) -> int:
         clouds = light_info["world_exterior"]["clouds"]
         if sky_choice.get("hdri") and not clouds["used"] and not args.no_textures:
             warnings.append(f"exterior sky: {clouds['reason']}")
+        if whole and sunny_log.get("daylight"):
+            # looks round L7: per view the pure skies near its sun, each turned to show its blue part (the HDRI is measured on itself)
+            apply_daylight_skies(sunny_log["daylight"], light_info["world_exterior"], sky_choice, hdris, args.assets)
+            for line in daylight_lines(sunny_log["daylight"], skies=True):
+                print(line, flush=True)
     if whole and light_info.get("world_exterior"):
         # looks round L5: the exterior look's decisions, read back by render.py into each exterior view's manifest entry
         from wenart.schema import contracts as K
@@ -4068,6 +4106,225 @@ def update_exterior_sun_log(log: dict, sunny_rec: dict, plans: list[dict]) -> di
     return log
 
 
+def daylight_unapplied_reason(style: dict, sun_applied: Optional[dict]) -> Optional[str]:
+    """Why round L7 leaves the sun of a build as it is (pure), else None: the switch is off, the agent set the sun, the brief
+    named a mood that is not a daylight mood of ``materials.EXTERIOR_SKY_CLASSES_BY_MOOD`` with its sun inside the hours' elevation
+    range (a bright noon at 65 degrees keeps its sun; the real projects' "warm daylight" at 35 is a sunny day and is re-timed), the
+    mood has a sky of its own (a golden evening) or the style has no sun."""
+    from wenart.blender import daylight as DL
+    from wenart.blender import materials as M
+
+    light = (style or {}).get("lighting") or {}
+    if not DL.ENABLED:
+        return "daylight.enabled is false: the sun and the sky of round L5 for every view"
+    if "azimuth_deg" in (sun_applied or {}) or "elevation_deg" in (sun_applied or {}):
+        return "the agent's sun keeps its weight: no hour is chosen (logged only)"
+    el = light.get("sun_elevation_deg")
+    if el is None or float(el) <= 0.0 or float(light.get("sun_strength", 1.0) or 0.0) <= 0.0:
+        return "the style has no sun: nothing to time"
+    mood = str(light.get("mood") or "").strip().lower()
+    if mood in M.EXTERIOR_CLOUD_SKIES:
+        return f"the {light.get('mood')} mood has a sky of its own, chosen for its sun: no hour is chosen"
+    if not mood_is_default(style):
+        # a named DAYLIGHT mood (warm daylight, cool daylight: the mood of the real projects' styles, ``mood_source`` brief) is a
+        # sunny day: re-timing it keeps its meaning while its sun stays in the hours' elevation range; any other named mood
+        # (a bright noon at 65 degrees) keeps its own sun
+        el = float(light.get("sun_elevation_deg"))
+        if mood not in M.EXTERIOR_SKY_CLASSES_BY_MOOD or not DL.SUN_ELEVATION_MIN_DEG <= el <= DL.SUN_ELEVATION_MAX_DEG:
+            return (f"the brief names the mood {light.get('mood')!r} at {el:g} degrees: it keeps its own sun (only a daylight mood "
+                    f"with its sun inside {DL.SUN_ELEVATION_MIN_DEG:g}-{DL.SUN_ELEVATION_MAX_DEG:g} degrees is re-timed)")
+    return None
+
+
+def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_applied: Optional[dict],
+                   sunny_rec: dict, cfg: Optional[dict] = None) -> dict:
+    """Looks round L7 (``daylight.py``): the hour of day of every exterior view (needs the exterior model for the sunlit check).
+    Returns ``{"enabled", "applied", "reason", "latitude_deg", "latitude_source", "declination_deg", "north_*", "views": {name:
+    {"sun": {azimuth_deg, elevation_deg (building frame), hour, clock, compass_azimuth_deg}, "hour": the ``choose_hour`` record,
+    "window": ``daylight.view_sky_window``, "sunlit": ``exterior.sun_view_record``, "decided_by": "code", "inferred": True}}}``.
+    A build it does not apply to (``daylight_unapplied_reason``) gets ``applied`` False, the reason and no views. The facades a
+    view shows are those of ``apply_sun_modelling`` (``sunny_rec["views"]``: the sun does not enter them)."""
+    from wenart.blender import daylight as DL
+    from wenart.blender import exterior as E
+    from wenart.blender import site as S
+    from wenart.blender import sunny as SU
+
+    c = DL.cfg_of(cfg)
+    base = {"enabled": bool(c["enabled"]), "applied": False, "inferred": True, "decided_by": "code", "views": {},
+            "config": {k: c[k] for k in ("hour_range", "hour_step", "declination_deg", "sun_behind_camera_max_deg",
+                                         "sun_elevation_min_deg", "sun_elevation_max_deg", "retime_north_drawn")}}
+    why = daylight_unapplied_reason(style, sun_applied)
+    if why:
+        return dict(base, reason=why)
+    north, source = S.north_deg(building)
+    drawn = not source.startswith("assumed")
+    climate = (S.climate_of(building) or {}).get("climate")
+    lat, lat_src = DL.latitude_of(climate, c)
+    by_name = {p["name"]: p for p in plans if p.get("position") is not None and p.get("target") is not None}
+    views = {n: {"facades": [{"normal_az": f["normal_az"], "share": f["share"]} for f in r.get("facades") or []],
+                 "view_az": float(r["view_azimuth_deg"])}
+             for n, r in (sunny_rec.get("views") or {}).items() if n in by_name}
+
+    def accept(name: str, cand: dict) -> Optional[str]:
+        rec = E.sun_view_record(model, by_name[name], {"azimuth_deg": cand["azimuth_deg"], "elevation_deg": cand["elevation_deg"]})
+        return None if rec["status"] == "sunlit" else f"{rec['status']} (sunlit share {rec['sunlit_share']})"
+
+    l5_sun = {"azimuth_deg": float(sunny_rec["sun"]["azimuth_deg"]), "elevation_deg": float(sunny_rec["sun"]["elevation_deg"])}
+    if drawn and not c["retime_north_drawn"]:
+        # review L7 R1: round L5 keeps a drawn north's sun (``sunny.TURN_MAX_DEG_NORTH_DRAWN`` 0, raising it is the user's decision);
+        # no hour is chosen (``daylight.retime_north_drawn`` off), the views keep that sun, the sky candidates and the meter still act
+        why = (f"the north is drawn: round L5 keeps its sun (sunny.turn_max_deg_north_drawn {SU.TURN_MAX_DEG_NORTH_DRAWN:g}); "
+               f"daylight.retime_north_drawn is off, no hour is chosen")
+        held_views = {n: DL.held_hour(v["view_az"], v["facades"], l5_sun["azimuth_deg"], l5_sun["elevation_deg"], why, "north_drawn", c)
+                      for n, v in views.items()}
+        res = {"north_turn_deg": 0.0, "frame_offset_deg": round((-float(north)) % 360.0, 3), "declination_deg": float(c["declination_deg"]),
+               "views": held_views, "feasible_views": [], "held_views": list(held_views)}
+        summary = (f"a drawn north keeps round L5's sun for {len(held_views)} view(s) (no hour chosen: daylight.retime_north_drawn "
+                   f"is off); sun path of latitude {lat:g} ({lat_src}) not used")
+    else:
+        res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun)
+        held = res.get("held_views") or []
+        summary = (f"{len(res['feasible_views'])} of {len(views)} view(s) have an hour with the sun behind the "
+                   f"camera" + (f"; {len(held)} kept round L5's sun (every hour tried was refused by the sunlit check)" if held else "")
+                   + f"; sun path of latitude {lat:g} ({lat_src}), design day declination {res['declination_deg']:g}")
+    out_views = {}
+    for n, h in res["views"].items():
+        sun = {"azimuth_deg": h["azimuth_deg"], "elevation_deg": h["elevation_deg"], "hour": h["hour"], "clock": h["clock"],
+               "compass_azimuth_deg": h["compass_azimuth_deg"], "behind_deg": h["behind_deg"]}
+        out_views[n] = {"sun": sun, "hour": h, "window": DL.view_sky_window(by_name[n], E.SENSOR_MM,
+                                                                           E.RESOLUTION[1] / E.RESOLUTION[0], c),
+                        "sunlit": E.sun_view_record(model, by_name[n], sun), "feasible": h["feasible"],
+                        "decided_by": "code", "inferred": True}
+    return dict(base, applied=True, reason=summary, retimed=not (drawn and not c["retime_north_drawn"]),
+                latitude_deg=lat, latitude_source=lat_src, climate=climate, declination_deg=res["declination_deg"],
+                north_deg=float(north), north_drawn=drawn, north_turn_deg=res["north_turn_deg"],
+                frame_offset_deg=res["frame_offset_deg"], views=out_views, feasible_views=res["feasible_views"],
+                held_views=res.get("held_views") or [])
+
+
+def daylight_warnings(rec: Optional[dict]) -> list[str]:
+    """The build warnings of a daylight record (pure): a view with no hour that puts the sun behind the camera (the nearest hour
+    was taken) and a view whose every hour the sunlit check refused (review L7 R2: the next hour or round L5's sun was taken). A drawn
+    north's kept sun is a decision, not a warning."""
+    out = []
+    for n, v in ((rec or {}).get("views") or {}).items():
+        h = v.get("hour") or {}
+        if h.get("note") and (h.get("fallback") in ("refused", "next_hour") or (not h.get("fallback") and not v.get("feasible"))):
+            out.append(f"exterior daylight {n}: {h['note']}")
+    return out
+
+
+def daylight_lines(rec: Optional[dict], skies: bool = False) -> list[str]:
+    """The build log lines of a daylight record (pure): one summary and one per view (the hour, or the nearest hour and its
+    note; with ``skies`` the first sky candidate's turn)."""
+    if not rec:
+        return []
+    if not rec.get("applied"):
+        return [f"EXTERIOR_DAYLIGHT not applied: {rec.get('reason')}"] if not skies else []
+    out = []
+    if not skies:
+        out.append(f"EXTERIOR_DAYLIGHT latitude {rec['latitude_deg']:g} ({rec['latitude_source']}), north "
+                   f"{'drawn' if rec['north_drawn'] else 'assumed, path turned ' + format(rec['north_turn_deg'], 'g') + ' degrees'}: "
+                   f"{rec['reason']}")
+    for n, v in rec["views"].items():
+        if not skies:
+            h = v["hour"]
+            out.append(f"EXTERIOR_DAYLIGHT {n}: {h['rule']}" + (f"; note: {h['note']}" if h.get("note") else ""))
+        else:
+            cands = (v.get("sky") or {}).get("candidates") or []
+            if cands:
+                out.append(f"EXTERIOR_DAYLIGHT {n}: sky {cands[0]['hdri']} turned {cands[0]['rotation_deg']:+g} degrees "
+                           f"(blue score {cands[0]['score']:.2f}; {len(cands)} candidate(s))")
+            else:
+                out.append(f"EXTERIOR_DAYLIGHT {n}: no pure sky candidate ({(v.get('sky') or {}).get('reason')})")
+    return out
+
+
+def load_pure_sky(path: str) -> dict:
+    """The measures of one pure-sky HDRI file (bpy): ``{"stats": materials.puresky_stats, "sample": the low-resolution copy
+    (``daylight.downsample``), "file"}``; raises on an unreadable image."""
+    import bpy
+    import numpy as np
+
+    from wenart.blender import daylight as DL
+    from wenart.blender import materials as M
+
+    image = bpy.data.images.load(os.path.abspath(path), check_existing=True)
+    w, h = (int(v) for v in image.size)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"{path}: empty image")
+    px = np.empty(w * h * int(image.channels), dtype=np.float32)
+    image.pixels.foreach_get(px)
+    pix = px.reshape(h, w, int(image.channels))
+    return {"stats": M.puresky_stats(pix), "sample": DL.downsample(pix), "file": os.path.abspath(path)}
+
+
+def apply_daylight_skies(rec: dict, world: dict, sky_choice: dict, hdris: dict, assets_dir: Optional[str],
+                         loader=None) -> dict:
+    """Looks round L7: per view the pure skies it may be given and the world numbers of its sun (changes ``rec`` in place and
+    returns it). The skies are those of the mood's classes whose sun stands within ``sun_elevation_tol_deg`` of the view's sun
+    elevation that are on the volume (``hdri_file``); each is measured on itself (``daylight.sky_profile``) and turned
+    (``daylight.choose_rotation``); the list is ranked (``daylight.rank_candidates``) and every view keeps it as
+    ``sky.candidates`` (best first) with ``sky.reason``. ``world``: the exterior world record (the sun lamp's strength and the
+    sky calibration give the per-elevation Background strength and disc intensity). A world whose cloud layer is not built has no
+    candidates (the physical sky stays) but its views still get the sun's numbers. ``loader(path)`` replaces ``load_pure_sky``."""
+    from wenart.blender import daylight as DL
+    from wenart.blender import materials as M
+
+    if not rec.get("applied"):
+        return rec
+    clouds = (world or {}).get("clouds") or {}
+    classes = tuple(sky_choice.get("classes") or M.EXTERIOR_SKY_LOOK["default_classes"])
+    tol = float(M.EXTERIOR_SKY_LOOK["sun_elevation_tol_deg"])
+    load = loader or load_pure_sky
+    cal = (world or {}).get("sky_calibration") or {}
+    lamp = (world or {}).get("sun_lamp_wm2")
+    cache: dict = {}
+
+    def loaded(hid: str) -> Optional[dict]:
+        if hid not in cache:
+            path = hdri_file(hdris, assets_dir, {"lighting": {"hdri": hid}})
+            try:
+                cache[hid] = load(path) if path else None
+            except Exception as exc:  # noqa: BLE001 - one unreadable sky leaves the others
+                cache[hid] = None
+                rec.setdefault("skipped_skies", {})[hid] = f"{type(exc).__name__}: {exc}"
+        return cache[hid]
+
+    for name, v in rec["views"].items():
+        el, az = float(v["sun"]["elevation_deg"]), float(v["sun"]["azimuth_deg"])
+        strength = M.exterior_sky_strength(lamp, el, cal.get("mood_strength", 1.0), cal.get("mood_factor", 1.0))["strength"]
+        v["world"] = {"strength": strength, "elevation_deg": el,
+                      "sun_intensity": M.sky_sun_intensity(lamp, world_strength=strength) if world.get("sun_disc") else None}
+        v["sky"] = {"candidates": [], "reason": None}
+        if not clouds.get("used"):
+            v["sky"]["reason"] = f"no cloud layer in the world ({clouds.get('reason') or 'none chosen'}): the physical sky"
+            continue
+        cands = []
+        for choice in DL.sky_choices(classes, el, tol):
+            ld = loaded(choice["hdri"])
+            if ld is None:
+                continue
+            profile = DL.sky_profile(ld["sample"], v["window"]["band_deg"])
+            turn = DL.choose_rotation(profile, ld["stats"]["sun_u"], az, v["window"])
+            plan = M.exterior_cloud_plan(dict(world, sun_elevation_deg=el, sun_azimuth_deg=az), ld["stats"])
+            base = dict(choice, rotation_deg=turn["rotation_deg"], score=turn["score"], consistent=turn["consistent"],
+                        consistent_score=turn["consistent_score"], consistent_rotation_deg=turn["consistent_rotation_deg"],
+                        hdri_sun_azimuth_deg=turn["hdri_sun_azimuth_deg"], rule=turn["rule"], sun_u=ld["stats"]["sun_u"],
+                        gain=plan["gain"], clip=plan["clip"], file=ld["file"])
+            cands.append(base)
+            if not turn["consistent"]:      # the sun-consistent turn of the same sky stays as a later try
+                cands.append(dict(base, rotation_deg=turn["consistent_rotation_deg"], score=turn["consistent_score"], consistent=True,
+                                  rule="the sun-consistent turn (the HDRI's sun at the lamp's azimuth)",
+                                  hdri_sun_azimuth_deg=round(az, 3)))
+        v["sky"]["candidates"] = DL.rank_candidates(cands)
+        v["sky"]["reason"] = (f"{len(v['sky']['candidates'])} candidate(s) of classes {'/'.join(classes)} within {tol:g} degrees of the "
+                              f"sun's {el:.1f} degrees elevation" if cands else
+                              f"no pure sky of class {'/'.join(classes)} within {tol:g} degrees of the sun's {el:.1f} degrees "
+                              f"elevation is on the volume: the physical sky")
+    return rec
+
+
 def exterior_light_record(sunny_log: dict, world: Optional[dict]) -> dict:
     """What the exterior look of a build decided (pure; looks round L5), for the render manifest's per-view
     ``exterior_light`` (``render.exterior_light_for``): ``{"sky": {hdri, shown, class, classes, sun_deg, sun_offset_deg, used, reason,
@@ -4089,7 +4346,12 @@ def exterior_light_record(sunny_log: dict, world: Optional[dict]) -> dict:
         sun.setdefault("elevation_deg", sunny_log["elevation"].get("elevation_deg"))
         sun["elevation_step"] = sunny_log["elevation"].get("reason")
     sun.update(turn=sunny_log.get("turn"), north_drawn=sunny_log.get("north_drawn"), inferred=True)
-    return {"sky": sky, "sun": sun, "views": dict(sunny_log.get("views") or {}),
+    views = dict(sunny_log.get("views") or {})
+    daylight = dict(sunny_log.get("daylight") or {})
+    day_views = daylight.pop("views", None) or {}
+    for name, d in day_views.items():            # looks round L7: each view's hour and its sky candidates
+        views[name] = dict(views.get(name) or {}, daylight=d)
+    return {"sky": sky, "sun": sun, "views": views, "daylight": daylight or None,
             "haze": {"density_per_m": S.HAZE["density"], "reach_m": S.HAZE["reach_m"],
                      "transmittance_over_reach": S.AERIAL["reach_transmittance"]},
             "inferred": True}
