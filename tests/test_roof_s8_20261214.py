@@ -1535,6 +1535,20 @@ def test_an_end_piece_is_dropped_only_when_a_drawn_wall_covers_it_along_its_whol
 
 
 
+def test_a_perpendicular_wall_is_no_cover_for_an_end_piece_beside_it():
+    """Pass 5, m1 (mutant 33): a drawn wall at right angles to the end stands beside a short piece and closes nothing of it."""
+    from wenart.blender import roof as R
+
+    prm = R.vault_params()
+    piece = {"id": "v1", "kind": "end", "path": [(1.0, -0.3, 12.0), (1.5, -0.3, 12.0)], "t": 0.2, "length": 0.5}
+    across = {"id": "x", "start": [1.2, -2.0], "end": [1.2, 2.0], "thickness": 0.25, "height": 2.7}       # at right angles, through the piece
+    along = {"id": "a", "start": [0.0, 0.1], "end": [4.0, 0.1], "thickness": 0.25, "height": 2.7}
+    assert R._drop_covered_pieces([dict(piece)], [across], 10.8, 0.32, prm, []) == [piece]
+    skipped: list = []
+    assert R._drop_covered_pieces([dict(piece)], [across, along], 10.8, 0.32, prm, skipped) == [] and [x["id"] for x in skipped] == ["v1"]
+    assert prm["vault_end_parallel_deg"] == 20.0
+
+
 def test_the_end_face_is_closed_down_to_the_springing_no_minimum_height_and_the_keys_are_pinned():
     """Pass 5, B1: the vault's springing corners stood open (a wedge 0.9 m wide and 0.5 m high where ``vault_end_wall_min_h_m`` left the
     end wall out and the runs started one sample past it). Now a piece follows the underside down to ``vault_end_wall_toe_m`` over the
