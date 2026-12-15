@@ -73,7 +73,7 @@ GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
 MODEL_KEYS = ("version", "ground_floor", "ground_source", "inferred", "conflicts", "warnings", "inner_steps", "basements",
               "params", "params_from_brief", "flagged", "single_level_whole", "edits", "conflicts_copied", "frame",
-              "level_frames", "ground_gate", "stage_failed", "street_storey", "kind_adjusted")
+              "level_frames", "ground_gate", "stage_failed", "street_storey", "kind_adjusted", "level_marks_refused")
 FLOOR_KINDS = ("floor", "entrance")
 NO_FLOOR_ROOMS = ("stair", "shaft")
 FLAT_THICKNESS = 0.30                       # the flat_cut roof slab (roof.DEFAULTS["flat_thickness"])
@@ -949,6 +949,20 @@ def _level_elevations(b: dict, marks: list, params: dict, inferred: list, warnin
                             f"{STOREY_MIN_M:.1f}-{STOREY_MAX_M:.1f} m above the one below; {pairs}): the elevation "
                             f"{old:+.2f} m is kept" + ("" if abs(z[lid] - old) <= tol else
                                                        f" (it follows the level below to {z[lid]:+.2f} m)"))
+            # 15 Dec 2026 (round S11): a floor mark that contradicts the stacking is a conflict, with the mark that lost and why
+            # (it was a warning only); ``level_inference.level_marks_refused`` (contract ``check_level_marks_refused``)
+            lost = [m["id"] for m in marks if m.get("kind") in FLOOR_KINDS and m.get("room_id") in proposed[lid][4]
+                    and m.get("z") is not None and abs(m["z"] - best) <= tol]
+            why_lost = (f"the storeys must stand {STOREY_MIN_M:.1f}-{STOREY_MAX_M:.1f} m apart: {pairs}")
+            b.setdefault("level_inference", {}).setdefault("level_marks_refused", []).append(
+                {"level_id": lid, "mark_ids": lost, "value": _r(best), "elevation": _r(old), "rule": "storey_order",
+                 "reason": why_lost, "kept": "elevation"})
+            if conflicts is not None:
+                conflicts.append({"kind": "level_mark_mismatch", "element_ids": [lid] + lost[:12],
+                                  "description": f"level {lid}: its floor marks read {best:+.2f} m, out of the storeys' order "
+                                                 f"({pairs})",
+                                  "resolution": f"the elevation {old:+.2f} m ({lv.get('elevation_source') or 'assumed'}) is kept, "
+                                                f"the mark{'s' if len(lost) > 1 else ''} {', '.join(lost[:4])} lost: {why_lost}"})
         new = z[lid]
         if lid in proposed and lid not in refused:
             _lv, best, counts, zs, rooms = proposed[lid]

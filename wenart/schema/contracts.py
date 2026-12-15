@@ -1642,6 +1642,40 @@ def check_street_storey(building) -> list:
     return out
 
 
+def check_level_marks_refused(building) -> list:
+    """``building["level_inference"]["level_marks_refused"]`` (round S11, 15 Dec 2026; written by ``levels.model._level_elevations``,
+    read by ``reading_check.level_elevation_findings`` and the report): the floor marks of a level the storeys' order refused, as rows
+    with ``level_id`` (a base level of the building), ``mark_ids`` (a list of texts, the marks that lost), numeric ``value`` (what the
+    marks read) and ``elevation`` (what the level keeps), ``rule`` ``storey_order``, a ``reason`` and ``kept`` ``elevation``. A refused
+    mark is never silent: it is also a ``level_mark_mismatch`` conflict naming the mark and why."""
+    li = building.get("level_inference") if isinstance(building, dict) else None
+    rows = (li or {}).get("level_marks_refused") if isinstance(li, dict) else None
+    if rows is None:
+        return []
+    where = "level_inference/level_marks_refused"
+    if not isinstance(rows, list):
+        return [f"{where}: is {type(rows).__name__}, not a list"]
+    ids = {lv.get("id") for lv in building.get("levels") or [] if isinstance(lv, dict)}
+    out = []
+    for i, r in enumerate(rows):
+        name = f"{where}/{i}"
+        if not isinstance(r, dict):
+            out.append(f"{name}: a row is {type(r).__name__}")
+            continue
+        if r.get("level_id") not in ids:
+            out.append(f"{name}: level_id {r.get('level_id')!r} is not a level of the building")
+        if not isinstance(r.get("mark_ids"), list) or not all(_text(m) for m in r["mark_ids"]):
+            out.append(f"{name}: mark_ids is not a list of mark ids")
+        for key in ("value", "elevation"):
+            if not _num(r.get(key)):
+                out.append(f"{name}: {key} {r.get(key)!r} is not a number")
+        if r.get("rule") != "storey_order" or r.get("kept") != "elevation":
+            out.append(f"{name}: rule must be storey_order and kept elevation")
+        if not _text(r.get("reason")):
+            out.append(f"{name}: reason is missing")
+    return out
+
+
 def check_storey_cover(building) -> list:
     """``building["level_inference"]["storey_cover"]`` (merge round M3, 13 Dec 2026; written by ``blender.complete.slabs.storey_cover``,
     rule ``m3_storey_cover``; read by the report and the audit): ``built`` rows (``id``, ``level_id`` and ``above_level_id`` that name
@@ -1718,6 +1752,7 @@ def check_building(building, live: bool = False) -> list:
             if key == "furniture":
                 out += check_drawn_piece(rec)
     out += check_street_storey(building)
+    out += check_level_marks_refused(building)
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
