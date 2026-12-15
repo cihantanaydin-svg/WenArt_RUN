@@ -15657,4 +15657,9 @@ rule `pitch_between_marks`, and the finding counts a level as placed only for th
 then the pitch): basements -6.00 / -3.20 stay -6.00 / -3.20 / 0 / 2.80 (they were -5.60 / -2.80), -0.50 / (none) / +5.20 / +7.90 gives -2.85 / 0 / 2.85 / 5.55 (was -2.775 / 0 / 2.925 / 5.625). M3: contract
 `check_elevation_inference` (`elevation_source`, `elevation_rule`, `elevation_inference`), in `check_building`. M4: the conflict text now says the plans' title marks are no one frame, so none is used as a floor (a duplicated or
 centimetre mark drops every title mark, not "the two"), and "the floors keep the assumed heights" only where the floors are assumed. A1: named thresholds. A2: the range is 2 to 6 m
-(`TITLE_STOREY_M`). A3: the RC6 list in the module docstring. A4: heading wording. The rerun numbers are in the measured paragraph below.
+(`TITLE_STOREY_M`). A3: the RC6 list in the module docstring. A4: heading wording.
+
+**Measured after the review fixes.** The round file 22 tests; levels, S1, S3, S4, S5, street, sheets, contract, reading-check and S7 files plus `test_lessons`: 827 passed, 2 skipped, 4 failed (the base's
+three `test_streets_access ... step_up`, two of `test_sheets_real04`, and UL330 of `test_lessons`; the same on 59608af7). `score --gate`: holds against 381016c0d787 (synthetic gated overall 98.5, overall 98.7). `fuzz --gate --seed 20261207 --count 100`: holds
+against 850329063b84 (mean 93.74, 44 failing as before, no project over 90 s). Replay real13, real18, real03: ok (22 ok, 2 warning each; real03 620 s over the 600 s budget, under load of the shared cores). `regress` real13: levels
+-8.00, -5.50, -3.00, 0.00, 2.70, 5.40, 8.10, 10.80, all `level_mark`, 168 conflicts as before. Not verified: no pod run, no render.
