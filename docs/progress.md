@@ -15145,6 +15145,16 @@ runs (any save in the process may then carry the loader's `legacy` mark); today 
 with slots at the openings' rays, in front of the facade (it closes the vault's gable end); a covered loggia (no end wall over that stretch) may look better.
 The terrace edges stay open under the vault (an open area's edge is closed by its railing, 1.1 m, while the underside is 1.5 to 2.3 m higher): look at it in the first render.
 
+**Gates (review pass 4).**
+| Gate | Result |
+|---|---|
+| S8 tests, roof, sheets, contract, exterior, lessons, structure rules, F1, brief, R1-R5, P2 replay groups | 816 pass, 2 skipped, 3 fail: UL330 in `test_lessons`, `test_example_build_has_the_m11_exterior`, `test_example_build_applies_the_agent_overrides` (all three fail on the base too); S8 file 87 tests |
+| `score --gate` | holds against 381016c0d787 |
+| fuzz `--gate --seed 20261207 --count 100` | holds against 850329063b84 (mean 93.74) |
+| replay real13 real19 real03 real20 real06 | ok; real11 stops at review (the known twins finding) |
+| pre-flight `--projects real13` with Blender | fix before a pod run: 0 critical, 22 major, 2 stairs open (same as pass 3); build ok |
+| ray sweep (review pass 4 scripts) on the built real13 scene | the x 2.5 ray meets an end wall at both ends; no end wall is hit from any L4 opening's ray; open length of the sweep, own end / terrace edge: south 2.5 m / 2.5 m (pass 3 scene: 2.5 / 2.5; reviewer's pass-4 scene 4.0 / 2.5), north 0.5 m / 4.5 m (pass 3 scene: 1.0 / 4.5; reviewer's 5.5 / 4.5). What is left of the own-end figure: the two 0.5 m slivers at the vault's springing corners (z 11.05, the underside under the minimum end wall height), and on the south three stations beside the terrace cut-outs where the L4 facade stands 1.96 to 1.98 m behind the end line (the sweep's own limit is 1.0 m) |
+
 **Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
 that the loader's `legacy` mark broke (fixed in the last pass-2 commit, 22 pass). `score --gate` holds (synthetic 98.5, overall 98.7,
