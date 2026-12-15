@@ -367,6 +367,12 @@ def walk_graph(building: dict, level: dict, voids: Optional[list] = None, items:
             p = _rect_of(f.get("footprint") or {})
             if p is not None:
                 obstacles.append((f.get("id"), p))
+    # 15 Dec 2026 (structure round S12): a drawn column is a solid in the floor: the walk goes round it
+    for c in building.get("columns") or []:
+        if c.get("level_id") == lid:
+            p = _rect_of(c.get("footprint") or {})
+            if p is not None:
+                obstacles.append((c.get("id"), p))
     items = planned(building, level) if items is None else items
     for it in items:
         if it.get("plan"):

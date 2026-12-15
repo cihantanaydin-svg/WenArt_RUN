@@ -2632,6 +2632,9 @@ def main(argv: list[str]) -> int:
             assumed.extend(DS.revise_for_cameras(building, style, plans, level["id"]))
         lap("cameras")
         shell.build_walls(building, level, col, library, style, manifest_objects, assumed, warnings, whole=wall_whole)
+        # 15 Dec 2026 (structure round S12): the drawn columns of the level (a wall piece of the same square is left out)
+        from wenart.blender import columns as COLS
+        COLS.build_columns(building, level, col, library, style, manifest_objects, assumed, warnings, whole=wall_whole)
         lap("walls")
         shell.build_openings(building, level, col, library, style, pass_indices, manifest_objects, assumed, warnings,
                              library_openings=lib_openings, assets_dir=args.assets, geo_cache=geo_cache)

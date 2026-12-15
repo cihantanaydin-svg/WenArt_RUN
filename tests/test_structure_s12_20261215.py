@@ -1,0 +1,179 @@
+"""15 Dec 2026, structure round S12 (the case: real19, upper storeys that overhang a smaller ground storey on four drawn
+corner columns): the three rules, on hand-made storeys (no project data).
+
+1. Drawn columns are built: a closed square within ``column_side_m`` is a ``column`` item of the building (evidence, label,
+   storey height); a structure layer's square is ``from_documents``, one whose layer says nothing is ``inferred`` only where
+   something ties it to a structure (a drawn footprint's corner, a set of equal free squares), and the reader's own stub of the
+   same square is built whole as the column.
+2. A cut facade gets its openings: the windows of the removed band move onto the new facade where a room lies behind them.
+3. The ground storey's own program: nothing of the removed band survives.
+"""
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+
+from shapely.geometry import Polygon
+
+from wenart import building as B
+from wenart.ingest import columns as COL
+from wenart.ingest import ground_floor as GF
+from wenart.schema import contracts as K
+from tests.test_ground_floor_20261113 import building, drawn, wall, FOOT, CANT, STREET, rect
+
+
+def square(cx, cy, side=0.5, layer="kolon", sid="LWPOLYLINE:S0", block=None):
+    h = side / 2.0
+    return SimpleNamespace(id=sid, pts=[(cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h)], closed=True,
+                           layer=layer, linetype="BYLAYER", arc=None, block=block)
+
+
+def with_squares(d, *sq):
+    d.strokes.extend(sq)
+    return d
+
+
+def cut_building(layer="kolon", extra=()):
+    """The 12 x 10 m typical floor read as the ground floor, cut to a footprint 1.5 m short of the north facade (the footprint's
+    corners are (0,0) (12,0) (12,8.5) (0,8.5)) and four 0.5 m squares at its corners."""
+    b = building()
+    d = drawn(*FOOT)
+    d = with_squares(d, square(0.5 + 0.0, 0.25, layer=layer, sid="LWPOLYLINE:C1"),
+                     square(11.75, 0.25, layer=layer, sid="LWPOLYLINE:C2"),
+                     square(11.75, 8.25, layer=layer, sid="LWPOLYLINE:C3"),
+                     square(0.25, 8.25, layer=layer, sid="LWPOLYLINE:C4"), *extra)
+    build = SimpleNamespace(building=b, ids=B.IdCounter(), warn=lambda *_: None)
+    out = GF.apply(build, b["levels"][0], CANT, [], d, STREET)
+    b["level_inference"]["storeys"] = {"ground_floor": out}
+    return b, d, build
+
+
+# ------------------------------------------------------------------------------------------------ 1. columns
+def test_four_corner_squares_of_a_structure_layer_are_four_columns_from_the_documents():
+    b, d, build = cut_building(layer="KOLON")
+    rec = COL.apply(build, {"L0": d})
+    cols = b["columns"]
+    assert len(cols) == 4 and all(c["level_id"] == "L0" and c["label"] == "from_documents" for c in cols)
+    assert not K.check_building({"columns": cols}) and not any(c.get("inferred") for c in cols)
+    c = next(c for c in cols if c["evidence"][0]["entity"] == "LWPOLYLINE:C3")
+    assert c["footprint"]["size"] == [0.5, 0.5] and abs(c["footprint"]["center"][0] - 11.75) < 1e-6
+    assert c["height"] == 2.7 or c["height"] > 2.0                          # the storey's height
+    assert c["evidence"][0]["method"] == "vector" and c["evidence"][0]["layer"] == "KOLON" and c["evidence"][0]["rule"]
+    assert rec["levels"]["L0"]["squares"] == 4 and b["level_inference"]["columns"]["items"] == [x["id"] for x in cols]
+
+
+def test_a_square_whose_layer_says_nothing_is_a_column_only_at_a_footprint_corner_and_is_inferred():
+    b, d, build = cut_building(layer="ZZ9")                           # the layer's name says nothing
+    COL.apply(build, {"L0": d})
+    cols = b["columns"]
+    assert len(cols) == 4 and all(c["label"] == "inferred" and c["inferred"] for c in cols)
+    inf = cols[0]["inference"]
+    assert inf["rule"] == "footprint_corner" and "pier" in inf["alternatives"] and "shaft" in inf["alternatives"]
+    assert cols[0]["evidence"][0]["method"] == "inferred" and "footprint" in cols[0]["evidence"][0]["text"]
+    assert len(b["level_inference"]["columns"]["inferred"]) == 4          # the reading check lists them
+    assert not K.check_building({"columns": cols})
+
+
+def test_a_square_in_the_middle_of_a_room_on_a_silent_layer_is_no_column_but_a_set_of_equal_squares_is_a_grid():
+    b, d, build = cut_building(layer="KOLON")
+    one = square(2.0, 4.0, layer="ZZ9", sid="LWPOLYLINE:X1")
+    got = COL.read(b, "L0", with_squares(d, one))
+    assert "LWPOLYLINE:X1" in [s["entity"] for s in got["skipped"]]
+    assert "LWPOLYLINE:X1" not in [c["square"]["id"] for c in got["columns"]]
+    grid = [square(2.0, y, layer="ZZ9", sid=f"LWPOLYLINE:G{k}") for k, y in enumerate((2.0, 6.0))]
+    got = COL.read(b, "L0", with_squares(d, *grid))                 # X1 + two more: three equal free squares
+    ids = {c["square"]["id"]: c for c in got["columns"]}
+    assert {"LWPOLYLINE:X1", "LWPOLYLINE:G0", "LWPOLYLINE:G1"} <= set(ids)
+    assert ids["LWPOLYLINE:X1"]["rule"] == "column_set" and ids["LWPOLYLINE:X1"]["label"] == "inferred"
+
+
+def test_squares_that_are_not_columns():
+    b, d, build = cut_building(layer="KOLON")
+    wrong = [square(6.0, 3.0, layer="MOBILYA", sid="LWPOLYLINE:F"),             # a furniture layer
+             square(6.0, 5.0, side=1.2, layer="KOLON", sid="LWPOLYLINE:BIG"),    # over the size range
+             square(5.0, 1.0, side=0.1, layer="KOLON", sid="LWPOLYLINE:TINY"),   # under it
+             square(4.6, 1.0, layer="KOLON", sid="LWPOLYLINE:LIFT")]           # inside the lift shaft room
+    got = COL.read(b, "L0", with_squares(d, *wrong))
+    built = {c["square"]["id"] for c in got["columns"]}
+    assert not built & {"LWPOLYLINE:F", "LWPOLYLINE:BIG", "LWPOLYLINE:TINY"}
+    why = {s["entity"]: s["reason"] for s in got["skipped"]}
+    assert "furniture" in why["LWPOLYLINE:F"] and "lift" in why["LWPOLYLINE:LIFT"] or "shaft" in why["LWPOLYLINE:LIFT"]
+
+
+def test_the_square_of_the_band_cut_away_is_no_column_of_the_ground_storey():
+    b, d, build = cut_building(layer="KOLON")
+    out = with_squares(d, square(6.0, 9.5, layer="KOLON", sid="LWPOLYLINE:BAND"))    # in the band the cut removed
+    COL.apply(build, {"L0": out})
+    assert len(b["columns"]) == 4
+    assert any(s["entity"] == "LWPOLYLINE:BAND" and "cut away" in s["reason"] for s in b["level_inference"]["columns"]["skipped"])
+
+
+def test_the_readers_stub_of_the_same_square_is_replaced_by_the_whole_column():
+    b, d, build = cut_building(layer="KOLON")
+    stub = wall("w_L0_stub", (11.9, 0.25), (12.0, 0.25), t=0.5, exterior=True)
+    stub["evidence"] = [{"file": "x.dxf", "method": "vector", "confidence": 0.8, "entity": "LWPOLYLINE:C2"}]
+    b["walls"].append(stub)
+    COL.apply(build, {"L0": d})
+    col = next(c for c in b["columns"] if c["evidence"][0]["entity"] == "LWPOLYLINE:C2")
+    assert col["replaces_walls"] == ["w_L0_stub"]
+    assert stub["replaced_by_column"] == col["id"] and stub["build"] is False and "built whole" in stub["not_built_reason"]
+    assert not any(w.get("replaced_by_column") for w in b["walls"] if w["id"] != "w_L0_stub")
+
+
+def test_a_square_the_walls_model_whole_gets_no_item_and_a_level_is_read_once():
+    b, d, build = cut_building(layer="KOLON")
+    b["walls"].append(wall("w_L0_pier", (11.5, 8.0), (12.0, 8.0), t=0.5))      # a wall piece that covers C3 whole
+    COL.apply(build, {"L0": d})
+    ents = {c["evidence"][0]["entity"] for c in b["columns"]}
+    assert "LWPOLYLINE:C3" not in ents
+    assert any(s["entity"] == "LWPOLYLINE:C3" and "modelled whole" in s["reason"] for s in b["level_inference"]["columns"]["skipped"])
+    n = len(b["columns"])
+    COL.apply(build, {"L0": d})
+    assert len(b["columns"]) == n
+
+
+def test_the_thresholds_are_pinned_to_defaults_yaml():
+    import yaml
+    from wenart.brief import DEFAULTS_PATH
+
+    block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["columns"]
+    assert {k: (list(v) if isinstance(v, (list, tuple)) else v) for k, v in block.items()} == \
+        {k: (list(v) if isinstance(v, (list, tuple)) else v) for k, v in COL.BUILTIN.items()}
+    assert COL.BUILTIN["column_side_m"] == [0.2, 0.8]
+
+
+def test_the_column_contract_names_the_record_and_the_key():
+    assert K.check_column({"id": "col_L0_001"})
+    good = {"id": "col_L0_001", "level_id": "L0", "footprint": {"center": [1, 1], "size": [0.5, 0.5], "rotation_deg": 0},
+            "height": 3.0, "label": "inferred", "status": "unverified",
+            "evidence": [{"file": "x.dwg", "method": "inferred", "confidence": 0.5, "entity": "LWPOLYLINE:1"}]}
+    assert any("inference" in p for p in K.check_column(good))
+    good["inference"] = {"rule": "footprint_corner", "reason": "a square at a corner"}
+    assert K.check_column(good) == []
+    good2 = dict(good, label="from_documents")
+    good2["evidence"] = [{"file": "x.dwg", "method": "inferred", "confidence": 0.5}]
+    assert any("drawn entity" in p for p in K.check_column(good2))
+
+
+def test_the_solid_runs_to_the_slab_above_and_the_stair_walk_and_rc17_treat_it_as_an_obstacle():
+    from wenart.blender import columns as BC
+    from wenart.blender import stair_access as SA
+    from wenart.reading_check import structure as RC17
+
+    col = {"id": "col_L0_001", "level_id": "L0", "footprint": {"center": [4.0, 4.0], "size": [0.5, 0.5], "rotation_deg": 0.0},
+           "height": 3.0}
+    assert BC.top_height(col, 0.0) == 3.0 and abs(BC.top_height(col, 0.0, {"z_top": 3.15}, 0.003) - 3.147) < 1e-9
+    poly = BC.footprint_polygon(col)
+    assert abs(Polygon(poly).area - 0.25) < 1e-9
+    b = building()
+    b["columns"] = [dict(col, footprint={"center": [6.0, 6.0], "size": [0.5, 0.5], "rotation_deg": 0.0})]   # in the door d_L0_f's gap
+    found = RC17.columns_in_the_way(b)
+    assert len(found) == 1 and found[0]["rule"] == "column_in_the_way" and "d_L0_f" in found[0]["element_ids"]
+    b["columns"] = [dict(col, footprint={"center": [2.0, 4.0], "size": [0.5, 0.5], "rotation_deg": 0.0})]
+    assert RC17.columns_in_the_way(b) == []
+    lv = b["levels"][0]
+    g0 = SA.walk_graph(dict(b, columns=[]), lv)
+    g1 = SA.walk_graph(b, lv)
+    assert ("col_L0_001" in [i for i, _p in g1["obstacles"]]) and g1["free"].area < g0["free"].area
+
+

@@ -1006,6 +1006,9 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                 strokes_by_level.setdefault(copy["id"], strokes_by_level[lid])
             if lid in drawn_by_level:
                 drawn_by_level.setdefault(copy["id"], drawn_by_level[lid])
+    # 15 Dec 2026 (structure round S12): the drawn columns are built (wenart/ingest/columns.py), after the ground floor's cut
+    from wenart.ingest import columns as COL
+    COL.apply(build, drawn_by_level)
     # 27 Nov 2026 (audit fix round 5a, R09): every size tag binds to one opening and sets its width, height and type
     # (one window split at its mullion is one opening; floor-level glass; a tag saying door), before the core rules
     from wenart.ingest import tag_binding as TBN

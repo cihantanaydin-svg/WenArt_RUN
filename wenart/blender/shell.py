@@ -849,6 +849,9 @@ def build_walls(building: dict, level: dict, collection, library, style: dict, m
     walls_by_id_level = {w["id"]: w for w in walls}
     openings = [o for o in building["openings"] if o["level_id"] == level_id]
     rooms = [r for r in building["rooms"] if r["level_id"] == level_id]
+    # 15 Dec 2026 (structure round S12): a wall piece the reader made of a drawn column's own square is built as that
+    # column (``wenart.blender.columns``), a whole solid; it stays in the JSON, only the build leaves it out
+    walls = [w for w in walls if not w.get("replaced_by_column")]
 
     # No walls.tint since Milestone 5 (§2.2): the flat albedo mode gives the wall colour;
     # build.load_style warns when an old style file still carries one. The looks come from track F's
