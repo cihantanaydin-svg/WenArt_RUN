@@ -909,7 +909,7 @@ def test_the_reading_agent_never_proposes_the_roof_default_the_code_makes():
     from wenart.reading_agent import schemas as SC
     from wenart.schema import contracts as K
 
-    assert set(K.CODE_COMPLETION_KINDS) == {"roof_default", "roof_flat"}
+    assert {"roof_default", "roof_flat"} <= set(K.CODE_COMPLETION_KINDS)      # other rounds add their own code kinds (S10)
     assert not set(K.CODE_COMPLETION_KINDS) & set(SC.COMPLETIONS) and "slab_cover" in SC.COMPLETIONS and "none" in SC.COMPLETIONS
     assert set(K.CODE_COMPLETION_KINDS) <= set(K.COMPLETION_KINDS)                         # the contract still knows them
 
@@ -1842,3 +1842,15 @@ def test_the_note_is_cut_between_clauses_never_inside_one(tmp_path):
     clause = [c for c in note.split("their roof line: ")[1].split("; ") if "GORUNUS" in c]
     assert clause and all(c.count("a top line") == 1 for c in clause if "GORUNUS" in c.split(":")[0]), note     # each clause whole
     assert "..." in note and "more)" in note and len(note.split("their roof line: ")[1]) < DB.NOTE_CLAUSES_MAX_CHARS + 120
+
+
+def test_the_roof_readers_decode_dxf_text_through_the_projects_one_decoder():
+    """Merge of S8 and S10 (15 Dec 2026): ``titles.unescape_dxf`` is ``textfold.decode_cad_text``, so the ``%%`` family and
+    the unicode escapes of an R2000 file read the same everywhere."""
+    from wenart.sheets import titles as T
+    from wenart.textfold import decode_cad_text
+    for raw in ("%%% 35", "EĞİMİ %%%35", "%%d", "%%p", "D\\U+00DCKKAN %%%", "%%u35%%u"):
+        assert T.unescape_dxf(raw) == decode_cad_text(raw)
+    assert T.unescape_dxf("%%% 35") == "% 35"
+    assert T.unescape_dxf("D\\U+00DCKKAN") == "DÜKKAN"
+    assert not hasattr(T, "_DXF_ESCAPES")

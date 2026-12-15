@@ -350,7 +350,8 @@ def check_level(level, where: Optional[str] = None) -> list:
 # ---------------------------------------------------------------------------------------------------- completions
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
-                    "roof_flat", "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
+                    "roof_flat", "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover",
+                    "label_room", "shopfront")
 # kinds only the code makes; the reasoning reader never proposes them (``reading_agent.schemas.COMPLETIONS`` leaves them out):
 # round S10 the reading's own label-room completions (``wenart.ingest.label_rooms``); round S8 (review S7) the roof default,
 # a rule of the build decided from the building's own evidence

@@ -21,6 +21,7 @@ from typing import Optional
 
 from wenart import building as B
 from wenart.sheets.levels import LevelWord, level_of  # noqa: F401 - re-exported
+from wenart.textfold import decode_cad_text
 
 # (class, pattern on the ASCII-folded upper-case text, language), most specific first.
 CLASS_WORDS: list[tuple[str, str, str]] = [
@@ -458,16 +459,11 @@ SLOPE_BARE_PCT = (5.0, 150.0)       # 28 Nov 2026 (fix-up, SECTIONS-7): a bare n
 PLAN_ANGLES_DEG = (45.0, 90.0)      # ... and a bare angle on a roof plan of 45 or 90 degrees is a plan angle, no pitch
 
 
-_DXF_ESCAPES = (("%%%", "%"), ("%%d", "°"), ("%%D", "°"), ("%%p", "±"), ("%%P", "±"), ("%%c", "Ø"), ("%%C", "Ø"))
-
-
 def unescape_dxf(text: str) -> str:
-    """A DXF text with its ``%%`` escapes read (pure; round S8 pass 2, B2: ``'%%% 35'`` is ``'% 35'``, ``%%d`` a degree sign):
-    the one place of the slope and roof readers; a shared decoder of the texts (round S10's) replaces it when the rounds merge."""
-    out = text or ""
-    for a, b in _DXF_ESCAPES:
-        out = out.replace(a, b)
-    return out
+    """A DXF text with its escapes read (pure; round S8 pass 2, B2: ``'%%% 35'`` is ``'% 35'``, ``%%d`` a degree sign): the
+    one place of the slope and roof readers, and since the merge of rounds S8 and S10 (15 Dec 2026) a call of the project's
+    one text decoder, ``wenart.textfold.decode_cad_text`` (the ``%%`` family and the ``\\U+XXXX`` escapes alike)."""
+    return decode_cad_text(text or "")
 
 
 _SLOPE_WORD_RE = re.compile(r"\b" + _SLOPE_WORD + r"\b")

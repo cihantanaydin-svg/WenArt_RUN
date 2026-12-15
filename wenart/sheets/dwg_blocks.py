@@ -404,21 +404,16 @@ def roof_read(path) -> Optional[dict]:
     ``{"blocks": [names], "owner", "other_owners", "kind": "flat" | "pitched" | None, "words": {class: [texts]}, "pitch_pct",
     "parapet": {"height_m", "rim_m", "rim_units", "source"} | None, "housing": {"rim_m", "rim_units", "block"} | None, "geometry": [per view], "confidence", "evidence", "note"}``;
     None for a file without such blocks."""
-    import ezdxf
-    from ezdxf import recover
-
+    from wenart.cad_text import read_dxf                 # the project's one DXF reader (round S10): texts decoded
     from wenart.sheets import titles as T
 
     p = Path(path)
     if p.suffix.lower() != ".dxf" or not p.is_file():
         return None
     try:
-        doc = ezdxf.readfile(str(p))
-    except Exception:  # noqa: BLE001 - a damaged file: the recover reader
-        try:
-            doc, _aud = recover.readfile(str(p))
-        except Exception:  # noqa: BLE001
-            return None
+        doc, _aud = read_dxf(p)
+    except Exception:  # noqa: BLE001 - a file neither reader opens
+        return None
     prm = params()
     used = _used(doc)
     model_prefixes = {n.rsplit("_", 1)[0].strip() for n in {e.dxf.name for e in doc.modelspace() if e.dxftype() == "INSERT"}
