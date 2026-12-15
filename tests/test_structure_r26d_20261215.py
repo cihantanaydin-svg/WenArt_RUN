@@ -263,6 +263,20 @@ def test_the_labels_in_no_closed_face_are_counted_when_no_label_is_enclosed_at_a
     counted = [TP.REVIEW_PREFIX + "outer walls do not close: room label 'X' at (1.00, 1.00) m lies inside the walls' hull but in no closed face"]
     assert C._unplaced(counted, box, [], blocks) == 1
     assert C._unplaced(counted + none_enclosed, box, [], blocks) == 2
+    # a judge asks both sides with the measure of the walls before: the walls after have a labelled building, a hull-based count
+    assert C._unplaced([], box, [], blocks, whole=True) == 2 and C._unplaced(none_enclosed, box, [], blocks, whole=False) == 0
+
+
+def test_a_closure_in_a_plan_without_a_labelled_building_counts_only_when_most_open_labels_close():
+    """fuzz-20261207-62: one room closed of six open labels (6 -> 5) made a hull, the outer-ring closure then built on it and
+    invented a 14 m2 hall the drawing does not hold. Where no labelled building stood before (``whole``), a pass counts when
+    at most ``whole_open_max_share`` of the open labels stay open; with a labelled building any fall counts, as before."""
+    from wenart.ingest.generic import core as C
+
+    share = W.rebuild_params()["whole_open_max_share"]
+    assert 0.0 < share < 1.0
+    assert not C._fewer_open(6, 5, True) and not C._fewer_open(6, 6, True) and C._fewer_open(6, 3, True) and C._fewer_open(8, 1, True)
+    assert C._fewer_open(6, 5, False) and not C._fewer_open(6, 6, False) and C._fewer_open(1, 0, True)
 
 
 def test_a_slit_between_offset_corners_closes_a_face_only_where_the_first_closing_found_none():

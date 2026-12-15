@@ -1244,17 +1244,35 @@ def _unclosed(warnings: list) -> int:
     return sum(1 for w in warnings if w.startswith(TP.REVIEW_PREFIX) and "outer walls do not close" in w)
 
 
-def _unplaced(site_warnings: list, walls: list, openings: list, blocks: list) -> int:
+def _no_labelled_building(site_warnings: list) -> bool:
+    """R26-D: ``split_plot`` found no wall component that encloses an indoor label (``TP.NO_LABELLED_BUILDING``)."""
+    return any(w.startswith(TP.NO_LABELLED_BUILDING) for w in site_warnings)
+
+
+def _unplaced(site_warnings: list, walls: list, openings: list, blocks: list, whole: Optional[bool] = None) -> int:
     """R26-D (15 Dec 2026): the labels in no closed face, soundly. ``_unclosed`` counts the labels ``split_plot`` finds inside the
     hull of the labelled building and in no face of it; when no wall component encloses any indoor label (no labelled building:
     ``TP.NO_LABELLED_BUILDING``) it has no hull and counts none, while every label stands in no closed face. Then the count is
-    the labels in no closed face of the walls (``_open_anchors``). A closure pass is triggered and judged by this number, so a
-    ring that closes round a few rooms and leaves the labels outside it is still open (bisect of real26's L0: 8 labels in no
-    face, ``_unclosed`` 0, the glazed facade never ran, and its judge read 0 -> 4 for a closure that left 4 open)."""
+    the labels in no closed face of the walls (``_open_anchors``). A closure pass is triggered by this number, so a ring that
+    closes round a few rooms and leaves the labels outside it is still open (bisect of real26's L0: 8 labels in no face,
+    ``_unclosed`` 0, the glazed facade never ran). ``whole`` fixes the measure: a judge that compares the walls before and after a
+    closure asks both with the measure of the walls before (``whole=_no_labelled_building(site_warnings before)``), since the
+    walls after may have a labelled building (and a hull that leaves labels outside it uncounted) the walls before had not;
+    ``None``: the measure of these warnings."""
     n = _unclosed(site_warnings)
-    if any(w.startswith(TP.NO_LABELLED_BUILDING) for w in site_warnings):
+    if _no_labelled_building(site_warnings) if whole is None else whole:
         n = max(n, len(_open_anchors(walls, openings, blocks)))
     return n
+
+
+def _fewer_open(before: int, after: int, whole: bool) -> bool:
+    """R26-D: a closure pass leaves fewer labels in no closed face. Where the plan had no labelled building (``whole``, every
+    label open), one room closed beside the others still open is no reading of the building: it makes a hull that the later
+    closures (the outer ring) then build on, and invents rooms the drawing does not hold (fuzz-62: 6 -> 5 open labels, then a
+    14 m2 hall). It counts only when at most ``whole_open_max_share`` of the open labels stay open (``walls.rebuild_params``)."""
+    if not whole:
+        return after < before
+    return after < before and after <= W.rebuild_params()["whole_open_max_share"] * before
 
 
 def _face_lines(strokes_m: list) -> list:
@@ -5127,11 +5145,12 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
     idx4 = {o["index"] for o in site4["openings"]}
     b_open4 = [o for k, o in enumerate(o4) if k not in idx4]
     problem4 = TP.outer_loop_problem(bw4, b_open4)
-    before, after = _unplaced(site_warnings, walls2, openings, blocks), _unplaced(sw4, w4, o4, blocks)
+    whole = _no_labelled_building(site_warnings)
+    before, after = _unplaced(site_warnings, walls2, openings, blocks, whole), _unplaced(sw4, w4, o4, blocks, whole)
     glazed_kept = bool(inside_kept) and after <= before and (problem4 is None or problem is not None) \
         and (read or framed) \
         and _labelled_face_count(bw4, b_open4, blocks) >= _labelled_face_count(walls2, openings, blocks)
-    if not (after < before or (problem is not None and problem4 is None and after <= before) or glazed_kept):
+    if not (_fewer_open(before, after, whole) or (problem is not None and problem4 is None and after <= before) or glazed_kept):
         return None
     if inside_kept:
         ex.notes.append(f"{where}: rule RB3-GLAZED: {len(inside_kept)} labelled room(s) whose facade of window or glass "
@@ -5224,9 +5243,10 @@ def _open_room_outlines(ex, where: str, walls2: list, openings: list, blocks: li
     idx4 = {o["index"] for o in site4["openings"]}
     b_open4 = [o for k, o in enumerate(o4) if k not in idx4]
     problem4 = TP.outer_loop_problem(bw4, b_open4)
-    before, after = _unplaced(site_warnings, walls2, openings, blocks), _unplaced(sw4, w4, o4, blocks)
+    whole = _no_labelled_building(site_warnings)
+    before, after = _unplaced(site_warnings, walls2, openings, blocks, whole), _unplaced(sw4, w4, o4, blocks, whole)
     shared0, shared1 = len(_shared_outdoor(walls2, openings, blocks)), len(_shared_outdoor(w4, o4, blocks))
-    if not (after < before or (problem is not None and problem4 is None and after <= before)
+    if not (_fewer_open(before, after, whole) or (problem is not None and problem4 is None and after <= before)
             or (shared1 < shared0 and after <= before)):
         return None
     owned.update(taken)
