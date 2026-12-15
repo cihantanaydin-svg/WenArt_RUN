@@ -360,7 +360,10 @@ def test_rc7_comes_first_in_the_markdown_and_never_changes_the_verdict(tmp_path)
     res = RC.check(tmp_path)
     checks = [f["check"] for f in res["findings"]]
     assert checks[:3] == ["RC7", "RC7", "RC7"] and res["verdict"] == "ready"
-    assert "RC6" not in checks                              # the reason the level carries is RC7's, not RC6's too
+    # the reason the level carries is RC7's, not RC6's too; the roof's own RC6 entry (round S8: the roof is the inferred
+    # default when nothing drawn gives it, claim roof_default) is not the level's reason (merge M8, 15 Dec 2026)
+    assert "RC6" not in [f["check"] for f in res["findings"] if f.get("claim") != "roof_default"]
+    assert [f["check"] for f in res["findings"] if f.get("claim") == "roof_default"] == ["RC6"]
     res["findings"].append(RC._finding("RC1", "critical", "order 2", "level 2. Kat left out of the model: x"))
     RC.write(tmp_path, res)
     md = (tmp_path / "reading_check" / "reading_check.md").read_text(encoding="utf-8")
@@ -530,8 +533,8 @@ def test_rc6_skips_the_per_label_warnings_a_marked_level_carries(tmp_path):
                                    "x.dwg: room label 'DEPO' at (1.00, 9.00) m lies outside the building (outside the plot)"]}
     (tmp_path / "building.json").write_text(json.dumps(b), encoding="utf-8")
     res = RC.check(tmp_path)
-    rc6 = [f["message"] for f in res["findings"] if f["check"] == "RC6"]
-    assert len(rc6) == 1 and "'DEPO'" in rc6[0]
+    rc6 = [f["message"] for f in res["findings"] if f["check"] == "RC6" and f.get("claim") != "roof_default"]
+    assert len(rc6) == 1 and "'DEPO'" in rc6[0]                 # the roof's own RC6 entry (round S8) is left aside (merge M8)
 
 
 def test_the_regress_reports_new_low_confidence_levels_and_their_stacking_as_notes():

@@ -38,7 +38,9 @@ def two_storeys(upper_door_z_title="Zemin Kat", lower_title="Bodrum"):
     up_door = next(o for o in b["openings"] if o["id"] == "d_front")
     up_door["wall_id"] = "w_3"
     up_door["center"] = [5.0, 8.0]
-    b["roof"] = {"type": "flat", "kind": "flat_cut", "over_level_id": "L0", "inferred": True}
+    b["roof"] = {"type": "flat", "kind": "flat_cut", "over_level_id": "L0", "inferred": True,
+                 # merge M8 (15 Dec 2026): since round S8 an inferred roof carries its inference (contracts.check_roof)
+                 "inference": {"rule": "f1_roof_cover", "reason": "the levels fixture's flat lid (nothing drawn gives a roof)"}}
     return b
 
 

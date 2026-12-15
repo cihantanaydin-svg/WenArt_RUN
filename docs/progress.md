@@ -15568,3 +15568,25 @@ Measured again: real13 393 casts, views ext_2 to ext_6 (unchanged); `test_looksL
 ## Merge M7 (15 Dec 2026): rounds S8 and S10 share the text decoder, the DXF reader and the completion kinds
 
 Three seams between the roof round (S8) and the labelled-room round (S10), closed at the merge: (1) `sheets.titles.unescape_dxf` (S8's slope and roof readers) is a call of the project's one text decoder, `textfold.decode_cad_text` (the `%%` family and the `\U+XXXX` escapes alike; S8's own escape table is gone; test in `tests/test_roof_s8_20261214.py`); (2) `sheets.dwg_blocks.roof_read` opens its DXF through `cad_text.read_dxf`, the one reader of S10 (texts decoded; the S10 scan test that no module calls ezdxf's `readfile` holds again); (3) the contract's `COMPLETION_KINDS` knows every kind the code makes (`label_room`, `shopfront`, `roof_default`, `roof_flat` are in it and in `CODE_COMPLETION_KINDS`), and the reading agent's `COMPLETIONS` leaves all four out (the S8 test checks a subset, not the exact pair, since other rounds add their own code kinds).
+
+## Merge M8 (15 Dec 2026)
+
+**Case.** On the merged tree (S8, S10, D2 over L5, P1, L6) four tests failed that no round's reviewer had run: two of
+`tests/test_reading_closure_20261104.py` (RC7 first, RC6 skips a marked level's per-label warnings) counted every RC6 entry
+and now met the roof's own RC6 finding of round S8 ("the roof is the inferred default, nothing drawn gives it", claim
+`roof_default`, minor); the S5 street-storey fixture's roof carried `inferred: true` with no inference record, which the
+S8 contract (`contracts.check_roof`) requires; and the F1 kinds test asserted the exact list of completion kinds, which
+merge M7 had extended with S10's code-only kinds `label_room` and `shopfront`.
+
+**Fix (tests only, no rule changed).** The two closure tests leave the `roof_default` claim aside and assert it is there
+once; the S5 fixture's roof carries an inference (`f1_roof_cover`, its reason); the F1 test lists the fifteen kinds and
+checks `CODE_COMPLETION_KINDS` is a subset. 300 tests of the closure, F1, S5, S8 and contract files pass.
+
+**Gates of the merged tree (a08d2db5 + this).** Score `--gate` holds (98.5 synthetic, 98.7 overall); fuzz `--gate` holds
+(mean 93.74); replay of the 20 real projects ok (real11, real12 stop at review as before); the pre-flight gate holds with
+nothing worse (real13 fix -> ready; real01, 02, 04, 06, 07, 09, 10, 11, 12, 13, 15, 17, 18, 19, 20, 26 rerun on this tree);
+test groups 0, 1, 2 show only the known base failures. The reading regression set marks real03, 06, 07, 10, 15, 17, 19
+and 21 REGRESSED on the merged tree and on the base alike (identical numbers; baselines of 26 Nov that predate 868
+commits, the new readings hold more levels and rooms), and real26 REGRESSED against its 7 Dec baseline (112 walls, not
+251) on a reading that crashes on the base: the drop predates these rounds (measured by the D2 review) and is round
+R26-D's case. The baselines are not refreshed (that needs the user's acceptance).

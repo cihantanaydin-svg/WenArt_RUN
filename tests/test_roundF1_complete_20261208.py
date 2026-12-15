@@ -669,8 +669,11 @@ def test_a_stair_judged_a_floor_of_its_own_is_no_fix_it_has_its_own_status(monke
 
 def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     """Review of 8 Dec 2026: ``COMPLETION_KINDS`` lists the real kinds and ``check_completion`` checks ``kind`` against it."""
+    import pathlib
     import re
     from pathlib import Path
+
+    from wenart.ingest import label_rooms as LR
 
     rec = {"id": "cp_x_001", "rule": "f1_slab_cover", "kind": "a_made_up_kind", "level_id": "L1", "items": ["sl_L1"],
            "label": "inferred", "inferred": True, "reason": "r", "evidence": [{"file": "x", "method": "inferred",
@@ -682,7 +685,15 @@ def test_the_contract_checks_the_kind_against_the_kinds_the_completions_make():
     assert made and made <= set(K.COMPLETION_KINDS), made - set(K.COMPLETION_KINDS)
     assert {"roof_flat", "roof_default"} <= made, made        # review S7: the roof kinds are literals the scan sees (a variable hid them)
     assert {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor", "roof_flat",
-            "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover"} == set(K.COMPLETION_KINDS)
+            "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover"} <= set(K.COMPLETION_KINDS)
+    # merge M8 (15 Dec 2026): the list holds the kinds the build's completions make plus the code-only kinds of the
+    # reading's own completions (round S10, ``wenart.ingest.label_rooms``: label_room, shopfront); nothing else
+    lr = pathlib.Path(LR.__file__).read_text(encoding="utf-8")
+    assert {"label_room", "shopfront"} <= set(re.findall(r'"(label_room|shopfront)"', lr))
+    assert set(K.COMPLETION_KINDS) == {"slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage",
+                                       "stair_own_floor", "roof_flat", "roof_default", "roof_outline", "hull_wall",
+                                       "door_landing", "door_from_twin", "slab_cover", "label_room", "shopfront"}
+    assert set(K.CODE_COMPLETION_KINDS) <= set(K.COMPLETION_KINDS)
 
 
 def test_the_blender_stages_fingerprint_the_reading_check_structure_module_the_landings_import():
