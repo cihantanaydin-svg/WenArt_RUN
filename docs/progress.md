@@ -15590,3 +15590,59 @@ and 21 REGRESSED on the merged tree and on the base alike (identical numbers; ba
 commits, the new readings hold more levels and rooms), and real26 REGRESSED against its 7 Dec baseline (112 walls, not
 251) on a reading that crashes on the base: the drop predates these rounds (measured by the D2 review) and is round
 R26-D's case. The baselines are not refreshed (that needs the user's acceptance).
+
+## Structure round S11 (15 Dec 2026)
+
+**Case.** In the pod run of 15 Dec 2026 (`runs/20261215-102902-full`) real13's shop level L-1 is built at -3.00 m and no exterior
+view shows a shop; the S10 review read "the L-1 floor is -3.00 m in the build while the drawing marks -0.50" as a levels fault: the
+levels model stacked the storeys by a default height and ignored the level marks (brief of this round).
+
+**Diagnosis (evidence in `scratchpad/looks/review/S11/diagnosis.md`).** The premise does not hold. All eight storeys of real13 take their
+elevation from the floor mark in their plan's title (`elevation_source: level_mark`, `elevation_rule: plan_title_marks`; -5.50, -3.00,
+-0.50, +2.50, +5.20, +7.90, +10.60, +13.30), in the frame the sheets stage states (`heights.datum +2.50`: the ground-floor storey's floor
+is the build's z 0), so the drawn -0.50 is -3.00 in the build and the printed ±0.00 (`lm_027`) is -2.50: S5 made L-1 the street storey by
+that pavement, the shop floor is 0.50 m under it as drawn, the section A-A draws the same. The glazed south front stands on a ground at
+or under its floor (-3.97 at the west end to -2.90 at the east end), so it is not buried; no camera looks at that side (`ext_1`, `ext_2`,
+the front corners, were dropped by the camera policy: sun azimuth and neighbours). The build writes its frame nowhere ("floor -3.00 m"
+in the top-down headers, the drawing's -0.50 nowhere). The levels of real13 are therefore unchanged by this round (before and after:
+-8.00, -5.50, -3.00, 0.00, 2.70, 5.40, 8.10, 10.80, all `level_mark`).
+
+**Gaps the diagnosis did find** (a DXF of four storeys with title marks -0.50, +2.80, +5.60, +8.40, marks removed one at a time):
+the ground floor with no mark dropped the marks of every storey above in silence (0/3/6/9 against drawn 0/2.8/5.6/8.4: the title marks
+were used only when the ground floor printed one); a storey with no mark between two marked ones kept the 3.00 m default (3.00
+against 3.05 and 6.00 against 6.10); title marks no storey apart were a warning, only when the ground floor printed a mark; a floor
+mark refused by the storeys' order (real18 L-2 -4.35) was one warning line; nothing in the reading check said that a level's elevation is
+a default while its plan prints a mark.
+
+**Rule built.** (1) `heights.place_unmarked_storeys` (rule `pitch_between_marks`, called after `fill_title_marks`): a storey with no mark of
+its own takes the storey height the marks of the others measure (the median step of the title marks, each step 1 to 6 m); between two
+read floors at the same share of their span; with no read floor (the ground floor prints no mark) the ground floor stays z 0 and the
+marked storeys keep their printed differences from each other; a floor a section or a title read is never moved; the placed floor stays
+an assumed floor (the levels model's own floor marks may still move it), its evidence names the marks, the level carries
+`elevation_inference` (`rule`, `note`), its floor to floor and slab follow; inferred, logged. (2) Title marks out of storey range
+(2 to 6 m a storey) are a `level_mark_mismatch` conflict naming both marks (a warning before, only with a marked ground floor); a floor mark
+the storeys' order refuses is a conflict and a `level_inference.level_marks_refused` row (level, mark ids, value, kept elevation, reason; contract
+`contracts.check_level_marks_refused`, in `check_building`). (3) Reading check: `reading_check.level_elevation_findings`, advisory RC6
+(claims `level_elevation_default`, major when the other storeys give the plans' frame and the elevation is off the mark in it, else minor;
+`level_mark_refused`, minor). No new threshold (the step range is `heights.TITLE_STEP_M`, the storey range `levels.model.STOREY_MIN_M/MAX_M`);
+the elevation record keeps its shape (new optional `elevation_inference.rule` value). The ground, the street and `raise_sills_to_ground`
+of S5 and S10 are untouched: they were right.
+
+**Tests (`tests/test_roundS11_level_marks_20261215.py`, 14).** A four-storey DXF through the whole reading: all titles marked (0.00, 3.30, 6.10, 8.90, level_mark, street storey = the ground
+floor with the entrance), ground floor unmarked (0.00, 2.80, 5.60, 8.40, inferred, no finding), a middle storey unmarked (3.05), the top one unmarked (marks
+differences), marks 1 m apart (conflict, defaults); the placing units (no frame places nothing, floor to floor and slab follow, a read floor is never moved); the finding
+fires where a default won (major, -0.10 m in the frame) and is minor with no frame, through `reading_check.check` as advisory RC6; the refused mark of
+the stored real18 reading (row, conflict, finding), the contract names a bad row. Levels, S5, street, S1, sheets, contract and reading-check files (about 900 tests)
+pass except the three known failures of the base (`test_streets_access ... step_up`, two of `test_sheets_real04`; same on 59608af7).
+
+**Measured.** real13 re-read (`regress`): levels identical to the stored reading (8 of 8 `level_mark`), conflicts 168 -> 168, no new finding. `score --gate`
+holds (synthetic 98.5, overall 98.7, as on 59608af7). Replay real13, real19, real03: ok (22 ok, 2 warning each). Regress real19: REGRESSED with the numbers of the
+base (L0 rooms 18 -> 21, L1 room area 440.6 -> 210.5 m2: a baseline of 26 Nov, not this round). Pre-flight real13: `ready` (stage structural, 1834 s), built
+levels and the shop's sills as in the pod run (`o_L-1_s1` 0.205 m, `o_L-1_s6` 0.11 m, four bays sill 0).
+
+**Not verified, and open for the user.** (a) The pod render: the south front of the shop is shown by no camera; a south corner view
+(or no drop of `ext_1`/`ext_2` when the glazed front is the only facade of a storey) and the drawing's printed mark beside the
+build z in the top-down headers and the report would have made the S10 review read the levels right: proposals, not built (camera policy and report
+are not the levels model). (b) The terrain takes `lm_019` (-1.36, L-3 plan) and `lm_025` (-1.75, L-1 plan), 0.18 m apart, as two points of one
+ground (slope 2.2 between them): a rule for near-identical ground marks of two plans is a separate round (it moves the shop's south ground by
+about 0.1 m). (c) `fuzz --gate` (see below).

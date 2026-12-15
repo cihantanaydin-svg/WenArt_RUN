@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-14",
+ "updated": "2026-12-15",
  "lessons": [
   {
    "id": "UL01",
@@ -8898,6 +8898,20 @@
    ],
    "request": "Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md): the AI polish is on at real strength, held by a gate on walls and openings only.",
    "lesson": "A gate is tuned to the change it was built to allow: when a stage is made stronger on purpose (the polish of phase 3), measure the gate on the new change before trusting it, name what it compares in every verdict (region share, checks, ids), and never let a stricter-than-needed whole-image check reject exactly the change the stage exists for; a YAML switch is never named on or off (YAML 1.1 reads them as booleans and the setting is silently ignored). A gate region that follows a surface measure is tested with the thing standing in front of the surface, not only beside it: whatever is planar within reach of a wall is held with it unless its depth says it belongs to something else; a reach (band) is derived from the window that makes it and pinned by a test, a core is read over every surface the region holds, and a 'behind a step' test uses the same definition of a step as the edge detector (an adjacent depth jump), never a window minimum, which reads any sloping surface as a step.",
+   "question": null
+  },
+  {
+   "id": "UL859",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS11_level_marks_20261215.py::test_a_ground_floor_with_no_mark_does_not_stop_the_marks_of_the_storeys_above",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_the_finding_fires_where_a_default_won_over_a_drawn_mark",
+    "test:tests/test_roundS11_level_marks_20261215.py::test_a_floor_mark_the_stacking_refuses_is_listed_with_the_mark_that_lost"
+   ],
+   "request": "Round S11 (15 Dec 2026): real13's shop level L-1 looked 3 m under the street in the pod run; the level marks must be source data for the floors, never a default, and a default that wins over a mark must never pass silently.",
+   "lesson": "Read the build's frame before calling a level wrong: a build's z 0 is the ground-floor storey's floor, which the drawing may print as +2.50, so a printed -0.50 is -3.00 in the build and the printed ±0.00 is -2.50 (real13's levels were the marks all along; its south front is shown by no camera). Real gaps are found by removing marks from a synthetic drawing one at a time: a title mark is a floor mark of its storey whether or not the ground floor prints one, a storey with no mark takes the storey height the marks of the others measure (median step, the same share of the span between two marked storeys; inferred, logged, level.elevation_inference), a floor the drawing printed is never moved, marks no storey apart or refused by the storeys' order are a conflict naming the mark that lost and why (level_inference.level_marks_refused), and the reading check says it in an RC6 finding wherever a level's elevation is a default while its plan's title prints a mark. A fix measured on the case that raised it must first prove the case is the cause: here the cause was not in the levels.",
    "question": null
   }
  ]
