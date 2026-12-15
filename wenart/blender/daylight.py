@@ -324,10 +324,10 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
 # --------------------------------------------------------------------------
 
 def view_sky_window(plan: dict, sensor_mm: float = 36.0, aspect: float = 9.0 / 16.0, cfg: Optional[dict] = None) -> dict:
-    """The part of the sky a planned view sees (pure): ``{"view_az", "fov_h_deg", "fov_v_deg", "pitch_deg", "band_deg"}``.
+    """The part of the sky a planned view sees (pure): ``{"view_az", "fov_h_deg", "fov_v_deg", "pitch_deg" (the optical axis), "top_deg" (the frame's top ray, with the lens shift), "band_deg"}``.
     ``view_az``: the compass azimuth (building frame, clockwise from +Y) of its horizontal direction; ``fov_h_deg`` /
     ``fov_v_deg`` from the lens; ``band_deg``: the elevations above the horizon from ``sky_band_deg``'s lower edge (over the
-    horizon haze) to the top of the frame (``pitch`` + half the vertical field, at most ``sky_band_deg``'s upper edge); a
+    horizon haze) to the top of the frame (the optical axis' pitch, the lens shift and half the vertical field, at most ``sky_band_deg``'s upper edge); a
     camera that looks so far down that no sky is in the frame has a band of its lower edge plus 1 degree."""
     c = cfg_of(cfg)
     lens = float(plan["lens_mm"])
@@ -337,12 +337,14 @@ def view_sky_window(plan: dict, sensor_mm: float = 36.0, aspect: float = 9.0 / 1
     tx, ty, tz = (float(v) for v in plan["target"])
     horiz = math.hypot(tx - px, ty - py)
     pitch = math.degrees(math.atan2(tz - pz, horiz)) if horiz > 1e-9 else 0.0
+    # review L7 R4: Blender's shift_y is in units of the sensor width (``exterior.py``: shift_y = bc x lens / SENSOR_MM); the frame's
+    # top ray stands atan((shift_y x sensor + sensor x aspect / 2) / lens) above the optical axis (not atan(shift_y x aspect))
     shift = float(plan.get("shift_y") or 0.0)
-    pitch += math.degrees(math.atan(shift * float(aspect))) if shift else 0.0
+    top_ray = pitch + math.degrees(math.atan((shift * float(sensor_mm) + float(sensor_mm) * float(aspect) / 2.0) / lens))
     lo, hi = (float(v) for v in c["sky_band_deg"])
-    top = min(hi, max(lo + 1.0, pitch + fov_v / 2.0))
+    top = min(hi, max(lo + 1.0, top_ray))
     return {"view_az": round(SU.view_direction_az(plan), 3), "fov_h_deg": round(fov_h, 3), "fov_v_deg": round(fov_v, 3),
-            "pitch_deg": round(pitch, 3), "band_deg": [lo, round(top, 3)]}
+            "pitch_deg": round(pitch, 3), "top_deg": round(top_ray, 3), "band_deg": [lo, round(top, 3)]}
 
 
 def downsample(pixels, size: Optional[Sequence[int]] = None):

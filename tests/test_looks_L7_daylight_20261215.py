@@ -257,6 +257,22 @@ def test_the_view_window_follows_the_lens_and_the_pitch():
     assert down["band_deg"][1] == pytest.approx(down["band_deg"][0] + 1.0) and down["pitch_deg"] < 0.0
 
 
+@pytest.mark.parametrize("lens,shift,old_top,top", [(26.0, 0.2083, 28.0, 34.1), (35.0, 0.2079, 22.8, 26.7), (32.0, 0.1457, 22.2, 25.7)])
+def test_the_view_window_top_follows_the_lens_shift_in_units_of_the_sensor_width(lens, shift, old_top, top):
+    """Review L7 R4: the level cameras of today's views (real19 ext_6, ext_2, real13 ext_6: the axis is level, the shift lifts the
+    frame). The old formula added atan(shift x aspect) to the pitch and half the field: 28.0, 22.8 and 22.2 degrees."""
+    plan = {"position": [0.0, 0.0, 1.25], "target": [0.0, 30.0, 1.25], "lens_mm": lens, "shift_y": shift}
+    win = DL.view_sky_window(plan)
+    assert win["pitch_deg"] == pytest.approx(0.0, abs=1e-6) and win["fov_v_deg"] == pytest.approx(
+        2 * math.degrees(math.atan(36.0 * 9 / 16 / (2 * lens))), abs=0.01)
+    assert win["top_deg"] == pytest.approx(top, abs=0.1) and win["band_deg"][1] == pytest.approx(top, abs=0.1)
+    assert top - old_top > 3.0                             # what the old formula missed
+    # no shift: the top is the pitch plus half the field; a pitched axis adds its pitch
+    assert DL.view_sky_window(dict(plan, shift_y=0.0))["top_deg"] == pytest.approx(win["fov_v_deg"] / 2.0, abs=0.01)
+    up = DL.view_sky_window(dict(plan, target=[0.0, 30.0, 1.25 + 30.0 * math.tan(math.radians(3.0))]))
+    assert up["pitch_deg"] == pytest.approx(3.0, abs=0.01) and up["top_deg"] == pytest.approx(top + 3.0, abs=0.1)
+
+
 def test_the_sky_candidates_follow_the_class_order_and_the_views_sun_elevation():
     few = DL.sky_choices(["few_clouds", "clear"], 34.0, 16.0)
     assert few[0]["hdri"] == "kloofendal_48d_partly_cloudy_puresky" and few[0]["class"] == "few_clouds"
