@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-14",
+ "updated": "2026-12-15",
  "lessons": [
   {
    "id": "UL01",
@@ -8898,6 +8898,18 @@
    ],
    "request": "Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md): the AI polish is on at real strength, held by a gate on walls and openings only.",
    "lesson": "A gate is tuned to the change it was built to allow: when a stage is made stronger on purpose (the polish of phase 3), measure the gate on the new change before trusting it, name what it compares in every verdict (region share, checks, ids), and never let a stricter-than-needed whole-image check reject exactly the change the stage exists for; a YAML switch is never named on or off (YAML 1.1 reads them as booleans and the setting is silently ignored). A gate region that follows a surface measure is tested with the thing standing in front of the surface, not only beside it: whatever is planar within reach of a wall is held with it unless its depth says it belongs to something else; a reach (band) is derived from the window that makes it and pinned by a test, a core is read over every surface the region holds, and a 'behind a step' test uses the same definition of a step as the edge detector (an adjacent depth jump), never a window minimum, which reads any sloping surface as a step.",
+   "question": null
+  },
+  {
+   "id": "UL859",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_r26d_20261215.py::test_a_plan_turned_one_and_a_half_degrees_keeps_its_drawn_wall_material"
+   ],
+   "request": "Round R26-D (15 Dec 2026): a plan whose every drawn line is about 1.5 degrees off its axes lost 4 m of drawn wall and most of its rooms in the angled-wall rule of round S2 (real26: 56 walls and 8 rooms became 17 walls and 3 rooms).",
+   "lesson": "A rule that treats a line as angled must remove from the axis mask only the pixels the angled wall covers (its footprint, grown by at most the thickness), never every pixel of the lines it read; a piece that remains beside an angled wall is kept or named as covered, never dropped silently; an angled end runs on to the face of the wall it meets. A page that is rebuilt with a new rule is also built the old way, and falls back to the old walls when the drawn wall length falls by more than a named share or a closed face is lost; that decision is logged with the measured numbers, written into the building and shown as an RC6 minor finding. A closure judge that counts labels in no closed face must also count them when no wall part encloses any label at all, and a slit between two pieces whose corners are offset is closed with a second closing, only where the first found no face. Every threshold is named in defaults.yaml and in the module, and a test with a plan turned by a small angle (wall length, closed faces, no dropped note) pins the rule.",
    "question": null
   }
  ]

@@ -15590,3 +15590,34 @@ and 21 REGRESSED on the merged tree and on the base alike (identical numbers; ba
 commits, the new readings hold more levels and rooms), and real26 REGRESSED against its 7 Dec baseline (112 walls, not
 251) on a reading that crashes on the base: the drop predates these rounds (measured by the D2 review) and is round
 R26-D's case. The baselines are not refreshed (that needs the user's acceptance).
+
+## Round R26-D (15 Dec 2026)
+
+**Case.** Round S2 (commit c0fc8a39, `walls.py::angled_face_walls`) treats every drawn line 0.5 degrees or more off the plan's axes as an angled-wall candidate. The caller then removed every pixel of all member face-pair primitives from the axis mask. On real26 (every facade 1.53 to 1.63 degrees off, frame angle 0.0) this stripped about 4 m of drawn wall (returns, stubs) and left six "wall-like component without an elongated main-style part dropped" notes, so the facade closure had nothing to attach to. The bisect of the base found c0fc8a39 as the first bad commit. Against its 7 Dec baseline, real26 fell from 251 to 112 walls over all levels (L0 56 walls and 8 rooms became 17 walls and 3 rooms) and L0 to L3 were low confidence. The S2 rule itself (face pairs, grouping of collinear pieces, `angled_enough`) is right and its tests stay green.
+
+**The rule now (what changed in S2).**
+1. The mask loses only what the angled wall covers: its footprint grown by `cover_dilate_m` (0.03 m), for each member primitive, not the whole primitive.
+2. A remnant (a dropped weak component) that touches an angled wall and is at least `remnant_min_m` long is kept; one that lies `remnant_covered_share` inside the walls built is noted as covered; a corner square under 0.25 m at an angled end is noted as the corner of its run-on. Only the rest keeps the old "dropped" note.
+3. An angled wall's own ends run on to the next wall within `end_reach_m` (0.60 m; 0.35 m for the others).
+4. A page with near-axis angled walls is built twice, with them and axis-only. If the drawn wall length falls by more than `angled_rebuild_max_loss_share` (0.02), or the closed faces fall, the page keeps the axis-only walls. The decision is a reading decision (`decided_by: code`, measured numbers, reason) in the notes and warnings, in `level.wall_decisions` (contract `check_wall_decisions`, schema) and as an RC6 minor finding (`angled_rebuild_refused`) when refused.
+5. All numbers are in the new `angled_rebuild` block of `defaults.yaml` and in `walls.REBUILD_BUILTIN`, read through `walls.rebuild_params()`. **These are new defaults, a proposal for the user, not approved.**
+
+**Two more general changes found on the way (both measured on real26).**
+- `core._unplaced`: when no wall component encloses any indoor label, `topology.split_plot` keeps every wall as a building wall and `_unclosed` read 0 although every label stood in no closed face; so the glazed-facade and open-outline passes never ran. They now count the labels in no closed face of the walls in that case (`topology.NO_LABELLED_BUILDING`).
+- `facade.face_of`: only where the first closing (square joins, `SLIT_M`) finds no face, the material is grown with square joins and shrunk with cut corners; this closes a slit between two pieces whose corners are offset (a wall turned 1.5 degrees next to a frame band; a 6 cm slit left the L1 and L2 kitchen open).
+
+**real26 regress (7 Dec baseline; before = 59608af7; after = this branch).**
+
+| Level | baseline walls | before | after | after: other |
+|---|---|---|---|---|
+| L-1 | 25 | 18 | 18 | |
+| L0 | 56 | 17 (rooms 8 -> 3) | 40 | rooms 8, area in tolerance |
+| L1 | 57 | 26 | 38 | MUTFAK closed, not low confidence |
+| L2 | 58 | 26 | 40 | MUTFAK closed, not low confidence |
+| L3 | 55 | 25 | 36 | |
+
+After: `real26: REGRESSED` on wall counts only (L-1 25 -> 18, L0 56 -> 40, L1 57 -> 38, L2 58 -> 40, L3 55 -> 36, L3 openings 3 -> 6); no level is newly low confidence, rooms, room areas, doors and windows are inside the tolerance. **Why the wall count stays under the baseline.** S2 merges collinear angled pieces into long walls that carry the windows (the axis reading built piers and inferred wall pieces over every window). The drawn length is unchanged: L0 75.3 m against 74.6 m axis-only, L1 96.3 m against 95.1 m. The baseline of 7 Dec predates S2; refreshing it needs the user's acceptance and is not done.
+
+**Tests.** `tests/test_structure_r26d_20261215.py` (10): the wrong case (a 12 x 8 m house with partitions, door gap, return and pilaster stubs, every line 1.5 degrees off: kept wall length at least 98 % of axis-only, all rooms closed, no "dropped" note; it fails on 59608af7), the footprint, the fallback path, the rebuild check, the contract and the RC6 finding, the run-on, the pin of the thresholds against `defaults.yaml`, the level record, `_unplaced`, the facade slit. The S2, rules_walls, outline_walls, real02_walls, g4_thin, reading_closure, facade and topology files pass together with it.
+
+**Not verified.** The pod stages (no GPU work here). The effect of the `face_of` fallback and of `_unplaced` on projects beyond real26, real13 and real19 is measured only by the score gate and the replay (see the round's report). The baselines are not refreshed. The new defaults are not approved. Known base failures remain: `test_lessons` UL330 and the F3 stair-type test.
