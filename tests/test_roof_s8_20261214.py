@@ -1771,3 +1771,15 @@ def test_a_missing_language_table_is_said_in_the_log(caplog, monkeypatch):
     monkeypatch.undo()
     assert any("LANGUAGE_WORDS could not be read" in r.getMessage() for r in caplog.records)
 
+
+
+def test_the_note_is_cut_between_clauses_never_inside_one(tmp_path):
+    """Pass 5, m3: the unused views' note ended mid-clause at 300 characters."""
+    from wenart.sheets import dwg_blocks as DB
+
+    blocks = {f"E BLOK GORUNUS {k}": _elevation(rim=220.0) for k in range(6)}
+    got = DB.roof_read(_view_dxf(tmp_path, blocks, ["E BLOK_ZK"]))
+    note = got["note"]
+    clause = [c for c in note.split("their roof line: ")[1].split("; ") if "GORUNUS" in c]
+    assert clause and all(c.count("a top line") == 1 for c in clause if "GORUNUS" in c.split(":")[0]), note     # each clause whole
+    assert "..." in note and "more)" in note and len(note.split("their roof line: ")[1]) < DB.NOTE_CLAUSES_MAX_CHARS + 120

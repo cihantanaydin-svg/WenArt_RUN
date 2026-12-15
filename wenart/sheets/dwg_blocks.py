@@ -167,6 +167,9 @@ def read(path, plan_values: set) -> Optional[dict]:
 
 # ---------------------------------------------------------------------------------------------------------------- the roof
 # A copy of the ``roof:`` keys of defaults.yaml that the block reader uses (a test pins them).
+NOTE_CLAUSES_MAX_CHARS = 300      # the note's per-block clauses are cut between clauses at about this length (a display limit, no reading threshold)
+
+
 BLOCK_BUILTIN = {
     "roof_block_confidence": 0.4,         # review 1 (S9): lower than a drawn sheet (the views are no sheet of the project)
     "roof_block_regular_share": 0.5,      # a horizontal line at least this share of the longest one's total length is a storey line
@@ -463,7 +466,13 @@ def roof_read(path) -> Optional[dict]:
     views = [g["block"] for g in geo if g["kind"] is not None or g["block"] in word_blocks]
     views += [n for n in blocks if n in word_blocks and n not in views]
     no_view = [(g["block"], g["reason"]) for g in geo if g["block"] not in views]
-    by_block = "; ".join(f"{g['block']}: {g['reason']}" for g in geo if g["block"] in views and g["reason"])[:300]
+    clauses = [f"{g['block']}: {g['reason']}" for g in geo if g["block"] in views and g["reason"]]
+    kept: list = []
+    for c in clauses:                                   # whole clauses only: the note is cut between clauses, never inside one
+        if kept and sum(len(k) + 2 for k in kept) + len(c) > NOTE_CLAUSES_MAX_CHARS:
+            break
+        kept.append(c)
+    by_block = "; ".join(kept) + (f"; ... ({len(clauses) - len(kept)} more)" if len(kept) < len(clauses) else "")
     note = (f"{len(views)} building view(s) (section or elevation block definitions) of '{owner or 'the drawing'}' that no layout inserts "
             f"({', '.join(views[:3])}{' ...' if len(views) > 3 else ''}) "
             + ("draw " + ", ".join(f"{k} ({'; '.join(v[:2])})" for k, v in words.items()) if words else "name no roof word")
