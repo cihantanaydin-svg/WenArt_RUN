@@ -1134,6 +1134,117 @@ def fill_title_marks(out: dict, levels: list[dict], title_el: dict, file_rel: Op
     return lines
 
 
+PITCH_MARKS_RULE = "pitch_between_marks"   # 15 Dec 2026 (round S11): a storey no title prints a mark for takes the measured pitch
+
+
+def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_default: float, file_rel: Optional[str],
+                           region_of: dict) -> list[str]:
+    """15 Dec 2026 (round S11: "a storey whose plan carries a level mark takes that elevation; storeys without a mark are placed
+    by the storey height measured between marked storeys, inferred"): the floors the heights still only assume, where the plans'
+    titles print a mark for two or more storeys (``title_el``: order -> mark, one frame) and at least one storey has no mark
+    of its own or no storey below the marked ones has a read floor. The storey height is the median step per storey
+    between neighbouring marked storeys (every step ``TITLE_STEP_M``, else the marks are no frame and nothing is placed; the caller lists that refusal). With a read floor among the marked storeys (``fill_title_marks`` or the marks of the
+    ground floor), an unmarked storey between two read floors is placed at the same share of the span, one outside them at
+    the measured height from the nearest read floor. With no read floor (the ground floor prints no mark, so the marks have
+    no z 0), the ground floor stays at z 0, the lowest marked storey stands the measured height times its order away, and
+    the marked storeys keep their printed differences. Every storey placed stays an assumed floor (the levels model's own
+    floor marks may still move it) with the rule ``PITCH_MARKS_RULE``, the marks and the measured height in its evidence
+    (its level's ``elevation_inference`` says so); its floor to floor and its slab follow. Returns the log lines."""
+    by_id = {e["level_id"]: e for e in out.get("levels") or []}
+    orders = {lv["order"]: lv["id"] for lv in levels if lv.get("order") is not None}
+    marked = sorted(o for o in title_el if orders.get(o) in by_id)
+    if len(marked) < 2:
+        return []
+    steps = []
+    for a, c in zip(marked, marked[1:]):
+        step = (float(title_el[c]) - float(title_el[a])) / max(1, c - a)
+        if not TITLE_STEP_M[0] <= step <= TITLE_STEP_M[1]:
+            return []
+        steps.append(step)
+    pitch = sorted(steps)[len(steps) // 2] if len(steps) % 2 else sum(sorted(steps)[len(steps) // 2 - 1:len(steps) // 2 + 1]) / 2.0
+
+    def read(o):
+        e = by_id.get(orders.get(o))
+        fz = (e or {}).get("floor_z") or {}
+        return fz.get("value") if fz.get("method") not in (None, "assumed") and fz.get("value") is not None else None
+    z: dict = {}
+    read_orders = sorted(o for o in orders if read(o) is not None)
+    if read_orders:
+        for o in read_orders:
+            z[o] = float(read(o))
+        anchors = [o for o in read_orders if o in title_el]
+        for o in marked:                     # a marked storey keeps its printed difference from the nearest read marked one
+            if o not in z and anchors:
+                a = min(anchors, key=lambda k: (abs(k - o), k))
+                z[o] = z[a] + float(title_el[o]) - float(title_el[a])
+    else:
+        anchor = marked[0]
+        base0 = 0.0 if anchor == 0 else anchor * pitch
+        for o in marked:
+            z[o] = base0 + float(title_el[o]) - float(title_el[anchor])
+        if 0 not in z:
+            z[0] = 0.0
+        if any(z[o] <= z[a] + 0.05 for a, o in zip(sorted(z), sorted(z)[1:])):
+            return []               # the placed marks and the ground floor would not rise: no frame, the floors stay
+    lo_known = sorted(z)
+    lines, changed = [], []
+    for o in sorted(orders):
+        e = by_id.get(orders[o])
+        if e is None or (e.get("floor_z") or {}).get("method") not in (None, "assumed") or o in read_orders:
+            continue
+        if o in z:
+            nz = z[o]
+            how = ("the printed difference of its title mark from the marked storeys" if o in marked
+                   else "the ground floor, building z 0 (its title prints no mark)")
+        else:
+            below = [k for k in lo_known if k < o]
+            above = [k for k in lo_known if k > o]
+            if below and above:
+                a, c = below[-1], above[0]
+                nz = z[a] + (z[c] - z[a]) * (o - a) / (c - a)
+                how = f"between {orders[a]} and {orders[c]} at the same share of their {z[c] - z[a]:.2f} m"
+            elif below:
+                nz, how = z[below[-1]] + pitch * (o - below[-1]), f"{pitch:.2f} m a storey above {orders[below[-1]]}"
+            elif above:
+                nz, how = z[above[0]] - pitch * (above[0] - o), f"{pitch:.2f} m a storey below {orders[above[0]]}"
+            else:
+                continue
+        marks_txt = ", ".join(f"{orders[k]} {float(title_el[k]):+.2f}" for k in marked)
+        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), text=marks_txt, confidence=0.6,
+                  method="derived")]
+        old = float((e.get("floor_z") or {}).get("value") or 0.0)
+        e["floor_z"] = _value(nz, "assumed", ev, 0.0, note=f"{how}; the storey height {pitch:.2f} m is the median step of the "
+                                                           f"plans' title marks ({marks_txt})")
+        e["floor_z"]["inferred"] = True
+        z[o] = nz
+        changed.append(o)
+        if abs(nz - old) > MARK_TOL_M:
+            lines.append(f"{orders[o]}: floor {nz:+.2f} m, placed by the storey height {pitch:.2f} m the plans' title marks "
+                         f"give ({how}; the heights assumed {old:+.2f}; inferred)")
+    if not changed:
+        return []
+    for o in sorted(orders):                               # the floor to floor of every storey whose own or next floor moved
+        e = by_id.get(orders[o])
+        nxt = by_id.get(orders.get(o + 1))
+        if e is None or nxt is None or not (o in changed or (o + 1) in changed):
+            continue
+        z0, z1 = (e.get("floor_z") or {}).get("value"), (nxt.get("floor_z") or {}).get("value")
+        if z0 is None or z1 is None or (e.get("floor_to_floor") or {}).get("method") not in (None, "assumed"):
+            continue
+        ftf = float(z1) - float(z0)
+        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), confidence=0.6, method="derived")]
+        e["floor_to_floor"] = _value(ftf, "assumed", ev, 0.0, note="the next storey's floor less this one (placed by the measured storey height)")
+        if (e.get("ceiling_height") or {}).get("method") in (None, "assumed") and ftf - slab_default > 1.8:
+            e["ceiling_height"] = assumed(round(ftf - slab_default, 3), f"floor to floor {ftf:.2f} m less the slab {slab_default:.2f} m")
+    for sl in out.get("slabs") or []:
+        between = sl.get("between") or []
+        up = by_id.get(between[1]) if len(between) > 1 else None
+        if up is not None and any(orders.get(o) == between[1] for o in changed):
+            sl["z_top"] = _value(float(up["floor_z"]["value"]), "assumed", [], 0.0,
+                                 note=f"the floor of {between[1]} (placed by the measured storey height)")
+    return lines
+
+
 PLAN_MARKS_RULE = "section_plan_marks"  # 27 Nov 2026: the plans' floor marks the section prints set the storeys
 HOUSE_STOREY_MAX_M = 5.0               # 27 Nov 2026 (audit fix round 4, R06): a house storey (floor to floor) at most this
 HOUSE_STOREYS_MAX = 3                  # ... in a building of at most this many storeys at and above the ground
