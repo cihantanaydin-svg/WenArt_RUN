@@ -15937,3 +15937,32 @@ builder's fixes (`review/S12/pass1.md`). Its commits are kept outside the reposi
 `storey_marks` (2-6 m, 1.8 m ceiling guard, 0.6 confidence, `ground_frame_pitch_tol_m` 1.0); R26-D `angled_rebuild`
 keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the real26 and 26 Nov regression baselines
 (not refreshed); the polish A/B pod (about $6.67, over $5).
+
+## Structure round S12 (15 Dec 2026): drawn columns, the cut facade's openings, the ground storey's own program
+
+**Case (real19, review D19 question A).** The upper storeys overhang the ground storey by 1.1-1.8 m on all four sides and that is drawn: the area table says OTURUM 172 m2 (ground footprint) and NORMAL 253 m2 (typical floor); a dashed closed polyline of 172.6 m2 on layer Y-IMAR is the footprint and four 0.5 m `kolon` squares stand at its corners. `ingest/ground_floor.py` already cut the typical plan to the footprint (R10(4)). Three gaps: the columns were not items of the building, the cut facade got no openings, and nothing proved the removed band left no trace.
+
+**Finding on the way.** The four corner squares were already built, as thick wall "stubs" (`WallPrim kind=column`, e.g. w_L0_032, joined with the cross walls). So the render did not miss them; the building JSON had no column, no evidence of its own and no contract. real19 draws no windows (its 12 L0 facade windows are inferred by UL331), so rule 2 moves none there; it is proved on the synthetic case.
+
+**Rules (all general; no layer, block or language word in code; roles from the shared label table).**
+1. *Drawn columns are built* (`wenart/ingest/columns.py`, `wenart/blender/columns.py`, schema `columns`, contract `check_column`, thresholds in `defaults.yaml: columns` and `BUILTIN`, pinned by a test). A closed, right-angled square or rectangle with sides in `column_side_m` [0.2, 0.8] is a `column` item: level, footprint, height (storey height where a level lies above), `from_documents` with the entity as evidence when its layer has the `structure` role; on a silent layer it is `inferred` (rule and reason, alternatives pier or shaft) only at a corner of a drawn closed outline of at least 20 m2 or as a set of at least 3 equal free squares. Squares in a shaft, lift or stair room, over drawn furniture, covered by other walls or tied to no structure are listed as skipped with the reason. The reader's stub walls of the same square are replaced (`replaced_by_column`, `build: false`). Blender builds a solid (interior and facade materials, up to the slab above), the stair walk and RC17 (`column_in_the_way`) treat it as an obstacle, the reading check lists every column level by level and every inferred one with its reason.
+2. *A cut facade gets its openings.* Windows of the removed band move onto the new facade of the same side where a room lies behind; width and sill kept, snapped between jambs and `ground_cut.window_column_clear_m` from a column; `adjusted_by_ai` (by code, rule `ground_window_moved`) with `drawn_footprint` of the original. An opening that finds no wall is in `cut.openings_dropped` with the reason (listed in the report).
+3. *The ground storey's own program.* Drawn labels and types are kept (no type change in this round). The cut records every removed id (`cut.removed_band`: rooms, walls, openings, furniture, symbols, balconies) and lists survivors; furniture mostly outside the footprint and the symbols of a removed room go too.
+
+**real19 before / after.**
+
+| | before (59608af7) | after |
+|---|---|---|
+| column items | 0 | 20 (5 per level on 4 levels, all `from_documents`) |
+| wall stubs of the squares | 24 built | 24 replaced by the columns (`build: false`) |
+| windows moved onto the cut facade | 0 | 0 (no window is drawn; 12 inferred by UL331 as before) |
+| dropped openings | - | 0 |
+| rooms of L0 | 21 | 21 |
+| removed band | not recorded | 1 room (r_L0_dus), 7 walls; no survivors |
+| regress verdict | REGRESSED (known M8 state) | the same lines |
+
+Pre-flight of real19 (CPU, Blender 5.2.2): `ready`, 486 s, 1215 objects, 20 column solids in the scene manifest (closed, volume > 0), RC17 no finding, stair walk 3 of 3. `top_L0_plan.jpg` shows the columns at the corners; a view with the columns removed looks the same at that scale because the stubs stood there before.
+
+**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL859-UL861.
+
+**Not verified.** The pod render with textures and library models (the pre-flight had no route to the asset hosts: the corners show black patches that also appear with the columns removed). The furniture solver does not yet read columns as room obstacles (RC17 and the stair walk do). Inferred columns (silent layers) are a guess to review. The score gate, replay and fuzz lines are in the round report.

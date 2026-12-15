@@ -8986,6 +8986,46 @@
    "request": "Round R26-D (15 Dec 2026): a plan whose every drawn line is about 1.5 degrees off its axes lost 4 m of drawn wall and most of its rooms in the angled-wall rule of round S2 (real26: 56 walls and 8 rooms became 17 walls and 3 rooms).",
    "lesson": "A rule that treats a line as angled must remove from the axis mask only the pixels the angled wall covers (its footprint, grown by at most the thickness), never every pixel of the lines it read; a piece that remains beside an angled wall is kept or named as covered, never dropped silently; an angled end runs on to the face of the wall it meets, beyond the old short reach only along drawn wall material and never over a door's swing (a gap with nothing drawn is a door, not a hole to fill). A page that is rebuilt with a new rule is also built the old way, and falls back to the old walls when more than a named share of the old walls' drawn length lies under no new wall (coverage, never net length, which run-ons and merges raise); that decision is logged with the measured numbers, written into the building and shown as an RC6 minor finding. A closure judge that counts labels in no closed face must also count them when no wall part encloses any label at all, with the same measure before and after the closure; a rule that judges a closure by a count of open labels is fitted to one case and undoes other cases' fixes: judge the step that invents (an inferred wall built over a blank, with no drawn line of any kind along it, closed a hall the drawing leaves open); and a slit between two pieces whose corners are offset is closed with a second closing, only where the first found no face. Every threshold is named in defaults.yaml and in the module, and a test with a plan turned by a small angle (wall length, closed faces, no dropped note) pins the rule.",
    "question": null
+  },
+  {
+   "id": "UL865",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_four_corner_squares_of_a_structure_layer_are_four_columns_from_the_documents",
+    "test:tests/test_structure_s12_20261215.py::test_a_square_whose_layer_says_nothing_is_a_column_only_at_a_footprint_corner_and_is_inferred",
+    "test:tests/test_structure_s12_20261215.py::test_the_solid_runs_to_the_slab_above_and_the_stair_walk_and_rc17_treat_it_as_an_obstacle"
+   ],
+   "request": "Structure round S12 (case: real19, the upper storeys overhang the ground storey and four 0.5 m columns stand at its corners): a drawn column must be built.",
+   "lesson": "A small closed square or rectangle (column_side_m 0.2-0.8) on a structure layer is a `column` item from the documents; on a silent layer only at a drawn footprint corner or as a set of equal free squares, then `inferred` with rule and reason and listed in the reading check. It has level, footprint, height = storey height and the entity as evidence (contract check_column), replaces the reader's wall stub of the same square, is built as a solid with the facade's material family through every storey it is drawn on, and is an obstacle for the stair walk and RC17. Shafts, furniture, walls' own stubs and squares with no tie to a structure are skipped with the reason. No layer, block or language word in the code: roles come from the shared label table.",
+   "question": null
+  },
+  {
+   "id": "UL866",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_the_windows_of_the_removed_band_stand_on_the_new_facade_and_one_with_no_room_behind_is_dropped",
+    "test:tests/test_structure_s12_20261215.py::test_a_door_of_the_removed_band_is_dropped_with_its_reason_not_moved"
+   ],
+   "request": "Structure round S12: the facade a ground cut makes needs its openings.",
+   "lesson": "The windows of the band the ground cut removes are projected onto the new facade of the same side where a room still lies behind: width and sill kept, snapped between jambs, a named clearance from the columns, `adjusted_by_ai` (by code, rule ground_window_moved) with `drawn_footprint` of the original; an opening that finds no wall (no room behind, a door, a plan with no drawn windows) is logged in cut.openings_dropped with the reason and listed in the report.",
+   "question": null
+  },
+  {
+   "id": "UL867",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_nothing_of_the_removed_band_survives_and_every_removed_id_is_logged",
+    "test:tests/test_structure_s12_20261215.py::test_the_cut_storey_keeps_its_drawn_labels_and_types"
+   ],
+   "request": "Structure round S12: the ground storey must keep nothing of the removed band.",
+   "lesson": "After the ground cut no room, door, opening, furniture piece or room symbol of the removed band survives; every removed id is logged in cut.removed_band and what the cut cannot remove is listed under survivors (warned and shown in the reading check). Drawn labels and types of the kept rooms stay untouched (no type change in this round).",
+   "question": null
   }
  ]
 }
