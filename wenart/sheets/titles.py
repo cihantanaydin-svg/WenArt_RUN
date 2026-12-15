@@ -15,6 +15,7 @@ no class word and never become titles.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Optional
 
@@ -150,7 +151,9 @@ def drawing_languages(texts, min_hits: int) -> Optional[set]:
     ``min_hits`` (a tie keeps both languages); None when no language reaches it (then no language is excluded)."""
     try:
         from wenart.blender import site as SITE
-    except Exception:  # noqa: BLE001 - no language table: no language is excluded
+    except Exception as exc:  # noqa: BLE001 - no language table: no language is excluded, said once in the log
+        logging.getLogger(__name__).warning("drawing_languages: the room-word table blender.site.LANGUAGE_WORDS could not be read (%s: %s); "
+                                            "no roof word is excluded by language", type(exc).__name__, exc)
         return None
     blob = SITE._plain(" ".join(str(t) for t in texts or []))
     count = {lang: len(set(SITE._words_in(blob, words))) for lang, words in SITE.LANGUAGE_WORDS.items()}

@@ -1750,3 +1750,24 @@ def test_the_note_of_the_unused_views_names_each_block_with_its_clause_and_count
     assert got["views"] == ["D BLOK KESITLER", "D BLOK GORUNUSLER"] and len(got["blocks"]) == 3
     assert got["note"].startswith("2 building view(s)") and "D BLOK KESITLER: a top line" in got["note"]
     assert "not a view of a building: D BLOK_KESIT CIZGISI_BK: 2 storey line(s)" in got["note"]
+
+
+def test_a_missing_language_table_is_said_in_the_log(caplog, monkeypatch):
+    """Pass 5, m2: ``drawing_languages`` returned None silently when the room-word table could not be read."""
+    import builtins
+    import logging
+    from wenart.sheets import titles as T
+
+    real_import = builtins.__import__
+
+    def no_site(name, *a, **k):
+        if name == "wenart.blender" and a and a[2] and "site" in (a[2] or ()):
+            raise ImportError("no table")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_site)
+    with caplog.at_level(logging.WARNING):
+        assert T.drawing_languages(["KITCHEN", "LIVING ROOM"], 2) is None
+    monkeypatch.undo()
+    assert any("LANGUAGE_WORDS could not be read" in r.getMessage() for r in caplog.records)
+
