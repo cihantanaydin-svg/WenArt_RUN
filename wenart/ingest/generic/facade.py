@@ -332,17 +332,24 @@ def gap_links(pieces: list, anchor, theta: Optional[float] = None) -> list:
 
 
 def face_of(pieces: list, anchor) -> Optional[Polygon]:
-    """The hole of the material holding ``anchor`` (None when the label is in no hole or the hole is no room)."""
-    u = unary_union(pieces)
-    u = unary_union([u, u.buffer(SLIT_M, join_style=2).buffer(-SLIT_M, join_style=2)])   # slits a ray cannot see
+    """The hole of the material holding ``anchor`` (None when the label is in no hole or the hole is no room).
+    Slits narrower than twice ``SLIT_M`` between pieces in line are closed with square joins; when no hole holds the
+    anchor, the material is grown with square joins and shrunk with cut corners, which also closes a slit between two
+    pieces whose corners are offset (a wall turned off the plan's axes next to a frame, R26-D): only where the first
+    closing found no face."""
+    u0 = unary_union(pieces)
+    u = unary_union([u0, u0.buffer(SLIT_M, join_style=2).buffer(-SLIT_M, join_style=2)])   # slits a ray cannot see
     pt = Point(anchor)
-    for part in getattr(u, "geoms", [u]):
-        if part.geom_type != "Polygon":
-            continue
-        for ring in part.interiors:
-            hole = Polygon(ring)
-            if hole.contains(pt):
-                return hole if hole.area <= MAX_FACE_M2 else None
+    for closed in (u, None):
+        if closed is None:
+            closed = unary_union([u, u0.buffer(SLIT_M, join_style=2).buffer(-SLIT_M, join_style=3)])
+        for part in getattr(closed, "geoms", [closed]):
+            if part.geom_type != "Polygon":
+                continue
+            for ring in part.interiors:
+                hole = Polygon(ring)
+                if hole.contains(pt):
+                    return hole if hole.area <= MAX_FACE_M2 else None
     return None
 
 

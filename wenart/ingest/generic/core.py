@@ -1244,6 +1244,27 @@ def _unclosed(warnings: list) -> int:
     return sum(1 for w in warnings if w.startswith(TP.REVIEW_PREFIX) and "outer walls do not close" in w)
 
 
+def _no_labelled_building(site_warnings: list) -> bool:
+    """R26-D: ``split_plot`` found no wall component that encloses an indoor label (``TP.NO_LABELLED_BUILDING``)."""
+    return any(w.startswith(TP.NO_LABELLED_BUILDING) for w in site_warnings)
+
+
+def _unplaced(site_warnings: list, walls: list, openings: list, blocks: list, whole: Optional[bool] = None) -> int:
+    """R26-D (15 Dec 2026): the labels in no closed face, soundly. ``_unclosed`` counts the labels ``split_plot`` finds inside the
+    hull of the labelled building and in no face of it; when no wall component encloses any indoor label (no labelled building:
+    ``TP.NO_LABELLED_BUILDING``) it has no hull and counts none, while every label stands in no closed face. Then the count is
+    the labels in no closed face of the walls (``_open_anchors``). A closure pass is triggered by this number, so a ring that
+    closes round a few rooms and leaves the labels outside it is still open (bisect of real26's L0: 8 labels in no face,
+    ``_unclosed`` 0, the glazed facade never ran). ``whole`` fixes the measure: a judge that compares the walls before and after a
+    closure asks both with the measure of the walls before (``whole=_no_labelled_building(site_warnings before)``), since the
+    walls after may have a labelled building (and a hull that leaves labels outside it uncounted) the walls before had not;
+    ``None``: the measure of these warnings."""
+    n = _unclosed(site_warnings)
+    if _no_labelled_building(site_warnings) if whole is None else whole:
+        n = max(n, len(_open_anchors(walls, openings, blocks)))
+    return n
+
+
 def _face_lines(strokes_m: list) -> list:
     """19 Nov 2026 (review A4): ``[(a, b, layer)]``, the straight pieces (over 5 cm) of the strokes on a wall, plaster or
     structure layer (``layer_names``), page metres: the drawn wall faces a lift's shaft is read from."""
@@ -1648,6 +1669,55 @@ def _short_joins(ex, where: str, walls2: list, openings: list, blocks: list, lev
 # --------------------------------------------------------------------------
 
 OUTLINE_CLOSURE_RULE = "outline_closure"   # the evidence rule (``reading_check.CLOSURE_RULE`` is the same word)
+CLOSURE_BUILTIN = {
+    "free_support_min": 0.02,   # R26-D (review pass 2): a bridge from a free end needs the building's drawn lines (any kind) along at
+                                # least this share of it; with none along it nothing in the drawing says a wall stood there
+}
+
+
+def _closure_yaml(path: str, mtime: int, _cache: dict = {}) -> dict:
+    """The numeric keys of defaults.yaml's ``closure_judge:`` block (read once per file version); no PyYAML or no file: ``{}``."""
+    import logging
+
+    key = (path, mtime)
+    if key in _cache:
+        return _cache[key]
+    _cache.clear()
+    block: dict = {}
+    _cache[key] = block
+    try:
+        import yaml
+
+        with open(path, encoding="utf-8") as fh:
+            raw = (yaml.safe_load(fh) or {}).get("closure_judge")
+    except (ImportError, OSError):
+        return block
+    except Exception as exc:                                   # yaml.YAMLError: the file is broken
+        logging.getLogger("wenart.ingest.core").warning("closure_judge thresholds: %s cannot be read (%s): the BUILTIN values are "
+                                                         "used", path, type(exc).__name__)
+        return block
+    for k, v in (raw if isinstance(raw, dict) else {}).items():
+        if k in CLOSURE_BUILTIN and isinstance(v, (int, float)) and not isinstance(v, bool):
+            block[k] = float(v)
+        else:
+            logging.getLogger("wenart.ingest.core").warning("closure_judge thresholds: %s=%r is no number or no threshold of the "
+                                                             "closure judge: the BUILTIN value is used", k, v)
+    return block
+
+
+def closure_params() -> dict:
+    """R26-D: the thresholds of the outline closure's judge: ``CLOSURE_BUILTIN`` over defaults.yaml's ``closure_judge:`` block (read
+    again when the file changes; Blender has no PyYAML and keeps the BUILTIN)."""
+    out = dict(CLOSURE_BUILTIN)
+    try:
+        from wenart.brief import DEFAULTS_PATH
+
+        out.update(_closure_yaml(str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns))
+    except (ImportError, OSError):
+        pass
+    return out
+
+
 CLOSURE_CONFIDENCE = 0.3        # every wall this pass infers carries this: a guess along the outline, to be checked
 CLOSURE_MAX_M = 8.0             # a gap of the outer ring is bridged up to this long (a wide shopfront)
 CLOSURE_ROUNDS = 3              # free ends are bridged again after a round closed some (a chain of gaps)
@@ -2263,6 +2333,11 @@ def _outline_closure(ex, where: str, walls2: list, openings: list, blocks: list,
             if not c["free"] and any(f.area > CLOSURE_UNLABELLED_MAX_M2 and not any(f.contains(q) for q in indoor)
                                      for f in made):
                 refuse(c, f"it would close an unlabelled space over {CLOSURE_UNLABELLED_MAX_M2:g} m2 into the building")
+                continue
+            if c["free"] and c["support"] < closure_params()["free_support_min"]:
+                refuse(c, f"nothing is drawn along it (the building's drawn lines along {c['support']:.0%} of it, under "
+                          f"{closure_params()['free_support_min']:.0%}): a free end is an evident gap only where the drawing "
+                          f"shows a line there; a wall inferred over a blank would invent the room it closes")
                 continue
             used.update(c["ends"])
             added.append(c)
@@ -5114,7 +5189,8 @@ def _glazed_facades(ex, where: str, walls2: list, openings: list, blocks: list, 
     idx4 = {o["index"] for o in site4["openings"]}
     b_open4 = [o for k, o in enumerate(o4) if k not in idx4]
     problem4 = TP.outer_loop_problem(bw4, b_open4)
-    before, after = _unclosed(site_warnings), _unclosed(sw4)
+    whole = _no_labelled_building(site_warnings)
+    before, after = _unplaced(site_warnings, walls2, openings, blocks, whole), _unplaced(sw4, w4, o4, blocks, whole)
     glazed_kept = bool(inside_kept) and after <= before and (problem4 is None or problem is not None) \
         and (read or framed) \
         and _labelled_face_count(bw4, b_open4, blocks) >= _labelled_face_count(walls2, openings, blocks)
@@ -5211,7 +5287,8 @@ def _open_room_outlines(ex, where: str, walls2: list, openings: list, blocks: li
     idx4 = {o["index"] for o in site4["openings"]}
     b_open4 = [o for k, o in enumerate(o4) if k not in idx4]
     problem4 = TP.outer_loop_problem(bw4, b_open4)
-    before, after = _unclosed(site_warnings), _unclosed(sw4)
+    whole = _no_labelled_building(site_warnings)
+    before, after = _unplaced(site_warnings, walls2, openings, blocks, whole), _unplaced(sw4, w4, o4, blocks, whole)
     shared0, shared1 = len(_shared_outdoor(walls2, openings, blocks)), len(_shared_outdoor(w4, o4, blocks))
     if not (after < before or (problem is not None and problem4 is None and after <= before)
             or (shared1 < shared0 and after <= before)):
@@ -5892,7 +5969,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
             if joined is not None:
                 walls2, openings, bwalls, site, site_warnings, b_openings, problem = joined
         from wenart.ingest import rule_guards as RG
-        if (problem is not None or _unclosed(site_warnings)
+        if (problem is not None or _unplaced(site_warnings, walls2, openings, blocks)
                 or (RG.active("rb3_glazed_keep") and _glazed_inside(walls2, openings, blocks, non_wall))) \
                 and not is_raster:
             # 3 Nov 2026 (user: "go ahead with the glazed facades"; real09, real11, real13, real14): the facades of window
@@ -5902,7 +5979,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                                      file_rel, page_no, s, owned, texts_m)
             if glazed is not None:
                 walls2, openings, bwalls, site, site_warnings, b_openings, problem = glazed
-        if (problem is not None or _unclosed(site_warnings)) and not is_raster:
+        if (problem is not None or _unplaced(site_warnings, walls2, openings, blocks)) and not is_raster:
             # 19 Nov 2026 (review A3, OA3-06: real18's north kitchen): a label in no closed face closed along its own drawn
             # room outline (``_open_room_outlines``)
             outlined = _open_room_outlines(ex, where, walls2, openings, blocks, level_id, site_warnings, problem, non_wall,
@@ -6104,6 +6181,14 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                                             dec_got)
     ex.__dict__.update(ex_got.__dict__)
     decisions.__dict__.update(dec_got.__dict__)
+    rebuild = wall_info.get("angled_rebuild")
+    if rebuild:
+        # round R26-D (15 Dec 2026): the page-level decision of the near-axis rebuild (kept, or the axis-only walls stand): the
+        # record goes to the level (contract ``check_wall_decision_row``, RC6 minor when refused), the line to the notes
+        ex.wall_decisions = list(getattr(ex, "wall_decisions", None) or []) + [
+            dict(rebuild, level_id=level_id, file=file_rel, page=page_no)]
+        ex.notes.append(f"{where}: near-axis angled walls {'kept' if rebuild['kept'] else 'refused, the axis-only walls stand'} "
+                        f"(decided_by code, rule {rebuild['rule']}): {rebuild['reason']}")
     walls2, openings, gap_log, owned = got["walls2"], got["openings"], got["gap_log"], got["owned"]
     wall_strokes, non_wall, blocks, bwalls = got["wall_strokes"], got["non_wall"], got["blocks"], got["bwalls"]
     site, site_warnings, b_openings, problem = got["site"], got["site_warnings"], got["b_openings"], got["problem"]

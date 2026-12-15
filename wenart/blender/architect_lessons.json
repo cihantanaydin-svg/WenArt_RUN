@@ -8974,6 +8974,18 @@
    "request": "Round S11 (15 Dec 2026): real13's shop level L-1 looked 3 m under the street in the pod run; the level marks must be source data for the floors, never a default, and a default that wins over a mark must never pass silently.",
    "lesson": "Read the build's frame before calling a level wrong: a build's z 0 is the ground-floor storey's floor, which the drawing may print as +2.50, so a printed -0.50 is -3.00 in the build and the printed ±0.00 is -2.50 (real13's levels were the marks all along; its south front is shown by no camera). Real gaps are found by removing marks from a synthetic drawing one at a time: a title mark is a floor mark of its storey in the frame the drawing gives (the ground floor's printed ±0.00 when it prints no mark itself, else the same share of the span between two marked storeys, else the measured storey height times the order), a storey with no mark takes the storey height the marks of the others measure (median step 2 to 6 m, the same share of the span between two marked storeys; inferred, logged, level.elevation_inference), a floor the heights read from a drawing is never moved (the sections' pitch does not overwrite a floor the marks placed), marks no storey apart or refused by the storeys' order are a conflict naming the mark that lost and why (level_inference.level_marks_refused), and the reading check says it in an RC6 finding wherever a level's elevation is a default while its plan's title prints a mark. A fix measured on the case that raised it must first prove the case is the cause: here the cause was not in the levels.",
    "question": null
+  },
+  {
+   "id": "UL864",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_r26d_20261215.py::test_a_plan_turned_one_and_a_half_degrees_keeps_its_drawn_wall_material"
+   ],
+   "request": "Round R26-D (15 Dec 2026): a plan whose every drawn line is about 1.5 degrees off its axes lost 4 m of drawn wall and most of its rooms in the angled-wall rule of round S2 (real26: 56 walls and 8 rooms became 17 walls and 3 rooms).",
+   "lesson": "A rule that treats a line as angled must remove from the axis mask only the pixels the angled wall covers (its footprint, grown by at most the thickness), never every pixel of the lines it read; a piece that remains beside an angled wall is kept or named as covered, never dropped silently; an angled end runs on to the face of the wall it meets, beyond the old short reach only along drawn wall material and never over a door's swing (a gap with nothing drawn is a door, not a hole to fill). A page that is rebuilt with a new rule is also built the old way, and falls back to the old walls when more than a named share of the old walls' drawn length lies under no new wall (coverage, never net length, which run-ons and merges raise); that decision is logged with the measured numbers, written into the building and shown as an RC6 minor finding. A closure judge that counts labels in no closed face must also count them when no wall part encloses any label at all, with the same measure before and after the closure; a rule that judges a closure by a count of open labels is fitted to one case and undoes other cases' fixes: judge the step that invents (an inferred wall built over a blank, with no drawn line of any kind along it, closed a hall the drawing leaves open); and a slit between two pieces whose corners are offset is closed with a second closing, only where the first found no face. Every threshold is named in defaults.yaml and in the module, and a test with a plan turned by a small angle (wall length, closed faces, no dropped note) pins the rule.",
+   "question": null
   }
  ]
 }
