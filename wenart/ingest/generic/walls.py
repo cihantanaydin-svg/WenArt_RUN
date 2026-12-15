@@ -3205,7 +3205,7 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
 
     R26-D (15 Dec 2026): the walls within ``ANGLED_DEG`` of the axes that S2 rebuilds on their drawn angle are measured on
     the page. When the page has any, it is read twice (``_walls_from_mask``): with them and axis-only; the rebuild is kept
-    unless the drawn wall length falls by more than ``angled_rebuild_max_loss_share`` (``rebuild_params``) or the closed faces fall (``info
+    unless more than ``angled_rebuild_max_loss_share`` (``rebuild_params``) of the axis-only walls' drawn length lies under no rebuilt wall (``uncovered_length``) or the bare walls' closed faces fall (``info
     ["angled_rebuild"]``, a reading decision ``decided_by: code``, also a warning); then the axis-only walls stand.
 
     Returns ``(walls, info)``; ``info`` holds ``thickness_classes``, ``iou``, ``missed_m2``, ``dominant_deg``,
@@ -3526,29 +3526,46 @@ def closed_faces(walls: list[WallItem]) -> int:
     return n
 
 
+def uncovered_length(angled_walls: list[WallItem], axis_walls: list[WallItem]) -> float:
+    """R26-D: the length (page metres) of the axis-only walls' centre lines that lies under no rebuilt wall (each rebuilt wall's
+    band: its thickness plus ``cover_dilate_m`` either side, square ends); run-ons and merges add length to the rebuilt walls
+    and never hide a loss here (pure)."""
+    prm = rebuild_params()
+    bands = [LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0 + prm["cover_dilate_m"], cap_style=3, join_style=2)
+             for w in angled_walls if math.dist(w.start, w.end) > 1e-9]
+    if not bands:
+        return wall_length(axis_walls)
+    union = unary_union(bands)
+    return float(sum(LineString([w.start, w.end]).difference(union).length for w in axis_walls
+                     if math.dist(w.start, w.end) > 1e-9))
+
+
 def rebuild_check(angled_walls: list[WallItem], axis_walls: list[WallItem], near_axis_walls: int) -> dict:
     """R26-D (15 Dec 2026, a reading decision of code): did rebuilding the near-axis walls on their drawn angle keep the page's
-    drawn wall material? ``kept`` is False when the walls' total length falls by more than ``angled_rebuild_max_loss_share``
-    against the axis-only decomposition of the same page, or when the closed faces fall. The record (a ``wall_decisions``
-    row of the level, contract ``check_wall_decision_row``) carries the measured numbers and the reason (pure)."""
+    drawn wall material? ``loss_share`` is the share of the axis-only walls' drawn length that lies under no rebuilt wall
+    (``uncovered_length``; not the net totals, which run-ons and merges raise). ``kept`` is False when that share is over
+    ``angled_rebuild_max_loss_share``, or when the closed faces of the bare walls fall (counted before the door gaps are cut:
+    on a plan whose rooms have doors both counts are 0 and only the length decides). The record (a ``wall_decisions`` row of
+    the level, contract ``check_wall_decision_row``) carries the measured numbers (the net lengths too) and the reason (pure)."""
     share = rebuild_params()["angled_rebuild_max_loss_share"]
     la, lx = wall_length(angled_walls), wall_length(axis_walls)
     fa, fx = closed_faces(angled_walls), closed_faces(axis_walls)
-    loss = (lx - la) / lx if lx > 1e-9 else 0.0
+    lost_m = uncovered_length(angled_walls, axis_walls)
+    loss = lost_m / lx if lx > 1e-9 else 0.0
     reasons = []
     if loss > share:
-        reasons.append(f"the drawn wall length falls from {lx:.2f} m to {la:.2f} m ({100 * loss:.1f} % lost, more than "
-                       f"{100 * share:g} %)")
+        reasons.append(f"{lost_m:.2f} m of the {lx:.2f} m the axis-only walls draw lie under no rebuilt wall ({100 * loss:.1f} % "
+                       f"lost, more than {100 * share:g} %; the rebuilt walls are {la:.2f} m)")
     if fa < fx:
         reasons.append(f"the closed faces fall from {fx} to {fa}")
     kept = not reasons
     return {"kind": "angled_rebuild", "rule": "angled_rebuild_check", "decided_by": "code",
             "answer": "kept" if kept else "axis_only", "kept": kept, "near_axis_walls": int(near_axis_walls),
-            "length_angled_m": round(la, 3), "length_axis_m": round(lx, 3), "loss_share": round(max(loss, 0.0), 4),
-            "max_loss_share": share, "faces_angled": fa, "faces_axis": fx,
+            "length_angled_m": round(la, 3), "length_axis_m": round(lx, 3), "uncovered_m": round(lost_m, 3),
+            "loss_share": round(max(loss, 0.0), 4), "max_loss_share": share, "faces_angled": fa, "faces_axis": fx,
             "reason": ("; ".join(reasons) if reasons else
-                       f"drawn wall length {la:.2f} m against {lx:.2f} m axis-only ({100 * max(loss, 0.0):.1f} % lost), "
-                       f"closed faces {fa} against {fx}")}
+                       f"the rebuilt walls ({la:.2f} m) cover the axis-only walls' drawn length ({lx:.2f} m) but "
+                       f"{lost_m:.2f} m ({100 * max(loss, 0.0):.1f} %), closed faces {fa} against {fx}")}
 
 
 ANGLED_FILL_MIN = 0.9          # R35: a face-pair piece fills at least this share of its smallest rectangle (a clean band)

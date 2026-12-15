@@ -138,7 +138,7 @@ def test_a_page_that_loses_drawn_wall_material_falls_back_to_the_axis_only_walls
     rec = info["angled_rebuild"]
     assert rec["kept"] is False and rec["answer"] == "axis_only" and rec["decided_by"] == "code"
     assert rec["loss_share"] > rec["max_loss_share"] or rec["faces_angled"] < rec["faces_axis"]
-    assert rec["near_axis_walls"] >= 1 and "falls" in rec["reason"]
+    assert rec["near_axis_walls"] >= 1 and "lie under no rebuilt wall" in rec["reason"]
     assert any("not built" in w and "axis-only" in w for w in info["warnings"])             # in the warnings ...
     assert any("refused" in n and rec["reason"] in n for n in info["notes"])                # ... and the notes
     assert "near_axis_angled" not in info or info["near_axis_angled"] == 0                  # the axis-only reading stands
@@ -156,11 +156,15 @@ def test_the_rebuild_check_measures_length_and_closed_faces():
     assert ok["kept"] and ok["answer"] == "kept" and ok["loss_share"] == 0.0 and ok["faces_angled"] == ok["faces_axis"] == 1
     shorter = W.rebuild_check(box[:3] + [wall((0, 3), (0, 1.5))], box, 2)                 # a wall shortened: length and the face fall
     assert not shorter["kept"] and shorter["loss_share"] > 0.02 and shorter["faces_angled"] < shorter["faces_axis"]
-    assert "falls from" in shorter["reason"] and "closed faces fall" in shorter["reason"]
-    just = W.rebuild_check([wall((0, 0), (9.9, 0))], [wall((0, 0), (10.0, 0))], 1)          # 1 % lost: within the share
+    assert "lie under no rebuilt wall" in shorter["reason"] and "closed faces fall" in shorter["reason"]
+    just = W.rebuild_check([wall((0, 0), (9.8, 0))], [wall((0, 0), (10.0, 0))], 1)          # 0.2 m short: the 0.13 m of the end is no loss, 0.07 m is under the share
     assert just["kept"] and 0.0 < just["loss_share"] < 0.02
-    more = W.rebuild_check([wall((0, 0), (9.7, 0))], [wall((0, 0), (10.0, 0))], 1)          # 3 % lost
-    assert not more["kept"] and more["loss_share"] == pytest.approx(0.03, abs=1e-3)
+    more = W.rebuild_check([wall((0, 0), (9.5, 0))], [wall((0, 0), (10.0, 0))], 1)          # 0.5 m short: 0.37 m under no wall
+    assert not more["kept"] and more["loss_share"] == pytest.approx(0.037, abs=1e-3)
+    longer = W.rebuild_check([wall((0, 0), (10.0, 0)), wall((10, 0), (10, 6))], [wall((0, 0), (10.0, 0)), wall((10, 0), (10, 6))], 1)
+    assert longer["kept"] and longer["loss_share"] == 0.0 and longer["uncovered_m"] == 0.0
+    merged = W.rebuild_check([wall((0, 0), (10, 0))], [wall((0, 0), (4, 0)), wall((4.3, 0), (10, 0))], 1)   # pieces merged over a gap: net length rises, nothing lost
+    assert merged["kept"] and merged["length_angled_m"] > merged["length_axis_m"] and merged["loss_share"] == 0.0
 
 
 def test_the_page_decision_has_a_contract_and_an_rc6_finding():
