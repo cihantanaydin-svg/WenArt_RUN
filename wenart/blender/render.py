@@ -441,7 +441,10 @@ DEPTH_BACKGROUND = 1e9  # Blender writes a huge value where no surface was hit
 # (was 20: real13 ext_6 had 13 facade blocks, fell back to the interior target 0.9 on the facade median and came out at EV -7.8,
 # 1.6 stops under the lawn cap, a grey wall and a dark olive lawn); without the bump a re-run on an unchanged scene would reuse
 # the dark small-facade views
-RENDER_CODE_VERSION = "m13.9"
+# m13.10 (15 Dec 2026, looks round L7): an exterior view is rendered under its own hour of day (the lamp, the sky's sun and the cloud
+# layer's turn follow the view's ``daylight`` record), and a view whose sky misses the sunny targets is rendered again with the next
+# candidate; without the bump a re-run on an unchanged scene would reuse the grey-sky views of m13.9
+RENDER_CODE_VERSION = "m13.10"
 PASSES = ("combined", "z", "normal", "object_index", "diffuse_color")
 VIEW_TRANSFORM = "AgX"
 LOOK = "AgX - Punchy"
@@ -2686,6 +2689,30 @@ def exterior_light_for(scene_props: dict, camera_kind: str | None, camera_name: 
     return rec
 
 
+def daylight_view_for(scene_props: dict, camera_kind: str | None, camera_name: str | None,
+                      room_type: str | None = None) -> dict | None:
+    """The daylight record of one exterior view (pure; looks round L7, ``build.apply_daylight`` / ``apply_daylight_skies``): its
+    ``sun`` (azimuth and elevation in the building frame, the hour), ``world`` numbers and ``sky.candidates``. None for any camera
+    that is not an exterior view under the exterior sky, a scene built before round L7 and a view the build did not time."""
+    if camera_kind != "exterior" or not camera_name:
+        return None
+    rec = exterior_light_for(scene_props, camera_kind, camera_name, room_type)
+    day = ((rec or {}).get("view") or {}).get("daylight")
+    return day if isinstance(day, dict) and isinstance(day.get("sun"), dict) else None
+
+
+def sunny_meter_of(entry: dict) -> dict:
+    """The sunny-sky meter (``daylight.sunny_meter``) of a rendered view's manifest entry (pure): its sky pull's median and
+    saturation as written (after the pull) and the sky's share of the frame; a view without a sky pull record has no sky to judge."""
+    from wenart.blender import daylight as DL
+
+    sp = entry.get("sky_pull") or {}
+    if not sp:
+        return dict(DL.sunny_meter(0.0, 0.0, 0.0), reason="no sky pull record (the sky covers under the pull's minimum share): not judged")
+    return DL.sunny_meter(float(sp.get("median_after", sp.get("median_before", 0.0))),
+                          float(sp.get("saturation_after", sp.get("saturation_before", 0.0))), float(sp.get("sky_share") or 0.0))
+
+
 def sun_hidden_for(scene_props: dict, camera_kind: str | None, room_type: str | None = None) -> bool:
     """Whether the sun lamp is hidden for a camera (pure; Milestone 13): under the exterior world whose sky carries
     the sun disc for every ray (``wenart_world_exterior_sun_disc``, the P1 world) the disc is the one direct sun.
@@ -4131,6 +4158,61 @@ class RenderRun:
               f"depth={entry.get('depth')} indices={entry.get('index_values')}")
 
     def render(self, cam, key: str, reason: str) -> None:
+        """Render one camera. Looks round L7: an exterior view that the build timed (``daylight_view_for``) is rendered under its
+        own sun and sky candidate (``daylight.apply_view``); when its sky misses the sunny targets (``sunny_meter_of``) it is
+        rendered again with the next candidate, at most ``daylight.MAX_TRIES`` renders, then once more with the best try when
+        that was not the last. Every try is recorded in the entry's ``exterior_light.daylight_applied``; the scene is restored
+        after each render (an interior camera later in the run sees the build's lamp)."""
+        from wenart.blender import daylight as DL
+
+        scene = self.ctx.scene
+        props = {k: scene.get(k) for k in WORLD_PROPS}
+        day = daylight_view_for(props, cam.get("wenart_camera_kind"), cam.name, self.ctx.look.room_type(cam))
+        if not day:
+            return self._render_view(cam, key, reason)
+        n = max(1, min(DL.MAX_TRIES, len((day.get("sky") or {}).get("candidates") or [])))
+        tries: list[dict] = []
+        before = self.rendered
+
+        def attempt(k: int, why: str) -> dict:
+            saved = DL.apply_view(scene, day, k)
+            try:
+                self._render_view(cam, key, why)
+            finally:
+                DL.restore_view(scene, saved)
+            meter = sunny_meter_of(self.entries[cam.name])
+            cand = ((day.get("sky") or {}).get("candidates") or [None] * (k + 1))[k]
+            rec = {"try": len(tries) + 1, "candidate": k, "hdri": (cand or {}).get("hdri"),
+                   "rotation_deg": (cand or {}).get("rotation_deg"), "meter": meter, "score": DL.meter_score(meter),
+                   "measured": saved["measured"], "decided_by": "code"}
+            tries.append(rec)
+            return rec
+
+        rec = attempt(0, reason)
+        k = 1
+        while not rec["meter"]["ok"] and k < n:
+            why = (f"daylight try {k + 1}: the sky missed the sunny targets ({tries[-1]['meter']['reason']}); next candidate "
+                   f"{((day.get('sky') or {}).get('candidates') or [{}] * (k + 1))[k].get('hdri')}")
+            print(f"DAYLIGHT {cam.name}: {why}", flush=True)
+            rec = attempt(k, why)
+            k += 1
+        chosen = tries[-1]
+        if not chosen["meter"]["ok"] and len(tries) > 1:
+            best = max(tries, key=lambda t: (t["score"], -t["try"]))
+            if best is not chosen:
+                print(f"DAYLIGHT {cam.name}: no try met the sunny targets; the best (try {best['try']}) is rendered again", flush=True)
+                rec = attempt(best["candidate"], f"daylight: the best try ({best['try']}) after {len(tries)} tries")
+                chosen = rec
+        entry = self.entries[cam.name]
+        light = entry.get("exterior_light")
+        if isinstance(light, dict):
+            light["daylight_applied"] = {"candidate": chosen["candidate"], "hdri": chosen["hdri"], "rotation_deg": chosen["rotation_deg"],
+                                         "measured": chosen["measured"], "meter": chosen["meter"], "tries": tries,
+                                         "max_tries": DL.MAX_TRIES, "decided_by": "code", "inferred": True}
+        self.rendered = before + 1                       # one view, however many tries
+        self.write_manifest()
+
+    def _render_view(self, cam, key: str, reason: str) -> None:
         import bpy
 
         ctx = self.ctx

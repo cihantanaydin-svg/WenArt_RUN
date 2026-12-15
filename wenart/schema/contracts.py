@@ -2089,6 +2089,68 @@ def _check_modelling_views(views, where: str) -> list:
     return out
 
 
+def _check_daylight_view(name: str, v, where: str) -> list:
+    """One view of a daylight record (looks round L7): ``sun`` (``azimuth_deg``, ``elevation_deg`` numbers, ``hour`` number, ``clock``
+    text), ``feasible`` boolean, ``decided_by`` ``"code"``, ``inferred`` True, the ``hour`` record's ``rule`` text, a ``note`` text
+    where the hour is not feasible, and ``sky`` (when present: ``candidates`` a list whose entries have ``hdri`` text,
+    ``rotation_deg`` and ``score`` numbers, ``consistent`` boolean)."""
+    out = []
+    if not isinstance(v, dict):
+        return [f"{where} daylight/{name}: is not a record"]
+    sun = v.get("sun")
+    if not (isinstance(sun, dict) and _num(sun.get("azimuth_deg")) and _num(sun.get("elevation_deg")) and _num(sun.get("hour"))
+            and _text(sun.get("clock"))):
+        out.append(f"{where} daylight/{name}: sun needs azimuth_deg, elevation_deg and hour (numbers) and clock (text)")
+    if not _is_bool(v.get("feasible")):
+        out.append(f"{where} daylight/{name}: feasible is not a boolean")
+    if v.get("decided_by") != "code" or v.get("inferred") is not True:
+        out.append(f"{where} daylight/{name}: needs decided_by 'code' and inferred True")
+    hour = v.get("hour")
+    if not (isinstance(hour, dict) and _text(hour.get("rule"))):
+        out.append(f"{where} daylight/{name}: hour needs a rule (text)")
+    elif v.get("feasible") is False and not _text(hour.get("note")):
+        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera needs a note (text)")
+    sky = v.get("sky")
+    if sky is not None:
+        cands = sky.get("candidates") if isinstance(sky, dict) else None
+        if not isinstance(cands, list) or not all(isinstance(c, dict) and _text(c.get("hdri")) and _num(c.get("rotation_deg"))
+                                                  and _num(c.get("score")) and _is_bool(c.get("consistent")) for c in cands):
+            out.append(f"{where} daylight/{name}: sky.candidates needs hdri (text), rotation_deg and score (numbers) and consistent "
+                       f"(boolean) per entry")
+    return out
+
+
+def _check_daylight(rec, where: str, with_views: bool = True) -> list:
+    """The ``daylight`` record of the exterior light (looks round L7; ``build.apply_daylight``): ``enabled`` and ``applied``
+    booleans, ``reason`` text, ``inferred`` True; when applied: ``latitude_deg``, ``declination_deg`` and ``north_turn_deg``
+    numbers, ``north_drawn`` boolean and ``views`` ({camera name: ``_check_daylight_view``}, unless ``with_views`` is False: the
+    scene record keeps each view's record in its own ``views``); not applied: no views."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: daylight is not a record"]
+    out = []
+    if not (_is_bool(rec.get("enabled")) and _is_bool(rec.get("applied")) and _text(rec.get("reason"))):
+        out.append(f"{where}: daylight needs enabled and applied (booleans) and reason (text)")
+    if rec.get("inferred") is not True:
+        out.append(f"{where}: daylight.inferred must be True")
+    if rec.get("applied") is True:
+        for key in ("latitude_deg", "declination_deg", "north_turn_deg"):
+            if not _num(rec.get(key)):
+                out.append(f"{where}: daylight.{key} is not a number")
+        if not _is_bool(rec.get("north_drawn")):
+            out.append(f"{where}: daylight.north_drawn is not a boolean")
+        views = rec.get("views")
+        if not with_views:
+            pass                                   # the scene record keeps the views in its own ``views``
+        elif not isinstance(views, dict):
+            out.append(f"{where}: daylight.views is not {{camera name: record}}")
+        else:
+            for n, v in views.items():
+                out += _check_daylight_view(n, v, where)
+    return out
+
+
 def check_exterior_light(rec) -> list:
     """``whole_building["exterior_light"]`` of the scene manifest (looks round L5; written by ``build.main`` from
     ``build.apply_sun_elevation`` and ``build.apply_sun_modelling``, the source of the per-view ``exterior_light`` of the render
@@ -2122,6 +2184,7 @@ def check_exterior_light(rec) -> list:
         out += _check_modelling_views(rec.get("views"), "exterior_light")
         if not (isinstance(rec.get("ok_views"), list) and all(_text(n) for n in rec["ok_views"])):
             out.append("exterior_light: ok_views is not a list of camera names")
+    out += _check_daylight(rec.get("daylight"), "exterior_light")        # looks round L7
     if rec.get("inferred") is not None and rec["inferred"] is not True:
         out.append("exterior_light: inferred must be True (the sun and the sky are inferred)")
     return out
@@ -2149,6 +2212,12 @@ def check_exterior_light_record(rec) -> list:
             if sun.get(key) is not None and not _num(sun[key]):
                 out.append(f"exterior_light record: sun.{key} is not a number")
     out += _check_modelling_views(rec.get("views"), "exterior_light record")
+    for n, v in (rec.get("views") or {}).items():             # looks round L7: each view's hour and sky candidates
+        if isinstance(v, dict) and v.get("daylight") is not None:
+            out += _check_daylight_view(n, v["daylight"], "exterior_light record")
+    day = rec.get("daylight")
+    if day is not None:
+        out += _check_daylight(day, "exterior_light record", with_views=False)
     haze = rec.get("haze")
     if not (isinstance(haze, dict) and _num(haze.get("density_per_m")) and haze["density_per_m"] > 0
             and _num(haze.get("reach_m")) and haze["reach_m"] > 0 and _num(haze.get("transmittance_over_reach"))
