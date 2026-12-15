@@ -4993,12 +4993,16 @@ def own_storeys_of(levels: Sequence[dict], default_z: float = 0.0, cfg: Optional
 def storey_range(own: Optional[int], cfg: Optional[dict] = None) -> tuple[int, int]:
     """``(lowest, highest)`` storeys of the neighbouring houses of a street whose own building has ``own`` storeys (pure;
     looks round L6): from half of ours rounded up to one more, at most ``storeys_max``: 4 storeys give 2 to 5, 3 give 2 to
-    4, 5 and more give 3 to 6; a street of one or two storeys (or none known) keeps 1 to 2."""
+    4, 5 and more give 3 to 6; a street of one or two storeys (or none known) keeps 1 to 2. Both ends are capped at
+    ``storeys_max`` (merge fix of 15 Dec 2026, real03's 14 levels: half of 14 is 7, over the cap of 6, and an inverted range
+    gave an empty span and a modulo by zero in ``neighbour_houses``): a street of a tall block has neighbours of the cap."""
     c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
     if own is None or int(own) < 3:
         return 1, 2
     own = int(own)
-    return max(1, -(-own // 2)), min(int(c["storeys_max"]), own + 1)
+    hi = min(int(c["storeys_max"]), own + 1)
+    lo = min(max(1, -(-own // 2)), hi)
+    return lo, hi
 
 
 def neighbour_type_for(storeys: int, k: int, own: Optional[int]) -> str:
