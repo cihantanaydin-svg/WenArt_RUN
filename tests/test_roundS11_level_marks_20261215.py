@@ -211,3 +211,37 @@ def test_the_contract_names_a_bad_row(refused):
     bad["level_inference"]["level_marks_refused"][0].update(level_id="L9", value="x", rule="other", reason="")
     problems = C.check_level_marks_refused(bad)
     assert len(problems) == 4 and any("L9" in p for p in problems)
+
+
+# ------------------------------------------------------------------------------------------------------------------ review of 15 Dec 2026
+def test_the_sections_pitch_never_overwrites_a_floor_the_title_marks_placed():                                    # M1
+    out, levels = _heights()
+    HT.place_unmarked_storeys(out, levels, {1: 2.8, 2: 5.6, 3: 8.4}, 0.2, "p.dxf", {})
+    lines = HT.apply_pitch(out, levels, 3.2, 0.2, "p.dxf", "the sections' blocks")
+    assert not any(f"L{k} z" in ln for k in (1, 2, 3) for ln in lines)
+    assert [e["floor_z"]["value"] for e in out["levels"]] == pytest.approx([0.0, 2.8, 5.6, 8.4])
+    assert {ev["rule"] for e in out["levels"][1:] for ev in e["floor_z"]["evidence"]} == {"pitch_between_marks"}
+    out, levels = _heights()                                                                                         # no marks placed: the pitch still applies
+    assert HT.apply_pitch(out, levels, 3.2, 0.2, "p.dxf", "the sections' blocks")
+    assert [e["floor_z"]["value"] for e in out["levels"]] == pytest.approx([0.0, 3.2, 6.4, 9.6])
+
+
+def test_the_finding_names_a_floor_the_sections_pitch_gave_over_a_title_mark(marked):                            # M1
+    b = copy.deepcopy(marked)                                                    # no storey took its mark: the plans' frame is unknown
+    for lv, z in zip(b["levels"], (0.0, 3.2, 6.4, 9.6)):
+        lv.update(elevation=z, elevation_source="assumed_default", elevation_inference={"inferred": True, "rule": "dwg_block_marks", "note": "pitch"})
+        lv.pop("elevation_rule", None)
+    assert {f["level_id"] for f in RC.level_elevation_findings(b)} == {"L0", "L1", "L2", "L3"}                   # a pitch of the blocks is no placing by the marks
+    for lv in b["levels"][1:]:
+        lv["elevation_inference"]["rule"] = "pitch_between_marks"
+    assert {f["level_id"] for f in RC.level_elevation_findings(b)} == {"L0"}                                     # placed by the marks: accounted for
+
+
+def test_a_section_floor_off_the_plans_frame_is_a_finding_where_the_frame_is_known(marked):                      # M1
+    b = copy.deepcopy(marked)
+    b["levels"][3].update(elevation=9.6, elevation_source="section", elevation_rule="slab_bands")
+    found = RC.level_elevation_findings(b)
+    assert [(f["level_id"], f["severity"]) for f in found] == [("L3", "major")]
+    for lv in b["levels"]:
+        lv.update(elevation_source="section", elevation_rule="slab_bands")
+    assert RC.level_elevation_findings(b) == []                                                                    # no frame, no claim about a section

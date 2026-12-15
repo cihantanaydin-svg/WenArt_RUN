@@ -114,8 +114,8 @@ def level_elevation_findings(building: dict) -> list:
     """15 Dec 2026 (round S11, the shop of real13 stood in a frame nobody had checked): a level whose elevation is a default while its
     documents carry a mark is an RC6 finding (advisory), so a default never wins over a drawn mark in silence.
     (a) A level whose ``elevation_source`` is assumed (None, ``assumed_default``) whose plan's title prints a floor mark
-    (``sheets.levels.title_elevations`` on the texts of its evidence), and no ``elevation_inference`` says it was placed by the
-    measured storey height: major when the marks of the other storeys give the plans' frame (the median of mark less
+    (``sheets.levels.title_elevations`` on the texts of its evidence; a floor a section gave counts only where the frame is known), and no
+    ``elevation_inference`` of rule ``pitch_between_marks`` says it was placed by the measured storey height: major when the marks of the other storeys give the plans' frame (the median of mark less
     elevation over the storeys that took their title mark) and the elevation stands off the mark in that frame by more than
     ``STACK_TOL_M``, else minor (the frame is unknown, the mark is listed). (b) The floor marks of a level the storeys' order
     refused (``level_inference.level_marks_refused``), minor: the mark that lost and why."""
@@ -141,15 +141,17 @@ def level_elevation_findings(building: dict) -> list:
                     for tm in [title_mark(lv)] if tm is not None)
     frame = shifts[len(shifts) // 2] if shifts else None
     for lv in levels:
-        if lv.get("elevation_source") not in (None, "assumed_default", "assumed") or elevation(lv) is None:
-            continue
+        src = lv.get("elevation_source")
+        if elevation(lv) is None or (src not in (None, "assumed_default", "assumed") and not (src == "section" and frame is not None)):
+            continue                     # a section's floor is a candidate only where the plans' frame is known (then a mark off it is a disagreement)
         tm = title_mark(lv)
         if tm is None:
             continue
         mark, text = tm
         expected = None if frame is None else mark - frame
         off = None if expected is None else elevation(lv) - expected
-        placed = isinstance(lv.get("elevation_inference"), dict)
+        inf = lv.get("elevation_inference")
+        placed = isinstance(inf, dict) and inf.get("rule") == "pitch_between_marks"      # a pitch of the sections' blocks is no placing by the marks
         if placed and (off is None or abs(off) <= STACK_TOL_M):
             continue                     # placed by the storey height the marks measure (listed as inferred), and it agrees
         if off is not None and abs(off) <= STACK_TOL_M:

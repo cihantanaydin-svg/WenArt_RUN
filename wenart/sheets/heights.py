@@ -884,6 +884,8 @@ def apply_pitch(out: dict, levels: list[dict], pitch: float, slab_default: float
         e = by_id.get(lv["id"])
         if order < 0 or e is None or (e.get("floor_z") or {}).get("method") not in (None, "assumed"):
             continue
+        if any(isinstance(x, dict) and x.get("rule") == PITCH_MARKS_RULE for x in (e.get("floor_z") or {}).get("evidence") or []):
+            continue            # 15 Dec 2026 (round S11): a floor the plans' title marks placed is not overwritten by the sections' pitch
         ev = [_ev(file_rel or "", None, PITCH_RULE, "", text=f"{float(pitch):.2f} m a storey", confidence=0.6,
                   method="derived")]
         e["floor_z"] = _value(order * float(pitch), "derived", ev, 0.6, note=f"order x {float(pitch):.2f} m ({source})")
