@@ -2294,11 +2294,6 @@ def _outline_closure(ex, where: str, walls2: list, openings: list, blocks: list,
                           f"drawn door or window beside it, or no room closes with it); never bridged through that "
                           f"wall to the next one")
                 continue
-            if c["free"] and c["support"] < closure_params()["free_support_min"]:
-                refuse(c, f"nothing is drawn along it (the building's drawn lines along {c['support']:.0%} of it, under "
-                          f"{closure_params()['free_support_min']:.0%}): a free end is an evident gap only where the drawing "
-                          f"shows a line there; a wall inferred over a blank would invent the room it closes")
-                continue
             if not c["free"] and c["support"] < CLOSURE_SUPPORT_MIN:
                 refuse(c, f"it runs on past a corner with the building's drawn lines along {c['support']:.0%} of it "
                           f"only (a free end is an evident gap; a corner needs the drawing's support)")
@@ -2338,6 +2333,11 @@ def _outline_closure(ex, where: str, walls2: list, openings: list, blocks: list,
             if not c["free"] and any(f.area > CLOSURE_UNLABELLED_MAX_M2 and not any(f.contains(q) for q in indoor)
                                      for f in made):
                 refuse(c, f"it would close an unlabelled space over {CLOSURE_UNLABELLED_MAX_M2:g} m2 into the building")
+                continue
+            if c["free"] and c["support"] < closure_params()["free_support_min"]:
+                refuse(c, f"nothing is drawn along it (the building's drawn lines along {c['support']:.0%} of it, under "
+                          f"{closure_params()['free_support_min']:.0%}): a free end is an evident gap only where the drawing "
+                          f"shows a line there; a wall inferred over a blank would invent the room it closes")
                 continue
             used.update(c["ends"])
             added.append(c)
