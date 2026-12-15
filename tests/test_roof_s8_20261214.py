@@ -1822,11 +1822,13 @@ def test_a_missing_language_table_is_said_in_the_log(caplog, monkeypatch):
             raise ImportError("no table")
         return real_import(name, *a, **k)
 
+    monkeypatch.setattr(T, "_LANGUAGE_TABLE_WARNED", [])
     monkeypatch.setattr(builtins, "__import__", no_site)
     with caplog.at_level(logging.WARNING):
         assert T.drawing_languages(["KITCHEN", "LIVING ROOM"], 2) is None
+        assert T.drawing_languages(["MUTFAK", "SALON"], 2) is None                 # a second drawing: no second warning
     monkeypatch.undo()
-    assert any("LANGUAGE_WORDS could not be read" in r.getMessage() for r in caplog.records)
+    assert len([r for r in caplog.records if "LANGUAGE_WORDS could not be read" in r.getMessage()]) == 1
 
 
 

@@ -145,6 +145,9 @@ ROOF_WORDS: list[tuple[str, str, str]] = [
 _ROOF_WORD_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in ROOF_WORDS]
 
 
+_LANGUAGE_TABLE_WARNED: list = []          # filled after the first warning (a list: no global statement)
+
+
 def drawing_languages(texts, min_hits: int) -> Optional[set]:
     """The language(s) of a drawing from its texts (pure; pass 4, S1): the languages of the shared table ``blender.site.LANGUAGE_WORDS``
     (the room words ``complete.roofs.region_of`` reads too) with the most distinct words in the texts, when that number is at least
@@ -152,8 +155,10 @@ def drawing_languages(texts, min_hits: int) -> Optional[set]:
     try:
         from wenart.blender import site as SITE
     except Exception as exc:  # noqa: BLE001 - no language table: no language is excluded, said once in the log
-        logging.getLogger(__name__).warning("drawing_languages: the room-word table blender.site.LANGUAGE_WORDS could not be read (%s: %s); "
-                                            "no roof word is excluded by language", type(exc).__name__, exc)
+        if not _LANGUAGE_TABLE_WARNED:                  # once per process, whatever the number of drawings
+            _LANGUAGE_TABLE_WARNED.append(True)
+            logging.getLogger(__name__).warning("drawing_languages: the room-word table blender.site.LANGUAGE_WORDS could not be read "
+                                                "(%s: %s); no roof word is excluded by language", type(exc).__name__, exc)
         return None
     blob = SITE._plain(" ".join(str(t) for t in texts or []))
     count = {lang: len(set(SITE._words_in(blob, words))) for lang, words in SITE.LANGUAGE_WORDS.items()}
