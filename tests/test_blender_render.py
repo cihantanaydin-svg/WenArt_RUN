@@ -197,13 +197,16 @@ def test_cameras_not_in_the_scene_move_to_dropped_stale_and_keep_their_files(sce
     (item,) = m["dropped_stale"]
     assert item["camera"] == gone and "no such camera in the scene" in item["reason"]
     assert item["files"] == [f"{gone}.png", f"{gone}_preview.jpg"] and item["render_key"] == old["render_key"]
-    assert (out / f"{gone}.png").is_file() and (out / f"{gone}_preview.jpg").is_file()      # never deleted
+    # looks round L8: the files left the renders for stale/<camera>/ (never deleted), beside a stale.json
+    assert item["stale_dir"] == f"stale/{gone}"
+    assert (out / "stale" / gone / f"{gone}.png").is_file() and (out / "stale" / gone / "stale.json").is_file()
+    assert not (out / f"{gone}.png").exists() and not (out / f"{gone}_preview.jpg").exists()
     assert gone not in V.load_views(out, skip_stale=True)
     # Carried over by later runs while its files remain; not listed once they are gone.
     m = render(scene["dir"], out, CAM_A)
     assert [d["camera"] for d in m["dropped_stale"]] == [gone]
     for suffix in (".png", "_preview.jpg"):
-        (out / f"{gone}{suffix}").unlink()
+        (out / "stale" / gone / f"{gone}{suffix}").unlink()
     assert render(scene["dir"], out, CAM_A)["dropped_stale"] == []
 
 
@@ -228,7 +231,7 @@ def test_deadline_cut_drops_an_older_build_entry_it_did_not_render(scene, monkey
     assert CAM_A not in entries(m) and len(m["renders"]) == 14
     (item,) = [d for d in m["dropped_stale"] if d["camera"] == CAM_A]
     assert "WENART_DEADLINE" in item["reason"] and item["scene_sha256"] == "0" * 64
-    assert f"{CAM_A}.png" in item["files"] and (out / f"{CAM_A}.png").is_file()           # files kept
+    assert f"{CAM_A}.png" in item["files"] and (out / "stale" / CAM_A / f"{CAM_A}.png").is_file()   # files kept (L8: in stale/)
     assert CAM_A not in V.load_views(out, skip_stale=True) and CAM_B in V.load_views(out)
     # The resume renders it again and it leaves dropped_stale.
     monkeypatch.delenv("WENART_DEADLINE")

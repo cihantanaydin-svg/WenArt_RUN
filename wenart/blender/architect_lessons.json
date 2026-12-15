@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-14",
+ "updated": "2026-12-15",
  "lessons": [
   {
    "id": "UL01",
@@ -8898,6 +8898,20 @@
    ],
    "request": "Round P1 (14 Dec 2026, phase 3 of docs/roadmap_structure.md): the AI polish is on at real strength, held by a gate on walls and openings only.",
    "lesson": "A gate is tuned to the change it was built to allow: when a stage is made stronger on purpose (the polish of phase 3), measure the gate on the new change before trusting it, name what it compares in every verdict (region share, checks, ids), and never let a stricter-than-needed whole-image check reject exactly the change the stage exists for; a YAML switch is never named on or off (YAML 1.1 reads them as booleans and the setting is silently ignored). A gate region that follows a surface measure is tested with the thing standing in front of the surface, not only beside it: whatever is planar within reach of a wall is held with it unless its depth says it belongs to something else; a reach (band) is derived from the window that makes it and pinned by a test, a core is read over every surface the region holds, and a 'behind a step' test uses the same definition of a step as the edge detector (an adjacent depth jump), never a window minimum, which reads any sloping surface as a step.",
+   "question": null
+  },
+  {
+   "id": "UL859",
+   "date": "2026-12-15",
+   "area": "process",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_stale_20261215.py::test_the_render_stage_moves_a_dropped_cameras_files_before_it_renders",
+    "test:tests/test_looksL8_stale_20261215.py::test_a_sheet_maker_given_the_folder_lists_the_live_view_only",
+    "test:tests/test_looksL8_stale_20261215.py::test_the_contract_fails_for_a_stale_file_under_a_live_name"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, the D19 diagnosis of the run 20261215-102902-full: the real13 'grey box' and the real19 'box over a smaller ground floor' were files of the 13 / 14 Dec builds): a results folder holds only the run's own renders.",
+   "lesson": "A camera that is no longer a view of the scene (its entry in dropped_stale) must not leave its files beside the run's renders under the same names: a reader or a sheet that lists previews by file name shows another build's picture as today's. The render stage moves every file of a dropped camera into renders/<p>/stale/<camera>/ with a stale.json (reason, scene hash, render key, the job that moved it) before it renders, the manifest item says where (stale_dir), the results copy sweeps older volumes the same way, the contract check_render_stale holds that no dropped camera has a live file beside the renders, and every reader that lists previews by name takes the manifest's renders (wenart.stale_renders.live_previews), never the folder. Nothing is deleted. A new reader of a renders folder is written against the manifest, and a test puts a stale file with a live name beside a live one.",
    "question": null
   }
  ]

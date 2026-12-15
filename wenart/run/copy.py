@@ -523,11 +523,30 @@ def copy_project(ref: ProjectRef, since: Optional[float] = None) -> int:
         return 0
     run_id = this_run_id(out_dir)            # fix round part 3: the base project's run decides for its alternatives
     window = run_window(out_dir)             # 27 Nov 2026: the run-product folders carry only this run's files
+    sweep_stale_renders(out_dir)             # looks round L8: a dropped camera's files never reach the results
     count = _copy_tree(ref, out_dir, "", since, run_id, window)
     for vid in variant_folders(out_dir):
         count += _copy_tree(ref, out_dir / VARIANTS_DIR / vid, f"{VARIANTS_DIR}/{vid}", since, run_id, window)
     count += write_attributions(ref)
     return count
+
+
+def sweep_stale_renders(out_dir: Path) -> list:
+    """Looks round L8 (15 Dec 2026, module ``wenart.stale_renders``): in ``renders/`` of the project and of each of its
+    alternatives, the files of the cameras the render manifest lists under ``dropped_stale`` (older volumes: they lay
+    beside the run's renders and the copy took their previews for views) move to ``renders/stale/<camera>/`` first;
+    the copy takes only files directly in a folder, so ``stale/`` is never copied. Moved, never deleted."""
+    from wenart import stale_renders as SR
+
+    moved = []
+    for base in [Path(out_dir)] + [Path(out_dir) / VARIANTS_DIR / v for v in variant_folders(out_dir)]:
+        folder = base / "renders"
+        if (folder / SR.MANIFEST).is_file() and not folder.is_symlink():
+            for item in SR.sweep(folder):
+                print(f"copy: {item['camera']}: {len(item['files'])} file(s) of a dropped camera moved to "
+                      f"renders/{item['stale_dir']}/", file=sys.stderr)
+                moved.append(item)
+    return moved
 
 
 def variant_folders(out_dir: Path) -> list[str]:

@@ -15590,3 +15590,42 @@ and 21 REGRESSED on the merged tree and on the base alike (identical numbers; ba
 commits, the new readings hold more levels and rooms), and real26 REGRESSED against its 7 Dec baseline (112 walls, not
 251) on a reading that crashes on the base: the drop predates these rounds (measured by the D2 review) and is round
 R26-D's case. The baselines are not refreshed (that needs the user's acceptance).
+
+## Looks round L8 (15 Dec 2026)
+
+Three causes found by the D19 diagnosis of the run `20261215-102902-full` (real13 "grey box", real19 "box over a smaller
+ground floor"), one commit each.
+
+### Cause 1: stale renders stayed under live names
+
+**Case.** In that run `render_manifest.json` of real13 listed ext_1, ext_2, ext_7 and of real19 ext_1, ext_3, ext_4 under
+`dropped_stale` ("no such camera in the scene"), yet their files (`ext_N.png`, `_preview.jpg`, passes, depth, index, normal)
+lay beside today's renders under the same names, byte-identical to the 13 / 14 Dec runs. A sheet that listed previews by
+file name showed them as today's: the user judged two builds that no longer exist.
+
+**Rule.** A results folder holds only the run's own renders. `wenart/stale_renders.py` (stdlib only): `stash` moves every
+file of a dropped camera into `renders/<p>/stale/<camera>/` with a `stale.json` (reason, scene hash, render key, the run it
+came from when the item names it, the job that moved it from `WENART_RUN_ID` which `full.sh` exports, the files, their newest
+modified time); a second build of the same camera gets `stale/<camera>.2`. `RenderRun` (`wenart/blender/render.py`) stashes
+every dropped camera before it renders and at the deadline cut; the manifest item gets `stale_dir`, `from_run`,
+`moved_by_run`, `files_modified_utc` (schema extended), and its `files` list names what is in `stale/`. `sweep` (the copy of
+the results, `python -m wenart.stale_renders sweep <renders>`) does the same for a volume that holds files of an older run.
+Contract `contracts.check_render_stale`: each item has camera, reason, files; no dropped camera is also a live view; with
+the folder, no dropped camera has a live file beside the renders and a `stale_dir` has its `stale.json` and files;
+`write_manifest` runs it (a problem is a manifest warning and a log line, never a stop of a render).
+
+**Readers checked.** By manifest already: `wenart.views.load_views`, `report.sheets13` / `metrics13` (`_views`; now also
+without a `stale_build` entry), `report.latest`, `report.final` (`stale_view_reason`), the polish stage (`views.load_views`), the audit's inputs
+(`final/`, which the report writes from its manifest). By file name, fixed to read `stale_renders.live_previews` (the manifest's `renders`; without a manifest the files
+directly in the folder, never `stale/`): `audit.plan_vs_model.exterior_renders`, `reading_check.pack._renders`. The
+results copy (`run.copy.copy_project`) sweeps first and takes only files directly in a folder, so `stale/` is never copied;
+the `scripts/jobs/*.sh` collections use `find -maxdepth 1`, which does not enter `stale/`.
+
+**Tests** (`tests/test_looksL8_stale_20261215.py`, 10; `test_blender_render.py` updated for the new place of the files):
+a tmp renders folder with a stale ext_1 and live ext_2 / ext_10: the contract fails before the pass, ext_1's files are
+under `stale/ext_1` with `stale.json` after it (bytes equal), the manifest item says so, the contract passes, a sheet
+maker (`live_previews`, `metrics13._views`, `sheets13._view_map`, the audit, the reading pack) lists ext_2 and ext_10 only,
+`ext_1` never takes `ext_10`'s files, the suffix list equals `RenderRun.files`, the copy sweeps.
+
+**Not verified.** The pod render (a real Blender run that drops a camera on a volume that holds its files); the Blender
+render tests of `test_blender_render.py` ran on this tree (see the round's report).

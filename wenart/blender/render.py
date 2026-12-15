@@ -68,9 +68,17 @@ rendered again and the reason is printed. A ``--cameras`` subset merges into
 the previous manifest; entries of cameras that no longer exist in the scene
 are dropped with a warning and listed under ``dropped_stale`` (camera,
 reason, the entry's ``scene_sha256`` and ``render_key``, the names of its
-files still on disk). The files are never deleted; ``dropped_stale`` is
+files). The files are never deleted; ``dropped_stale`` is
 carried over by later runs while files of the camera remain and it has no
-entry again; readers take views from ``renders`` only. ``--force``
+entry again; readers take views from ``renders`` only. Looks round L8 (15 Dec
+2026, real13 / real19 of the run of 15 Dec: the dropped cameras' files lay
+beside today's renders under the same names and a sheet showed them as
+today's): before anything is rendered the files of every dropped camera move
+into ``<out>/stale/<camera>/`` with a ``stale.json`` (reason, scene hash,
+render key, the run it came from when the item names it, the job that moved them (``WENART_RUN_ID``), the files),
+the manifest item says where (``stale_dir``), and a results folder holds only
+the run's own renders (``wenart.stale_renders``; contract
+``contracts.check_render_stale``). ``--force``
 re-renders everything asked.
 
 Why no compositor: Blender 5.x replaced ``scene.node_tree`` by
@@ -3988,6 +3996,10 @@ class RenderRun:
             self.entries[name] = entry
         self.rendered = self.skipped = 0
         self.not_rendered: list[str] = []      # cameras the deadline stopped (docs/milestone6.md §5 row 12)
+        # Looks round L8: the files of every dropped camera leave the renders before anything is rendered
+        for name in sorted(self.dropped):
+            if name not in self.entries and name not in ctx.camera_names:
+                self.stash_stale(name)
 
     @property
     def incomplete(self) -> bool:
@@ -4007,17 +4019,35 @@ class RenderRun:
         self.dropped[cam.name] = stale_item(cam.name, entry, f"not re-rendered before {DEADLINE_ENV}; the entry "
                                                              f"was rendered from another scene build ({old})")
         self.carried.discard(cam.name)
+        self.stash_stale(cam.name)
         self.warnings.append(f"{cam.name}: not re-rendered before {DEADLINE_ENV}; its entry from another scene "
-                             f"build was dropped (listed under dropped_stale, files kept)")
+                             f"build was dropped (listed under dropped_stale, files moved to stale/)")
+
+    def stash_stale(self, name: str) -> None:
+        """Looks round L8: move the files of the dropped camera ``name`` into ``stale/<name>/`` (``stale.json``),
+        record where they went in its ``dropped_stale`` item; nothing is deleted."""
+        from wenart import stale_renders as SR
+
+        item = self.dropped.get(name)
+        if item is None:
+            return
+        got = SR.stash(self.out, name, reason=str(item.get("reason") or "dropped"), scene_sha256=item.get("scene_sha256"),
+                       render_key=item.get("render_key"), from_run=item.get("from_run"))
+        if got is not None:
+            item.update(got)
+            self.warnings.append(f"{name}: {len(got['files'])} file(s) of a dropped camera moved to "
+                                 f"{got['stale_dir']}/ (not a view of this run)")
 
     def dropped_stale(self) -> list[dict]:
-        """The ``dropped_stale`` list: cameras without an entry, with the files of them still on disk."""
+        """The ``dropped_stale`` list: cameras without an entry, with their files (in ``stale/<camera>/``, looks round L8)."""
+        from wenart import stale_renders as SR
+
         out = []
         for name in sorted(self.dropped):
             if name in self.entries:
                 continue                     # rendered (or reused) again in this run
             item = dict(self.dropped[name])
-            item["files"] = sorted(p.name for p in self.files(name).values() if p.exists())
+            item["files"] = SR.stale_files(self.out, item)
             if item["files"] or name not in self.carried:
                 out.append(item)             # a carried item without files left is not stale any more
         return out
@@ -4076,6 +4106,14 @@ class RenderRun:
             "deadline": ctx.deadline,
             "warnings": self.warnings,
         }
+        # looks round L8: the contract of the dropped cameras (no live file of a dropped camera beside the renders);
+        # a problem is a warning of the manifest and a line in the log, never a stop of the render
+        from wenart.schema import contracts
+
+        manifest["warnings"] = list(self.warnings)
+        for problem in contracts.check_render_stale(manifest, self.out):
+            manifest["warnings"].append(f"render contract: {problem}")
+            print(f"render contract: {problem}", file=sys.stderr)
         self.manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
 
     def files(self, cam_name: str) -> dict[str, Path]:
