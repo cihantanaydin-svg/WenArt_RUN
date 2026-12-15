@@ -14,7 +14,10 @@ CAD document) and returns the findings, each with its check, severity, level and
 - RC6 the reading's own review reasons (needs review) and the labels it found outside the building (major); the
   sheets' review reasons (critical: a pod's sheets stage stops the project) and their schema errors (major); round S8
   (14 Dec 2026, ``roof_findings``): the built roof differs from the section's or an elevation's roof by more than
-  ``roof_profile_tol_m`` in type or apex height (major), and the roof is the inferred default (minor);
+  ``roof_profile_tol_m`` in type or apex height (major), and the roof is the inferred default (minor); round S11
+  (15 Dec 2026, ``level_elevation_findings``, advisory): a level whose elevation is a default (or a section's floor off the
+  plans' frame) while its plan's title prints a floor mark (``level_elevation_default``; major off the plans' frame, minor
+  where no frame is known) and a floor mark the storeys' order refused (``level_mark_refused``, minor);
 - RC7 low-confidence places (4 Nov 2026, Milestone 14 R2; user: "never leave a level out; carry confidence instead"):
   a level built with ``reading_confidence: low`` (its ``reading_review`` reasons; major), every room label the level
   left in no closed face (``reading_places``; minor) and every wall the outline closure inferred (evidence rule
