@@ -245,3 +245,12 @@ def test_a_section_floor_off_the_plans_frame_is_a_finding_where_the_frame_is_kno
     for lv in b["levels"]:
         lv.update(elevation_source="section", elevation_rule="slab_bands")
     assert RC.level_elevation_findings(b) == []                                                                    # no frame, no claim about a section
+
+
+
+def test_the_storey_marks_defaults_are_the_builtin_values():                                                    # A1
+    import yaml
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["storey_marks"] == HT.STOREY_MARKS_BUILTIN
+    from wenart import sheets as S
+    assert S.TITLE_STOREY_M == (HT.STOREY_MARKS_BUILTIN["title_storey_min_m"], HT.STOREY_MARKS_BUILTIN["title_storey_max_m"])

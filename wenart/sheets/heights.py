@@ -1136,6 +1136,28 @@ def fill_title_marks(out: dict, levels: list[dict], title_el: dict, file_rel: Op
     return lines
 
 
+# The thresholds of ``place_unmarked_storeys`` (round S11): ``STOREY_MARKS_BUILTIN`` is a copy of the ``storey_marks:`` block of
+# wenart/defaults.yaml (a test pins the two); ``storey_marks_params`` reads the file over it where PyYAML and the file are there.
+STOREY_MARKS_BUILTIN = {
+    "title_storey_min_m": 2.0,    # title marks stand at least this far a storey apart (else they are no frame: nothing is placed)
+    "title_storey_max_m": 6.0,    # ... and at most this far (``sheets.TITLE_STOREY_M``)
+    "placed_ceiling_min_m": 1.8,  # a placed storey's ceiling follows its floor to floor only while it stays above this
+    "placed_confidence": 0.6,     # the confidence of the evidence of a placed floor (an inference, not a printed mark)
+}
+
+
+def storey_marks_params() -> dict:
+    out = dict(STOREY_MARKS_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        out.update((yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("storey_marks") or {})
+    except (ImportError, OSError):
+        pass
+    return out
+
+
 PITCH_MARKS_RULE = "pitch_between_marks"   # 15 Dec 2026 (round S11): a storey no title prints a mark for takes the measured pitch
 
 
@@ -1152,6 +1174,9 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
     the marked storeys keep their printed differences. Every storey placed stays an assumed floor (the levels model's own
     floor marks may still move it) with the rule ``PITCH_MARKS_RULE``, the marks and the measured height in its evidence
     (its level's ``elevation_inference`` says so); its floor to floor and its slab follow. Returns the log lines."""
+    prm = storey_marks_params()
+    lo_m, hi_m = float(prm["title_storey_min_m"]), float(prm["title_storey_max_m"])
+    conf = float(prm["placed_confidence"])
     by_id = {e["level_id"]: e for e in out.get("levels") or []}
     orders = {lv["order"]: lv["id"] for lv in levels if lv.get("order") is not None}
     marked = sorted(o for o in title_el if orders.get(o) in by_id)
@@ -1160,7 +1185,7 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
     steps = []
     for a, c in zip(marked, marked[1:]):
         step = (float(title_el[c]) - float(title_el[a])) / max(1, c - a)
-        if not TITLE_STEP_M[0] <= step <= TITLE_STEP_M[1]:
+        if not lo_m <= step <= hi_m:
             return []
         steps.append(step)
     pitch = sorted(steps)[len(steps) // 2] if len(steps) % 2 else sum(sorted(steps)[len(steps) // 2 - 1:len(steps) // 2 + 1]) / 2.0
@@ -1212,7 +1237,7 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
             else:
                 continue
         marks_txt = ", ".join(f"{orders[k]} {float(title_el[k]):+.2f}" for k in marked)
-        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), text=marks_txt, confidence=0.6,
+        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), text=marks_txt, confidence=conf,
                   method="derived")]
         old = float((e.get("floor_z") or {}).get("value") or 0.0)
         e["floor_z"] = _value(nz, "assumed", ev, 0.0, note=f"{how}; the storey height {pitch:.2f} m is the median step of the "
@@ -1234,9 +1259,9 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
         if z0 is None or z1 is None or (e.get("floor_to_floor") or {}).get("method") not in (None, "assumed"):
             continue
         ftf = float(z1) - float(z0)
-        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), confidence=0.6, method="derived")]
+        ev = [_ev(file_rel or "", None, PITCH_MARKS_RULE, region_of.get(o, ""), confidence=conf, method="derived")]
         e["floor_to_floor"] = _value(ftf, "assumed", ev, 0.0, note="the next storey's floor less this one (placed by the measured storey height)")
-        if (e.get("ceiling_height") or {}).get("method") in (None, "assumed") and ftf - slab_default > 1.8:
+        if (e.get("ceiling_height") or {}).get("method") in (None, "assumed") and ftf - slab_default > float(prm["placed_ceiling_min_m"]):
             e["ceiling_height"] = assumed(round(ftf - slab_default, 3), f"floor to floor {ftf:.2f} m less the slab {slab_default:.2f} m")
     for sl in out.get("slabs") or []:
         between = sl.get("between") or []

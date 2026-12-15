@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from wenart.sheets import heights as _HT_S11
 from wenart.sheets.model import Region, round_box
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schema" / "sheets.schema.json"
@@ -37,7 +38,7 @@ REPORT_MD = "sheets_report.md"
 DEBUG_DIR = "sheets_debug"
 QUESTIONS_DIR = "sheets"
 NO_PLAN_REASON = "no readable plan region"
-TITLE_STOREY_M = (2.0, 6.0)          # 19 Nov 2026 (review A3, A3C-6): the plans' title floors stand this far a storey apart
+TITLE_STOREY_M = (_HT_S11.storey_marks_params()["title_storey_min_m"], _HT_S11.storey_marks_params()["title_storey_max_m"])          # 19 Nov 2026 (review A3, A3C-6): the plans' title floors stand this far a storey apart
 #                                      (``levels.model.STOREY_MIN_M`` / ``STOREY_MAX_M``)
 
 

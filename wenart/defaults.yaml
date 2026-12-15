@@ -667,6 +667,14 @@ room_outline:
   outline_part_min_m2: 1.0
   outline_part_min_width_m: 0.9
 
+# Round S11 (15 Dec 2026): the storeys the plans' title marks place where one has no mark (wenart/sheets/heights.py
+# ``place_unmarked_storeys``; a copy is BUILTIN in ``heights.STOREY_MARKS_BUILTIN``, tests/test_roundS11_level_marks_20261215.py pins the two).
+storey_marks:
+  title_storey_min_m: 2.0
+  title_storey_max_m: 6.0
+  placed_ceiling_min_m: 1.8
+  placed_confidence: 0.6
+
 # Round R1 (9 Dec 2026, phase 2 of docs/roadmap_structure.md: the reasoning reader's harness, wenart/reading_agent): the
 # thresholds of the packet, the measuring commands and the verifier (a copy is BUILTIN in wenart/reading_agent/__init__.py;
 # tests/test_roundR1_reading_agent_20261209.py pins the two). The reader runs outside the pipeline, in a session before the
