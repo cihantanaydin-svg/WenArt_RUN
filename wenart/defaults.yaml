@@ -1066,3 +1066,8 @@ columns:
   column_stub_inside_m: 0.03          # a wall piece inside the square (its band within this of it) is its stub
   column_inferred_confidence: 0.5     # the confidence of an inferred column
   column_drawn_confidence: 0.8        # ... of a column on a structure layer
+
+# Structure round S12 (15 Dec 2026): the cut ground storey (wenart/ingest/ground_floor.py; the module constants are a copy, a
+# test pins the two).
+ground_cut:
+  window_column_clear_m: 0.10         # a window moved onto the new facade keeps this far from a drawn column
