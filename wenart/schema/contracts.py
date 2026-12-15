@@ -1642,6 +1642,43 @@ def check_street_storey(building) -> list:
     return out
 
 
+ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks")
+
+
+def check_elevation_inference(building) -> list:
+    """The record of how a level's elevation was gotten (round S11 review, 15 Dec 2026: ``sheets.to_building`` writes it, ``reading_check.
+    level_elevation_findings`` and the report read it): per base level ``elevation_source`` (absent or one of ``ELEVATION_SOURCES``),
+    ``elevation_rule`` (absent or a text, and never on an assumed default: a default has no drawing that gave it) and ``elevation_inference``
+    (absent or ``{inferred: true, rule, note}`` with a rule of ``ELEVATION_INFERENCE_RULES`` and a note that is None or a text)."""
+    out = []
+    for i, lv in enumerate(building.get("levels") or [] if isinstance(building, dict) else []):
+        if not isinstance(lv, dict):
+            continue
+        where = f"levels/{i} {_id(lv)}"
+        src = lv.get("elevation_source")
+        if src is not None and src not in ELEVATION_SOURCES:
+            out.append(f"{where}: elevation_source {src!r} is not one of {', '.join(ELEVATION_SOURCES)}")
+        if "elevation_rule" in lv:
+            if not _text(lv["elevation_rule"]):
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} is not a text")
+            elif src == "assumed_default":
+                out.append(f"{where}: elevation_rule {lv['elevation_rule']!r} on an assumed default (no drawing gave the elevation)")
+        inf = lv.get("elevation_inference")
+        if inf is None:
+            continue
+        if not isinstance(inf, dict):
+            out.append(f"{where}: elevation_inference is {type(inf).__name__}, not a record")
+            continue
+        if inf.get("inferred") is not True:
+            out.append(f"{where}: elevation_inference.inferred {inf.get('inferred')!r} is not true")
+        if inf.get("rule") not in ELEVATION_INFERENCE_RULES:
+            out.append(f"{where}: elevation_inference.rule {inf.get('rule')!r} is not one of {', '.join(ELEVATION_INFERENCE_RULES)}")
+        if inf.get("note") is not None and not _text(inf.get("note")):
+            out.append(f"{where}: elevation_inference.note {inf.get('note')!r} is not a text")
+    return out
+
+
 def check_level_marks_refused(building) -> list:
     """``building["level_inference"]["level_marks_refused"]`` (round S11, 15 Dec 2026; written by ``levels.model._level_elevations``,
     read by ``reading_check.level_elevation_findings`` and the report): the floor marks of a level the storeys' order refused, as rows
@@ -1753,6 +1790,7 @@ def check_building(building, live: bool = False) -> list:
                 out += check_drawn_piece(rec)
     out += check_street_storey(building)
     out += check_level_marks_refused(building)
+    out += check_elevation_inference(building)
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)

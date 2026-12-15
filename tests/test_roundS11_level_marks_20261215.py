@@ -298,3 +298,18 @@ def test_the_ground_floors_frame_is_taken_only_where_every_step_is_a_storey():  
     HT.place_unmarked_storeys(out, levels, {1: 1.0, 2: 3.8}, 0.2, "p.dxf", {})                  # 1.0 m above the ground floor is no storey: the pitch of the marks
     z = [e["floor_z"]["value"] for e in out["levels"][:3]]
     assert z[0] == 0.0 and z[1] == pytest.approx(2.8) and z[2] == pytest.approx(5.6)
+
+
+
+# ------------------------------------------------------------------------------------------------------------------ the contract (M3)
+def test_the_elevation_inference_contract_holds_for_a_built_level_and_names_a_bad_record(root):
+    b = read_storeys(root, "contract", {1, 2, 3})
+    assert C.check_elevation_inference(b) == [] and not [p for p in C.check_building(b) if "elevation" in p]
+    bad = copy.deepcopy(b)
+    bad["levels"][1]["elevation_inference"] = {"inferred": False, "rule": "guess", "note": 3}
+    bad["levels"][2]["elevation_source"] = "measured"
+    bad["levels"][3].update(elevation_source="assumed_default", elevation_rule="slab_bands")
+    problems = C.check_elevation_inference(bad)
+    assert len(problems) == 5 and any("guess" in p for p in problems) and any("measured" in p for p in problems)
+    assert any("assumed default" in p for p in problems)
+    assert any("elevation" in p for p in C.check_building(bad))                                              # wired into check_building
