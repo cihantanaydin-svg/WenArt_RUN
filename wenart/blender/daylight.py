@@ -7,7 +7,7 @@ the L5 meter judged them fine: sky saturation 0.17 against its floor 0.12). A ph
 the facade for the hour: the north is drawn, the hour is free.
 
 What (pure functions here, bpy only in ``apply_view``; ``build.main`` calls ``choose_project`` after the exterior set is
-planned and ``sky_candidates`` after the cloud layer is built; ``render.Renderer.render`` applies and meters one view):
+planned and ``sky_candidates`` after the cloud layer is built; ``render.RenderRun.render`` applies and meters one view):
 
 1. The hour (``solar_position``, ``choose_hour``, ``choose_project``). The sun follows the real sun path of the site: its
    latitude band (``latitude_by_climate``: the project's climate, ``site.climate_of``, else ``latitude_deg``) on the design day
@@ -18,7 +18,9 @@ planned and ``sky_candidates`` after the cloud layer is built; ``render.Renderer
    the one in round L5's elevation band, then the one whose sun stands nearest ``sun_elevation_preferred_deg`` (35). A view that faces the sun's side (no hour qualifies) gets
    the hour whose sun is nearest to behind the camera, and a note. The north is the drawn north (the path is turned by it); where
    none is drawn the compass means nothing and the path is turned the least angle (steps of ``north_step_deg``, at most
-   ``north_turn_max_deg``) that gives the most views an hour: one north for the project. Every choice is ``decided_by: code``.
+   ``north_turn_max_deg``) that gives the most views an hour: one north for the project. A drawn north keeps round L5's sun
+   (``retime_north_drawn`` false: ``held_hour``), as does a view whose every tried hour the model's sunlit check refused (a note and a
+   build warning). Every choice is ``decided_by: code``.
 2. The sky turned (``sky_choices``, ``sky_profile``, ``choose_rotation``, ``sky_candidates``). The HDRI is measured on itself:
    a low-resolution copy (``sample_px``), the share of saturated blue (blue the largest channel, its saturation) per image column
    over the elevations the view sees above the horizon haze (``view_sky_window``: from ``sky_band_deg`` lower edge to the top of
