@@ -495,13 +495,13 @@ daylight:
   sun_behind_camera_max_deg: 60.0  # the sun stands within this of straight behind the camera
   sun_elevation_min_deg: 25.0      # ... and at least this far above the horizon
   sun_elevation_max_deg: 50.0      # ... and at most this (the upper end of sunny.elevation_deg)
-  sun_elevation_preferred_deg: 35.0  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg, the pipeline's sun)
+  sun_elevation_preferred_deg: null  # of equal hours the one whose sun stands nearest this; null = exterior_sky.default_elevation_deg (35, the pipeline's sun), read there
   north_step_deg: 15.0             # where no north is drawn the sun path is turned in steps of this ...
   north_turn_max_deg: 180.0        # ... at most this far
   retime_north_drawn: false        # a drawn north keeps round L5's sun (sunny.turn_max_deg_north_drawn 0): no hour is chosen, the sky and the meter still act; true = the hour is free (proposal, the user decides)
   verify_tries: 3                  # the hours tried per view until one is sunlit on the model
   sample_px: [128, 64]             # the HDRI is measured on a copy of this size (width, height)
-  sky_band_deg: [6.0, 45.0]        # the elevations of the sky measured (the cloud layer's fade ends at 6 degrees)
+  sky_band_deg: [null, 45.0]       # the elevations of the sky measured: from the lower edge, null = the end of the cloud layer's fade (materials EXTERIOR_CLOUDS fade_deg[1], 6 degrees, above the horizon haze), read there, up to this
   rotation_step_deg: 15.0          # the HDRI is turned in steps of this
   rotation_gain_min: 0.02          # a turn off the sun-consistent one must gain this much blue score
   hdri_sun_clear_deg: 20.0         # a turned HDRI's sun stands at least this outside the view's horizontal field
@@ -511,6 +511,8 @@ daylight:
   sky_saturation_sunny_min: 0.16   # the sky as rendered: median HSV saturation at least this (measured on the live views of 15 Dec: sunny real13 ext_3 0.174, ext_6 0.168, real19 ext_6 0.177; real19 ext_2 0.152 (pale); real13 ext_4 is 0.161 AFTER the pull, which is what the meter reads, so it passes this floor by 0.0008 and the median floor catches it; before the pull it was 0.108; the pull's own floor stays 0.12)
   sky_median_sunny_min: 0.50       # ... and median luminance at least this (sunny 0.566-0.643; real13 ext_4 after the pull 0.4846, 0.015 under: a dark sky; the dark storm sky of real13 ext_6 on 14 Dec: 0.344)
   sky_median_sunny_max: 0.68       # ... and at most this (a pale, milky sky: real19 ext_2 0.721; the pull's own top, 0.8, stays)
+  share_bin: 0.05                  # hours whose modelled facade share differs by less than this rank as equal (then the elevation decides)
+  median_miss_weight: 4.0          # meter_score: a try's median miss from the target window costs this times the miss of the saturation ratio
   sky_sunny_min_share: 0.20        # the meter judges a view whose sky is at least this share of the frame (an aerial's sliver of horizon, 0.14-0.16, is not judged)
 
 # Looks round L3 (13 Dec 2026): the street inferred where the documents draw no drive and no street (a copy is

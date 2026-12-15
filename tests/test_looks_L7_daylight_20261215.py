@@ -41,8 +41,13 @@ def test_the_yaml_block_and_the_builtin_copy_are_one_and_the_names_agree_with_th
     from wenart.blender import render as R
 
     assert DL.SKY_MEDIAN_SUNNY_MAX < R.SKY_PULL_MEDIAN_MAX and DL.SKY_SATURATION_SUNNY_MIN > R.SKY_PULL_SAT_MIN
-    assert DL.SUN_ELEVATION_MAX_DEG == SU.ELEVATION_DEG[1] and DL.SUN_ELEVATION_PREFERRED_DEG == M.EXTERIOR_SKY_LOOK["default_elevation_deg"]
+    assert DL.SUN_ELEVATION_MAX_DEG == SU.ELEVATION_DEG[1] and DL.preferred_elevation() == M.EXTERIOR_SKY_LOOK["default_elevation_deg"]
     assert R.RENDER_CODE_VERSION == "m13.10"
+    # review L7 F10: two numbers are read from their sources (None in the block), two decision numbers have names
+    assert DL.BUILTIN["sky_band_deg"][0] is None and DL.BUILTIN["sun_elevation_preferred_deg"] is None
+    assert DL.sky_band()[0] == M.EXTERIOR_CLOUDS["fade_deg"][1] == 6.0 and DL.sky_band()[1] == 45.0
+    assert DL.sky_band({"sky_band_deg": [8.0, 40.0]}) == (8.0, 40.0) and DL.preferred_elevation({"sun_elevation_preferred_deg": 30.0}) == 30.0
+    assert DEFAULTS["daylight"]["share_bin"] == DL.BUILTIN["share_bin"] == 0.05 and DEFAULTS["daylight"]["median_miss_weight"] == 4.0
 
 
 def test_the_sun_path_is_the_textbook_one():
@@ -252,7 +257,7 @@ def test_the_view_window_follows_the_lens_and_the_pitch():
     win = DL.view_sky_window(plan)
     assert win["view_az"] == pytest.approx(0.0) and win["fov_h_deg"] == pytest.approx(90.0, abs=0.01)
     assert win["fov_v_deg"] == pytest.approx(2 * math.degrees(math.atan(36.0 * 9 / 16 / 36.0)), abs=0.01)
-    assert win["band_deg"][0] == DL.SKY_BAND_DEG[0] and win["band_deg"][0] < win["band_deg"][1] <= DL.SKY_BAND_DEG[1]
+    assert win["band_deg"][0] == DL.sky_band()[0] and win["band_deg"][0] < win["band_deg"][1] <= DL.sky_band()[1]
     down = DL.view_sky_window({"position": [0.0, 0.0, 30.0], "target": [0.0, 30.0, 0.0], "lens_mm": 24.0})
     assert down["band_deg"][1] == pytest.approx(down["band_deg"][0] + 1.0) and down["pitch_deg"] < 0.0
 
@@ -271,6 +276,27 @@ def test_the_view_window_top_follows_the_lens_shift_in_units_of_the_sensor_width
     assert DL.view_sky_window(dict(plan, shift_y=0.0))["top_deg"] == pytest.approx(win["fov_v_deg"] / 2.0, abs=0.01)
     up = DL.view_sky_window(dict(plan, target=[0.0, 30.0, 1.25 + 30.0 * math.tan(math.radians(3.0))]))
     assert up["pitch_deg"] == pytest.approx(3.0, abs=0.01) and up["top_deg"] == pytest.approx(top + 3.0, abs=0.1)
+
+
+def test_the_named_numbers_and_the_two_read_sources_are_followed(monkeypatch):
+    """Review L7 F10: the share bin and the median-miss weight act; the band floor and the preferred elevation follow their sources."""
+    miss = DL.sunny_meter(0.72, 0.2, 0.4)                          # 0.04 over the median ceiling
+    base = DL.meter_score(miss)
+    heavy = DL.meter_score(DL.sunny_meter(0.72, 0.2, 0.4, cfg={"median_miss_weight": 8.0}))
+    assert miss["targets"]["median_miss_weight"] == 4.0 and heavy < base and base == pytest.approx(0.2 / 0.16 - 0.04 * 4.0, abs=1e-3)
+    path = DL.sun_path(50.0)
+    view = _view(0.0)
+    fine = DL.hour_candidates(0.0, view["facades"], path, 0.0, {"share_bin": 1e-6})
+    coarse = DL.hour_candidates(0.0, view["facades"], path, 0.0, {"share_bin": 10.0})
+    assert [r["hour"] for r in fine] != [r["hour"] for r in coarse]            # a coarse bin ranks by elevation alone
+    first = [r for r in coarse if r["feasible"]][0]
+    assert abs(first["elevation_deg"] - DL.preferred_elevation()) == min(abs(r["elevation_deg"] - DL.preferred_elevation())
+                                                                         for r in coarse if r["feasible"] and r["in_l5_band"])
+    monkeypatch.setitem(M.EXTERIOR_CLOUDS, "fade_deg", (0.5, 9.0))
+    monkeypatch.setitem(M.EXTERIOR_SKY_LOOK, "default_elevation_deg", 41.0)
+    assert DL.sky_band() == (9.0, 45.0) and DL.preferred_elevation() == 41.0
+    win = DL.view_sky_window({"position": [0.0, 0.0, 1.25], "target": [0.0, 30.0, 1.25], "lens_mm": 26.0, "shift_y": 0.2})
+    assert win["band_deg"][0] == 9.0
 
 
 def test_the_sky_candidates_follow_the_class_order_and_the_views_sun_elevation():
@@ -510,7 +536,7 @@ def test_the_build_chooses_an_hour_per_view_logs_it_and_the_record_holds_its_con
     assert rec["north_drawn"] is False and rec["latitude_deg"] == 50.0 and rec["north_turn_deg"] == rec["north_turn_deg"]
     for name, v in rec["views"].items():
         assert v["decided_by"] == "code" and v["inferred"] is True and {"azimuth_deg", "elevation_deg", "hour", "clock"} <= set(v["sun"])
-        assert v["window"]["band_deg"][0] == DL.SKY_BAND_DEG[0] and v["sunlit"]["status"] in ("sunlit", "shaded", "into_sun")
+        assert v["window"]["band_deg"][0] == DL.sky_band()[0] and v["sunlit"]["status"] in ("sunlit", "shaded", "into_sun")
         assert v["feasible"] or v["hour"]["note"]
     assert rec["feasible_views"], "a box with views on every side: the free north gives at least one view a sun behind it"
     log = dict(sunny, daylight=rec)

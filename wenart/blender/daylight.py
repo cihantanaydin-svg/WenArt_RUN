@@ -52,13 +52,13 @@ BUILTIN = {
     "sun_behind_camera_max_deg": 60.0,    # the sun stands within this of straight behind the camera
     "sun_elevation_min_deg": 25.0,        # ... and at least this far above the horizon (a sun lower than this casts long shade)
     "sun_elevation_max_deg": 50.0,        # ... and at most this (round L5's upper end)
-    "sun_elevation_preferred_deg": 35.0,  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg: the pipeline's sun)
+    "sun_elevation_preferred_deg": None,  # of equal hours the one whose sun stands nearest this; None = materials.EXTERIOR_SKY_LOOK["default_elevation_deg"] (35, the pipeline's sun), read there
     "north_step_deg": 15.0,               # where no north is drawn the sun path is turned in steps of this ...
     "north_turn_max_deg": 180.0,          # ... at most this far (the compass means nothing without a drawn north)
     "retime_north_drawn": False,          # a drawn north keeps round L5's sun (sunny.turn_max_deg_north_drawn 0): no hour is chosen; true = the hour is free (a proposal for the user)
     "verify_tries": 3,                    # the hours tried per view until one is sunlit on the model (exterior.sun_view_record)
     "sample_px": [128, 64],               # the HDRI is measured on a copy of this size (width, height)
-    "sky_band_deg": [6.0, 45.0],          # the elevations of the sky measured: above the horizon haze (the cloud layer's fade ends at 6) up to this
+    "sky_band_deg": [None, 45.0],         # the elevations of the sky measured: from the lower edge, None = materials.EXTERIOR_CLOUDS["fade_deg"][1] (6: the cloud layer's fade ends there, above the horizon haze), read there, up to this
     "rotation_step_deg": 15.0,            # the HDRI is turned in steps of this
     "rotation_gain_min": 0.02,            # a turn off the sun-consistent one must gain this much blue score
     "hdri_sun_clear_deg": 20.0,           # a turned HDRI's sun stands at least this outside the view's horizontal field
@@ -68,6 +68,8 @@ BUILTIN = {
     "sky_saturation_sunny_min": 0.16,     # the sky as rendered: median HSV saturation at least this (a blue sky; L5's pull floor is 0.12)
     "sky_median_sunny_min": 0.50,         # ... and median luminance at least this (bright, not a stormy dark sky) ...
     "sky_median_sunny_max": 0.68,         # ... and at most this (a pale, milky sky is not a sunny blue one; the pull's own top, 0.8, stays)
+    "share_bin": 0.05,                    # hours whose modelled facade share differs by less than this rank as equal (then the elevation decides)
+    "median_miss_weight": 4.0,            # meter_score: a median this many times its miss from the target window costs this much of the saturation ratio
     "sky_sunny_min_share": 0.20,          # the meter judges a view whose sky is at least this share of the frame (an aerial's sliver of horizon is not judged)
 }
 ENABLED = BUILTIN["enabled"]
@@ -79,12 +81,10 @@ LATITUDE_BY_CLIMATE = dict(BUILTIN["latitude_by_climate"])
 SUN_BEHIND_CAMERA_MAX_DEG = BUILTIN["sun_behind_camera_max_deg"]
 SUN_ELEVATION_MIN_DEG = BUILTIN["sun_elevation_min_deg"]
 SUN_ELEVATION_MAX_DEG = BUILTIN["sun_elevation_max_deg"]
-SUN_ELEVATION_PREFERRED_DEG = BUILTIN["sun_elevation_preferred_deg"]
 NORTH_STEP_DEG = BUILTIN["north_step_deg"]
 NORTH_TURN_MAX_DEG = BUILTIN["north_turn_max_deg"]
 VERIFY_TRIES = BUILTIN["verify_tries"]
 SAMPLE_PX = tuple(BUILTIN["sample_px"])
-SKY_BAND_DEG = tuple(BUILTIN["sky_band_deg"])
 ROTATION_STEP_DEG = BUILTIN["rotation_step_deg"]
 ROTATION_GAIN_MIN = BUILTIN["rotation_gain_min"]
 HDRI_SUN_CLEAR_DEG = BUILTIN["hdri_sun_clear_deg"]
@@ -111,6 +111,28 @@ NODE_GAIN = "wenart_clouds_gain"
 def cfg_of(cfg: Optional[dict] = None) -> dict:
     """``BUILTIN`` with the keys of ``cfg`` over it (pure)."""
     return dict(BUILTIN, **(cfg or {}))
+
+
+def preferred_elevation(cfg: Optional[dict] = None) -> float:
+    """The sun elevation of equal hours' tie-break (pure): ``sun_elevation_preferred_deg``, or where it is None the pipeline's own
+    sun, ``materials.EXTERIOR_SKY_LOOK["default_elevation_deg"]`` (review L7 F10: read, not copied)."""
+    v = cfg_of(cfg)["sun_elevation_preferred_deg"]
+    if v is None:
+        from wenart.blender import materials as M
+
+        return float(M.EXTERIOR_SKY_LOOK["default_elevation_deg"])
+    return float(v)
+
+
+def sky_band(cfg: Optional[dict] = None) -> tuple[float, float]:
+    """``(lower, upper)`` elevation of the sky measured (pure): ``sky_band_deg``; a lower edge of None is where the cloud layer's fade
+    ends (``materials.EXTERIOR_CLOUDS["fade_deg"][1]``: above the horizon haze; review L7 F10: read, not copied)."""
+    lo, hi = cfg_of(cfg)["sky_band_deg"]
+    if lo is None:
+        from wenart.blender import materials as M
+
+        lo = M.EXTERIOR_CLOUDS["fade_deg"][1]
+    return float(lo), float(hi)
 
 
 # --------------------------------------------------------------------------
@@ -169,7 +191,7 @@ def hour_candidates(view_az: float, facades: Sequence[dict], path: Sequence[dict
     ``{hour, clock, azimuth_deg (building frame), compass_azimuth_deg, elevation_deg, behind_deg, feasible,
     elevation_ok, modelled_share, in_l5_band}``. Order: feasible hours first (behind within ``sun_behind_camera_max_deg`` and
     the elevation inside ``sun_elevation_min_deg`` .. ``sun_elevation_max_deg``) by the modelled share of the seen facades (to
-    0.05), the L5 elevation band, the sun nearest ``sun_elevation_preferred_deg``, the earlier hour; then the others by the angle off straight behind the camera. Hours with
+    ``share_bin``), the L5 elevation band, the sun nearest ``sun_elevation_preferred_deg``, the earlier hour; then the others by the angle off straight behind the camera. Hours with
     the sun under ``sun_elevation_min_deg`` are never first when any other exists."""
     c = cfg_of(cfg)
     emin, emax = float(c["sun_elevation_min_deg"]), float(c["sun_elevation_max_deg"])
@@ -186,8 +208,9 @@ def hour_candidates(view_az: float, facades: Sequence[dict], path: Sequence[dict
                     "feasible": bool(elevation_ok and behind <= float(c["sun_behind_camera_max_deg"]) + 1e-9),
                     "elevation_ok": bool(elevation_ok), "modelled_share": float(rec["modelled_share"]),
                     "in_l5_band": bool(band[0] - 1e-9 <= e <= band[1] + 1e-9)})
-    pref = float(c["sun_elevation_preferred_deg"])
-    out.sort(key=lambda r: ((0, -round(r["modelled_share"] / 0.05) * 0.05, not r["in_l5_band"], abs(r["elevation_deg"] - pref), r["hour"])
+    pref = preferred_elevation(c)
+    bin_ = float(c["share_bin"])
+    out.sort(key=lambda r: ((0, -round(r["modelled_share"] / bin_) * bin_, not r["in_l5_band"], abs(r["elevation_deg"] - pref), r["hour"])
                             if r["feasible"] else
                             (1, not r["elevation_ok"], r["behind_deg"], abs(r["elevation_deg"] - pref), r["hour"])))
     return out
@@ -341,7 +364,7 @@ def view_sky_window(plan: dict, sensor_mm: float = 36.0, aspect: float = 9.0 / 1
     # top ray stands atan((shift_y x sensor + sensor x aspect / 2) / lens) above the optical axis (not atan(shift_y x aspect))
     shift = float(plan.get("shift_y") or 0.0)
     top_ray = pitch + math.degrees(math.atan((shift * float(sensor_mm) + float(sensor_mm) * float(aspect) / 2.0) / lens))
-    lo, hi = (float(v) for v in c["sky_band_deg"])
+    lo, hi = sky_band(c)
     top = min(hi, max(lo + 1.0, top_ray))
     return {"view_az": round(SU.view_direction_az(plan), 3), "fov_h_deg": round(fov_h, 3), "fov_v_deg": round(fov_v, 3),
             "pitch_deg": round(pitch, 3), "top_deg": round(top_ray, 3), "band_deg": [lo, round(top, 3)]}
@@ -491,7 +514,8 @@ def sunny_meter(sky_median: float, sky_saturation: float, sky_share: float, cfg:
     ``sky_median_sunny_min`` .. ``sky_median_sunny_max``. A view it does not apply to is ``ok`` (nothing to judge)."""
     c = cfg_of(cfg)
     t = {"saturation_min": float(c["sky_saturation_sunny_min"]), "median_min": float(c["sky_median_sunny_min"]),
-         "median_max": float(c["sky_median_sunny_max"]), "min_share": float(c["sky_sunny_min_share"])}
+         "median_max": float(c["sky_median_sunny_max"]), "min_share": float(c["sky_sunny_min_share"]),
+         "median_miss_weight": float(c["median_miss_weight"])}
     rec = {"median": round(float(sky_median), 4), "saturation": round(float(sky_saturation), 4), "share": round(float(sky_share), 4),
            "targets": t, "applies": float(sky_share) >= t["min_share"] - 1e-9}
     if not rec["applies"]:
@@ -508,11 +532,11 @@ def sunny_meter(sky_median: float, sky_saturation: float, sky_share: float, cfg:
 
 def meter_score(rec: dict) -> float:
     """A number to compare two tries of one view (pure): the saturation over its target, less the miss of the median from its
-    window (so a blue sky in the window beats a grey or a dark one)."""
+    window times ``median_miss_weight`` (so a blue sky in the window beats a grey or a dark one)."""
     t = rec["targets"]
     med = float(rec["median"])
     miss = max(0.0, t["median_min"] - med, med - t["median_max"])
-    return round(float(rec["saturation"]) / max(t["saturation_min"], 1e-9) - miss * 4.0, 4)
+    return round(float(rec["saturation"]) / max(t["saturation_min"], 1e-9) - miss * float(t.get("median_miss_weight", BUILTIN["median_miss_weight"])), 4)
 
 
 # --------------------------------------------------------------------------
