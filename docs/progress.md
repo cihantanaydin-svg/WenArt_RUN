@@ -15695,6 +15695,13 @@ checks, the agent's tools and the critic measure the street the scene has. (F8) 
 `remeasure_after_relax`: every kept view with a composition record is measured again on the changed street (`composition.remeasured`; a
 warning when it is no longer clean). Tests: 11 new in `tests/test_looksL8_neighbour_relax_20261215.py`.
 
+**Review pass 2 (N1, N2).** (N1) Planning again on a building that carries `site.neighbour_houses_relaxed` lost the relaxed view: on the
+relaxed street the slot is no longer refused, so the ring never ran. Every house keeps its first, unchanged record in
+`neighbour_houses.relax_original` (`relax_house`, `apply_neighbour_relax`) and `plan_exterior` starts with
+`ExteriorModel.neighbour_unrelax()`, so a replan relaxes again and gives the same views (a model that is only measured keeps the relaxed
+street). Test: `test_planning_again_on_a_relaxed_street_gives_the_same_views`. (N2) The second pass can change view sets that were
+already clean: over 72 synthetic setups 4 gain a view, 68 are the same and none loses one; in 2 of them only the aerial's sides change.
+
 ### Cause 3: the roof of an inferred neighbour came from a list, not from its context
 
 **Case.** In the 14 Dec frames of real13 and real19 the neighbouring houses had a gable or a flat roof from the per-type list

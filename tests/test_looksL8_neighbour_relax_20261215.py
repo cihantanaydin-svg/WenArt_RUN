@@ -435,3 +435,35 @@ def test_the_finding_names_the_slot_and_cuts_no_reason():
         {"name": "ext_2", "view": "corner", "corner": 2, "sides": ["east", "south"], "dropped": True, "dropped_reason": long}])
     assert long in f["reason"] and "corner 2" in f["reason"] and "east/south" in f["reason"]
     assert f["dropped"][0]["corner"] == 2
+
+
+def test_planning_again_on_a_relaxed_street_gives_the_same_views():
+    # N1: a built building carries site.neighbour_houses_relaxed; a replan on it must not lose the relaxed view (the slot is no
+    # longer refused on the relaxed street, so the ring never ran): the planner starts from the street as it was drawn up
+    from tests import test_looksL2_sun_views_20261213 as L2
+
+    def street(record=None):
+        b = L2._box()
+        m, plan = L2._model(b)
+        add_house(m, [(-16, -21), (2, -21), (2, 1), (-16, 1)], True, "neighbour_a", first=True)
+        add_house(m, [(18, -21), (36, -21), (36, 1), (18, 1)], True, "neighbour_b")
+        if record is not None:
+            S.apply_neighbour_relax(m.neighbour_site, record)
+            m.rebuild_neighbour_houses()
+        return b, m, plan
+
+    def views(b, m, plan):
+        plans, dropped = E.plan_exterior(m, b, b["levels"], plan["plot"], variant="base", sun=L2._sun(225.0), log={})
+        return sorted((p["name"], tuple(p["position"])) for p in plans), sorted(d["name"] for d in dropped)
+
+    b, m, plan = street()
+    first = views(b, m, plan)
+    record = S.neighbour_relax_record(m.neighbour_site)
+    assert record and any(p[0] == "ext_2" for p in first[0])
+    b2, m2, plan2 = street(record)
+    assert m2.neighbour_site["relaxed"] and m2.neighbour_site["relax_original"]               # the record is replayed, the originals kept
+    assert views(b2, m2, plan2) == first                                          # the same view set, the same places
+    assert m2.neighbour_site["relaxed"] and m2.relax_tries                       # and the relax ran again
+    # a model that is only measured (no planner) keeps the relaxed street
+    b3, m3, _plan3 = street(record)
+    assert m3.neighbour_site["relaxed"] and len(m3.neighbour_site["houses"]) == len(m.neighbour_site["houses"])

@@ -522,6 +522,36 @@ class ExteriorModel:
             self.add_neighbour_house(h)
         self._arrays = None
 
+    def neighbour_unrelax(self) -> bool:
+        """Put the street back as it was planned before any view changed a house (N1, looks round L8): a planner run on a
+        street that a former run relaxed (``site.neighbour_houses_relaxed`` of a built building) starts from the original one, so
+        the slot that was refused there is refused again and the relax finds it again (a replan gives the same views). True when
+        something was put back."""
+        import copy
+
+        site = self.neighbour_site
+        orig = (site or {}).get("relax_original")
+        if not orig or not site.get("relaxed"):
+            return False
+        houses = site["houses"]
+        for hid, o in sorted(orig.items(), key=lambda kv: kv[1]["index"]):
+            h = copy.deepcopy(o["house"])
+            at = next((i for i, x in enumerate(houses) if x.get("id") == hid), None)
+            if at is not None:
+                houses[at] = h
+            else:
+                houses.insert(min(int(o["index"]), len(houses)), h)
+            if self.site_assumed is not None:
+                self.site_assumed[:] = [a for a in self.site_assumed
+                                        if a.get("field") not in (f"neighbour_house:{hid}", f"neighbour_house:{h.get('plot')}")]
+                self.site_assumed.append({"object": "site", "field": f"neighbour_house:{hid}", "value": h["footprint"],
+                                          "reason": h["reason"]})
+        site["skipped"][:] = [x for x in site.get("skipped") or [] if not x.get("relaxed")]
+        site.pop("relaxed", None)
+        self.relax_log.clear()
+        self.rebuild_neighbour_houses()
+        return True
+
     def undo_tries(self, start: int, why: str) -> None:
         """The tries from ``start`` on that were kept are undone now (the place was not the slot's view, or refused after all):
         their rows stay in ``relax_tries`` as ``undone`` with the reason (review pass 1, F4)."""
@@ -1421,6 +1451,8 @@ def relax_house(model: "ExteriorModel", owner, step: str, cfg: Optional[dict] = 
                                           "setback_m": new["setback_m"]}, "reason": why}
     houses = site["houses"]
     at = next(i for i, x in enumerate(houses) if x.get("id") == h["id"])
+    import copy as _copy
+    site.setdefault("relax_original", {}).setdefault(h["id"], {"house": _copy.deepcopy(h), "index": at})
     entry = next((a for a in model.site_assumed or [] if a.get("field") == f"neighbour_house:{h['id']}"), None)
     if new is None:
         houses.pop(at)
@@ -1998,6 +2030,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
+    if hasattr(model, "neighbour_unrelax"):
+        model.neighbour_unrelax()        # N1: plan on the street as it was drawn up, whatever a former run relaxed
     rect = _rect(model)
     corners = geom2d.rectangle_corners(rect)
     cx, cy = rect["center"]

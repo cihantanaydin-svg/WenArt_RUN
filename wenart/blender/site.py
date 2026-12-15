@@ -5406,19 +5406,24 @@ def apply_neighbour_relax(nh: dict, record: Optional[dict]) -> dict:
         return nh
     by_id = {h.get("id"): at for at, h in enumerate(nh.get("houses") or [])}
     hit = False
+    orig = nh.setdefault("relax_original", {})      # N1: the street as it was planned, so a replan starts from it (``ExteriorModel.neighbour_unrelax``)
     for h in record.get("houses") or []:
         at = by_id.get(h.get("id"))
         if at is not None:
+            orig.setdefault(h["id"], {"house": copy.deepcopy(nh["houses"][at]), "index": at})
             nh["houses"][at] = copy.deepcopy(h)
             hit = True
     for g in record.get("garden") or []:
         at = next((i for i, h in enumerate(nh["houses"]) if h.get("id") == g.get("house")), None)
         if at is not None:
+            orig.setdefault(g["house"], {"house": copy.deepcopy(nh["houses"][at]), "index": at})
             nh["houses"].pop(at)
             nh.setdefault("skipped", []).append(copy.deepcopy(g))
             hit = True
     if hit:
         nh["relaxed"] = copy.deepcopy(record.get("relaxed") or [])
+    elif not orig:
+        nh.pop("relax_original", None)
     return nh
 
 
