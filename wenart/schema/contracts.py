@@ -2155,6 +2155,33 @@ def _check_daylight(rec, where: str, with_views: bool = True) -> list:
     return out
 
 
+def check_daylight_applied(rec) -> list:
+    """The ``exterior_light.daylight_applied`` of a view of the render manifest (looks round L7, review F11; written by
+    ``render.RenderRun.render``, read by ``report.final.daylight_views``): ``candidate`` an integer, ``hdri`` text or None,
+    ``rotation_deg`` a number or None, ``measured`` a record, ``meter`` (``ok`` boolean, ``reason`` text), ``tries`` a non-empty list
+    (each ``try`` and ``candidate`` integers, ``score`` number, ``meter`` record), ``chosen_try`` the number of one of them,
+    ``max_tries`` an integer, ``decided_by`` ``"code"``, ``inferred`` True."""
+    if not isinstance(rec, dict):
+        return ["daylight_applied: is not a record"]
+    out = []
+    if not isinstance(rec.get("candidate"), int) or isinstance(rec.get("candidate"), bool):
+        out.append("daylight_applied: candidate is not an integer")
+    if not ((rec.get("hdri") is None or _text(rec["hdri"])) and (rec.get("rotation_deg") is None or _num(rec["rotation_deg"]))):
+        out.append("daylight_applied: hdri needs text or None and rotation_deg a number or None")
+    meter = rec.get("meter")
+    if not (isinstance(meter, dict) and _is_bool(meter.get("ok")) and _text(meter.get("reason"))):
+        out.append("daylight_applied: meter needs ok (boolean) and reason (text)")
+    tries = rec.get("tries")
+    if not (isinstance(tries, list) and tries and all(isinstance(t, dict) and isinstance(t.get("try"), int) and _num(t.get("score"))
+                                                     and isinstance(t.get("meter"), dict) for t in tries)):
+        out.append("daylight_applied: tries needs a non-empty list of records with try (integer), score (number) and meter")
+    elif rec.get("chosen_try") not in [t["try"] for t in tries]:
+        out.append("daylight_applied: chosen_try is not one of the tries")
+    if rec.get("decided_by") != "code" or rec.get("inferred") is not True or not isinstance(rec.get("max_tries"), int):
+        out.append("daylight_applied: needs decided_by 'code', inferred True and max_tries (integer)")
+    return out
+
+
 def check_exterior_light(rec) -> list:
     """``whole_building["exterior_light"]`` of the scene manifest (looks round L5; written by ``build.main`` from
     ``build.apply_sun_elevation`` and ``build.apply_sun_modelling``, the source of the per-view ``exterior_light`` of the render

@@ -480,7 +480,10 @@ FINAL_MANIFEST = {
                                         "type": "object", "required": ["camera", "severity", "ev_wanted", "ev_cap"]}},
                                     # fix round after P4a: the views that look into the sun (into_sun_views)
                                     "into_sun": {"type": "array", "items": {
-                                        "type": "object", "required": ["camera", "sun_offset_deg"]}}}},
+                                        "type": "object", "required": ["camera", "sun_offset_deg"]}},
+                                    # looks round L7 (review F11): the hour of each exterior view (``daylight_views``)
+                                    "daylight": {"type": "array", "items": {
+                                        "type": "object", "required": ["camera", "clock", "azimuth_deg", "elevation_deg"]}}}},
     },
 }
 
@@ -1240,7 +1243,30 @@ def lighting_block(inp: "Inputs", views: list[dict]) -> dict:
             "critical": sum(r["severity"] == "critical" for r in rows),
             "major": sum(r["severity"] == "major" for r in rows),
             "recorded": "lighting_dark" in rm or any("lighting_dark" in e for e in inp.entries.values()),
-            "into_sun": into_sun_views(inp, views)}
+            "into_sun": into_sun_views(inp, views), "daylight": daylight_views(inp, views)}
+
+
+def daylight_views(inp: "Inputs", views: list[dict]) -> list[dict]:
+    """Looks round L7 (review F11): per exterior view of this report the hour it was rendered at, the sun it stood under (building
+    frame) and its sky tries, from the render entry's ``exterior_light`` (``view.daylight`` and ``daylight_applied``): camera, ``clock``
+    (the hour, or "L5 sun" where the sun was kept), ``azimuth_deg`` / ``elevation_deg`` of the sun it was rendered under, ``behind_deg``,
+    ``feasible``, ``note``, ``hdri``, ``tries``, ``chosen_try``, ``meter_ok`` and ``meter_reason``. Views the build did not time have no row."""
+    rows = []
+    for v in views:
+        light = (inp.entries.get(v["camera"]) or {}).get("exterior_light")
+        day = ((light or {}).get("view") or {}).get("daylight") if isinstance(light, dict) else None
+        if not isinstance(day, dict) or not isinstance(day.get("sun"), dict):
+            continue
+        applied = light.get("daylight_applied") or {}
+        meter = applied.get("meter") or {}
+        sun = day["sun"]
+        hour = day.get("hour") or {}
+        rows.append({"camera": v["camera"], "clock": sun.get("clock"), "azimuth_deg": sun.get("azimuth_deg"),
+                     "elevation_deg": sun.get("elevation_deg"), "behind_deg": hour.get("behind_deg"),
+                     "feasible": day.get("feasible"), "note": hour.get("note"), "hdri": applied.get("hdri"),
+                     "tries": len(applied.get("tries") or []), "chosen_try": applied.get("chosen_try"),
+                     "meter_ok": meter.get("ok") if meter else None, "meter_reason": meter.get("reason")})
+    return rows
 
 
 def into_sun_views(inp: "Inputs", views: list[dict]) -> list[dict]:
@@ -1289,6 +1315,23 @@ def lighting_lines(manifest: dict) -> list[str]:
                           f"{r['camera']} ({float(r['sun_offset_deg']):.1f} degrees off the sun, sky pull k "
                           f"{r.get('k') if r.get('k') is not None else '-'})"
                           if isinstance(r.get("sun_offset_deg"), (int, float)) else r["camera"] for r in sun) + "."]
+    day = block.get("daylight") or []
+    if day:                                     # looks round L7 (daylight_views)
+        lines += ["", "## Sun and sky of the exterior views (looks round L7)", "",
+                  "Each exterior view is rendered at its own hour of the sun path (solar time, an equinox day), the sun behind the camera "
+                  "where the site allows it; a view whose sky missed the sunny targets was rendered again with the next sky (the kept try "
+                  "is named). Hours and skies are inferred (the documents draw none).", ""]
+        lines += C.table(["view", "hour", "sun azimuth / elevation", "off straight behind", "sky", "tries (kept)", "sky as rendered"],
+                         [[r["camera"], r.get("clock") or "-",
+                           (f"{float(r['azimuth_deg']):.0f} / {float(r['elevation_deg']):.0f}"
+                            if isinstance(r.get("azimuth_deg"), (int, float)) and isinstance(r.get("elevation_deg"), (int, float)) else "-"),
+                           "-" if r.get("behind_deg") is None else f"{float(r['behind_deg']):.0f}", r.get("hdri") or "physical",
+                           f"{r['tries']} ({r['chosen_try']})" if r.get("tries") else "-",
+                           ("-" if r.get("meter_ok") is None else ("ok" if r["meter_ok"] else "missed") + f": {r.get('meter_reason')}")]
+                          for r in day])
+        for r in day:
+            if r.get("note"):
+                lines += ["", f"{r['camera']}: {r['note']}."]
     return lines
 
 

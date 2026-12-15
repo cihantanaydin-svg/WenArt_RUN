@@ -483,11 +483,48 @@ def test_the_best_try_keeps_its_files_and_its_entry_and_no_render_is_repeated(tm
     assert not (tmp_path / "ext_1_alt.jpg").exists()                      # try 3's alternative preview is not the kept try's
     da = entry["exterior_light"]["daylight_applied"]
     assert da["chosen_try"] == 2 and da["candidate"] == 1 and da["hdri"] == "b" and len(da["tries"]) == 3
-    assert run.warnings == ["earlier warning", "ext_1: exposure at the limit (try 2)"]
+    from wenart.schema import contracts as K
+
+    assert K.check_daylight_applied(da) == [] and run.warnings == ["earlier warning", "ext_1: exposure at the limit (try 2)"]
+    assert K.check_daylight_applied(dict(da, chosen_try=9)) and K.check_daylight_applied(dict(da, tries=[])) and K.check_daylight_applied("x")
     assert not any(p.name.startswith(".daylight_tries") for p in tmp_path.iterdir())     # the stash is gone
     # the pure parts
     t = [{"try": 1, "score": 0.5, "meter": {"ok": False}}, {"try": 2, "score": 0.5, "meter": {"ok": False}}, {"try": 3, "score": 0.9, "meter": {"ok": True}}]
     assert R.best_try(t)["try"] == 3 and R.best_try(t[:2])["try"] == 1 and R.best_try([]) is None
+
+
+def test_the_views_manifest_sun_is_the_sun_it_was_rendered_under_and_the_report_names_the_hour():
+    """Review L7 F11: ``exterior_light.sun`` of a timed view shows its own sun (the project's stays as ``project_sun``); the final report
+    has a row and a line per exterior view with its hour, the tries and the sky as rendered."""
+    from types import SimpleNamespace
+
+    from wenart.blender import render as R
+    from wenart.report import final as F
+    from wenart.schema import contracts as K
+
+    day = {"sun": {"azimuth_deg": 100.0, "elevation_deg": 33.0, "hour": 10.0, "clock": "10:00"}, "feasible": True,
+           "hour": {"rule": "r", "note": None, "behind_deg": 12.0}, "decided_by": "code", "inferred": True,
+           "sky": {"candidates": [{"hdri": "a", "rotation_deg": 0.0, "score": 0.5, "consistent": True}]}}
+    mod = {"ok": True, "camera_side": True, "modelled_share": 0.9, "facades": []}
+    look = {"sky": {"shown": "x", "used": True, "reason": "r"}, "sun": {"azimuth_deg": 135.0, "elevation_deg": 35.0, "inferred": True},
+            "views": {"ext_1": dict(mod, daylight=day), "ext_2": dict(mod)},
+            "haze": {"density_per_m": 0.1, "reach_m": 10.0, "transmittance_over_reach": 0.5}, "inferred": True}
+    assert K.check_exterior_light_record(look) == []
+    props = {"wenart_world_exterior": "W", "wenart_exterior_light": json.dumps(look)}
+    one = R.exterior_light_for(props, "exterior", "ext_1")
+    assert one["sun"]["azimuth_deg"] == 100.0 and one["sun"]["elevation_deg"] == 33.0 and one["sun"]["clock"] == "10:00"
+    assert one["sun"]["project_sun"] == {"azimuth_deg": 135.0, "elevation_deg": 35.0} and one["sun"]["inferred"] is True
+    two = R.exterior_light_for(props, "exterior", "ext_2")                       # not timed: the project's sun
+    assert two["sun"]["azimuth_deg"] == 135.0 and "project_sun" not in two["sun"]
+    # the report
+    entry = dict(exterior_light=dict(one, daylight_applied={"hdri": "b", "chosen_try": 2, "meter": {"ok": False, "reason": "median 0.72"},
+                                                           "tries": [{"try": 1}, {"try": 2}, {"try": 3}]}))
+    inp = SimpleNamespace(entries={"ext_1": entry, "ext_2": {"exterior_light": two}})
+    rows = F.daylight_views(inp, [{"camera": "ext_1"}, {"camera": "ext_2"}, {"camera": "bed_1"}])
+    assert [r["camera"] for r in rows] == ["ext_1"] and rows[0]["clock"] == "10:00" and rows[0]["tries"] == 3 and rows[0]["chosen_try"] == 2
+    text = "\n".join(F.lighting_lines({"lighting": {"views": [], "daylight": rows}}))
+    assert "Sun and sky of the exterior views" in text and "10:00" in text and "3 (2)" in text and "missed: median 0.72" in text
+    assert "Sun and sky" not in "\n".join(F.lighting_lines({"lighting": {"views": []}}))
 
 
 # --------------------------------------------------------------------------

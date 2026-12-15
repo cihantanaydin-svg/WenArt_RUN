@@ -2686,6 +2686,14 @@ def exterior_light_for(scene_props: dict, camera_kind: str | None, camera_name: 
         return None
     views = rec.pop("views", None) or {}
     rec["view"] = views.get(camera_name) if camera_name else None
+    # looks round L7 (review F11): a view timed by the build is rendered under its own sun; its ``sun`` shows that sun (building frame,
+    # as the project's), the project's own stays as ``project_sun``
+    day_sun = (((rec["view"] or {}).get("daylight") or {}).get("sun")) if camera_name else None
+    if isinstance(day_sun, dict) and isinstance(rec.get("sun"), dict) and isinstance(day_sun.get("azimuth_deg"), (int, float)):
+        project = dict(rec["sun"])
+        rec["sun"] = dict(project, azimuth_deg=day_sun["azimuth_deg"], elevation_deg=day_sun["elevation_deg"], hour=day_sun.get("hour"),
+                          clock=day_sun.get("clock"), source="daylight (looks round L7): the sun this view is rendered under",
+                          project_sun={k: project.get(k) for k in ("azimuth_deg", "elevation_deg")})
     return rec
 
 
@@ -4266,6 +4274,10 @@ class RenderRun:
             light["daylight_applied"] = {"candidate": chosen["candidate"], "hdri": chosen["hdri"], "rotation_deg": chosen["rotation_deg"],
                                          "measured": chosen["measured"], "meter": chosen["meter"], "tries": tries, "chosen_try": chosen["try"],
                                          "max_tries": DL.MAX_TRIES, "decided_by": "code", "inferred": True}
+            from wenart.schema.contracts import check_daylight_applied
+
+            for problem in check_daylight_applied(light["daylight_applied"]):       # a bookkeeping slip must not cost the render run
+                self.warnings.append(f"{cam.name}: {problem}")
         self.rendered = before + 1                       # one view, however many tries
         self.write_manifest()
 
