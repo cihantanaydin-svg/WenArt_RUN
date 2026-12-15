@@ -1557,11 +1557,12 @@ def test_the_end_face_is_closed_down_to_the_springing_no_minimum_height_and_the_
     from wenart.blender import roof as R
 
     assert "vault_end_wall_min_h_m" not in R.VAULT_BUILTIN
-    assert R.VAULT_BUILTIN["vault_end_wall_toe_m"] == 0.02 and R.VAULT_BUILTIN["vault_springing_edge_max_h_m"] == 0.5
+    assert R.VAULT_BUILTIN["vault_end_wall_toe_m"] == 0.02 and "vault_springing_edge_max_h_m" not in R.VAULT_BUILTIN
     assert R.VAULT_BUILTIN["vault_springing_flat_tol_m"] == 0.02
     cfg = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "wenart", "defaults.yaml")))["roof"]
     assert "vault_end_wall_min_h_m" not in cfg
-    for k in ("vault_end_wall_toe_m", "vault_springing_edge_max_h_m", "vault_springing_flat_tol_m"):
+    assert "vault_springing_edge_max_h_m" not in cfg
+    for k in ("vault_end_wall_toe_m", "vault_springing_flat_tol_m"):
         assert cfg[k] == R.VAULT_BUILTIN[k], k
     b, roof = _vault_building(top_walls=False)
     m = R.roof_model(roof, b)
@@ -1582,6 +1583,62 @@ def test_the_end_face_is_closed_down_to_the_springing_no_minimum_height_and_the_
     finally:
         RR.underside_z = orig
     assert len(out) == 3 and out[1][0] == pytest.approx(0.6, abs=1e-3) and out[1][2] >= 10.82
+
+
+def _sides_open_length(m, floor=10.8, step=0.1, dz=0.05):
+    """The sweep across the two sides of a vault that spans x (pass 6): at each y along each side line (the outline's edge moved in by the
+    overhang), every ``dz`` m in height from the floor (``toe`` over it) to the underside, is a ray along x closed by an end piece
+    standing there? Returns the open length summed over both sides."""
+    from shapely.geometry import Polygon
+    from wenart.blender import roof as R
+
+    toe = R.VAULT_BUILTIN["vault_end_wall_toe_m"]
+    x0, y0, x1, y1 = Polygon(m["outline"]).bounds
+    ov = float(m["overhang"])
+    total = 0.0
+    for xl in (x0 + ov, x1 - ov):
+        side = [r for r in m["end_walls"] if max(abs(p[0] - xl) for p in r["path"]) < 0.05]
+        y = y0 + step / 2.0
+        while y < y1:
+            if R.covers(m, xl, y):
+                top = R.underside_z(m, xl, y)
+                z, open_ = floor + toe, False
+                while z < top - toe + 1e-9:
+                    if not any(min(p[1] for p in r["path"]) - 0.05 <= y <= max(p[1] for p in r["path"]) + 0.05 and z <= r["path"][0][2] + 0.03
+                               for r in side):
+                        open_ = True
+                    z += dz
+                total += step if open_ else 0.0
+            y += step
+    return round(total, 3)
+
+
+def test_a_springing_line_gets_no_board_only_where_the_skins_edge_stands_on_the_floor_a_small_overhang_leaves_no_slot_to_the_sky():
+    """Pass 6, S1: with an overhang of 0.15 to 0.3 m and no drawn side walls the skin's edge stands 0.2 to 0.5 m over the floor and the
+    sides stood open along their whole length (the eaves exception assumed a facade there). Skipped edges are listed."""
+    from wenart.blender import roof as R
+
+    for ov in (0.15, 0.2, 0.3):
+        b, roof = _vault_building(top_walls=False)
+        roof["overhang"] = {"value": ov, "method": "derived"}
+        m = R.roof_model(roof, b)
+        assert _sweep_open_length(m, b) == {"south": 0.0, "north": 0.0}, ov
+        assert _sides_open_length(m) == 0.0, ov
+        boards = [r for r in m["end_walls"] if r["max_h"] < 0.5]
+        assert len(boards) == 2 and all(r["length"] > 10.0 for r in boards) and m["end_walls_skipped"] == [], ov
+    # the skin's edge on the floor: no board, and each skipped edge is listed in the building with its reason
+    b, roof = _vault_building(top_walls=False)
+    m = R.roof_model(roof, b)
+    assert [r for r in m["end_walls"] if r["max_h"] < 0.5] == []
+    assert len(m["end_walls_skipped"]) == 2 and all(sk["id"].startswith("springing_edge_") and "skin edge stands on the floor" in sk["reason"]
+                                                    for sk in m["end_walls_skipped"])
+    assert sum(1 for a in m["assumed"] if a["field"].startswith("end_wall_skipped:springing_edge_")) == 2
+    # a drawn wall along a low side closes it: the board is built only where no wall stands
+    b, roof = _vault_building(top_walls=False)
+    roof["overhang"] = {"value": 0.2, "method": "derived"}
+    b["walls"].append({"id": "e0", "level_id": "L1", "start": [17, -0.5], "end": [17, 10.5], "thickness": 0.25, "height": 2.7, "exterior": True})
+    m = R.roof_model(roof, b)
+    assert len([r for r in m["end_walls"] if r["max_h"] < 0.5]) == 1
 
 # ---------------------------------------------------------------------------------------------------- pass 3: S2
 def _titled_region(texts, region_id="r1"):

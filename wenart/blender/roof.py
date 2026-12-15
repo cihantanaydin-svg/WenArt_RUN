@@ -1566,7 +1566,6 @@ def _vault_outline(roof: dict, building: dict, level: Optional[dict], overhang: 
 VAULT_BUILTIN = {
     "roof_cutout_min_m2": 1.0,        # an open area of the top storey cuts the roof when at least this much of it lies under the outline
     "vault_end_wall_t_m": 0.20,       # the closed ends of a vault (in the facade's look) are this thick
-    "vault_springing_edge_max_h_m": 0.50,  # pass 5: an edge along which the underside is constant (a springing line: the eaves, where the facade stands) this low over the floor gets no end wall; an edge on which it varies (an end) has no minimum height
     "vault_springing_flat_tol_m": 0.02,    # pass 5: the underside along an edge differs by at most this: constant
     "vault_end_wall_toe_m": 0.02,     # pass 5 (B1): the end face is closed down to the springing, to where the underside stands this much over the floor (no minimum height)
     "vault_end_wall_step_m": 0.25,    # the end wall follows the curve at this pitch along the edge
@@ -1805,8 +1804,9 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
     ``raised``, the drawn height kept, ``vault_raise_wall_min_h_m``); no end wall crosses the outward ray of a drawn door or window
     (``openings``: from its centre along its wall's normal to the outline, its half width and ``vault_end_opening_margin_m`` to each side)
     and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). An edge along which the underside is
-    constant (``vault_springing_flat_tol_m``: a springing line, the eaves) at most ``vault_springing_edge_max_h_m`` over the floor gets
-    none (the facade stands there). The end face is closed down to the springing (pass 5, B1): an edge on which the underside varies has no
+    constant (``vault_springing_flat_tol_m``: a springing line) gets none only where the skin's own edge (the outline's edge) stands within
+    ``vault_end_wall_toe_m`` of the floor (listed in ``skipped``); otherwise its low board is built, and a drawn wall closes it where one stands
+    (pass 6, S1). The end face is closed down to the springing (pass 5, B1): an edge on which the underside varies has no
     minimum height, a run follows the underside to where it stands
     ``vault_end_wall_toe_m`` over the floor, and to a drawn wall's end (found between two samples by bisection, so the last
     ``vault_end_wall_step_m`` is not left open); a run shorter than ``vault_end_wall_min_run_m`` is a sliver and gets none. A piece is dropped (and listed in ``skipped``) only when a drawn wall of the storey stands behind it along its whole length up
@@ -1850,8 +1850,20 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
             x, y = p[0] + ux * length * i / k + nx * overhang, p[1] + uy * length * i / k + ny * overhang
             pts.append((x, y, underside_z(model, x, y)))
         flat = max(c for _a, _b, c in pts) - min(c for _a, _b, c in pts) <= prm["vault_springing_flat_tol_m"]
-        if flat and pts[0][2] - floor_z <= prm["vault_springing_edge_max_h_m"]:
-            continue                                            # a springing line, low: the eaves, where the facade stands
+        if flat:
+            # a springing line (the underside is constant along the edge): nothing to close only where the skin's own edge, the outline's
+            # edge, stands on the floor; otherwise the low board is built (that a facade stands there is never assumed: a drawn wall
+            # closes it through ``_wall_close`` anyway)
+            try:
+                edge_z = underside_z(model, mid[0] + nx * 0.001, mid[1] + ny * 0.001)
+            except (KeyError, TypeError, ValueError):
+                edge_z = pts[0][2]
+            if edge_z - floor_z <= toe:
+                if skipped is not None:
+                    skipped.append({"id": f"springing_edge_{len(skipped) + 1}", "length": round(length, 3),
+                                    "reason": f"a springing line whose skin edge stands on the floor ({edge_z - floor_z:.3f} m over it, at most "
+                                              f"{toe:.2f} m): the roof meets the floor there"})
+                continue
         def open_here(pt):
             return pt[2] - floor_z >= toe - 1e-9 and not _wall_close(pt[:2], walls, (ux, uy), overhang, prm) \
                 and not _on_opening_ray(pt[:2], rays)
