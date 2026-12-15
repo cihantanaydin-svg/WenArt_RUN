@@ -1566,6 +1566,11 @@ def inferred_lines(inf: dict) -> list:
                 for d in cut["openings_dropped"][:12]:
                     lines.append(f"| {d.get('id')} | {d.get('type')} | {d.get('wall_id')} | "
                                  f"{str(d.get('reason')).replace('|', '/')} |")
+            band = cut.get("removed_band") or {}
+            if band:
+                lines.append("\nRemoved with the band: " + "; ".join(
+                    f"{k} {', '.join(map(str, v[:8]))}{' ...' if len(v) > 8 else ''}" for k, v in band.items()
+                    if k != "survivors" and v) + (f"; **survivors: {band['survivors']}**" if band.get("survivors") else "") + ".")
         if gf.get("entrance"):
             lines.append(f"\nEntrance: {gf['entrance']['reason']}.")
         if st.get("roof"):

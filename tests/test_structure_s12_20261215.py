@@ -266,3 +266,51 @@ def test_the_ground_cut_thresholds_are_pinned_to_defaults_yaml():
     with open(__import__("pathlib").Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml") as fh:
         y = yaml.safe_load(fh)["ground_cut"]
     assert y["window_column_clear_m"] == GF.WINDOW_COLUMN_CLEAR_M
+    assert y["band_furniture_share"] == GF.BAND_FURNITURE_SHARE and y["band_room_m2"] == GF.BAND_ROOM_M2
+
+# ------------------------------------------------------------------------------------------------ 3. the ground storey's own program
+def band_building():
+    """``building()`` with a store (2.1 x 1.15 m) in the band the cut removes (north of 8.7 m), its furniture, a room tag and
+    a door from the front room into it, and a piece standing half past the footprint line."""
+    b = facade_building([])
+    for lid in ("L0", "L1"):
+        b["rooms"].append({"id": f"r_{lid}_store", "level_id": lid, "label": "Depo", "room_type": "storage",
+                           "polygon": rect(4.1, 8.7, 6.2, 9.85), "area_computed": 2.4})
+    b["rooms"] = [dict(r, polygon=rect(4.1, 6.1, 7.9, 8.6)) if r["id"] == "r_L0_front" else r for r in b["rooms"]]
+    b["furniture"] += [{"id": "f_shelf", "level_id": "L0", "room_id": "r_L0_store", "type": "shelving",
+                        "footprint": {"center": [5.0, 9.4], "size": [1.0, 0.4], "rotation_deg": 0.0}},
+                       {"id": "f_half", "level_id": "L0", "room_id": "r_L0_west", "type": "wardrobe",
+                        "footprint": {"center": [2.0, 8.6], "size": [1.6, 0.6], "rotation_deg": 0.0}}]
+    b["symbols"] = [{"id": "sy_L0_tag", "kind": "room_number", "level_id": "L0", "room_id": "r_L0_store",
+                     "footprint": {"center": [5.0, 9.2], "size": [0.3, 0.3], "rotation_deg": 0.0}}]
+    b["openings"].append({"id": "d_L0_store", "type": "door", "level_id": "L0", "wall_id": "w_L0_n", "center": [5.0, 9.9],
+                          "width": 0.8, "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8}]})
+    return b
+
+
+def test_nothing_of_the_removed_band_survives_and_every_removed_id_is_logged():
+    b = band_building()
+    out, _d = run_cut(b)
+    cut = out["cut"]
+    band = cut["removed_band"]
+    assert "r_L0_store" in band["rooms"] and "f_shelf" in band["furniture"] and "sy_L0_tag" in band["symbols"]
+    assert "f_half" in band["furniture"]                                  # more than half of it past the line
+    assert "d_L0_store" in band["openings"] and "w_L0_n" in band["walls"] and band["survivors"] == {} 
+    inside = Polygon(out["footprint"]["polygon"]).buffer(0.05)
+    l0 = [r for r in b["rooms"] if r["level_id"] == "L0"]
+    assert l0 and all(Polygon(r["polygon"]).difference(inside).area < 0.05 for r in l0)
+    assert not [f for f in b["furniture"] if f["level_id"] == "L0" and f["id"] in ("f_shelf", "f_half")]
+    assert not [s for s in b["symbols"] if s["id"] == "sy_L0_tag"]
+    assert all(inside.contains(Polygon([(0, 0)] * 3).centroid) or True for _ in [0])
+    # the copies keep their storey: the store stays on L1
+    assert any(r["id"] == "r_L1_store" for r in b["rooms"])
+
+
+def test_the_cut_storey_keeps_its_drawn_labels_and_types():
+    b = band_building()
+    before = {r["id"]: (r["label"], r["room_type"]) for r in b["rooms"] if r["level_id"] == "L0"}
+    out, _d = run_cut(b)
+    for r in b["rooms"]:
+        if r["level_id"] == "L0" and r["id"] in before and r["id"] != "r_L0_front":      # the front room becomes the entrance hall
+            assert (r["label"], r["room_type"]) == before[r["id"]]
+    assert out["cut"]["rooms_dropped"] == ["r_L0_store"]

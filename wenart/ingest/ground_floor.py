@@ -66,6 +66,8 @@ JAMB_M = 0.10                   # a moved window keeps this much wall beside it 
 PIT_WIDTH_M = 0.30              # a piece of the footprint past the slab above wider than this ... (R20-02)
 PIT_MIN_M2 = 0.5                # ... and larger than this: the slab above covers it
 WINDOW_COLUMN_CLEAR_M = 0.10    # a window moved onto the new facade keeps this far from a drawn column (S12; defaults.yaml ground_cut, pinned)
+BAND_FURNITURE_SHARE = 0.5      # a piece with less than this share of its footprint inside the footprint is of the removed band (S12; defaults.yaml ground_cut, pinned)
+BAND_ROOM_M2 = 0.05             # a room left with more than this outside the footprint is a survivor of the removed band (S12; defaults.yaml ground_cut, pinned)
 LOBBY_LABEL = "Bina Giriş Holü"
 LOBBY_WIDTH_M = 1.50            # the entrance hall's passages (R43: at least 1.5 m wide where the walls allow)
 NO_LOBBY_TYPES = ("bathroom", "wc", "shower", "toilet", "shaft", "stair", "balcony", "terrace", "garage", "technical")
@@ -347,7 +349,8 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     for f in b.get("furniture") or []:
         fp = f.get("footprint") or {}
         if f.get("level_id") == lid and (f.get("room_id") in gone_rooms or (fp.get("center") and not
-                                         keep_area.buffer(0.05).contains(Point(fp["center"][:2])))):
+                                         keep_area.buffer(0.05).contains(Point(fp["center"][:2])))
+                                         or _mostly_outside(fp, keep_area)):
             rec["furniture_removed"].append(f["id"])
             continue
         keep_f.append(f)
@@ -414,6 +417,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     ops = {o["id"]: o for o in b.get("openings") or []}
     if isinstance(site, dict) and site.get("entrances"):
         site["entrances"] = [e for e in site["entrances"] if (ops.get(e.get("door_id")) or {}).get("type") == "door"]
+    _clear_band(b, lid, poly, keep_area, gone_rooms, rec)
     return rec
 
 
@@ -492,6 +496,54 @@ def _repoint_same_as(b: dict, changed: set) -> None:
         model.pop("same_as", None)
         for r in copies[1:]:
             r["same_as"] = model["id"]
+
+
+def _mostly_outside(fp: dict, keep_area) -> bool:
+    """A piece whose footprint has less than ``BAND_FURNITURE_SHARE`` of its area inside ``keep_area`` (pure)."""
+    try:
+        from wenart.blender import columns as BC
+
+        box = Polygon(BC.footprint_polygon({"footprint": fp}))
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+    return box.area > 1e-9 and box.intersection(keep_area.buffer(0.05)).area < BAND_FURNITURE_SHARE * box.area
+
+
+def _clear_band(b: dict, lid: str, poly, keep_area, gone_rooms: set, rec: dict) -> None:
+    """S12, rule 3 of the round: nothing of the band the cut removed survives on the ground storey, and every id that went is
+    recorded (``rec["removed_band"]``). The symbols (room tags, marks) of a room that went or standing past the footprint go
+    too (they would label a room that no longer exists); the survivors the cut itself cannot remove are listed under
+    ``survivors`` (a room left with more than ``BAND_ROOM_M2`` outside the footprint, a door or opening whose centre is
+    outside it) so a review sees them: the record is the check, empty on a clean cut."""
+    keep, symbols = [], []
+    for s in b.get("symbols") or []:
+        c = (s.get("footprint") or {}).get("center") if isinstance(s, dict) else None
+        if isinstance(s, dict) and s.get("level_id") == lid and (s.get("room_id") in gone_rooms or (
+                c and not keep_area.buffer(0.05).contains(Point(c[:2])))):
+            symbols.append(s.get("id"))
+            continue
+        keep.append(s)
+    if symbols:
+        b["symbols"] = keep
+    survivors = {"rooms": [], "openings": [], "furniture": []}
+    for r in b.get("rooms") or []:
+        if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3:
+            out = Polygon(r["polygon"]).buffer(0).difference(poly.buffer(0.05)).area
+            if out > BAND_ROOM_M2:
+                survivors["rooms"].append({"id": r["id"], "outside_m2": round(out, 2)})
+    for o in b.get("openings") or []:
+        if o.get("level_id") == lid and not o.get("virtual") and o.get("center") and \
+                not poly.buffer(0.3).contains(Point(o["center"][:2])):
+            survivors["openings"].append(o["id"])
+    for f in b.get("furniture") or []:
+        fp = f.get("footprint") or {}
+        if f.get("level_id") == lid and (f.get("room_id") in gone_rooms or (
+                fp.get("center") and not keep_area.buffer(0.05).contains(Point(fp["center"][:2])))):
+            survivors["furniture"].append(f["id"])
+    rec["removed_band"] = {"rooms": list(rec["rooms_dropped"]), "walls": list(rec["walls_removed"]),
+                           "openings": list(rec["openings_removed"]), "furniture": list(rec["furniture_removed"]),
+                           "symbols": symbols, "balconies": list(rec["spaces_left_off"]),
+                           "survivors": {k: v for k, v in survivors.items() if v}}
 
 
 def _dropped(o: dict, reason: str) -> dict:
@@ -910,6 +962,9 @@ def apply(build, ground: dict, rec: dict, texts: Optional[list], drawn, side: Op
             build.warn(f"{lid}: cut facade: {len(c['windows_moved'])} of {len(c['openings_removed'])} opening(s) of the "
                        f"removed band moved onto the new facade (adjusted_by_ai), {len(c['openings_dropped'])} dropped"
                        + (f" ({c['openings_dropped'][0]['reason']})" if c["openings_dropped"] else ""))
+        left = (c.get("removed_band") or {}).get("survivors")
+        if left:
+            build.warn(f"{lid}: survivors of the removed band after the cut: {left}")
         out["questions"].append({
             "element": "ground_floor", "keep": "keep the inferred ground floor",
             "found": why + f"; {len(c['rooms_cut'])} room(s) cut, {len(c['rooms_dropped'])} left out, balconies left off "

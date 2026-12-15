@@ -1071,3 +1071,5 @@ columns:
 # test pins the two).
 ground_cut:
   window_column_clear_m: 0.10         # a window moved onto the new facade keeps this far from a drawn column
+  band_furniture_share: 0.5           # a piece with less than this share of its footprint inside the footprint is of the removed band
+  band_room_m2: 0.05                  # a room left with more than this outside the footprint is a survivor of the removed band
