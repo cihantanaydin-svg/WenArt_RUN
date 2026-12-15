@@ -96,15 +96,30 @@ def nodes():
             "bg_cam": round(n[DL.NODE_BG_CAMERA].inputs["Strength"].default_value, 5),
             "bg_light": round(n[DL.NODE_BG_LIGHTING].inputs["Strength"].default_value, 5),
             "mapping": round(math.degrees(n[DL.NODE_MAPPING].inputs["Rotation"].default_value[2]), 4),
-            "gain": round(n[DL.NODE_GAIN].inputs["Scale"].default_value, 5)}
+            "gain": round(n[DL.NODE_GAIN].inputs["Scale"].default_value, 5),
+            "clip": round(n[DL.NODE_CLIP].inputs[1].default_value[0], 5),
+            "image": (n[DL.NODE_ENV].image.name if n[DL.NODE_ENV].image else None)}
 
 
 plan = M.exterior_cloud_plan(dict(rec, sun_elevation_deg=33.0, sun_azimuth_deg=100.0), stats)
 cal = M.exterior_sky_strength(1000.0, 33.0, rec["sky_calibration"]["mood_strength"], rec["sky_calibration"]["mood_factor"])
+# review L7 F12: a DIFFERENT sky file for the view (another size and colour, its own clip)
+img2 = bpy.data.images.new("sky_two", 64, 32, float_buffer=True)
+px2 = np.zeros((32, 64, 4), np.float32)
+px2[...] = (0.5, 0.5, 0.9, 1.0)
+px2[23:25, 9:11, :3] = 20000.0
+img2.pixels.foreach_set(px2.ravel())
+path2 = WORK / "sky_two.hdr"
+img2.filepath_raw = str(path2)
+img2.file_format = "HDR"
+img2.save()
+CLIP_TWO = round(plan["clip"] * 0.5 + 7.0, 5)                       # not the clip the world was built with
 day = {"sun": {"azimuth_deg": 100.0, "elevation_deg": 33.0},
        "world": {"strength": cal["strength"], "sun_intensity": M.sky_sun_intensity(1000.0, world_strength=cal["strength"])},
        "sky": {"candidates": [{"hdri": "kloofendal_48d_partly_cloudy_puresky", "rotation_deg": 40.0, "file": str(path),
-                               "clip": plan["clip"], "gain": plan["gain"], "sun_u": stats["sun_u"]}]}}
+                               "clip": plan["clip"], "gain": plan["gain"], "sun_u": stats["sun_u"]},
+                              {"hdri": "second", "rotation_deg": 75.0, "file": str(path2), "clip": CLIP_TWO, "gain": plan["gain"] * 0.9,
+                               "sun_u": 0.2}]}}
 from wenart.blender import build as B        # noqa: E402
 loaded = B.load_pure_sky(str(path))
 sample_ok = loaded["sample"].shape == (64, 128, 3) and loaded["stats"]["sun_u"] == stats["sun_u"] and loaded["file"] == str(path)
@@ -116,4 +131,30 @@ out.update(lamp_under=lamp_dir(), nodes_under=nodes(), bright_under=brightest("u
            expect_el=round(math.radians(33.0), 5))
 DL.restore_view(scene, saved)
 out.update(lamp_after=lamp_dir(), nodes_after=nodes(), bright_after=brightest("after"))
+# a swap to the second, different file: the image, the clip and the gain are the candidate's, then all is put back
+saved2 = DL.apply_view(scene, day, 1)
+out.update(nodes_swapped=nodes(), lamp_swapped=lamp_dir(), expect_clip_two=CLIP_TWO, expect_gain_two=round(plan["gain"] * 0.9, 5))
+DL.restore_view(scene, saved2)
+out.update(nodes_after_swap=nodes(), lamp_after_swap=lamp_dir())
+# the old image was None: restore puts None back
+env = bpy.data.worlds[M.EXTERIOR_WORLD].node_tree.nodes[DL.NODE_ENV]
+real_image = env.image
+env.image = None
+nodes_none = nodes()
+saved3 = DL.apply_view(scene, day, 1)
+out.update(image_none_swapped=nodes()["image"])
+DL.restore_view(scene, saved3)
+out.update(image_none_restored=nodes()["image"], nodes_none_before_ok=nodes_none["image"] is None)
+env.image = real_image
+# apply_view raises half-way (a rotation that is no number, after the lamp, the sky and the strengths were set): nothing stays moved
+bad = json.loads(json.dumps(day))
+bad["sky"]["candidates"][0]["rotation_deg"] = "not a number"
+before_fail = nodes()
+lamp_fail = lamp_dir()
+raised = None
+try:
+    DL.apply_view(scene, bad, 0)
+except Exception as exc:                                              # noqa: BLE001
+    raised = type(exc).__name__
+out.update(raised=raised, nodes_after_failure=nodes(), nodes_before_failure=before_fail, lamp_after_failure=lamp_dir(), lamp_before_failure=lamp_fail)
 Path(out_json).write_text(json.dumps(out))

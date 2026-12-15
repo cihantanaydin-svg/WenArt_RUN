@@ -552,19 +552,31 @@ def view_record(rec: dict, candidate: int) -> dict:
 
 
 def apply_view(scene, rec: dict, candidate: int = 0) -> dict:
+    """``_apply_view`` that puts the scene back when it raises half-way (a sky file that does not load): the lamp, the nodes and
+    the image are as they were before the exception leaves (review L7 F12). Returns what ``_apply_view`` returns."""
+    saved: dict = {"lamp": None, "nodes": {}, "env_swapped": False, "env_image": None}
+    try:
+        _apply_view(scene, rec, candidate, saved)
+    except Exception:
+        restore_view(scene, saved)
+        raise
+    return saved
+
+
+def _apply_view(scene, rec: dict, candidate: int, saved: dict) -> None:
     """Set the lamp, the exterior world's sky and the cloud layer to a view's daylight (bpy) and return what was there before
     (``restore_view`` puts it back) with what the nodes hold after (``measured``). ``rec``: the per-view daylight record
     (``sun`` {azimuth_deg, elevation_deg in the building frame}, ``world`` {strength, sun_intensity}, ``sky.candidates``).
     The lamp stands at ``lighting.sun_direction``; both ``ShaderNodeTexSky`` nodes get the sun's elevation and rotation
     (``materials.sky_sun_rotation_rad``), the camera sky's disc its intensity, the Backgrounds their strength; the cloud layer
-    its HDRI, rotation, clip and gain. A node that is not there is skipped (a world without the cloud layer)."""
+    its HDRI, rotation, clip and gain. A node that is not there is skipped (a world without the cloud layer). ``saved`` is filled as
+    each thing is changed (``apply_view`` restores it on an exception)."""
     import bpy
     from mathutils import Vector
 
     from wenart.blender import lighting as LI
     from wenart.blender import materials as M
 
-    saved: dict = {"lamp": None, "nodes": {}, "env_image": None}
     sun = rec["sun"]
     az, el = float(sun["azimuth_deg"]), float(sun["elevation_deg"])
     for ob in scene.objects:
@@ -610,8 +622,9 @@ def apply_view(scene, rec: dict, candidate: int = 0) -> dict:
             if cand.get("file"):
                 import os
                 if os.path.exists(cand["file"]):
-                    saved["env_image"] = env.image
-                    env.image = bpy.data.images.load(os.path.abspath(cand["file"]), check_existing=True)
+                    image = bpy.data.images.load(os.path.abspath(cand["file"]), check_existing=True)
+                    saved["env_swapped"], saved["env_image"] = True, env.image        # None too: the old image may be none
+                    env.image = image
             clip, gain = nodes.get(NODE_CLIP), nodes.get(NODE_GAIN)
             if clip is not None and cand.get("clip") is not None:
                 old = tuple(clip.inputs[1].default_value)
@@ -625,7 +638,6 @@ def apply_view(scene, rec: dict, candidate: int = 0) -> dict:
                 at = M.hdri_sun_world_azimuth_deg(float(cand["sun_u"]), measured["rotation_node_deg"])
                 measured.update(hdri_sun_azimuth_deg=round(at, 3))
     saved["measured"] = measured
-    return saved
 
 
 def restore_view(scene, saved: dict) -> None:
@@ -659,7 +671,7 @@ def restore_view(scene, saved: dict) -> None:
                 node.inputs["Scale"].default_value = value
             else:
                 setattr(node, attr, value)
-    if saved.get("env_image") is not None:
+    if saved.get("env_swapped"):                   # an image that was None is put back as None (review L7 F12)
         env = nodes.get(NODE_ENV)
         if env is not None:
             env.image = saved["env_image"]

@@ -759,3 +759,14 @@ def test_a_views_daylight_moves_the_lamp_the_sky_and_the_clouds_and_the_restore_
     assert r["lamp_after"] == pytest.approx(r["lamp_before"], abs=1e-4) and r["nodes_after"] == r["nodes_before"]
     assert M.azimuth_error_deg(r["bright_after"]["azimuth_deg"], r["bright_before"]["azimuth_deg"]) <= 0.5
     assert n != r["nodes_before"]
+    # review L7 F12: a swap to a DIFFERENT sky file: its image, clip and gain are set, and all is put back
+    sw = r["nodes_swapped"]
+    assert sw["image"] == "sky_two" and sw["image"] != r["nodes_before"]["image"]
+    assert sw["clip"] == pytest.approx(r["expect_clip_two"], abs=1e-4) and sw["clip"] != r["nodes_before"]["clip"]
+    assert sw["gain"] == pytest.approx(r["expect_gain_two"], abs=1e-4) and sw["mapping"] == pytest.approx(75.0, abs=1e-3)
+    assert r["nodes_after_swap"] == r["nodes_before"] and r["lamp_after_swap"] == pytest.approx(r["lamp_before"], abs=1e-4)
+    # an image that was None is put back as None
+    assert r["nodes_none_before_ok"] is True and r["image_none_swapped"] == "sky_two" and r["image_none_restored"] is None
+    # apply_view that raises half-way leaves the scene as it was
+    assert r["raised"] == "ValueError"
+    assert r["nodes_after_failure"] == r["nodes_before_failure"] and r["lamp_after_failure"] == pytest.approx(r["lamp_before_failure"], abs=1e-4)
