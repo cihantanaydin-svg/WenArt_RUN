@@ -923,7 +923,8 @@ angled_walls:
   join_slack_m: 0.05           # two near-axis walls whose ends meet within this past each other's face are an L corner
 
 # Structure round R26-D (15 Dec 2026): the rebuild of near-axis walls on their drawn angle never loses drawn wall material
-# (wenart/ingest/generic/walls.py ANGLED_COVER_DILATE_M, ANGLED_END_REACH_M, ANGLED_REBUILD_MAX_LOSS_SHARE, ANGLED_FACE_CLOSE_M;
+# (wenart/ingest/generic/walls.py REBUILD_BUILTIN, read through rebuild_params(); the keys cover_dilate_m, end_reach_m,
+# angled_rebuild_max_loss_share, remnant_min_m, remnant_covered_share, face_close_m, face_min_m2, run_on_ink_share;
 # tests/test_structure_r26d_20261215.py pins the copies). Changed defaults: new thresholds, noted here, not presented as approved.
 angled_rebuild:
   cover_dilate_m: 0.03                 # only the mask pixels inside an angled wall's own footprint (centre line, half its thickness, this much more; at most its thickness) leave the axis mask
@@ -933,6 +934,7 @@ angled_rebuild:
   remnant_covered_share: 0.9           # a dropped remnant with at least this share of its pixels inside the walls built is covered, not lost (its note says so)
   face_close_m: 0.03                   # the closed faces of a wall set are counted with each wall grown by this (the wedge of a near-axis corner is no gap)
   face_min_m2: 0.5                     # ... and a closed face smaller than this is no room
+  run_on_ink_share: 0.8                # an angled wall's run-on beyond the old 0.35 m needs drawn wall material (mask ink) along this share of the extra run and no door arc over it; else the end stops at the old reach
 
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).

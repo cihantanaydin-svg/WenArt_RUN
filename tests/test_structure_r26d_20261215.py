@@ -190,12 +190,13 @@ def test_the_page_decision_has_a_contract_and_an_rc6_finding():
 def test_an_angled_wall_runs_on_to_the_wall_it_returns_into():
     facade = WallItem(start=(0.0, 5.0), end=(11.5, 5.4), thickness=0.2, box=[0, 5, 11.5, 5.4], entity="f", evidence={})
     corner = WallItem(start=(12.0, 0.0), end=(12.0, 5.6), thickness=0.2, box=[11.9, 0, 12.1, 5.6], entity="c", evidence={})
-    assert W.join_angled_ends([facade, corner], [facade], theta=0.0) == 1
+    assert W.join_angled_ends([facade, corner], [facade], theta=0.0) == 0           # 0.5 m short, nothing says wall material lies along the run
+    assert W.join_angled_ends([facade, corner], [facade], theta=0.0, run_ok=lambda p, q: True) == 1
     assert facade.end[0] > 11.9                                                            # 0.5 m short, now into the corner wall's face
     assert facade.evidence["run_on"][0]["end"] == "end"
     far = WallItem(start=(0.0, 5.0), end=(11.0, 5.38), thickness=0.2, box=[0, 5, 11, 5.4], entity="g", evidence={})
     corner2 = WallItem(start=(12.0, 0.0), end=(12.0, 5.6), thickness=0.2, box=[11.9, 0, 12.1, 5.6], entity="c", evidence={})
-    assert W.join_angled_ends([far, corner2], [far], theta=0.0) == 0                       # 1 m short: further than end_reach_m
+    assert W.join_angled_ends([far, corner2], [far], theta=0.0, run_ok=lambda p, q: True) == 0                       # 1 m short: further than end_reach_m
     assert far.end == (11.0, 5.38)
 
 
@@ -277,3 +278,64 @@ def test_a_slit_between_offset_corners_closes_a_face_only_where_the_first_closin
     closed = [box(0, 0, 4.2, 0.2), box(4.0, 0, 4.2, 4.2), box(0, 4.0, 4.2, 4.2), box(-0.2, 0, 0, 4.2)]
     assert abs(FC.face_of(closed, (2, 2)).area - 4.0 * 3.8) < 1e-6
     assert FC.face_of(pieces, (9, 9)) is None
+
+
+def _door_page(gap: float, deg: float = 8.0):
+    """A 10 x 6 m box with a partition ``deg`` off the vertical that stops ``gap`` m short of the north wall's inner face;
+    the door's leaf and swing arc are drawn in the gap (a narrow door, the run-on must not close it)."""
+    L = (5.9 - gap) / math.cos(math.radians(deg))
+    a = (5.0, 0.0)
+    b = (5.0 + L * math.sin(math.radians(deg)), L * math.cos(math.radians(deg)))
+    walls = [((0, 0), (10, 0), 0.2), ((10, 0), (10, 6), 0.2), ((10, 6), (0, 6), 0.2), ((0, 6), (0, 0), 0.2), (a, b, 0.1)]
+    u = unary_union([LineString([p, q]).buffer(t / 2, cap_style=2, join_style=2) for p, q, t in walls])
+    strokes = []
+    for g in getattr(u, "geoms", [u]):
+        for ring in [g.exterior] + list(g.interiors):
+            st = R.stroke(list(ring.coords)[:-1], closed=True)
+            st.layer = "W1"
+            strokes.append(st)
+    leaf = R.stroke([b, (b[0] - gap, b[1])])
+    leaf.layer = "D"
+    strokes.append(leaf)
+    arcst = R.arc(b, gap, 90, 180)
+    arcst.layer = "D"
+    strokes.append(arcst)
+    for i in range(12):
+        st = R.stroke([(-5, -4 - 0.5 * i), (30, -4 - 0.5 * i)])
+        st.layer = f"N{i}"
+        strokes.append(st)
+    runs = [TextRun(id="t0", text="SALON", box=(2, 3, 3, 3.2), height=0.2), TextRun(id="t1", text="ODA", box=(7, 3, 8, 3.2),
+                                                                                    height=0.2)]
+    return R.synthetic_page(strokes, runs)
+
+
+@pytest.mark.parametrize("gap", [0.45, 0.55, 0.60])
+def test_an_angled_partition_stopping_at_a_drawn_door_is_not_run_on_through_the_door(gap):
+    page = _door_page(gap)
+    prims = W.wall_primitives(page, 1.0)
+    prims, _c = W.face_pair_walls(page, 1.0, prims)
+    mask = W.wall_mask(page, prims, 1.0)
+    ids = {i for p in prims for i in p.stroke_ids}
+    rest = [s for s in page.strokes if s.id not in ids]
+    ws, _info = W.walls_from_mask(mask, rest, "test.pdf", 1)
+    _w, ops, _g, _o = O.gaps_and_openings(ws, rest, "test.pdf", 1)
+    doors = [o for o in ops if o.kind == "door"]
+    assert len(doors) == 1 and abs(float(doors[0].width) - gap) < 0.05, [(o.kind, o.width) for o in ops]
+    ang = [w for w in ws if 2 < abs(math.degrees(math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]))) % 90 < 88]
+    assert ang and all(not any(r.get("metres", 0) > W.ANGLED_JOIN_M for r in (w.evidence or {}).get("run_on", []))
+                       for w in ang)
+
+
+def test_a_run_on_beyond_the_old_reach_needs_drawn_wall_material_along_it_and_no_door_arc():
+    import numpy as np
+
+    grid = W._Grid(0.0, 1.0, 0.01, 100, 100)
+    m = np.zeros((100, 100), bool)
+    m[49:52, 20:80] = True                                     # ink along y = 0.5 from x 0.2 to 0.8
+    prm = W.rebuild_params()
+    ok = W._run_ok(m, grid, [], prm)
+    assert ok((0.3, 0.5), (0.7, 0.5))                           # along ink
+    assert not ok((0.3, 0.5), (0.99, 0.5))                      # past the ink: a gap
+    assert not ok((0.3, 0.7), (0.7, 0.7))                       # no ink at all
+    arc = R.arc((0.5, 0.5), 0.3, 0, 90)
+    assert not W._run_ok(m, grid, [arc], prm)((0.3, 0.5), (0.7, 0.5))   # a swing over the run

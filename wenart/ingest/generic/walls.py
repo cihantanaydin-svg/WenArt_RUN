@@ -123,6 +123,8 @@ REBUILD_BUILTIN = {
     "remnant_covered_share": 0.9,              # a dropped remnant with this share of its pixels inside the walls built is covered, not lost
     "face_close_m": 0.03,                      # closed faces are counted with each wall grown by this (a near-axis wedge is no gap)
     "face_min_m2": 0.5,                        # ... a closed face smaller than this is no room
+    "run_on_ink_share": 0.8,                   # a run-on beyond ANGLED_JOIN_M needs drawn wall material (mask ink) along this share of
+                                               # the extra run, and no door arc over it; else the end stops at the old reach
 }
 SEGMENT_ANGLE_TOL_DEG = 1.0
 
@@ -3401,13 +3403,23 @@ def _walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel:
             info["notes"].append(f"{n_joined} collinear angled wall piece(s) joined into the wall of their drawn line "
                                  f"(S2)")
     walls += [w for _k, w in angled]
+    info["near_axis_angled"] = sum(1 for _k, w in angled if _off_axes(_dir_deg(w), theta) < ANGLED_DEG)
+    if angled:
+        joined = join_angled_ends(walls, [w for _k, w in angled], theta,
+                                  run_ok=_run_ok(m_all, grid, outline_strokes_m, rebuild_params()))
+        if joined:
+            info["notes"].append(f"{joined} wall end(s) run on to the angled wall they stopped short of by <= "
+                                 f"{rebuild_params()['end_reach_m']:.2f} m (R35, R26-D: beyond {ANGLED_JOIN_M:.2f} m only "
+                                 f"along drawn wall material)")
     if remnants and walls:
-        # R26-D: a remnant dropped for having no elongated part that lies inside the walls built (the corner square an angled
-        # wall's run-on covers) is covered, not lost; the note says so. Anything else stays a dropped note (and counts in
-        # the page's length check)
+        # R26-D: a remnant dropped for having no elongated part is classified on the walls as they stand after the run-ons:
+        # inside them (the corner square a run-on covers) it is covered, not lost; touching an angled wall and under the
+        # minimum length it is not built (the run-on metres measured, when there are any); anything else stays a dropped note
         prm = rebuild_params()
         union = unary_union([LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0 + prm["face_close_m"], cap_style=2,
                                                                   join_style=2) for w in walls if math.dist(w.start, w.end) > 1e-9])
+        ran = [float(r.get("metres", 0.0)) for _k, w in angled if isinstance(w.evidence, dict)
+               for r in w.evidence.get("run_on") or []]
         for at, note, pts, touches in remnants:
             inside = sum(1 for q in pts if union.contains(Point(q)))
             if pts and inside / len(pts) >= prm["remnant_covered_share"]:
@@ -3415,14 +3427,8 @@ def _walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel:
                                                  "lies inside the walls built (covered, not a wall of its own)")
             elif touches:
                 info["notes"][at] = note.replace("without an elongated main-style part dropped",
-                                                 f"at an angled wall's end, under {prm['remnant_min_m']:g} m: the corner "
-                                                 f"square of its run-on, not built")
-    info["near_axis_angled"] = sum(1 for _k, w in angled if _off_axes(_dir_deg(w), theta) < ANGLED_DEG)
-    if angled:
-        joined = join_angled_ends(walls, [w for _k, w in angled], theta)
-        if joined:
-            info["notes"].append(f"{joined} wall end(s) run on to the angled wall they stopped short of by <= "
-                                 f"{ANGLED_JOIN_M:.2f} m (R35)")
+                                                 f"at an angled wall's end, under {prm['remnant_min_m']:g} m, not built"
+                                                 + (f" (the angled walls ran on {max(ran):.2f} m at most)" if ran else ""))
     info["thickness_classes"] = thickness_classes(walls)
     info["primitives"] = [p.describe() for p in prims]
     info["dropped_strokes"] = sorted(dropped)
@@ -4352,7 +4358,31 @@ ANGLED_JOIN_M = 0.35           # R35: a wall end this close (along its own line)
 ANGLED_JOIN_MIN_DEG = 10.0     # ... when the two walls meet at this angle or more
 
 
-def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optional[float] = None) -> int:
+def _run_ok(m_all: np.ndarray, grid: "_Grid", strokes: list, prm: dict):
+    """``run_ok(p, q)`` for ``join_angled_ends`` (R26-D): the extra run from ``p`` to ``q`` lies along drawn wall material
+    (the mask ``m_all`` within 2 px of the run for ``run_on_ink_share`` of its length) and no arc stroke's disc (a door's swing)
+    holds any of it; a run with nothing drawn in it is a gap, a door or an opening, and stays open."""
+    near = cv2.dilate(m_all.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    arcs = [(tuple(st.arc["center"]), float(st.arc["radius"])) for st in strokes or [] if getattr(st, "arc", None)]
+
+    def ok(p, q) -> bool:
+        length = math.dist(p, q)
+        if length <= 1e-6:
+            return True
+        if any(LineString([p, q]).distance(Point(c)) < r for c, r in arcs):
+            return False
+        n = max(2, int(length / grid.px))
+        hit = 0
+        for i in range(n + 1):
+            x, y = grid.to_px((p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n))
+            if 0 <= y < near.shape[0] and 0 <= x < near.shape[1] and near[y, x]:
+                hit += 1
+        return hit / (n + 1) >= prm["run_on_ink_share"]
+    return ok
+
+
+def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optional[float] = None,
+                     run_ok=None) -> int:
     """R35 (20 Nov 2026): every wall end that stops short of a wall it meets at an angle, where one of the two is an
     angled wall, runs on along its own line to the other's centre line, by at most ``ANGLED_JOIN_M`` (the axis
     decomposition leaves the junction pixels to neither, and real20's rooms along its angled facade stayed open by
@@ -4365,7 +4395,11 @@ def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optio
     other's end region, within its half thickness of an end of it) is made by the longer wall (the earlier one on a tie)
     running through to the other's far face, which covers the corner square; the shorter one stops just inside the
     longer's near face. Each end moved records the metres, the kind and the wall it ran on to in its wall's evidence
-    (``run_on``). Changes ``walls`` in place; returns the ends moved."""
+    (``run_on``). Changes ``walls`` in place; returns the ends moved.
+    R26-D (15 Dec 2026): an angled wall's own end runs on further than ``ANGLED_JOIN_M``, up to ``end_reach_m`` of
+    ``rebuild_params``, only where ``run_ok(p, q)`` (``_run_ok``) says drawn wall material lies along the extra run from ``p``
+    to ``q`` and no door's swing arc holds it: a gap with nothing drawn in it (a door, an opening) is never closed. Without
+    ``run_ok`` every end keeps the reach ``ANGLED_JOIN_M``."""
     angled_ids = {id(w) for w in angled}
     end_reach = rebuild_params()["end_reach_m"]
     geo = [(tuple(w.start), tuple(w.end)) for w in walls]       # every end is judged on the walls as they came in
@@ -4398,9 +4432,12 @@ def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optio
                 near_axis = theta is not None and abs(cross) >= math.cos(math.radians(ANGLED_DEG)) \
                     and _off_axes(_dir_deg(w), theta) <= ANGLED_DEG and _off_axes(_dir_deg(o), theta) <= ANGLED_DEG
                 slack = ANGLED_JOIN_SLACK_M if near_axis else 0.0
-                reach = end_reach if id(w) in angled_ids else ANGLED_JOIN_M     # R26-D: an angled wall runs on to the corner
+                reach = end_reach if (id(w) in angled_ids and run_ok is not None) else ANGLED_JOIN_M
                 if not (1e-3 < t <= reach + half) or not (-half - slack <= s <= ol + half + slack):
                     continue
+                if t > ANGLED_JOIN_M + half and run_ok is not None and not run_ok(
+                        (p[0] + d[0] * ANGLED_JOIN_M, p[1] + d[1] * ANGLED_JOIN_M), (p[0] + d[0] * (t - half), p[1] + d[1] * (t - half))):
+                    continue                                     # R26-D: beyond the old reach only along drawn wall material
                 kind = "centre line"
                 if near_axis:
                     if min(s, ol - s) <= half + slack:           # an L corner: the two ends meet
