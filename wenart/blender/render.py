@@ -2701,6 +2701,47 @@ def daylight_view_for(scene_props: dict, camera_kind: str | None, camera_name: s
     return day if isinstance(day, dict) and isinstance(day.get("sun"), dict) else None
 
 
+def best_try(tries: list[dict]) -> dict | None:
+    """The try of a view to keep (pure): the first that meets the sunny targets (``meter.ok``), else the highest ``score`` (an
+    earlier try wins a tie); None for no try (looks round L7, review F7)."""
+    for t in tries:
+        if t["meter"]["ok"]:
+            return t
+    return max(tries, key=lambda t: (t["score"], -t["try"])) if tries else None
+
+
+def stash_try_files(files: dict, stash: Path) -> list[str]:
+    """Copy the files a try wrote (``RenderRun.files``) that exist into ``stash`` (a fresh directory; an older copy is replaced);
+    returns the names kept (looks round L7, review F7: the best try's files stay when a later try renders over them)."""
+    import shutil
+
+    if stash.exists():
+        shutil.rmtree(stash)
+    stash.mkdir(parents=True)
+    kept = []
+    for path in files.values():
+        if path.exists():
+            shutil.copy2(path, stash / path.name)
+            kept.append(path.name)
+    return kept
+
+
+def restore_try_files(files: dict, stash: Path) -> list[str]:
+    """Put the stashed files back as the view's files; a file the stash lacks (a try wrote it, the kept one did not: the alternative
+    preview, the legacy depth) is removed so the view's files are those of the kept try alone. Returns the names restored."""
+    import shutil
+
+    back = []
+    for path in files.values():
+        saved = stash / path.name
+        if saved.exists():
+            shutil.copy2(saved, path)
+            back.append(path.name)
+        elif path.exists():
+            path.unlink()
+    return back
+
+
 def sunny_meter_of(entry: dict) -> dict:
     """The sunny-sky meter (``daylight.sunny_meter``) of a rendered view's manifest entry (pure): its sky pull's median and
     saturation as written (after the pull) and the sky's share of the frame; a view without a sky pull record has no sky to judge."""
@@ -4160,9 +4201,14 @@ class RenderRun:
     def render(self, cam, key: str, reason: str) -> None:
         """Render one camera. Looks round L7: an exterior view that the build timed (``daylight_view_for``) is rendered under its
         own sun and sky candidate (``daylight.apply_view``); when its sky misses the sunny targets (``sunny_meter_of``) it is
-        rendered again with the next candidate, at most ``daylight.MAX_TRIES`` renders, then once more with the best try when
-        that was not the last. Every try is recorded in the entry's ``exterior_light.daylight_applied``; the scene is restored
-        after each render (an interior camera later in the run sees the build's lamp)."""
+        rendered again with the next candidate, at most ``daylight.MAX_TRIES`` renders. The best try (``best_try``) keeps its files
+        (copied aside after the try, ``stash_try_files``) and its manifest entry: when it is not the last try they are put back
+        (``restore_try_files``), no render is repeated (review L7 F7). Every try is recorded in the entry's
+        ``exterior_light.daylight_applied``; the scene is restored after each render (an interior camera later in the run sees the
+        build's lamp). ``RenderRun`` is this class."""
+        import copy
+        import shutil
+
         from wenart.blender import daylight as DL
 
         scene = self.ctx.scene
@@ -4173,8 +4219,12 @@ class RenderRun:
         n = max(1, min(DL.MAX_TRIES, len((day.get("sky") or {}).get("candidates") or [])))
         tries: list[dict] = []
         before = self.rendered
+        warned = len(self.warnings)
+        stash = self.out / f".daylight_tries_{cam.name}"
+        kept: dict = {}                                   # the best try so far: its entry, its warnings, its stashed files
 
         def attempt(k: int, why: str) -> dict:
+            start = len(self.warnings)
             saved = DL.apply_view(scene, day, k)
             try:
                 self._render_view(cam, key, why)
@@ -4186,28 +4236,35 @@ class RenderRun:
                    "rotation_deg": (cand or {}).get("rotation_deg"), "meter": meter, "score": DL.meter_score(meter),
                    "measured": saved["measured"], "decided_by": "code"}
             tries.append(rec)
+            if best_try(tries) is rec:                    # a new best (or the first): its files and entry stay
+                stash_try_files(self.files(cam.name), stash)
+                kept.update(entry=copy.deepcopy(self.entries[cam.name]), warnings=list(self.warnings[start:]), rec=rec)
             return rec
 
-        rec = attempt(0, reason)
-        k = 1
-        while not rec["meter"]["ok"] and k < n:
-            why = (f"daylight try {k + 1}: the sky missed the sunny targets ({tries[-1]['meter']['reason']}); next candidate "
-                   f"{((day.get('sky') or {}).get('candidates') or [{}] * (k + 1))[k].get('hdri')}")
-            print(f"DAYLIGHT {cam.name}: {why}", flush=True)
-            rec = attempt(k, why)
-            k += 1
-        chosen = tries[-1]
-        if not chosen["meter"]["ok"] and len(tries) > 1:
-            best = max(tries, key=lambda t: (t["score"], -t["try"]))
-            if best is not chosen:
-                print(f"DAYLIGHT {cam.name}: no try met the sunny targets; the best (try {best['try']}) is rendered again", flush=True)
-                rec = attempt(best["candidate"], f"daylight: the best try ({best['try']}) after {len(tries)} tries")
-                chosen = rec
+        try:
+            rec = attempt(0, reason)
+            k = 1
+            while not rec["meter"]["ok"] and k < n:
+                why = (f"daylight try {k + 1}: the sky missed the sunny targets ({tries[-1]['meter']['reason']}); next candidate "
+                       f"{((day.get('sky') or {}).get('candidates') or [{}] * (k + 1))[k].get('hdri')}")
+                print(f"DAYLIGHT {cam.name}: {why}", flush=True)
+                rec = attempt(k, why)
+                k += 1
+            chosen = best_try(tries)
+            if chosen is not tries[-1]:
+                print(f"DAYLIGHT {cam.name}: no try met the sunny targets; the best (try {chosen['try']}) keeps its files "
+                      f"(no render is repeated)", flush=True)
+                restore_try_files(self.files(cam.name), stash)
+                self.entries[cam.name] = kept["entry"]
+            # the warnings of the kept try only (a view of four tries does not repeat its exposure warnings four times)
+            self.warnings[warned:] = kept["warnings"]
+        finally:
+            shutil.rmtree(stash, ignore_errors=True)
         entry = self.entries[cam.name]
         light = entry.get("exterior_light")
         if isinstance(light, dict):
             light["daylight_applied"] = {"candidate": chosen["candidate"], "hdri": chosen["hdri"], "rotation_deg": chosen["rotation_deg"],
-                                         "measured": chosen["measured"], "meter": chosen["meter"], "tries": tries,
+                                         "measured": chosen["measured"], "meter": chosen["meter"], "tries": tries, "chosen_try": chosen["try"],
                                          "max_tries": DL.MAX_TRIES, "decided_by": "code", "inferred": True}
         self.rendered = before + 1                       # one view, however many tries
         self.write_manifest()

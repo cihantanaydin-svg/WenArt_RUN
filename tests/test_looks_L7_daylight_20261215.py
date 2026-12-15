@@ -399,6 +399,71 @@ def test_a_view_that_misses_the_targets_is_tried_again_with_the_next_candidate_a
     assert DL.meter_score(R.sunny_meter_of(entry2)) > DL.meter_score(miss)
 
 
+def test_the_best_try_keeps_its_files_and_its_entry_and_no_render_is_repeated(tmp_path, monkeypatch):
+    """Review L7 F7: three tries miss the targets; the best one is not the last: its files and entry are put back, no 4th render, and
+    the warnings are those of the kept try only (F9)."""
+    from wenart.blender import render as R
+
+    scores = [(0.60, 0.13), (0.62, 0.155), (0.72, 0.10)]       # (median, saturation) per try: try 2 is the nearest to the targets
+    calls = []
+
+    class Scene(dict):
+        pass
+
+    class Cam(dict):
+        name = "ext_1"
+
+    class Look:
+        def room_type(self, cam):
+            return None
+
+    class Stub:
+        out = tmp_path
+        rendered = 0
+        ctx = type("C", (), {"scene": Scene(), "look": Look()})()
+        entries: dict = {}
+        warnings: list = []
+        manifest_writes = 0
+
+        def files(self, name):
+            return {"png": tmp_path / f"{name}.png", "exr": tmp_path / f"{name}_passes.exr", "alt_preview": tmp_path / f"{name}_alt.jpg"}
+
+        def write_manifest(self):
+            self.manifest_writes += 1
+
+        def _render_view(self, cam, key, why):
+            k = len(calls)
+            calls.append(why)
+            for name, p in self.files(cam.name).items():
+                if name != "alt_preview" or k == 2:               # only the last try writes an alternative preview
+                    p.write_bytes(f"{name} of try {k + 1}".encode())
+            med, sat = scores[k]
+            self.entries[cam.name] = {"camera": cam.name, "sky_pull": {"median_after": med, "saturation_after": sat, "sky_share": 0.4},
+                                      "exterior_light": {"sky": {}}, "try_written": k + 1}
+            self.warnings.append(f"ext_1: exposure at the limit (try {k + 1})")
+
+    day = {"sun": {"azimuth_deg": 100.0, "elevation_deg": 33.0, "hour": 10.0, "clock": "10:00"},
+           "sky": {"candidates": [{"hdri": h, "rotation_deg": 0.0} for h in "abc"]}}
+    monkeypatch.setattr(R, "daylight_view_for", lambda *a, **k: day)
+    monkeypatch.setattr(DL, "apply_view", lambda scene, rec, k: {"measured": {"k": k}})
+    monkeypatch.setattr(DL, "restore_view", lambda scene, saved: None)
+    run = Stub()
+    run.entries, run.warnings = {}, ["earlier warning"]
+    R.RenderRun.render(run, Cam(), "key", "first")
+    assert len(calls) == 3 and run.rendered == 1                          # three renders, not four
+    entry = run.entries["ext_1"]
+    assert entry["try_written"] == 2                                      # the best try: closest to the targets
+    assert (tmp_path / "ext_1.png").read_bytes() == b"png of try 2" and (tmp_path / "ext_1_passes.exr").read_bytes() == b"exr of try 2"
+    assert not (tmp_path / "ext_1_alt.jpg").exists()                      # try 3's alternative preview is not the kept try's
+    da = entry["exterior_light"]["daylight_applied"]
+    assert da["chosen_try"] == 2 and da["candidate"] == 1 and da["hdri"] == "b" and len(da["tries"]) == 3
+    assert run.warnings == ["earlier warning", "ext_1: exposure at the limit (try 2)"]
+    assert not any(p.name.startswith(".daylight_tries") for p in tmp_path.iterdir())     # the stash is gone
+    # the pure parts
+    t = [{"try": 1, "score": 0.5, "meter": {"ok": False}}, {"try": 2, "score": 0.5, "meter": {"ok": False}}, {"try": 3, "score": 0.9, "meter": {"ok": True}}]
+    assert R.best_try(t)["try"] == 3 and R.best_try(t[:2])["try"] == 1 and R.best_try([]) is None
+
+
 # --------------------------------------------------------------------------
 # 4. the build and the records
 # --------------------------------------------------------------------------
