@@ -315,3 +315,12 @@ def test_the_elevation_inference_contract_holds_for_a_built_level_and_names_a_ba
     assert len(problems) == 5 and any("guess" in p for p in problems) and any("measured" in p for p in problems)
     assert any("assumed default" in p for p in problems)
     assert any("elevation" in p for p in C.check_building(bad))                                              # wired into check_building
+
+
+def test_a_ground_storey_far_off_the_pitch_of_the_marks_is_no_pm0_frame(root):                                 # M5
+    b = _storeys(root, "above_only", [(0, "ZEMİN KAT PLANI", None), (1, "1. KAT PLANI", 5.2), (2, "2. KAT PLANI", 7.9),
+                                      (3, "3. KAT PLANI", 10.6)])
+    assert [round(lv["elevation"], 2) for lv in b["levels"]] == [0.0, 2.7, 5.4, 8.1]           # not 0 / 5.20 / 7.90 / 10.60: 5.20 m is no storey of 2.70 m
+    out, levels = _heights()
+    HT.place_unmarked_storeys(out, levels, {1: 3.0, 2: 5.8}, 0.2, "p.dxf", {})                  # 3.0 m against a 2.8 m pitch: the frame holds
+    assert [e["floor_z"]["value"] for e in out["levels"][:3]] == pytest.approx([0.0, 3.0, 5.8])

@@ -1143,6 +1143,7 @@ STOREY_MARKS_BUILTIN = {
     "title_storey_max_m": 6.0,    # ... and at most this far (``sheets.TITLE_STOREY_M``)
     "placed_ceiling_min_m": 1.8,  # a placed storey's ceiling follows its floor to floor only while it stays above this
     "placed_confidence": 0.6,     # the confidence of the evidence of a placed floor (an inference, not a printed mark)
+    "ground_frame_pitch_tol_m": 1.0,   # the +-0.00 frame holds only while the ground floor's step per storey to its nearest marked storey is this close to the marks' pitch
 }
 
 
@@ -1172,7 +1173,8 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
     storey between two read floors is placed at the same share of the span, one outside them at the measured height from the
     nearest read floor. With no read floor (the ground floor prints no mark, so the marks have no z 0) three frames are tried
     in this order and the first whose every storey step lies in the range is taken: (1) the marks are printed in the ground
-    floor's frame (its own mark is +-0.00: z is the printed mark, the ground floor 0); (2) the ground floor lies between two
+    floor's frame (its own mark is +-0.00: z is the printed mark, the ground floor 0), accepted only while the ground floor's step per
+    storey to its nearest marked storey is within ``ground_frame_pitch_tol_m`` of the marks' pitch; (2) the ground floor lies between two
     marked storeys: it stands at the same share of their span in the printed frame and z is the printed mark less that; (3) the
     ground floor lies outside the marked ones: the lowest marked storey stands the measured height times its order from it. The
     marked storeys always keep their printed differences. A floor the heights read is never moved. Every storey placed stays an
@@ -1220,7 +1222,10 @@ def place_unmarked_storeys(out: dict, levels: list[dict], title_el: dict, slab_d
         trial[0] = 0.0 if 0 not in t else t[0]
         below = [o for o in marked if o < 0]
         above = [o for o in marked if o > 0]
-        if 0 not in t and rises(trial):                   # (1) the marks are printed in the ground floor's +-0.00 frame
+        near = min(marked, key=lambda o: (abs(o), o))
+        ground_step = abs(t[near]) / max(1, abs(near))     # the ground floor's step per storey to the nearest marked storey, in that frame
+        if 0 not in t and rises(trial) and abs(ground_step - pitch) <= float(prm["ground_frame_pitch_tol_m"]) + 1e-9:
+            # (1) the marks are printed in the ground floor's +-0.00 frame (its step is a storey of the marks' pitch)
             z, frame = trial, "its title mark, printed in the ground floor's frame (+-0.00)"
         elif 0 not in t and below and above:              # (2) the ground floor between two marked storeys: the same share
             a, c = below[-1], above[0]

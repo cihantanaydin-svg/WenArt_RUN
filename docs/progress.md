@@ -15637,7 +15637,7 @@ floor with the entrance), ground floor unmarked (0.00, 2.80, 5.60, 8.40 in the g
 differences), marks 1 m apart (conflict, defaults); the placing units (no frame places nothing, floor to floor and slab follow, a read floor is never moved); the finding
 fires where a default won (major, -0.10 m in the frame) and is minor with no frame, through `reading_check.check` as advisory RC6; the refused mark of
 the stored real18 reading (row, conflict, finding), the contract names a bad row. Review pass 1 (below) adds: the pitch of the sections does not overwrite a placed floor, basements -6.00 / -3.20 keep their marks, an unmarked ground floor between marked storeys stands at the same share, the defaults pin, the elevation contract, the conflict text. Levels, S5, street, S1, sheets, contract and reading-check files (about 900 tests)
-pass except the three known failures of the base (`test_streets_access ... step_up`, two of `test_sheets_real04`; same on 59608af7).
+pass except three known failures of the base (`test_streets_access ... step_up` and two of `test_sheets_real04`; same on 59608af7).
 
 **Measured.** real13 re-read (`regress`): levels identical to the stored reading (8 of 8 `level_mark`), conflicts 168 -> 168, no new finding. `score --gate`
 holds (synthetic 98.5, overall 98.7, as on 59608af7). Replay real13, real19, real03: ok (22 ok, 2 warning each). Regress real19: REGRESSED with the numbers of the
@@ -15651,7 +15651,7 @@ are not the levels model). (b) The terrain takes `lm_019` (-1.36, L-3 plan) and 
 ground (slope 2.2 between them): a rule for near-identical ground marks of two plans is a separate round (it moves the shop's south ground by
 about 0.1 m). (c) the first version placed an unmarked ground floor by pitch times order and so moved printed basement marks (review pass 1, fixed in M2); a section's floor off the plans' frame is now a finding too (only where the frame is known); an outlier title mark among otherwise consistent ones (a duplicate or a unit slip) still drops every title mark of the project (the conflict now says so): dropping only the outlier is a possible next round, not built.
 
-**Review pass 1 of 15 Dec 2026 (Opus, verdict clean, four minors and three advisories, all fixed; commits on `struct-S11`).** M1: `sheets.run` placed the unmarked
+**Review pass 1 of 15 Dec 2026 (Opus, verdict clean, four minors and five advisories, all fixed; commits on `struct-S11`).** M1: `sheets.run` placed the unmarked
 storeys and then `apply_pitch` of the drawing's section blocks overwrote them (0/2.80/5.60/8.40 became 0/3.20/6.40/9.60) while the finding stayed silent; `apply_pitch` skips a floor of
 rule `pitch_between_marks`, and the finding counts a level as placed only for that rule. M2: with no ground-floor mark the three frames above (first the ±0.00 frame, then the same share,
 then the pitch): basements -6.00 / -3.20 stay -6.00 / -3.20 / 0 / 2.80 (they were -5.60 / -2.80), -0.50 / (none) / +5.20 / +7.90 gives -2.85 / 0 / 2.85 / 5.55 (was -2.775 / 0 / 2.925 / 5.625). M3: contract
@@ -15659,7 +15659,11 @@ then the pitch): basements -6.00 / -3.20 stay -6.00 / -3.20 / 0 / 2.80 (they wer
 centimetre mark drops every title mark, not "the two"), and "the floors keep the assumed heights" only where the floors are assumed. A1: named thresholds. A2: the range is 2 to 6 m
 (`TITLE_STOREY_M`). A3: the RC6 list in the module docstring. A4: heading wording.
 
-**Measured after the review fixes.** The round file 22 tests; levels, S1, S3, S4, S5, street, sheets, contract, reading-check and S7 files plus `test_lessons`: 827 passed, 2 skipped, 4 failed (the base's
-three `test_streets_access ... step_up`, two of `test_sheets_real04`, and UL330 of `test_lessons`; the same on 59608af7). `score --gate`: holds against 381016c0d787 (synthetic gated overall 98.5, overall 98.7). `fuzz --gate --seed 20261207 --count 100`: holds
+**Review pass 2 (M5).** The ±0.00 frame of an unmarked ground floor is accepted only while the ground floor's step per storey to its nearest marked storey is within
+`ground_frame_pitch_tol_m` (1.0 m, `storey_marks:` in `defaults.yaml` and BUILTIN) of the marks' pitch: real13 without the ground floor's title (+5.20, +7.90, +10.60) built 0 / 5.20 / 7.90 / 10.60 (5.20 m is inside 2 to 6 m)
+and now builds 0 / 2.70 / 5.40 / 8.10 by the pitch of the marks (frame 3); basements-only (0.40 m off the pitch) keeps frame 1.
+
+**Measured after the review fixes.** The round file 22 tests; levels, S1, S3, S4, S5, street, sheets, contract, reading-check and S7 files plus `test_lessons`: 827 passed, 2 skipped, 4 failed (all four fail the same way on 59608af7:
+`test_streets_access ... test_a_flush_entrance_gets_a_step_up_into_the_house`, the two `test_sheets_real04` tests `test_the_site_plan_holds_two_twin_blocks` and `test_pools_terraces_parking_trees_and_marks`, and UL330 in `test_lessons`). `score --gate`: holds against 381016c0d787 (synthetic gated overall 98.5, overall 98.7). `fuzz --gate --seed 20261207 --count 100`: holds
 against 850329063b84 (mean 93.74, 44 failing as before, no project over 90 s). Replay real13, real18, real03: ok (22 ok, 2 warning each; real03 620 s over the 600 s budget, under load of the shared cores). `regress` real13: levels
 -8.00, -5.50, -3.00, 0.00, 2.70, 5.40, 8.10, 10.80, all `level_mark`, 168 conflicts as before. Not verified: no pod run, no render.
