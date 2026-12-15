@@ -280,7 +280,9 @@ roof:
   vault_overhang_max_m: 1.5        # the vault's eaves overhang from the chord and the walls' extent: used when at most this, else the default overhang
   vault_barrel_rise_share: 0.45    # a vault whose rise is at least this share of its chord is a barrel vault, else a segmental one
   vault_end_wall_t_m: 0.20         # the closed ends of a vault (in the facade's look) are this thick
-  vault_end_wall_min_h_m: 0.50     # review 1: an edge of the roof's outline whose underside stands this much over the storey's floor or less gets no end wall (the curve's springing)
+  vault_springing_edge_max_h_m: 0.50  # pass 5: an edge along which the underside is constant (a springing line: the eaves, where the facade stands) this low over the floor gets no end wall; an edge on which it varies (an end) has no minimum height
+  vault_springing_flat_tol_m: 0.02     # pass 5: the underside along an edge differs by at most this: constant
+  vault_end_wall_toe_m: 0.02       # pass 5 (B1): the end face is closed down to the springing, to where the underside stands this much over the floor (no minimum height)
   vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
   vault_end_parallel_deg: 20.0     # a drawn wall within this angle of an outline edge stands along it and closes that end
   vault_end_opening_margin_m: 0.30 # an end wall keeps this far from a drawn door or window (beside its width)

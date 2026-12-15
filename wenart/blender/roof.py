@@ -1566,7 +1566,9 @@ def _vault_outline(roof: dict, building: dict, level: Optional[dict], overhang: 
 VAULT_BUILTIN = {
     "roof_cutout_min_m2": 1.0,        # an open area of the top storey cuts the roof when at least this much of it lies under the outline
     "vault_end_wall_t_m": 0.20,       # the closed ends of a vault (in the facade's look) are this thick
-    "vault_end_wall_min_h_m": 0.50,   # an edge of the outline whose underside stands this much over the storey's floor or less gets no end wall
+    "vault_springing_edge_max_h_m": 0.50,  # pass 5: an edge along which the underside is constant (a springing line: the eaves, where the facade stands) this low over the floor gets no end wall; an edge on which it varies (an end) has no minimum height
+    "vault_springing_flat_tol_m": 0.02,    # pass 5: the underside along an edge differs by at most this: constant
+    "vault_end_wall_toe_m": 0.02,     # pass 5 (B1): the end face is closed down to the springing, to where the underside stands this much over the floor (no minimum height)
     "vault_end_wall_step_m": 0.25,    # the end wall follows the curve at this pitch along the edge
     "vault_chord_note_tol_m": 0.05,   # the footprint and the vault's chord differ by more than this: noted
     "vault_end_parallel_deg": 20.0,   # a drawn wall within this angle of an outline edge stands along it (it closes the end)
@@ -1759,13 +1761,37 @@ def _drop_covered_pieces(runs: list, walls: Sequence[dict], floor_z: float, over
             if wl < 1e-6 or abs(((x1 - x0) * d[0] + (y1 - y0) * d[1]) / wl) < cos_min:
                 continue
             cover.append((tuple(w["start"][:2]), tuple(w["end"][:2]), float(w.get("thickness") or 0.2), floor_z + float(w.get("height") or 0.0)))
-        covered = all(any(G.point_segment_distance(pt[:2], a, b2) <= reach + t and top >= pt[2] - 0.05 for a, b2, t, top in cover)
-                      for pt in r["path"]) if cover else False
+        def stands_behind(pt, a, b2, t, top):
+            wl = math.hypot(b2[0] - a[0], b2[1] - a[1])
+            along = ((pt[0] - a[0]) * (b2[0] - a[0]) + (pt[1] - a[1]) * (b2[1] - a[1])) / wl     # the wall's end covers nothing beyond it
+            return -0.05 <= along <= wl + 0.05 and G.point_segment_distance(pt[:2], a, b2) <= reach + t and top >= pt[2] - 0.05
+
+        covered = all(any(stands_behind(pt, a, b2, t, top) for a, b2, t, top in cover) for pt in r["path"]) if cover else False
         if covered:
             skipped.append({"id": r["id"], "length": r["length"],
                             "reason": "a drawn wall of the storey stands behind it along its whole length up to the underside"})
         else:
             out.append(r)
+    return out
+
+
+def _refine_points(model: dict, pts: list, ok) -> list:
+    """``pts`` (``[(x, y, underside z)]`` along an edge) with, between two samples where ``ok(pt)`` changes, the last point that is still
+    ``ok`` found by bisection (pure; pass 5, B1): an end run then reaches the springing, a drawn wall or an opening's margin and not
+    only the last sample before it (the 0.25 m step leaves no wedge open)."""
+    out = [pts[0]] if pts else []
+    for a, b in zip(pts, pts[1:]):
+        if ok(a) != ok(b):
+            lo, hi = (a, b) if ok(a) else (b, a)                  # lo: ok, hi: not ok
+            for _ in range(24):
+                m = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
+                try:
+                    pm = (m[0], m[1], underside_z(model, m[0], m[1]))
+                except (KeyError, TypeError, ValueError):
+                    break
+                lo, hi = (pm, hi) if ok(pm) else (lo, pm)
+            out.append(lo)
+        out.append(b)
     return out
 
 
@@ -1778,13 +1804,16 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
     overhang and its thickness, that wall closes the end, and where it stands lower than the underside it is raised to it (kind
     ``raised``, the drawn height kept, ``vault_raise_wall_min_h_m``); no end wall crosses the outward ray of a drawn door or window
     (``openings``: from its centre along its wall's normal to the outline, its half width and ``vault_end_opening_margin_m`` to each side)
-    and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). Runs where the underside
-    stands at most ``vault_end_wall_min_h_m`` over the floor (the curve's springing) or shorter than ``vault_end_wall_min_run_m`` get
-    none. A piece is dropped (and listed in ``skipped``) only when a drawn wall of the storey stands behind it along its whole length up
+    and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). An edge along which the underside is
+    constant (``vault_springing_flat_tol_m``: a springing line, the eaves) at most ``vault_springing_edge_max_h_m`` over the floor gets
+    none (the facade stands there). The end face is closed down to the springing (pass 5, B1): an edge on which the underside varies has no
+    minimum height, a run follows the underside to where it stands
+    ``vault_end_wall_toe_m`` over the floor, and to a drawn wall's end (found between two samples by bisection, so the last
+    ``vault_end_wall_step_m`` is not left open); a run shorter than ``vault_end_wall_min_run_m`` is a sliver and gets none. A piece is dropped (and listed in ``skipped``) only when a drawn wall of the storey stands behind it along its whole length up
     to the underside (``_drop_covered_pieces``); a piece across a span nothing covers is never dropped, whatever its length. Each run is ``{"id", "kind": "end"|"raised", "path": [(x, y, z_top)], "z0", "t",
     "inset", "normal", "length", "max_h", "wall_id"}``."""
     prm = dict(vault_params(), **(params or {}))
-    t, min_h, step = prm["vault_end_wall_t_m"], prm["vault_end_wall_min_h_m"], prm["vault_end_wall_step_m"]
+    t, toe, step = prm["vault_end_wall_t_m"], prm["vault_end_wall_toe_m"], prm["vault_end_wall_step_m"]
     if model.get("type") != "vault" or not model.get("equations"):
         return []
     walls = [w for w in walls or [] if w.get("start") and w.get("end")]
@@ -1820,11 +1849,17 @@ def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, 
         for i in range(k + 1):
             x, y = p[0] + ux * length * i / k + nx * overhang, p[1] + uy * length * i / k + ny * overhang
             pts.append((x, y, underside_z(model, x, y)))
+        flat = max(c for _a, _b, c in pts) - min(c for _a, _b, c in pts) <= prm["vault_springing_flat_tol_m"]
+        if flat and pts[0][2] - floor_z <= prm["vault_springing_edge_max_h_m"]:
+            continue                                            # a springing line, low: the eaves, where the facade stands
+        def open_here(pt):
+            return pt[2] - floor_z >= toe - 1e-9 and not _wall_close(pt[:2], walls, (ux, uy), overhang, prm) \
+                and not _on_opening_ray(pt[:2], rays)
+
+        pts = _refine_points(model, pts, open_here)
         run: list = []
         for pt in pts + [None]:
-            if pt is not None and pt[2] - floor_z > min_h \
-                    and not _wall_close(pt[:2], walls, (ux, uy), overhang, prm) \
-                    and not _on_opening_ray(pt[:2], rays):
+            if pt is not None and open_here(pt):
                 run.append(pt)
                 continue
             if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:

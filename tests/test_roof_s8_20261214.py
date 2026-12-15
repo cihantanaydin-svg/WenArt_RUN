@@ -7,6 +7,7 @@ flat; the builder makes a real mesh of the vault; the self-check lists a roof th
 from __future__ import annotations
 
 import copy
+import os
 import math
 import re
 from pathlib import Path
@@ -495,16 +496,17 @@ def test_a_drawn_wall_of_the_storey_closes_the_end_and_no_end_wall_stands_in_fro
     b["openings"] = [{"id": "w1", "level_id": "L1", "type": "window", "wall_id": "w0", "center": [8.5, 0.0], "width": 1.2,
                       "sill_height": 0.9, "height": 1.2}]
     m = R.roof_model(roof, b)
-    assert m["end_walls"] == []                                      # the drawn walls close both ends (cut to the underside by the build)
-    verts, faces = R.end_wall_solid(m["end_walls"])
-    assert faces == []
+    # the drawn walls (x 0 to 17) close both ends (cut to the underside by the build); only the springing corners beyond their
+    # ends, under the overhang, stand open and get a low piece each (pass 5: the end face is closed down to the springing)
+    assert len(m["end_walls"]) == 4 and all(max(p[0] for p in r["path"]) <= 0.0 or min(p[0] for p in r["path"]) >= 17.0 for r in m["end_walls"])
+    assert all(r["max_h"] < 0.5 for r in m["end_walls"])
     # a part of the end with no drawn wall gets one, but never within a drawn opening
     b["walls"] = [w for w in b["walls"] if w["id"] != "w0"] + [
         {"id": "wa", "level_id": "L1", "start": [0, 0], "end": [5, 0], "thickness": 0.25, "height": 2.7, "exterior": True}]
     b["openings"][0].update({"wall_id": "wa", "center": [8.5, 0.0]})
     m2 = R.roof_model(roof, b)
     south = [r for r in m2["end_walls"] if r["path"][0][1] < 5]
-    assert south and all(min(p[0] for p in r["path"]) >= 5.0 - 0.01 for r in south)               # none along the drawn part
+    assert south and all(max(p[0] for p in r["path"]) <= 0.0 or min(p[0] for p in r["path"]) >= 5.0 - 0.01 for r in south)    # none along the drawn part (a corner piece beyond its end is the springing)
     assert all(abs(p[0] - 8.5) > 0.6 + 0.3 - 0.01 for r in south for p in r["path"])                 # none within the window and its margin
 
 
@@ -1432,50 +1434,63 @@ def test_the_loaders_legacy_mark_is_no_stored_data_the_corpus_ignores_it():
     assert C.digest(C.normalised(building)) == C.digest(C.normalised(C.read_gz(C.building_path("synthetic-44-frame-walls"))))
 
 
-def _sweep_open_length(m, b, floor=10.8, step=0.5):
-    """The reviewer's sweep as geometry (pass 4): at each x along both ends of a vault that spans x, every ``step`` m in height from the
-    floor to the underside at the end line, is a horizontal ray from outside closed by an end wall piece or by a drawn wall of the
-    storey along the end (within the overhang and its thickness, high enough)? Returns ``{end: open length}``; a station on the edge of
-    an open area (a cut-out) is not counted."""
+def _sweep_open_length(m, b, floor=10.8, step=0.1, dz=0.05):
+    """The reviewer's fine sweep as geometry (pass 5): at each x along both ends of a vault that spans x (every ``step`` m, from the first
+    station where the underside is over the floor), every ``dz`` m in height from the floor (``vault_end_wall_toe_m`` over it) to the
+    underside at the end line (``toe`` under it), is a horizontal ray from outside closed by an end wall piece (standing there at that
+    height) or by a drawn wall of the storey along the end (within the overhang and its thickness, high enough)? No station is
+    skipped for being low: the springing is part of the sweep. Returns ``{end: open length}``; a station on the edge of an open area (a
+    cut-out) is not counted."""
     from shapely.geometry import LineString, Point, Polygon
     from wenart.blender import roof as R
 
+    toe = R.VAULT_BUILTIN["vault_end_wall_toe_m"]
     poly = Polygon(m["outline"])
     x0, y0, x1, y1 = poly.bounds
     ov = float(m["overhang"])
     cuts = [Polygon(c["polygon"]) for c in m.get("cutouts") or []]
-    solids = [(LineString([(x, y) for x, y, _z in r["path"]]).buffer(r["t"] / 2.0 + 0.35), r) for r in m["end_walls"]]   # (the pieces start one sample step 0.25 m past a wall end)
+
+    def run_top(r, x, y):
+        """The z of an end piece's top at the point of its path nearest to (x, y), and the distance to it."""
+        line = LineString([(a, c) for a, c, _z in r["path"]])
+        d = line.project(Point(x, y))
+        acc = 0.0
+        pts = r["path"]
+        for (ax, ay, az), (bx, by, bz) in zip(pts, pts[1:]):
+            seg = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+            if acc + seg >= d - 1e-9:
+                f = 0.0 if seg < 1e-9 else (d - acc) / seg
+                return az + f * (bz - az), line.distance(Point(x, y))
+            acc += seg
+        return pts[-1][2], line.distance(Point(x, y))
+
     out = {}
     for end, ye, inward in (("south", y0, 1.0), ("north", y1, -1.0)):
         yl = ye + inward * ov
         open_x = 0.0
-        x = x0 + 0.25
+        x = x0 + step / 2.0
         while x < x1:
             if any(c.exterior.distance(Point(x, ye)) < 0.06 for c in cuts) or not R.covers(m, x, yl):
                 x += step
                 continue
             top = R.underside_z(m, x, yl)
-            if top - floor <= R.VAULT_BUILTIN["vault_end_wall_min_h_m"]:
-                x += step                                                 # the curve's springing: no end wall there (a rule)
+            if top - floor <= toe:
+                x += step                                                 # the underside is on the floor: nothing stands there
                 continue
-            z = floor + 0.25
+            walls_top = max([floor + float(w["height"]) for w in b["walls"] if w["level_id"] == "L1"
+                             and abs(w["start"][1] - w["end"][1]) < 1e-6 and min(w["start"][0], w["end"][0]) - 0.01 <= x <= max(w["start"][0], w["end"][0]) + 0.01
+                             and abs(w["start"][1] - yl) <= ov + float(w.get("thickness") or 0.2)], default=None)
+            tops = [t for t, d in (run_top(r, x, yl) for r in m["end_walls"]) if d <= 0.2 / 2.0 + 0.1]
+            z = floor + toe
             station_open = False
-            while z < top - 0.05:
-                closed = any(sd.contains(Point(x, yl)) and z <= max(p[2] for p in r["path"]) + 0.05 for sd, r in solids)
-                if not closed:
-                    for w in b["walls"]:
-                        if w["level_id"] != "L1":
-                            continue
-                        (ax, ay), (bx, by) = w["start"][:2], w["end"][:2]
-                        if abs(ay - by) < 1e-6 and min(ax, bx) - 0.01 <= x <= max(ax, bx) + 0.01 and abs(ay - yl) <= ov + float(w.get("thickness") or 0.2) \
-                                and floor + float(w["height"]) >= z:
-                            closed = True
+            while z < top - toe + 1e-9:
+                closed = any(z <= t + 0.03 for t in tops) or (walls_top is not None and walls_top >= z)
                 if not closed:
                     station_open = True
-                z += step
+                z += dz
             open_x += step if station_open else 0.0
             x += step
-        out[end] = open_x
+        out[end] = round(open_x, 3)
     return out
 
 
@@ -1518,6 +1533,41 @@ def test_an_end_piece_is_dropped_only_when_a_drawn_wall_covers_it_along_its_whol
     assert [r["id"] for r in kept] == ["v2", "v3", "v4"] and [x["id"] for x in skipped] == ["v1"]
     assert prm["vault_end_cover_behind_m"] == 0.6
 
+
+
+def test_the_end_face_is_closed_down_to_the_springing_no_minimum_height_and_the_keys_are_pinned():
+    """Pass 5, B1: the vault's springing corners stood open (a wedge 0.9 m wide and 0.5 m high where ``vault_end_wall_min_h_m`` left the
+    end wall out and the runs started one sample past it). Now a piece follows the underside down to ``vault_end_wall_toe_m`` over the
+    floor, found by bisection, and the sweep (with no springing skip) finds no open station."""
+    import yaml
+    from wenart.blender import roof as R
+
+    assert "vault_end_wall_min_h_m" not in R.VAULT_BUILTIN
+    assert R.VAULT_BUILTIN["vault_end_wall_toe_m"] == 0.02 and R.VAULT_BUILTIN["vault_springing_edge_max_h_m"] == 0.5
+    assert R.VAULT_BUILTIN["vault_springing_flat_tol_m"] == 0.02
+    cfg = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "wenart", "defaults.yaml")))["roof"]
+    assert "vault_end_wall_min_h_m" not in cfg
+    for k in ("vault_end_wall_toe_m", "vault_springing_edge_max_h_m", "vault_springing_flat_tol_m"):
+        assert cfg[k] == R.VAULT_BUILTIN[k], k
+    b, roof = _vault_building(top_walls=False)
+    m = R.roof_model(roof, b)
+    ends = [r for r in m["end_walls"] if r["max_h"] > 1.0]
+    assert len(ends) == 2
+    for r in ends:                                   # both ends of each piece stand on the springing: the underside is the toe over the floor
+        for pt in (r["path"][0], r["path"][-1]):
+            assert pt[2] - 10.8 == pytest.approx(R.VAULT_BUILTIN["vault_end_wall_toe_m"], abs=0.005)
+    assert _sweep_open_length(m, b) == {"south": 0.0, "north": 0.0}
+    # the refinement alone: a run is cut where the underside meets the toe, between two samples
+    pts = [(0.0, 0.0, 11.0), (1.0, 0.0, 10.7)]
+    mm = {"type": "vault"}
+    import wenart.blender.roof as RR
+    orig = RR.underside_z
+    RR.underside_z = lambda model, x, y: 11.0 - 0.3 * x
+    try:
+        out = R._refine_points(mm, pts, lambda pt: pt[2] >= 10.82)
+    finally:
+        RR.underside_z = orig
+    assert len(out) == 3 and out[1][0] == pytest.approx(0.6, abs=1e-3) and out[1][2] >= 10.82
 
 # ---------------------------------------------------------------------------------------------------- pass 3: S2
 def _titled_region(texts, region_id="r1"):
