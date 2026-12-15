@@ -15629,3 +15629,149 @@ Hours the rule gives on today's views (illustration from their manifest facades;
 Lesson (text for `lessons add`, numbered by `add_lesson`): see UL859 in `wenart/blender/architect_lessons.json`.
 
 **Review pass 1 (15 Dec 2026), fixes.** R1 a drawn north keeps L5's sun (new key `retime_north_drawn`, default false, for the user): the hour had moved it 7-67 degrees; R2 all tried hours refused: L5's sun (or the next hour not refused) with a note and a warning; R3 the meter is fitted and documented on the after-pull numbers (real13 ext_4 0.4846 / 0.1608: caught by the median floor alone, 0.015 under; the saturation floor passes it by 0.0008); R4 the sky window's top follows the lens shift in sensor-width units (real19 ext_6 34.1 degrees, not 28.0); F7 the best try keeps its files (no 4th render); F10 two numbers named, two read from their source; F11 the per-view `exterior_light.sun` and a report section name the hour; F12 `apply_view` restores on an exception, `restore_view` puts a None image back, the Blender test swaps to a different sky file and checks the clip. Left to the user (not fixed): F5 the meter's margins are thin (saturation +0.008 / -0.008, median ceiling +0.037 / -0.041, median floor -0.015 on real13 ext_4); F6 every real brief's `warm daylight` is re-timed (it changes L5's rule that a named mood keeps its sun; cool daylight named in a brief keeps its sun, from a style family it is re-timed). Not done (minor): F8 the deadline is checked once per camera, not per try; F13 the circumsolar brightening of a turned HDRI may disagree with the shadows on one side of the frame, and views of one building show different hours.
+
+## Looks round L8 (15 Dec 2026)
+
+Three causes found by the D19 diagnosis of the run `20261215-102902-full` (real13 "grey box", real19 "box over a smaller
+ground floor"), one commit each.
+
+### Cause 1: stale renders stayed under live names
+
+**Case.** In that run `render_manifest.json` of real13 listed ext_1, ext_2, ext_7 and of real19 ext_1, ext_3, ext_4 under
+`dropped_stale` ("no such camera in the scene"), yet their files (`ext_N.png`, `_preview.jpg`, passes, depth, index, normal)
+lay beside today's renders under the same names, byte-identical to the 13 / 14 Dec runs. A sheet that listed previews by
+file name showed them as today's: the user judged two builds that no longer exist.
+
+**Rule.** A results folder holds only the run's own renders. `wenart/stale_renders.py` (stdlib only): `stash` moves every
+file of a dropped camera into `renders/<p>/stale/<camera>/` with a `stale.json` (reason, scene hash, render key, the run it
+came from when the item names it, the job that moved it from `WENART_RUN_ID` which `full.sh` exports, the files, their newest
+modified time); a second build of the same camera gets `stale/<camera>.2`. `RenderRun` (`wenart/blender/render.py`) stashes
+every dropped camera before it renders and at the deadline cut; the manifest item gets `stale_dir`, `from_run`,
+`moved_by_run`, `files_modified_utc` (schema extended), and its `files` list names what is in `stale/`. `sweep` (the copy of
+the results, `python -m wenart.stale_renders sweep <renders>`) does the same for a volume that holds files of an older run.
+Contract `contracts.check_render_stale`: each item has camera, reason, files; no dropped camera is also a live view; with
+the folder, no dropped camera has a live file beside the renders and a `stale_dir` has its `stale.json` and files;
+`write_manifest` runs it (a problem is a manifest warning and a log line, never a stop of a render).
+
+**Readers checked.** By manifest already: `wenart.views.load_views`, `report.sheets13` / `metrics13` (`_views`; now also
+without a `stale_build` entry), `report.latest`, `report.final` (`stale_view_reason`), the polish stage (`views.load_views`), the audit's inputs
+(`final/`, which the report writes from its manifest). By file name, fixed to read `stale_renders.live_previews` (the manifest's `renders`; without a manifest the files
+directly in the folder, never `stale/`): `audit.plan_vs_model.exterior_renders`, `reading_check.pack._renders`. The
+results copy (`run.copy.copy_project`) sweeps first and takes only files directly in a folder, so `stale/` is never copied;
+the `scripts/jobs/*.sh` collections use `find -maxdepth 1`, which does not enter `stale/`.
+
+**Tests** (`tests/test_looksL8_stale_20261215.py`, 10; `test_blender_render.py` updated for the new place of the files):
+a tmp renders folder with a stale ext_1 and live ext_2 / ext_10: the contract fails before the pass, ext_1's files are
+under `stale/ext_1` with `stale.json` after it (bytes equal), the manifest item says so, the contract passes, a sheet
+maker (`live_previews`, `metrics13._views`, `sheets13._view_map`, the audit, the reading pack) lists ext_2 and ext_10 only,
+`ext_1` never takes `ext_10`'s files, the suffix list equals `RenderRun.files`, the copy sweeps.
+
+**Not verified.** The pod render (a real Blender run that drops a camera on a volume that holds its files); the Blender
+render tests of `test_blender_render.py` ran on this tree (see the round's report).
+
+**Review pass 1 (F1, F6, F12).** The job copies the project at its start, while the previous manifest still lists the dropped
+cameras as live; the results kept those previews under live names. `copy.sweep_results_renders` (called at the end of
+`copy_project`, for the project and its alternatives): every results file of a camera the source manifest lists under
+`dropped_stale` (and not under `renders`) moves to `renders/<p>/earlier_run/<camera>/` of the results with an `earlier_run.json`
+(camera, reason, scene hash, `from_run`, the run that found them stale, the files); never deleted; then
+`check_render_stale(..., results=True)` (a results folder never holds `stale/`: only the live-name check) and its problems print.
+Tests: `test_the_job_flow_prep_copy_then_final_copy_leaves_no_dropped_camera_in_the_results` (fails without the sweep),
+`test_the_contract_in_results_mode_...`, `test_the_podcheck_critic_takes_its_views_from_the_manifest` (`agent/podcheck`
+listed `cam_<room>_*_preview.jpg` by name; now `live_previews`).
+
+### Cause 2: an inferred neighbour cost a view
+
+**Case.** real13 has no site plan (`plot_source: none`); its neighbour plots, fences and houses are the pipeline's own guess
+(`site.NEIGHBOURS`, `NEIGHBOUR_HOUSES`, lesson UL172). In the run of 15 Dec 2026 ext_2 (right-front corner view) was refused by
+`exterior.COMPOSITION` at 27 % neighbour share (`composition_refused`: one place quoted), ext_1 was dropped by the sun rule, so the
+project had four exterior views and no right-front one: a view of a real facade lost to a house nobody drew.
+
+**Rule.** (1) `composition_check` returns `offenders` (the ids of the neighbouring houses its rays meet; `ExteriorModel.owners`
+tags every triangle, `cast(want_index=True)` returns the hit). (2) `exterior.relax_neighbours`: a place the composition rule
+refuses changes the offending INFERRED houses (record `inferred` not False and `source: inferred`; a drawn house is never
+touched) one step at a time and measures again: `smaller` (0.7 of the size, at least the type's smallest; `site.house_resized`
+recomputes footprint, heights, chimney, stair head), `far_side` (set back to the plot's far side, `site.house_far_side_t`, not
+within `clear_m` of our building or a tree), `garden` (the plot is left as garden: the house leaves the records, a `skipped`
+entry with the reason). The first clean measure is kept with a record (`composition.neighbour_relaxed`: steps with from / to,
+share before / after, reason; the house's `relaxed` list; `site.neighbour_houses.relaxed`; its `assumed` line); when no step makes
+the view clean (a drawn thing, a fence, nothing inferred) every change is undone. A change is also undone when the place is then
+refused for another reason or is not the slot's view (sun, apart). (3) Order: the existing search runs first and untouched
+(including the slot's ring); only a corner slot still lost gets the same ring again with `relax=True`, so no project that has a clean
+set today changes. (4) The ring measures at least `composition_places_min` (6) places before a slot is given up
+(`ring_angles_more_deg` are added until it does); a lost slot's record carries `composition_places_tried`. (5)
+`exterior_views_finding`: fewer than `exterior_views_min` (5) exterior views are a finding (`whole_building.exterior_views`, a
+build warning) naming each dropped view and why. (6) `build.main` builds the neighbour object again
+(`site.rebuild_neighbour_object`) when a view changed a house, because the planner runs after `build_site`.
+
+**Defaults added (proposals for the user's OK; `exterior_composition` of defaults.yaml and `COMPOSITION`):** `composition_places_min: 6`,
+`ring_angles_more_deg: [30, -30, 40, -40]`, `relax_steps: [smaller, far_side, garden]`, `relax_smaller_share: 0.7`,
+`exterior_views_min: 5`, `relax_gain_min: 0.001`, `relax_smaller_tol_m: 0.05`; `neighbour_houses.far_gain_m: 1.0`. `relax_enabled: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour).
+
+**Tests** (`tests/test_looksL8_neighbour_relax_20261215.py`, 12): a synthetic inferred house at 28 % share: the view is kept, the
+house changed (smaller, then set back, then garden as needed), the record says so and the share ends under 15 %; the same share
+with a drawn house is refused and nothing changes; an inferred house beside a drawn one: everything is undone; a change is undone
+when `view_check` refuses the place; `plan_exterior`: the relaxed ring finds the lost slot for an inferred house, a drawn house
+loses it only after at least `composition_places_min` places, the angles are added to reach the minimum; the finding for 4 of 6
+views names why; the neighbour object is built again from the changed records (bpy stubbed).
+
+**Not verified.** A pod build of real13 (whether its ext_2 place is clean after the change, and how the changed house looks); the
+real `rebuild_neighbour_object` under Blender (stubbed in the test).
+
+**Review pass 1 (F2-F5, F7-F10).** (F2) `_try.step` read `model.relax_log` with `relax` off (the p4b test's duck model): now only with `relax`.
+(F3) `relax_neighbours` works ONE HOUSE AT A TIME, the one the rays meet most first, step by step, and stops at the first step that makes
+the view clean; a step that lowers the share by less than `relax_gain_min` is no change (undone, logged). On today's real13 ext_4 the
+first pass removed both houses (16.5 %), now only what the view needs. (F4) every step tried is a row of `model.relax_tries` (view, house,
+step, share before / after, `kept` | `undone` | `not_applied`, the reason); an unclean relax is undone with the rows kept as `undone`;
+rows are in the plan's `composition.neighbour_relaxed.tries`, the drop record's `neighbour_tries`, the scene manifest
+(`whole_building.exterior_neighbour_tries`) and one warning per view. (F5) the relax also covers a place `view_check` refuses because an
+inferred house blocks the building (`kind: view_blocked`, `view_check.offenders`), and a slot another corner's view fills while its own
+default was refused by the neighbours gets its own ring again, relaxed (the displaced view takes a lost slot when it stands apart); the
+finding names corner and facades of each lost view and cuts no reason. (F7) the relaxed street is stored in the built building
+(`site.neighbour_houses_relaxed`, `site.neighbour_relax_record`) and replayed by `site_plan` (`apply_neighbour_relax`), so the exterior
+checks, the agent's tools and the critic measure the street the scene has. (F8) `composition_places_tried` sums both ring passes
+(`composition_places_by_pass`). (F9) the record names the inferred houses changed and the drawn ones left alone. (F10)
+`remeasure_after_relax`: every kept view with a composition record is measured again on the changed street (`composition.remeasured`; a
+warning when it is no longer clean). Tests: 11 new in `tests/test_looksL8_neighbour_relax_20261215.py`.
+
+**Review pass 2 (N1, N2).** (N1) Planning again on a building that carries `site.neighbour_houses_relaxed` lost the relaxed view: on the
+relaxed street the slot is no longer refused, so the ring never ran. Every house keeps its first, unchanged record in
+`neighbour_houses.relax_original` (`relax_house`, `apply_neighbour_relax`) and `plan_exterior` starts with
+`ExteriorModel.neighbour_unrelax()`, so a replan relaxes again and gives the same views (a model that is only measured keeps the relaxed
+street). Test: `test_planning_again_on_a_relaxed_street_gives_the_same_views`. (N2) The second pass can change view sets that were
+already clean: over 72 synthetic setups 4 gain a view, 68 are the same and none loses one; in 2 of them only the aerial's sides change.
+
+### Cause 3: the roof of an inferred neighbour came from a list, not from its context
+
+**Case.** In the 14 Dec frames of real13 and real19 the neighbouring houses had a gable or a flat roof from the per-type list
+(`NEIGHBOUR_HOUSES.types.*.roofs`: gable, gable, flat), whatever roof the project building has. Next to a hipped tile roof (the S8
+convention) a gabled or flat neighbour read as a different place. (The windows without glass of those frames were the old massing;
+since round L6 the houses are built with reveals, frames, glass, sills and lintels, `neighbour_house_parts`.)
+
+**Rule.** `site.neighbour_roof_context(building)` (pure): the house takes the project building's roof type when it is drawn or decided
+(S8 `roof.decision`) and is one of `roof_context_types` (hip, gable, flat); a vault, a shed, a mansard, a gambrel (never copied) or no
+roof record gives the region's convention (`complete.roofs.region_of` + `roof_default_by_region`, S8: a hip roof at 30 %). The record
+`roof_context` carries `type`, `from` (drawn | decided | region_default), the pitch (the building's, inside `roof_context_pitch_deg`,
+else the convention's), the covering kind (tiled | metal | membrane, `roof.covering_kind`), the region and the reason; every house record
+carries `roof_type` and `roof_source: context` (`default` where the switch `roof_context_on` is off: the old list). The roof look is of
+the same material family (`_roof_slugs`: a metal covering keeps `metal_roofs`, a tiled one the other looks, the region's covering first
+for a region default). A hip roof is built with the S8 builders (`roof._rect_planes`, `roof.roof_solid`) over the footprint grown by
+`eave_m`: soffit and fascia are `trim`, the covering is `roof`, no gable triangle, no chimney, no stair head (`_hip_solid`, in the
+shell for the planner and in the parts for the build; `_house_top`, `house_resized` follow). `site_plan` passes the context.
+
+**Defaults added (proposals for the user's OK; `neighbour_houses` of defaults.yaml and `NEIGHBOUR_HOUSES`):**
+`roof_context_types: [hip, gable, flat]`, `roof_context_pitch_deg: [15, 45]`, `metal_roofs: [standing_seam]`. `roof_context_on: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour: it changes the neighbour roofs
+of every project, real13: gable and flat -> hip).
+
+**Tests** (`tests/test_looksL8_neighbour_roof_20261215.py`, 10): a decided hip roof gives hip houses with `roof_source: context`; a drawn
+flat roof gives flat houses with the apartment stair head; a vault, a shed, a mansard and no roof give the region convention (with a
+differing convention: gable, `from: region_default`, "not copied" in the reason); the covering family; the old list without a context;
+the hip mesh (top = eave + half the short side x tan, closed volume, eaves overhang, no gable triangle, windows with glass kept, shell and
+parts agree, `house_resized`); `site_plan` hands the building's roof to the houses.
+
+**Not verified.** A pod render of real13 and real19 (how the hipped neighbour looks in the frames; whether a hip roof next to a large
+apartment block reads well); the real Blender build of a hip house (the CPU tests build the mesh, not the bpy object).
+
+**Review pass 1 (F12).** The region-default branch of `neighbour_roof_context` took `tiled` as a constant; it now reads the covering kind
+from the S8 region default's own covering (`roof.covering_kind`), so a metal convention gives the metal family of looks.

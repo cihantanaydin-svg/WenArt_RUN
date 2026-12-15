@@ -777,7 +777,12 @@ RENDER_MANIFEST = {
             "type": "object", "required": ["camera", "reason", "files"],
             "properties": {"camera": {"type": "string"}, "reason": {"type": "string"},
                            "scene_sha256": {"type": ["string", "null"]}, "render_key": {"type": ["string", "null"]},
-                           "files": {"type": "array", "items": {"type": "string"}}}}},
+                           "files": {"type": "array", "items": {"type": "string"}},
+                           # looks round L8: where the files went (``stale/<camera>``), the run they came from if
+                           # known, the job that moved them
+                           "stale_dir": {"type": ["string", "null"]}, "from_run": {"type": ["string", "null"]},
+                           "moved_by_run": {"type": ["string", "null"]},
+                           "files_modified_utc": {"type": ["string", "null"]}}}},
         # Milestone 13 (docs/milestone13.md §13.2 T5, K5): the EV limits of the run, the views whose metered EV
         # passed the cap (a Violation each, for the report), the project whitepoint and the light variant of the
         # render and of the build (``WENART_LIGHT_VARIANT``; null = production). Optional: M11 manifests have none.

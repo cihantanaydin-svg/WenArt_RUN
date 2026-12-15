@@ -8915,6 +8915,49 @@
    "request": "Looks round L7 (15 Dec 2026): the user judged the exterior renders terrible and a sunny day in every exterior view was promised; round L5 gave every view of a project one sky class and one sun azimuth, so the views that faced the sun's side or a hazy part of the sky stayed grey.",
    "lesson": "A sunny day is chosen per view, not per project: the north is the drawn north but the hour is the renderer's free choice. Per exterior view pick the hour of the real sun path (latitude band from the climate, a design day, 09:00-17:00 solar time) whose sun stands behind the camera within a named angle and above a named elevation, the nearest hour with a note where none does (a camera facing the sun's side), checked on the model; turn the HDRI to show its blue part above the horizon haze, measured on the HDRI itself, without a second sun (its sun at the chosen sun's azimuth or outside the view's field); meter the sky as rendered against named sunny targets measured on the live views (saturation and a median window: a pale or dark sky fails, not only a grey one), and render the view again with the next sky candidate when it misses, logging every try. Fit a meter's thresholds on views that were really rendered in the run (check the manifest's dropped_stale list before reading a before/after sheet), never on frames copied from an earlier run.",
    "question": null
+  },
+  {
+   "id": "UL860",
+   "date": "2026-12-15",
+   "area": "process",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_stale_20261215.py::test_the_render_stage_moves_a_dropped_cameras_files_before_it_renders",
+    "test:tests/test_looksL8_stale_20261215.py::test_a_sheet_maker_given_the_folder_lists_the_live_view_only",
+    "test:tests/test_looksL8_stale_20261215.py::test_the_contract_fails_for_a_stale_file_under_a_live_name"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, the D19 diagnosis of the run 20261215-102902-full: the real13 'grey box' and the real19 'box over a smaller ground floor' were files of the 13 / 14 Dec builds): a results folder holds only the run's own renders.",
+   "lesson": "A camera that is no longer a view of the scene (its entry in dropped_stale) must not leave its files beside the run's renders under the same names: a reader or a sheet that lists previews by file name shows another build's picture as today's. The render stage moves every file of a dropped camera into renders/<p>/stale/<camera>/ with a stale.json (reason, scene hash, render key, the job that moved it) before it renders, the manifest item says where (stale_dir), the results copy sweeps older volumes the same way, the contract check_render_stale holds that no dropped camera has a live file beside the renders, and every reader that lists previews by name takes the manifest's renders (wenart.stale_renders.live_previews), never the folder. Nothing is deleted. A new reader of a renders folder is written against the manifest, and a test puts a stale file with a live name beside a live one.",
+   "question": null
+  },
+  {
+   "id": "UL861",
+   "date": "2026-12-15",
+   "area": "site",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_an_inferred_neighbour_at_27_percent_is_changed_and_the_view_is_kept",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_a_drawn_neighbour_at_the_same_share_is_never_changed_and_the_view_is_refused",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_a_slot_lost_to_a_drawn_neighbour_tries_the_named_number_of_places_first",
+    "test:tests/test_looksL8_neighbour_relax_20261215.py::test_fewer_views_than_the_minimum_are_a_finding_that_names_why"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13): an exterior view was refused at 27 % neighbour share by a house nobody drew (no site plan: the neighbour plots and houses are the pipeline's own guess), and the project had no right-front exterior view.",
+   "lesson": "A guess of the pipeline never costs a view of a real facade: when the composition rule refuses a view and the offending neighbour is inferred, the neighbour is changed first (a smaller house, a house set back to the plot's far side, the plot left as garden), the place is measured again, and every change is logged on the house's record and undone when the view is not used; only a drawn thing may refuse the view for good. A slot is given up only after the ring has measured composition_places_min places, and a project whose exterior views fall under exterior_views_min gets a finding naming why each was lost. The relaxed pass runs only for a slot that is still lost after the unchanged search, so a project with a clean set is untouched.",
+   "question": null
+  },
+  {
+   "id": "UL862",
+   "date": "2026-12-15",
+   "area": "site",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_decided_hip_roof_gives_hip_houses_that_say_where_the_roof_came_from",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_vault_is_never_copied_the_region_convention_is_taken_and_says_so",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_the_hip_house_is_built_from_the_s8_hip_planes_closed_with_no_gable_triangle"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13 and real19): the neighbouring houses had a gable or flat roof from a per-type list, whatever roof the project building has, and read as a different place beside its hipped tile roof; the frames also seemed to show windows without glass (the old massing, before round L6).",
+   "lesson": "The roof of an inferred neighbouring house comes from its context: the project building's roof type when it is drawn or decided (S8 roof.decision) and is a hip, gable or flat roof; otherwise (a vault, a shed, a mansard, no roof) the region's convention (S8 roof_default_by_region). The covering is of the same material family (tiled or metal). A hip roof is built with the S8 hip planes (roof._rect_planes, roof.roof_solid), never copied from a vault. The record carries roof_type, roof_source: context and the roof_context with its reason. The houses have real windows with glass (looks round L6); every new house type is checked for them.",
+   "question": null
   }
  ]
 }

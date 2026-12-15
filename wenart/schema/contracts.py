@@ -2298,3 +2298,54 @@ def check_structure_region(rec, where: str = "structure_region") -> list:
                 if not isinstance(comp.get(check), list):
                     out.append(f"{where}: compared.{check} is not a list of region ids")
     return out
+
+
+# ---------------------------------------------------------------------------------------------------- render manifest
+def check_render_stale(manifest, folder=None, where: str = "render_manifest", results: bool = False) -> list:
+    """The ``dropped_stale`` list of a render manifest against the folder beside it (looks round L8, 15 Dec 2026: the
+    files of dropped cameras lay beside today's renders under the same names and a sheet showed them as today's).
+    Consumers: every reader that lists previews by file name (``wenart.stale_renders.live_previews``, the report sheets,
+    the audit, the results copy). Holds: each item names a ``camera``, a ``reason`` and the ``files`` list; no dropped
+    camera is also a live view (``renders`` without ``stale_build``); with ``folder``: no dropped camera has a live file
+    beside the renders, and an item with ``stale_dir`` has that folder with its ``stale.json`` and the files it names.
+    ``results`` (review pass 1, F6): the folder is a results copy, which never holds ``stale/`` (the copy takes only the
+    files directly in a folder): only the live-name check is made."""
+    from pathlib import Path
+
+    from wenart import stale_renders as SR
+
+    if not isinstance(manifest, dict):
+        return [f"{where}: is {type(manifest).__name__}, not a record"]
+    items = manifest.get("dropped_stale") or []
+    if not isinstance(items, list):
+        return [f"{where}: dropped_stale is not a list"]
+    live = set(SR.live_cameras(manifest))
+    out = []
+    for k, item in enumerate(items):
+        tag = f"{where}.dropped_stale[{k}]"
+        if not isinstance(item, dict) or not _text(item.get("camera")):
+            out.append(f"{tag}: has no camera name")
+            continue
+        cam = item["camera"]
+        tag = f"{where}.dropped_stale[{cam}]"
+        if not _text(item.get("reason")):
+            out.append(f"{tag}: reason is missing (text)")
+        if not isinstance(item.get("files"), list):
+            out.append(f"{tag}: files is not a list")
+        if cam in live:
+            out.append(f"{tag}: the camera is also a live view in renders")
+        if folder is None:
+            continue
+        beside = [p.name for p in SR.camera_files(folder, cam)]
+        if beside and cam not in live:
+            out.append(f"{tag}: {', '.join(beside)} still lie beside the renders (a stale file under a live name; "
+                       f"wenart.stale_renders moves them to {SR.STALE_DIR}/{cam}/)")
+        d = item.get("stale_dir")
+        if d and not results:
+            sd = Path(folder) / d
+            if not (sd / SR.STALE_JSON).is_file():
+                out.append(f"{tag}: stale_dir {d} has no {SR.STALE_JSON}")
+            missing = [n for n in item.get("files") or [] if not (sd / n).is_file()]
+            if missing:
+                out.append(f"{tag}: {', '.join(missing)} named in files but missing from {d}")
+    return out

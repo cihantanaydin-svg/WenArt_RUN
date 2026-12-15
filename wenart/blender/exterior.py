@@ -455,6 +455,16 @@ class ExteriorModel:
         self.z_range = (0.0, 0.0)
         self._arrays = None
         self.tops: list[float] = []             # the highest z of every triangle (the hedge rule of view_check)
+        # looks round L8 (15 Dec 2026): which neighbour a triangle belongs to (a house id, a plot id for its fence; None
+        # elsewhere) and the site plan's own neighbour records, so a view refused only for an inferred neighbour can change it
+        self.owners: list = []
+        self.neighbour_prism_owner: list = []   # the house id of every ``neighbour_prisms`` entry
+        self.neighbour_site: Optional[dict] = None     # ``site_plan["neighbour_houses"]`` (its ``houses`` list is changed in place)
+        self.neighbour_plot_rings: dict = {}    # plot id -> its ring (the far-side step of ``relax_house``)
+        self.site_assumed: Optional[list] = None       # ``site_plan["assumed"]`` (the house entries follow a change)
+        self.relax_log: list = []               # every KEPT change of an inferred neighbour (``relax_neighbours``; rolled back with the street)
+        self.relax_tries: list = []             # review pass 1 (F4): every step tried, kept or undone, with the share after it (never rolled back)
+        self.relax_view: Optional[str] = None   # the view the tries below are for
 
     def fence_on_sight(self, pos, aim) -> Optional[float]:
         """The distance from ``pos`` to the nearest neighbour fence piece that crosses the line to ``aim`` within
@@ -473,13 +483,14 @@ class ExteriorModel:
                 best = d
         return best
 
-    def add_mesh(self, verts, faces, label: str) -> None:
+    def add_mesh(self, verts, faces, label: str, owner: Optional[str] = None) -> None:
         code = LABELS[label]
         for f in faces:
             for k in range(1, len(f) - 1):
                 tri = (verts[f[0]], verts[f[k]], verts[f[k + 1]])
                 self.tris.append(tri)
                 self.labels.append(code)
+                self.owners.append(owner)
                 self.tops.append(max(float(tri[0][2]), float(tri[1][2]), float(tri[2][2])))
         self._arrays = None
 
@@ -490,12 +501,103 @@ class ExteriorModel:
                             np.asarray(self.tops, dtype=np.float64))
         return self._arrays
 
+    def add_neighbour_house(self, h: dict) -> None:
+        """One neighbouring house: its plain massing (looks round L6: the planner's cheap ray casts), owned by its id, and
+        its prism (no camera stands in it)."""
+        v, f, _slots = S.neighbour_house_shell(h)
+        self.add_mesh(v, f, "neighbour", owner=h["id"])
+        self.neighbour_prisms.append(([tuple(p) for p in h["footprint"]], float(h["base_z"]), float(h["top_z"])))
+        self.neighbour_prism_owner.append(h["id"])
+
+    def rebuild_neighbour_houses(self) -> None:
+        """Rebuild every neighbouring house of ``neighbour_site`` after one was changed (looks round L8)."""
+        keep = [i for i, code in enumerate(self.labels) if code != LABELS["neighbour"]]
+        self.tris = [self.tris[i] for i in keep]
+        self.labels = [self.labels[i] for i in keep]
+        self.owners = [self.owners[i] for i in keep]
+        self.tops = [self.tops[i] for i in keep]
+        self.neighbour_prisms.clear()
+        self.neighbour_prism_owner.clear()
+        for h in (self.neighbour_site or {}).get("houses") or []:
+            self.add_neighbour_house(h)
+        self._arrays = None
+
+    def neighbour_unrelax(self) -> bool:
+        """Put the street back as it was planned before any view changed a house (N1, looks round L8): a planner run on a
+        street that a former run relaxed (``site.neighbour_houses_relaxed`` of a built building) starts from the original one, so
+        the slot that was refused there is refused again and the relax finds it again (a replan gives the same views). True when
+        something was put back."""
+        import copy
+
+        site = self.neighbour_site
+        orig = (site or {}).get("relax_original")
+        if not orig or not site.get("relaxed"):
+            return False
+        houses = site["houses"]
+        for hid, o in sorted(orig.items(), key=lambda kv: kv[1]["index"]):
+            h = copy.deepcopy(o["house"])
+            at = next((i for i, x in enumerate(houses) if x.get("id") == hid), None)
+            if at is not None:
+                houses[at] = h
+            else:
+                houses.insert(min(int(o["index"]), len(houses)), h)
+            if self.site_assumed is not None:
+                self.site_assumed[:] = [a for a in self.site_assumed
+                                        if a.get("field") not in (f"neighbour_house:{hid}", f"neighbour_house:{h.get('plot')}")]
+                self.site_assumed.append({"object": "site", "field": f"neighbour_house:{hid}", "value": h["footprint"],
+                                          "reason": h["reason"]})
+        site["skipped"][:] = [x for x in site.get("skipped") or [] if not x.get("relaxed")]
+        site.pop("relaxed", None)
+        self.relax_log.clear()
+        self.rebuild_neighbour_houses()
+        return True
+
+    def undo_tries(self, start: int, why: str) -> None:
+        """The tries from ``start`` on that were kept are undone now (the place was not the slot's view, or refused after all):
+        their rows stay in ``relax_tries`` as ``undone`` with the reason (review pass 1, F4)."""
+        for row in self.relax_tries[start:]:
+            if row["status"] == "kept":
+                row.update(status="undone", reason=f"{row['reason']}; undone afterwards: {why}")
+
+    def house(self, owner) -> Optional[dict]:
+        return next((h for h in (self.neighbour_site or {}).get("houses") or [] if h.get("id") == owner), None)
+
+    def house_is_inferred(self, owner) -> bool:
+        """Whether the house ``owner`` is the pipeline's own guess (no document draws it): ``inferred`` is not False and
+        its ``source`` is not a drawn one. A house that is not in the site plan's records is not ours to change."""
+        h = self.house(owner)
+        return h is not None and h.get("inferred") is not False and str(h.get("source") or "inferred") == "inferred"
+
+    def neighbour_snapshot(self) -> dict:
+        import copy
+
+        site = self.neighbour_site or {}
+        return {"houses": copy.deepcopy(site.get("houses") or []), "skipped": copy.deepcopy(site.get("skipped") or []),
+                "assumed": copy.deepcopy(self.site_assumed) if self.site_assumed is not None else None,
+                "relaxed": copy.deepcopy(site.get("relaxed") or [])}
+
+    def neighbour_restore(self, snap: dict) -> None:
+        """Put the neighbours back as ``neighbour_snapshot`` found them (the lists change in place: the site plan's own)."""
+        site = self.neighbour_site
+        if site is None:
+            return
+        site["houses"][:] = snap["houses"]
+        site.setdefault("skipped", [])[:] = snap["skipped"]
+        if snap["relaxed"]:
+            site["relaxed"] = snap["relaxed"]
+        else:
+            site.pop("relaxed", None)
+        if self.site_assumed is not None and snap["assumed"] is not None:
+            self.site_assumed[:] = snap["assumed"]
+        self.rebuild_neighbour_houses()
+
     def cast(self, origin, dirs: np.ndarray, skip: Sequence[str] = (), want_tops: bool = False,
-             want_normals: bool = False):
+             want_normals: bool = False, want_index: bool = False):
         """``(labels, t)`` of rays ``origin + t d`` (Moller-Trumbore over every triangle); label 0 and t = inf
         where nothing is hit. ``skip``: labels to look through. ``want_tops`` (Milestone 13) adds the hit
-        triangle's highest z as a third array (-inf where nothing is hit). ``want_normals`` (looks round L2) adds, last,
-        the hit triangle's unit normal turned to face the ray (n x 3; zeros where nothing is hit)."""
+        triangle's highest z as a third array (-inf where nothing is hit). ``want_normals`` (looks round L2) adds, then,
+        the hit triangle's unit normal turned to face the ray (n x 3; zeros where nothing is hit). ``want_index`` (looks
+        round L8) adds, last, the hit triangle's index in the model's lists (``owners``; -1 where nothing is hit)."""
         v0, e1, e2, lab, tops = self.arrays()
         d = np.asarray(dirs, dtype=np.float64).reshape(-1, 3)
         n = d.shape[0]
@@ -518,11 +620,15 @@ class ExteriorModel:
                     c[flip] *= -1.0
                     nrm[hit] = c
                 out += (nrm,)
+            if want_index:
+                out += (np.where(best_i >= 0, kept_at[np.maximum(best_i, 0)], -1) if len(kept_at) else best_i,)
             return out
 
+        kept_at = np.arange(len(lab))
         if not len(lab):
             return result()
         keep = ~np.isin(lab, [LABELS[s] for s in skip]) if skip else np.ones(len(lab), dtype=bool)
+        kept_at = kept_at[keep]
         v0, e1, e2, lab, tops = v0[keep], e1[keep], e2[keep], lab[keep], tops[keep]
         o = np.asarray(origin, dtype=np.float64)
         dx, dy, dz = d[:, 0:1], d[:, 1:2], d[:, 2:3]                              # n x 1
@@ -724,10 +830,13 @@ def build_model(building: dict, levels: Sequence[dict], roof_model: Optional[dic
                 m.hedges.append((a, b, float(h["width_m"]) / 2.0, info["z_range"][1]))
         # 2 Nov 2026: the neighbouring houses (site.neighbour_houses) block the view like another building and no
         # camera stands in one (their panes are no obstacle of their own)
-        for h in (site_plan.get("neighbour_houses") or {}).get("houses") or []:
-            v, f, slots = S.neighbour_house_shell(h)           # looks round L6: the plain massing (cheap ray casts)
-            m.add_mesh(v, f, "neighbour")
-            m.neighbour_prisms.append(([tuple(p) for p in h["footprint"]], float(h["base_z"]), float(h["top_z"])))
+        nh = site_plan.get("neighbour_houses")
+        m.neighbour_site = nh if isinstance(nh, dict) else None      # looks round L8: the records ``relax_house`` changes in place
+        m.site_assumed = site_plan.get("assumed") if isinstance(site_plan.get("assumed"), list) else None
+        m.neighbour_plot_rings = {nb.get("id"): [tuple(q) for q in nb.get("polygon") or []]
+                                  for nb in site_plan.get("neighbours") or [] if nb.get("id")}
+        for h in (nh or {}).get("houses") or []:
+            m.add_neighbour_house(h)
         # 13 Dec 2026 (looks round L3, review pass 2 B1): the neighbours' fenced plots. The fence is an obstacle of its own
         # (a closed wall of the fence's height: the boards' gaps are ignored, as for the hedge) and no eye-level camera stands
         # in a plot: the frontal view of real19 stood behind a neighbour's gate, 4.7 m in front
@@ -738,7 +847,7 @@ def build_model(building: dict, levels: Sequence[dict], roof_model: Optional[dic
                 wall = {"start": seg["start"], "end": seg["end"], "thickness": S.FENCE["post"],
                         "height": {"value": S.FENCE["height_m"], "method": "assumed"}}
                 v, f, info = S.plot_wall_parts(wall, m.terrain)
-                m.add_mesh(v, f, "neighbour_fence")
+                m.add_mesh(v, f, "neighbour_fence", owner=nb.get("id"))
                 m.neighbour_fences.append((tuple(seg["start"]), tuple(seg["end"])))
                 m.walls.append((tuple(seg["start"]), tuple(seg["end"]), S.FENCE["post"] / 2.0, info["z_range"][1]))
         for item in site_plan["trees"]:
@@ -1028,7 +1137,7 @@ def eye_distances(d_policy: float, d_close: Optional[float] = None) -> list[tupl
 
 def view_check(model: ExteriorModel, position, target, lens: float, shift_y: float, aim) -> dict:
     """The ray check of a camera: ``{"building_share", "blocked", "aim_visible", "ok", "why", "hedge_blocked",
-    "hedge_over"}``. Milestone 13 (D8): a building ray that ends on a hedge counts as blocked only when the camera
+    "hedge_over", "offenders" (looks round L8: the ids of the neighbouring houses that block it, most rays first)}``. Milestone 13 (D8): a building ray that ends on a hedge counts as blocked only when the camera
     stands below that hedge's top (``hedge_blocked``); a camera above the hedge looks over it (``hedge_over``: the
     share of the building rays that pass through a hedge under the camera), and the aim ray may pass a hedge the
     same way."""
@@ -1036,7 +1145,7 @@ def view_check(model: ExteriorModel, position, target, lens: float, shift_y: flo
 
     a, b = camsearch.ray_grid(RAY_GRID, lens_mm=lens, sensor_mm=SENSOR_MM, resolution=RESOLUTION, shift_y=shift_y)
     dirs = camsearch.camera_directions(position, target, a, b)
-    labels, _t, tops = model.cast(position, dirs, want_tops=True)
+    labels, _t, tops, hit = model.cast(position, dirs, want_tops=True, want_index=True)
     clear, _ = model.cast(position, dirs, skip=("plot_wall", "tree", "copy", "hedge", "neighbour_fence", "neighbour"))
     building = labels == LABELS["building"]
     reach = clear == LABELS["building"]
@@ -1046,6 +1155,13 @@ def view_check(model: ExteriorModel, position, target, lens: float, shift_y: flo
     blocked_mask = (labels != LABELS["building"]) & reach & ~over
     n_reach = max(1, int(reach.sum()))
     blocked = float(blocked_mask.sum()) / n_reach
+    # review pass 1 (F5): the neighbouring houses that block the building (the most rays first; ``relax_neighbours`` changes the inferred ones)
+    counts: dict = {}
+    for j in hit[blocked_mask & (labels == LABELS["neighbour"])]:
+        owner = model.owners[int(j)] if 0 <= int(j) < len(model.owners) else None
+        if owner is not None:
+            counts[owner] = counts.get(owner, 0) + 1
+    offenders = [o for o, _k in sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))]
     share = float(building.mean())
     d = np.asarray(aim, dtype=np.float64) - np.asarray(position, dtype=np.float64)
     lab, _, top = model.cast(position, d[None, :] / np.linalg.norm(d), want_tops=True)
@@ -1065,7 +1181,7 @@ def view_check(model: ExteriorModel, position, target, lens: float, shift_y: flo
         why = f"the line of sight to the building ends on {names.get(int(lab[0]), 'nothing')}"
     return {"building_share": round(share, 4), "blocked": round(blocked, 4), "aim_visible": aim_ok,
             "ok": why is None, "why": why, "hedge_blocked": round(float((hedge_hit & ~over).sum()) / n_reach, 4),
-            "hedge_over": round(float(over.sum()) / n_reach, 4)}
+            "hedge_over": round(float(over.sum()) / n_reach, 4), "offenders": offenders}
 
 
 def visible_openings(model: ExteriorModel, building: dict, levels: Sequence[dict], position, target, lens: float,
@@ -1189,6 +1305,10 @@ COMPOSITION = {
     "move_keep_m": 4.0, "move_budget": 16, "frontal_move_deg_max": 10.0,
     "ring_angles_deg": [0.0, 10.0, -10.0, 20.0, -20.0],
     "ring_far_m": 12.0, "ring_budget": 24, "ring_refine_steps": 2,
+    # looks round L8 (15 Dec 2026; defaults.yaml ``exterior_composition``): an inferred neighbour never costs a view
+    "composition_places_min": 6, "ring_angles_more_deg": [30.0, -30.0, 40.0, -40.0], "relax_enabled": True,
+    "relax_steps": ["smaller", "far_side", "garden"], "relax_smaller_share": 0.7, "exterior_views_min": 5,
+    "relax_gain_min": 0.001, "relax_smaller_tol_m": 0.05,
 }
 
 
@@ -1198,7 +1318,7 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
     ``{"ok", "why", "problems", "share" (neighbouring houses and fences over the frame), "house_share", "fence_share",
     "building_distance_m", "nearest_centre_m" (the nearest neighbour house or fence in the centre band, None: none),
     "fence_lower_share", "fence_lower_m", "score" (0 when ok, else how far over), "side" (-1 left, +1 right: where the
-    offending neighbours are)}``. The measure is the model's own ray cast (``RAY_GRID`` through ``model.cast``): the first
+    offending neighbours are), "offenders" (looks round L8: the ids of the neighbouring houses the rays meet, most first)}``. The measure is the model's own ray cast (``RAY_GRID`` through ``model.cast``): the first
     hit of each ray decides, the depth is the distance along the view axis."""
     from wenart.blender import camsearch
 
@@ -1206,12 +1326,19 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
     cols, rows = RAY_GRID
     a, b = camsearch.ray_grid(RAY_GRID, lens_mm=lens, sensor_mm=SENSOR_MM, resolution=RESOLUTION, shift_y=shift_y)
     dirs = camsearch.camera_directions(position, target, a, b)
-    labels, depth = model.cast(position, dirs)
+    labels, depth, hit = model.cast(position, dirs, want_index=True)
     n = len(labels)
     idx = np.arange(n)
     col, row = idx % cols, idx // cols
     house = labels == LABELS["neighbour"]
     fence = labels == LABELS["neighbour_fence"]
+    # looks round L8: the houses the frame's rays meet, the most rays first (``relax_neighbours`` changes the inferred ones)
+    counts: dict = {}
+    for j in hit[house]:
+        owner = model.owners[int(j)] if 0 <= int(j) < len(model.owners) else None
+        if owner is not None:
+            counts[owner] = counts.get(owner, 0) + 1
+    offenders = [o for o, _k in sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))]
     bld = (labels == LABELS["building"]) & np.isfinite(depth)
     if bld.any():
         dist = float(np.median(depth[bld]))
@@ -1262,7 +1389,156 @@ def composition_check(model: "ExteriorModel", position, target, lens: float, shi
             "nearest_centre_m": None if nearest is None else round(nearest, 2), "near_rays": near_rays,
             "near_share": round(near_share, 4), "hidden_share": round(hidden_share, 4),
             "fence_lower_share": round(low_share, 4), "fence_lower_m": None if low_m is None else round(low_m, 2),
-            "score": round(float(score), 4), "side": side}
+            "score": round(float(score), 4), "side": side, "offenders": offenders}
+
+
+def relax_house(model: "ExteriorModel", owner, step: str, cfg: Optional[dict] = None, why_not: Optional[list] = None
+                ) -> Optional[dict]:
+    """Change the inferred neighbouring house ``owner`` by one ``step`` (looks round L8, 15 Dec 2026; the records of
+    ``model.neighbour_site`` change in place, the caller rebuilds the model's houses): ``smaller`` (``relax_smaller_share`` of its
+    width and depth, at least the type's smallest), ``far_side`` (set back to the far side of its plot: ``site.house_far_side_t``,
+    not within ``clear_m`` of our building or a tree), ``garden`` (the house is taken away, the plot is left as garden: a
+    ``skipped`` entry with the reason). Returns ``{"house", "plot", "step", "from", "to", "reason"}`` or None when the step does not
+    apply (not inferred, already as small as it gets, no room at the far side; the reason is appended to ``why_not``). Every
+    change is on the house's ``relaxed`` list and in the site plan's ``assumed`` entry of it."""
+
+    def no(reason):
+        if why_not is not None:
+            why_not.append(reason)
+        return None
+
+    from shapely.geometry import Point, Polygon
+
+    c = dict(COMPOSITION, **(cfg or {}))
+    site = model.neighbour_site
+    h = model.house(owner)
+    if site is None or h is None:
+        return no("the house is not in the site plan's records")
+    if not model.house_is_inferred(owner):
+        return no("a house a document draws is never changed")
+    tc = S.NEIGHBOUR_HOUSES["types"][h.get("type") or "detached"]
+    w, d, t0 = float(h["width_m"]), float(h["depth_m"]), float(h["setback_m"])
+    before = {"width_m": w, "depth_m": d, "setback_m": t0}
+    if step == "smaller":
+        w2 = max(float(tc["width_m"][0]), w * float(c["relax_smaller_share"]))
+        d2 = max(float(tc["depth_m"][0]), d * float(c["relax_smaller_share"]))
+        tol = float(c["relax_smaller_tol_m"])
+        if w2 >= w - tol and d2 >= d - tol:
+            return no(f"the house is as small as its type gets ({tc['width_m'][0]:g} x {tc['depth_m'][0]:g} m)")
+        new = S.house_resized(h, model.terrain, w2, d2)
+        why = f"a smaller house: {w2:.1f} x {d2:.1f} m instead of {w:.1f} x {d:.1f} m (the type's smallest is {tc['width_m'][0]:g} x {tc['depth_m'][0]:g} m)"
+    elif step == "far_side":
+        t1 = S.house_far_side_t(h, model.neighbour_plot_rings.get(h.get("plot")) or [])
+        if t1 is None:
+            return no(f"the plot's far side gains less than {float(S.NEIGHBOUR_HOUSES['far_gain_m']):g} m")
+        new = S.house_resized(h, model.terrain, w, d, front_t=t1)
+        foot = Polygon([tuple(p) for p in new["footprint"]])
+        clear = float(S.NEIGHBOUR_HOUSES["clear_m"])
+        if any(foot.distance(Polygon(o)) < clear for o, *_r in model.prisms if len(o) >= 3) \
+                or any(foot.distance(Polygon(o)) < clear for o, *_r in model.copy_prisms if len(o) >= 3):
+            return no(f"the far side lies within {clear:g} m of our building")
+        tree_clear = float(S.NEIGHBOUR_HOUSES["tree_clear_m"])
+        if any(foot.distance(Point(cx, cy)) < max(rx, ry) + tree_clear for (cx, cy), rx, ry, *_t in model.trees):
+            return no("a tree stands at the far side")
+        why = f"set back to the far side of its plot: {t1:.1f} m from the front instead of {t0:.1f} m"
+    elif step == "garden":
+        new = None
+        why = "the plot is left as garden: no house"
+    else:
+        raise ValueError(f"unknown relax step {step!r}")
+    rec = {"house": h["id"], "plot": h.get("plot"), "step": step, "from": before,
+           "to": None if new is None else {"width_m": new["width_m"], "depth_m": new["depth_m"],
+                                          "setback_m": new["setback_m"]}, "reason": why}
+    houses = site["houses"]
+    at = next(i for i, x in enumerate(houses) if x.get("id") == h["id"])
+    import copy as _copy
+    site.setdefault("relax_original", {}).setdefault(h["id"], {"house": _copy.deepcopy(h), "index": at})
+    entry = next((a for a in model.site_assumed or [] if a.get("field") == f"neighbour_house:{h['id']}"), None)
+    if new is None:
+        houses.pop(at)
+        site.setdefault("skipped", []).append({"plot": h.get("plot"), "reason": f"{why} (inferred; it would have filled the "
+                                               f"frame of an exterior view)", "relaxed": True, "house": h["id"]})
+        if entry is not None:
+            entry.update(value=None, reason=f"no neighbouring house on {h.get('plot')}: {why} (site context; inferred)")
+    else:
+        new["relaxed"] = list(h.get("relaxed") or []) + [rec]
+        new["reason"] = f"{h['reason']}; changed for the view (looks round L8): {why}"
+        houses[at] = new
+        if entry is not None:
+            entry.update(value=new["footprint"], reason=new["reason"])
+    return rec
+
+
+def relax_neighbours(model: "ExteriorModel", comp: dict, measure, cfg: Optional[dict] = None, kind: str = "composition"
+                     ) -> tuple[dict, Optional[dict]]:
+    """``(check record, relax record or None)`` (looks round L8, 15 Dec 2026; reworked in review pass 1): a view refused by
+    the composition rule (``kind`` "composition", measure ``share``) or whose building is blocked by another building
+    (``kind`` "view_blocked", measure ``blocked``) changes the INFERRED neighbouring houses it meets (no document draws them:
+    the pipeline's own guess), ONE HOUSE AT A TIME, the one the rays meet most first, one ``relax_steps`` step at a time, and
+    ``measure()`` again after each step; it stops at the first step that makes the view clean, so a house the view does not need
+    stays. A step that lowers the measure by less than ``relax_gain_min`` is no change: undone, logged as undone. Every step
+    tried is a row of ``model.relax_tries`` (house, step, measure before and after, ``kept`` | ``undone`` | ``not_applied``, the
+    reason); when no step makes the view clean everything is undone and the rows stay as ``undone`` (a drawn thing blocks it, a
+    fence, or nothing is inferred). A house a document draws is never changed. The model's houses are rebuilt after each step, so
+    ``measure`` casts through the changed neighbours."""
+    c = dict(COMPOSITION, **(cfg or {}))
+    if comp.get("ok") or not c["relax_enabled"] or model.neighbour_site is None:
+        return comp, None
+    key = "blocked" if kind == "view_blocked" else "share"
+    offenders = list(comp.get("offenders") or [])
+    inferred = [o for o in offenders if model.house_is_inferred(o)]
+    drawn = [o for o in offenders if o not in inferred]
+    first = len(model.relax_tries)
+
+    def row(owner, step, status, reason, before, after=None):
+        h = model.house(owner)
+        model.relax_tries.append({"view": model.relax_view, "kind": kind, "house": owner,
+                                  "plot": None if h is None else h.get("plot"), "step": step, "status": status,
+                                  f"{key}_before": before, f"{key}_after": after, "reason": reason})
+
+    if not inferred:
+        return comp, None
+    snap = model.neighbour_snapshot()
+    cur, done = comp, []
+    for owner in inferred:
+        for step in c["relax_steps"]:
+            if model.house(owner) is None:
+                break
+            inner = model.neighbour_snapshot()
+            why_not: list = []
+            rec = relax_house(model, owner, step, c, why_not)
+            if rec is None:
+                row(owner, step, "not_applied", why_not[0] if why_not else "the step does not apply", cur[key])
+                continue
+            model.rebuild_neighbour_houses()
+            new = measure()
+            if cur[key] - new[key] < float(c["relax_gain_min"]) - 1e-12 and not new["ok"]:
+                model.neighbour_restore(inner)
+                row(owner, step, "undone", f"{rec['reason']}: the {key} did not fall ({cur[key]:.4f} -> {new[key]:.4f})",
+                    cur[key], new[key])
+                continue
+            row(owner, step, "kept", rec["reason"], cur[key], new[key])
+            done.append(rec)
+            cur = new
+            if cur["ok"]:
+                break
+        if cur["ok"]:
+            break
+    if not cur["ok"]:
+        model.neighbour_restore(snap)
+        model.undo_tries(first, f"no step made the view clean ({key} {comp[key]:.4f} -> {cur[key]:.4f}); every change undone")
+        return comp, None
+    inf_text = ", ".join(str(o) for o in inferred if any(r["house"] == o for r in done))
+    drawn_text = f"; drawn house(s) {', '.join(str(o) for o in drawn)} among them, never changed" if drawn else ""
+    rec = {"steps": done, "kind": kind, f"{key}_before": comp[key], f"{key}_after": cur[key], "share_before": comp.get("share"),
+           "share_after": cur.get("share"), "why_before": comp["why"], "inferred_changed": inf_text.split(", ") if inf_text else [],
+           "drawn_untouched": [str(o) for o in drawn], "tries": [dict(r) for r in model.relax_tries[first:]],
+           "reason": (f"the view was refused ({comp['why']}); inferred neighbour house(s) {inf_text} changed "
+                      f"({'; '.join(r['house'] + ': ' + r['reason'] for r in done)}): clean at {cur[key]:.0%} of the "
+                      f"{'view' if kind == 'view_blocked' else 'frame'}{drawn_text}")}
+    model.neighbour_site.setdefault("relaxed", []).append(rec)
+    model.relax_log.append(rec)
+    return cur, rec
 
 
 def ring_distances(dists: Sequence[float], cfg: Optional[dict] = None) -> list[float]:
@@ -1310,7 +1586,7 @@ def _composition_moves(pos, aim, comp: dict, cfg: Optional[dict] = None, view: O
 def _try(model, building, levels, name, view, candidates, aim, level_cam=True, extra=None,
          lens_mm: Optional[float] = None, lens_max: Optional[float] = None, keep_best_share: bool = False,
          lens_min: Optional[float] = None, moves: bool = True, cheap_first: bool = False,
-         need_fit: bool = False) -> dict:
+         need_fit: bool = False, relax: bool = False) -> dict:
     """The first candidate position that is free and sees the building; the plan or the drop record (the
     camera record with ``dropped: true`` and ``dropped_reason``). ``lens_mm`` (Milestone 11): a fixed lens for a
     level camera (``frame_fixed``; the plan records the ``fill``). ``lens_max`` (fix round after P3, 16-17 Oct
@@ -1323,13 +1599,20 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
     three-cast view check; ``moves=False``: none, a corner slot searches its own ring in ``plan_exterior``); the plan
     records ``composition``. ``cheap_first``: every place gets the one-cast composition check before the view check. ``need_fit``
     (review 2: the ring's places are search places): a place where the building does not fit the frame is refused, not kept
-    with a warning, as a moved place is."""
+    with a warning, as a moved place is. ``relax`` (looks round L8): a place the composition rule refuses changes the inferred
+    neighbouring houses it meets first (``relax_neighbours``) and is measured again; the plan records ``neighbour_relaxed``;
+    every change is undone when the place is refused for another reason."""
     extra = dict({"sides": [], "region_id": None, "variant": None}, **(extra or {}))
     pts = building_points(model)
     reasons = []
     best = None                 # (share, k, pos, how, lens, shift_y, target, warn, fill, check) of a share-only fail
     short = None                # (k, pos, how, aim, needed lens) of the first free candidate that needs a lens under lens_min
     comp_on = bool(level_cam and COMPOSITION["enabled"])
+    relax = bool(relax and COMPOSITION["relax_enabled"] and getattr(model, "neighbour_site", None) is not None)
+    if relax:
+        model.relax_view = name
+    tries_from = len(getattr(model, "relax_tries", []))     # review pass 1 (F4): the rows of this call
+    blocked_by: set = set()     # inferred houses that blocked a refused place (the ring relaxes them)
     spent = [0]                 # moved places evaluated (``move_budget``)
     refused_comp: list = []     # (score, k, pos, how, lens, shift_y, target, warn, fill, check, comp) of a composition fail
     comp_log: list = []         # every place the composition rule refused (the dropped plan's ``composition_refused``)
@@ -1345,6 +1628,25 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
             refused_comp.append((comp["score"], k, pos, how, lens, shift_y, target, warn, fill, check, comp))
 
     def step(k, pos, how, moved=False):
+        """``step_one``; a change of the inferred neighbours it made is undone when the place is refused after all."""
+        logged, tried = (len(model.relax_log), len(model.relax_tries)) if relax else (0, 0)
+        snap = model.neighbour_snapshot() if relax else None
+        plan = step_one(k, pos, how, moved)
+        if plan is None and snap is not None and len(model.relax_log) > logged:
+            model.neighbour_restore(snap)
+            del model.relax_log[logged:]
+            model.undo_tries(tried, "the place was refused after all")
+        return plan
+
+    def measure_comp(pos, target, lens, shift_y, how):
+        """The composition of a place; with ``relax`` a refusal by inferred neighbours changes them and measures again."""
+        comp = composition_check(model, pos, target, lens, shift_y, aim)
+        rec = None
+        if relax and not comp["ok"]:
+            comp, rec = relax_neighbours(model, comp, lambda: composition_check(model, pos, target, lens, shift_y, aim))
+        return comp, rec
+
+    def step_one(k, pos, how, moved=False):
         nonlocal best, short
         if moved:
             if spent[0] >= int(COMPOSITION["move_budget"]):
@@ -1379,20 +1681,26 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
                     short = short or (k, pos, how, aim, lens)
                 reasons.append(f"{how}: the building does not fit at {lens_min:g} mm from here (needs {lens:g} mm)")
                 return None
-        comp = None
+        comp, relaxed = None, None
         if comp_on and (moved or cheap_first):     # a moved place (or ``cheap_first``, the ring's): the one-cast composition check first, the three-cast view check second
-            comp = composition_check(model, pos, target, lens, shift_y, aim)
+            comp, relaxed = measure_comp(pos, target, lens, shift_y, how)
             if not comp["ok"]:
                 refuse_comp(k, pos, how, comp, lens, shift_y, target, warn, fill, None, moved)
                 return None
         check = view_check(model, pos, target, lens, shift_y, aim)
+        relaxed_view = None
+        if not check["ok"] and relax and check.get("offenders") and check["blocked"] > MAX_BLOCKED:
+            # review pass 1 (F5): the building is blocked by a neighbouring house: the inferred ones change first
+            check, relaxed_view = relax_neighbours(model, check, lambda: view_check(model, pos, target, lens, shift_y, aim),
+                                                   kind="view_blocked")
         if not check["ok"]:
             reasons.append(f"{how}: {check['why']}")
+            blocked_by.update(o for o in check.get("offenders") or [] if model.house_is_inferred(o))
             if share_only(check) and (best is None or check["building_share"] > best[0]):
                 best = (check["building_share"], k, pos, how, lens, shift_y, target, warn, fill, check)
             return None
         if comp_on and comp is None:
-            comp = composition_check(model, pos, target, lens, shift_y, aim)
+            comp, relaxed = measure_comp(pos, target, lens, shift_y, how)
             if not comp["ok"]:
                 refuse_comp(k, pos, how, comp, lens, shift_y, target, warn, fill, check, moved)
                 return None
@@ -1400,8 +1708,16 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
         warning = "; ".join([w for w in ([warn] + moved_note) if w]) or None
         plan = _plan_of(model, building, levels, name, view, k, pos, how, lens, shift_y, target, warning, fill,
                         check, extra)
+        if relaxed_view is not None:
+            plan["score"]["neighbour_relaxed"] = relaxed_view
+            plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"inferred neighbour changed for this view: "
+                                                    f"{relaxed_view['reason']}") if w)
         if comp is not None:
             plan["composition"] = comp
+            if relaxed is not None:
+                plan["composition"]["neighbour_relaxed"] = relaxed
+                plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"inferred neighbour changed for this view: "
+                                                        f"{relaxed['reason']}") if w)
         return plan
 
     for k, (pos, how) in enumerate(candidates):
@@ -1457,6 +1773,11 @@ def _try(model, building, levels, name, view, candidates, aim, level_cam=True, e
            **extra}
     if comp_log:                      # review 1 of round L6: a view lost to the composition rule says so
         out["composition_refused"] = comp_log
+    if blocked_by:                    # review pass 1 (F5): a view whose building an inferred neighbouring house blocks says so
+        out["neighbour_blocked"] = sorted(blocked_by, key=str)
+    rows = [dict(r) for r in getattr(model, "relax_tries", [])[tries_from:]] if relax else []
+    if rows:                          # review pass 1 (F4): the steps tried for this place, kept or undone, with the reason
+        out["neighbour_tries"] = rows
     return out
 
 
@@ -1709,6 +2030,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
+    if hasattr(model, "neighbour_unrelax"):
+        model.neighbour_unrelax()        # N1: plan on the street as it was drawn up, whatever a former run relaxed
     rect = _rect(model)
     corners = geom2d.rectangle_corners(rect)
     cx, cy = rect["center"]
@@ -1863,9 +2186,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             return cache[(k, ori, ang_deg)]
         refused = []
         comp_refused: list = []
+        blocked_nb: set = set()
         plan = None
         for lens in lens_order:
             plan = corner_try(k, ori, ang_deg, lens)
+            blocked_nb.update(plan.get("neighbour_blocked") or [])
             if not plan.get("dropped"):
                 if refused:
                     plan["lens_rule"] = (f"{lens:g} mm: no place at {CORNER_LENS_MM:g} mm is free "
@@ -1880,6 +2205,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             plan["dropped_reason"] = " | ".join(refused)
             if comp_refused:
                 plan["composition_refused"] = comp_refused
+            if blocked_nb:
+                plan["neighbour_blocked"] = sorted(blocked_nb, key=str)
         cache[(k, ori, ang_deg)] = with_sun(plan)
         return cache[(k, ori, ang_deg)]
 
@@ -1939,7 +2266,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                   "hidden_share": r["hidden_share"], "sunlit_share": rec["sunlit_share"]})
         return out
 
-    def ring_plan(k, taken):
+    ring_places: dict = {}          # slot -> the places each ring pass measured (looks round L8: the lost slot's record says)
+
+    def ring_plan(k, taken, relax=False):
         """``(plan, key)`` of slot ``k`` from its own ring, or None (looks round L6, reviews 1 and 2): the slot's own corner,
         the default facade then its other one, at ``ring_distances`` of the view, turned round the corner by
         ``ring_angles_deg`` (the nearest to the view's line first). A place needs the one-cast composition check, the view
@@ -1949,13 +2278,18 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         stand on one side of the view, the shade grows towards the facade that turns from the sun): the midpoint is tried,
         and the half whose end failed the other way is kept, up to the named number of steps. At most ``ring_budget``
         places in all. Only for a slot whose candidates the composition rule refused (the places it refused say why in the
-        plan's warning)."""
+        plan's warning). Looks round L8: the ring measures at least ``composition_places_min`` places before the slot is given
+        up (the angles of ``ring_angles_more_deg`` are added until it does), and with ``relax`` a place the composition rule
+        refuses changes the inferred neighbours first (``relax_neighbours``; undone when the place is not the slot's view)."""
         c = COMPOSITION
-        own = [p for (j, _o, _a), p in cache.items() if j == k and p.get("composition_refused")]
+        own = [p for (j, _o, _a), p in cache.items() if j == k and (p.get("composition_refused") or p.get("neighbour_blocked"))]
         if not own:
             return None
-        why_first = own[0]["composition_refused"][0]["why"]
+        why_first = (own[0]["composition_refused"][0]["why"] if own[0].get("composition_refused")
+                     else f"{own[0]['dropped_reason']}")
+        refused_by = "by the composition rule " if own[0].get("composition_refused") else ""
         spent = [0]
+        ring_places.setdefault(k, []).append(spent)
         for lens in lens_order:
             for ori in ("A", "B"):
                 if sun_dir is not None and facing_sun(k, ori) <= 0.0:
@@ -1980,17 +2314,21 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     if spent[0] >= int(c["ring_budget"]):
                         return None, "budget"
                     spent[0] += 1
+                    logged, tried = len(model.relax_log), len(model.relax_tries)
+                    snap = model.neighbour_snapshot() if relax and model.neighbour_site is not None else None
                     plan = _try(model, building, levels, f"ext_{k + 1}", "corner", [(pos, how)], aim, lens_mm=lens,
-                                extra=extra, moves=False, cheap_first=True, need_fit=True)
+                                extra=extra, moves=False, cheap_first=True, need_fit=True, relax=relax)
                     if plan.get("dropped"):
                         return None, ("composition" if plan.get("composition_refused") else "other")
                     plan = with_sun(plan)
-                    if sun_dir is not None and plan["sun"]["status"] != "sunlit":
-                        return None, "shaded"
-                    if sun_dir is not None and not apart(plan, taken):
-                        return None, "apart"
+                    if sun_dir is not None and (plan["sun"]["status"] != "sunlit" or not apart(plan, taken)):
+                        if snap is not None and len(model.relax_log) > logged:      # the place is not this slot's view
+                            model.neighbour_restore(snap)
+                            del model.relax_log[logged:]
+                            model.undo_tries(tried, "the place is not this slot's view (shaded or looks along a kept view)")
+                        return None, ("shaded" if plan["sun"]["status"] != "sunlit" else "apart")
                     plan["warning"] = "; ".join(w for w in (plan.get("warning"), f"moved: the place first chosen was refused "
-                                                            f"by the composition rule ({why_first})") if w)
+                                                            f"{refused_by}({why_first})") if w)
                     plan["composition"] = dict(plan.get("composition") or {}, moved=how)
                     plan["ring"] = {"offset_deg": round(float(off), 3), "distance_m": round(float(dist), 2),
                                     "places_tried": spent[0]}
@@ -2007,6 +2345,16 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     if kind == "budget":
                         return None
                     kinds[(float(off), dist)] = kind
+                if spent[0] < int(c["composition_places_min"]):      # looks round L8: more places before the slot is given up
+                    for _a, dist, off in sorted((abs(o), dist, o) for o in c["ring_angles_more_deg"] for dist in ring_d):
+                        if spent[0] >= int(c["composition_places_min"]):
+                            break
+                        plan, kind = evaluate(float(off), dist)
+                        if kind == "ok":
+                            return plan, (k, ori, a0, "ring")
+                        if kind == "budget":
+                            return None
+                        kinds[(float(off), dist)] = kind
                 offs = sorted(float(o) for o in c["ring_angles_deg"])
                 for dist in ring_d:
                     for lo, hi in zip(offs, offs[1:]):
@@ -2083,8 +2431,32 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     for k in range(4):         # a slot left empty whose places the composition rule refused: its own ring
         if k not in chosen and COMPOSITION["enabled"]:
             ring = ring_plan(k, [c[0] for c in chosen.values()] + fixed_views)
+            if ring is None and COMPOSITION["relax_enabled"] and model.neighbour_site is not None:
+                # looks round L8: still lost: the same ring again, now allowed to change the INFERRED neighbours (a smaller
+                # house, one at the far side of its plot, the plot left as garden); a drawn thing is never changed
+                ring = ring_plan(k, [c[0] for c in chosen.values()] + fixed_views, relax=True)
             if ring is not None:
                 chosen[k] = ring
+    if COMPOSITION["enabled"] and COMPOSITION["relax_enabled"] and model.neighbour_site is not None:
+        # review pass 1 (F5): a slot whose own view the neighbours refused (the composition rule, or a house that blocks the
+        # building) and that another corner's view fills would lose its facade to a guess of the pipeline: its own ring, now
+        # allowed to change the inferred houses; the view it replaces moves to a lost slot when it still stands apart
+        for k in range(4):
+            if k not in chosen or chosen[k][1][0] == k:
+                continue
+            if not any(j == k and (p.get("composition_refused") or p.get("neighbour_blocked")) for (j, _o, _a), p in cache.items()):
+                continue
+            others = [c[0] for j, c in chosen.items() if j != k] + fixed_views
+            ring = ring_plan(k, others)
+            if ring is None:
+                ring = ring_plan(k, others, relax=True)
+            if ring is None:
+                continue
+            displaced = chosen[k]
+            chosen[k] = ring
+            free = [x for x in range(4) if x not in chosen]
+            if free and apart(displaced[0], [ring[0]] + others):
+                chosen[free[0]] = displaced
     used_keys = {jo: k for k, (_p, jo) in chosen.items()}
     lost_slots = [k for k in range(4) if k not in chosen]
     refused_sunlit = composition_refusals(cache, [c[0] for c in chosen.values()] + fixed_views, lost_slots)
@@ -2102,6 +2474,13 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                           f"corner nearest to this one, refused by the composition rule (first: "
                                           f"{mine[0]['why']}); " + reason)
                 lost["composition_refused"] = mine[:int(COMPOSITION["refused_log_max"])]
+            if k in ring_places:      # looks round L8: what the slot's ring measured before it was given up (both passes, review pass 1: F8)
+                lost["composition_places_tried"] = sum(x[0] for x in ring_places[k])
+                lost["composition_places_by_pass"] = [x[0] for x in ring_places[k]]
+                lost["composition_places_min"] = int(COMPOSITION["composition_places_min"])
+            tries = [dict(r) for r in model.relax_tries if r.get("view") == f"ext_{k + 1}"]
+            if tries:                 # review pass 1 (F4): the neighbour steps tried for this slot, every one undone
+                lost["neighbour_tries"] = tries
             keep(lost)
             continue
         p, jo = chosen[k]
@@ -2314,7 +2693,58 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     "candidates_planned": len(cache) + len([c for c in sun_log["candidates"]
                                                             if str(c.get("candidate", "")).startswith("aerial")]),
                     **sun_log})
+    remeasure_after_relax(model, plans, (cx, cy, zmid))
     return plans, dropped
+
+
+def remeasure_after_relax(model: "ExteriorModel", plans: Sequence[dict], aim) -> list[dict]:
+    """Review pass 1 (F10; looks round L8): the eye-level views kept before a later relax are measured again on the changed
+    street (a house set back to its far side can come into another view's frame). Every kept view that carries a
+    composition record gets ``composition.remeasured`` (share before and after, the composition and the blocked share on
+    the street as it is now, the houses changed); a view that is no longer clean says so in its warning (it is never dropped
+    here: the set is chosen, the change is logged). Returns the rows (empty when nothing was relaxed)."""
+    changed = sorted({str(r["house"]) for rec in model.relax_log for r in rec["steps"]})
+    if not changed:
+        return []
+    rows = []
+    for p in plans:
+        comp = p.get("composition")
+        if p.get("dropped") or not isinstance(comp, dict) or not p.get("position") or p.get("target") is None:
+            continue
+        now = composition_check(model, p["position"], p["target"], p["lens_mm"], p.get("shift_y") or 0.0, aim)
+        vc = view_check(model, p["position"], p["target"], p["lens_mm"], p.get("shift_y") or 0.0, aim)
+        rec = {"share_before": comp.get("share"), "share_after": now["share"], "composition_ok": now["ok"],
+               "blocked_after": vc["blocked"], "houses_changed": changed}
+        comp["remeasured"] = rec
+        bad = []
+        if not now["ok"]:
+            bad.append(f"the composition rule: {now['why']}")
+        if vc["blocked"] > MAX_BLOCKED:
+            bad.append(f"{vc['blocked']:.0%} of the building blocked")
+        if bad:
+            p["warning"] = "; ".join(w for w in (p.get("warning"), f"measured again after the neighbouring house(s) "
+                                                  f"{', '.join(changed)} were changed for another view: {'; '.join(bad)}") if w)
+        rows.append(dict(rec, view=p["name"]))
+    return rows
+
+
+def exterior_views_finding(plans: Sequence[dict], dropped: Sequence[dict], cfg: Optional[dict] = None) -> Optional[dict]:
+    """The finding of a scene whose exterior views fell under ``exterior_views_min`` (pure; looks round L8, 15 Dec 2026: real13
+    kept 4 of its 6 views and nothing said why): ``{"kind": "exterior_views_short", "views", "min", "dropped": [{name, view,
+    why, places_tried}], "reason"}``, or None when the set holds the minimum (or the project has no exterior view at all: a
+    project that is refused every view by ``plan_exterior`` has its own record). Every dropped view names its reason."""
+    c = dict(COMPOSITION, **(cfg or {}))
+    n = len([p for p in plans if not p.get("dropped")])
+    if n >= int(c["exterior_views_min"]) or (n == 0 and not dropped):
+        return None
+    rows = [{"name": d.get("name"), "view": d.get("view"), "corner": d.get("corner"), "sides": d.get("sides"),
+             "why": d.get("dropped_reason") or "no reason recorded", "places_tried": d.get("composition_places_tried"),
+             "neighbour_tries": len(d.get("neighbour_tries") or [])} for d in dropped]
+    named = "; ".join(f"{r['name']} ({r['view']}{', corner ' + str(r['corner']) if r['corner'] else ''}"
+                      f"{', facing ' + '/'.join(map(str, r['sides'])) if r['sides'] else ''}): {r['why']}"
+                      for r in rows) or "no view was refused: the building gave fewer"
+    return {"kind": "exterior_views_short", "views": n, "min": int(c["exterior_views_min"]), "dropped": rows,
+            "reason": f"{n} exterior view(s), under the {int(c['exterior_views_min'])} a project gets: {named}"}
 
 
 ENTRANCE_VIEWS_MAX = 3

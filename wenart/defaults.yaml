@@ -554,6 +554,7 @@ neighbour_houses:
   parapet_w_m: 0.25
   clear_m: 2.0
   tree_clear_m: 0.5
+  far_gain_m: 1.0                  # looks round L8: a house is set back to the plot's far side only when that gains this much
   hidden_rays: [visible_volume_scatter]   # the houses cast shadows and take diffuse light (the planner counts them as casters); only the haze volume skips them
   storeys_max: 6
   storey_stride: 5
@@ -603,6 +604,13 @@ neighbour_houses:
   sill_lap_m: 0.005
   ridge_cap_sink_m: 0.02
   flat_roof_t_m: 0.02
+  # looks round L8 (cause 3, 15 Dec 2026; ON by default from L8, coordinator decision pending the user's OK: roof_context_on false restores the per-type list of L6): the roof of a neighbouring house follows the project building's
+  # roof (drawn or decided) when its type is in roof_context_types, else the region's convention (roof: roof_default_by_region);
+  # the pitch is the building's when it is inside roof_context_pitch_deg; metal_roofs are the looks of the metal family
+  roof_context_on: true
+  roof_context_types: [hip, gable, flat]
+  roof_context_pitch_deg: [15.0, 45.0]
+  metal_roofs: [standing_seam]
   type_order:                  # a type that does not fit its plot falls back down this list
     apartment: [apartment, block_two, detached]
     block_two: [block_two, detached]
@@ -675,6 +683,25 @@ exterior_composition:
   ring_far_m: 12.0
   ring_budget: 24                    # places the ring of one slot evaluates at most
   ring_refine_steps: 2                # bisections between two neighbouring ring angles that fail for opposite reasons (composition, shade)
+  # Looks round L8 (15 Dec 2026; real13 ext_2 refused at 27 % neighbour share by an INFERRED neighbour house, one place quoted, no
+  # right-front view): a view refused only for an inferred neighbour (no document draws it) first changes that neighbour, then
+  # re-measures; a drawn thing is never changed. ``composition_places_min``: places of the slot's ring the composition rule measures
+  # before the slot is given up (the angles of ``ring_angles_more_deg`` are added until it is reached); ``relax_steps``: what a
+  # neighbouring house goes through, in this order and ONE HOUSE AT A TIME, the one the rays meet most first (smaller:
+  # ``relax_smaller_share`` of its size, at least the type's smallest, and ``relax_smaller_tol_m``: a house that would shrink by less
+  # than this is as small as it gets; far_side: set back to the plot's far side; garden: the plot is left as garden) until the view is
+  # clean; a step that lowers the share by less than ``relax_gain_min`` is no change (undone); every step tried is logged (kept or
+  # undone, with the share after it), and all are undone when none makes the view clean; ``exterior_views_min``: fewer exterior
+  # views than this are a finding of the scene (``exterior_views``) naming why. ``relax_enabled`` is ON by default from L8
+  # (coordinator decision, pending the user's OK; set it false to restore the L6 behaviour).
+  composition_places_min: 6
+  ring_angles_more_deg: [30.0, -30.0, 40.0, -40.0]
+  relax_enabled: true
+  relax_steps: [smaller, far_side, garden]
+  relax_smaller_share: 0.7
+  exterior_views_min: 5
+  relax_gain_min: 0.001
+  relax_smaller_tol_m: 0.05
 
 # Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
 # note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at
