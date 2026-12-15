@@ -303,21 +303,27 @@ def _manifest(project):
 
 
 def test_the_sunny_meter_separates_sunny_and_pale_or_hazy_skies_on_the_numbers_of_the_live_views():
-    # (median, saturation, share) of the sky pulls of the live views of 15 Dec 2026 (render_manifest.json)
+    # (median, saturation, share) of the sky pulls of the live views of 15 Dec 2026 (render_manifest.json): the numbers AFTER the pull
+    # (``median_after`` / ``saturation_after``), the ones ``render.sunny_meter_of`` reads. real13 ext_4 before the pull was 0.6275 /
+    # 0.1084 (grey); the pull took it down 1 stop to 0.4846 / 0.1608: its saturation passes (by 0.0008), the median floor catches it
     good = {"real13 ext_3": (0.5662, 0.1739, 0.4024), "real13 ext_6": (0.6046, 0.1676, 0.6429), "real19 ext_6": (0.643, 0.1765, 0.2559)}
-    bad = {"real19 ext_2": (0.7209, 0.152, 0.2683), "real13 ext_4": (0.6275, 0.1084, 0.3669)}
+    bad = {"real19 ext_2": (0.7209, 0.152, 0.2683), "real13 ext_4": (0.4846, 0.1608, 0.3669)}
     dark = {"real13 ext_6 on 14 Dec": (0.3443, 0.1959, 0.6438)}                    # the stormy dark sky of before round L5
     for name, v in good.items():
         assert DL.sunny_meter(*v)["ok"] is True, name
     for name, v in {**bad, **dark}.items():
         m = DL.sunny_meter(*v)
         assert m["ok"] is False and m["applies"] is True and m["reason"], name
-    assert "grey or hazy" in DL.sunny_meter(*bad["real13 ext_4"])["reason"] and "dark" in DL.sunny_meter(*dark["real13 ext_6 on 14 Dec"])["reason"]
+    ext4 = DL.sunny_meter(*bad["real13 ext_4"])
+    assert "dark sky" in ext4["reason"] and "saturation" not in ext4["reason"]                # caught by the median floor only, 0.015 under
+    assert "grey or hazy" in DL.sunny_meter(0.6275, 0.1084, 0.3669)["reason"]                 # the same view before the pull: the saturation floor
+    assert "dark" in DL.sunny_meter(*dark["real13 ext_6 on 14 Dec"])["reason"]
     assert "median 0.7209 over 0.68" in DL.sunny_meter(*bad["real19 ext_2"])["reason"]
     aerial = DL.sunny_meter(0.6541, 0.0782, 0.1613)                              # real13 ext_5: a sliver of hazy horizon
     assert aerial["applies"] is False and aerial["ok"] is True
-    assert DL.meter_score(DL.sunny_meter(*good["real13 ext_3"])) > DL.meter_score(DL.sunny_meter(*bad["real19 ext_2"])) > \
-        DL.meter_score(DL.sunny_meter(*bad["real13 ext_4"]))
+    score = {n: DL.meter_score(DL.sunny_meter(*v)) for n, v in {**good, **bad}.items()}
+    assert score["real13 ext_3"] > score["real13 ext_4"] > score["real19 ext_2"]       # ext_4 after the pull misses the median by 0.015 only
+    assert score["real19 ext_2"] > DL.meter_score(DL.sunny_meter(0.6275, 0.1084, 0.3669))    # the grey sky before the pull scores lowest
 
 
 def test_the_meter_classifies_todays_live_views_from_the_render_manifests():

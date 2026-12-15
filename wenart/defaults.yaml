@@ -508,8 +508,8 @@ daylight:
   sky_blue_min: 0.45               # a sky whose best blue score is under this goes behind the others
   max_candidates: 6                # skies kept per view
   max_tries: 3                     # renders of one view at most while the sky misses the sunny targets
-  sky_saturation_sunny_min: 0.16   # the sky as rendered: median HSV saturation at least this (measured on the live views of 15 Dec: sunny real13 ext_3 0.174, ext_6 0.168, real19 ext_6 0.177; real19 ext_2 0.152 (pale) and real13 ext_4 0.108; the pull's own floor stays 0.12)
-  sky_median_sunny_min: 0.50       # ... and median luminance at least this (sunny 0.566-0.643; the dark storm sky of real13 ext_6 on 14 Dec: 0.344)
+  sky_saturation_sunny_min: 0.16   # the sky as rendered: median HSV saturation at least this (measured on the live views of 15 Dec: sunny real13 ext_3 0.174, ext_6 0.168, real19 ext_6 0.177; real19 ext_2 0.152 (pale); real13 ext_4 is 0.161 AFTER the pull, which is what the meter reads, so it passes this floor by 0.0008 and the median floor catches it; before the pull it was 0.108; the pull's own floor stays 0.12)
+  sky_median_sunny_min: 0.50       # ... and median luminance at least this (sunny 0.566-0.643; real13 ext_4 after the pull 0.4846, 0.015 under: a dark sky; the dark storm sky of real13 ext_6 on 14 Dec: 0.344)
   sky_median_sunny_max: 0.68       # ... and at most this (a pale, milky sky: real19 ext_2 0.721; the pull's own top, 0.8, stays)
   sky_sunny_min_share: 0.20        # the meter judges a view whose sky is at least this share of the frame (an aerial's sliver of horizon, 0.14-0.16, is not judged)
 
