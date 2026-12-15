@@ -4150,13 +4150,15 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
         held_views = {n: DL.held_hour(v["view_az"], v["facades"], l5_sun["azimuth_deg"], l5_sun["elevation_deg"], why, "north_drawn", c)
                       for n, v in views.items()}
         res = {"north_turn_deg": 0.0, "frame_offset_deg": round((-float(north)) % 360.0, 3), "declination_deg": float(c["declination_deg"]),
-               "views": held_views, "feasible_views": [n for n, h in held_views.items() if h["feasible"]]}
+               "views": held_views, "feasible_views": [], "held_views": list(held_views)}
         summary = (f"a drawn north keeps round L5's sun for {len(held_views)} view(s) (no hour chosen: daylight.retime_north_drawn "
                    f"is off); sun path of latitude {lat:g} ({lat_src}) not used")
     else:
         res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun)
+        held = res.get("held_views") or []
         summary = (f"{len(res['feasible_views'])} of {len(views)} view(s) have an hour with the sun behind the "
-                   f"camera; sun path of latitude {lat:g} ({lat_src}), design day declination {res['declination_deg']:g}")
+                   f"camera" + (f"; {len(held)} kept round L5's sun (every hour tried was refused by the sunlit check)" if held else "")
+                   + f"; sun path of latitude {lat:g} ({lat_src}), design day declination {res['declination_deg']:g}")
     out_views = {}
     for n, h in res["views"].items():
         sun = {"azimuth_deg": h["azimuth_deg"], "elevation_deg": h["elevation_deg"], "hour": h["hour"], "clock": h["clock"],
@@ -4168,7 +4170,8 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
     return dict(base, applied=True, reason=summary, retimed=not (drawn and not c["retime_north_drawn"]),
                 latitude_deg=lat, latitude_source=lat_src, climate=climate, declination_deg=res["declination_deg"],
                 north_deg=float(north), north_drawn=drawn, north_turn_deg=res["north_turn_deg"],
-                frame_offset_deg=res["frame_offset_deg"], views=out_views, feasible_views=res["feasible_views"])
+                frame_offset_deg=res["frame_offset_deg"], views=out_views, feasible_views=res["feasible_views"],
+                held_views=res.get("held_views") or [])
 
 
 def daylight_warnings(rec: Optional[dict]) -> list[str]:

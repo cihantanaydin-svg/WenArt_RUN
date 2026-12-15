@@ -2709,6 +2709,26 @@ def daylight_view_for(scene_props: dict, camera_kind: str | None, camera_name: s
     return day if isinstance(day, dict) and isinstance(day.get("sun"), dict) else None
 
 
+TRY_STASH_DIR = "stale"                 # the folder of files that are not the run's renders (the pod copy and round L8's sweep leave it)
+TRY_STASH_PREFIX = ".daylight_tries_"
+
+
+def sweep_try_stashes(out: Path) -> list[str]:
+    """Remove the temporary try folders a killed render run left (looks round L7, review N2): ``<out>/stale/.daylight_tries_*`` and, from
+    the first version of the rule, ``<out>/.daylight_tries_*``. Returns one log line per folder removed."""
+    import shutil
+
+    lines = []
+    for base in (out / TRY_STASH_DIR, out):
+        if not base.is_dir():
+            continue
+        for d in sorted(base.glob(TRY_STASH_PREFIX + "*")):
+            if d.is_dir():
+                shutil.rmtree(d, ignore_errors=True)
+                lines.append(f"DAYLIGHT: removed the leftover try folder {d.relative_to(out)} of a run that was stopped")
+    return lines
+
+
 def best_try(tries: list[dict]) -> dict | None:
     """The try of a view to keep (pure): the first that meets the sunny targets (``meter.ok``), else the highest ``score`` (an
     earlier try wins a tie); None for no try (looks round L7, review F7)."""
@@ -4029,6 +4049,8 @@ class RenderRun:
         self.manifest_path = self.out / "render_manifest.json"
         self.previous = load_previous(self.manifest_path)
         self.warnings: list[str] = []
+        for line in sweep_try_stashes(self.out):         # review L7 N2: a killed run's temporary try folders
+            print(line, flush=True)
         if ctx.fingerprint is None:
             self.warnings.append("scene has no file on disk: no fingerprint, every camera is rendered")
         # The manifest is cumulative: entries of cameras not asked for in this run are
@@ -4228,7 +4250,7 @@ class RenderRun:
         tries: list[dict] = []
         before = self.rendered
         warned = len(self.warnings)
-        stash = self.out / f".daylight_tries_{cam.name}"
+        stash = self.out / TRY_STASH_DIR / f"{TRY_STASH_PREFIX}{cam.name}"       # review L7 N2: under stale/, not among the renders
         kept: dict = {}                                   # the best try so far: its entry, its warnings, its stashed files
 
         def attempt(k: int, why: str) -> dict:

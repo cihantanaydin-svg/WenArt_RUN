@@ -425,6 +425,40 @@ def test_a_view_that_misses_the_targets_is_tried_again_with_the_next_candidate_a
     assert DL.meter_score(R.sunny_meter_of(entry2)) > DL.meter_score(miss)
 
 
+def test_the_project_count_names_the_views_that_have_an_hour_and_those_that_kept_l5s_sun():
+    """Review pass 2 N1: a view that fell back to L5's sun has no hour; it is not counted as a view with an hour."""
+    views = {"a": _view(0.0), "b": _view(90.0), "c": _view(270.0)}
+    l5 = {"azimuth_deg": 160.0, "elevation_deg": 35.0}
+    res = DL.choose_project(views, 0.0, True, 50.0, accept=lambda n, c: "shaded" if n != "a" else None, held=l5)
+    assert res["feasible_views"] == ["a"] and res["held_views"] == ["b", "c"]
+    none = DL.choose_project(views, 0.0, True, 50.0, accept=lambda n, c: "shaded", held=l5)
+    assert none["feasible_views"] == [] and none["held_views"] == ["a", "b", "c"]
+
+
+def test_the_build_summary_counts_only_views_with_an_hour_and_says_how_many_kept_l5s_sun(box_model, monkeypatch):
+    b, m, plans, style, sunny, _ = _built(box_model)
+    monkeypatch.setattr(E, "sun_view_record", lambda model, plan, sun: {"status": "shaded", "sunlit_share": 0.0, "offset_deg": 0.0})
+    rec = B.apply_daylight(m, plans, style, b, None, sunny)
+    assert rec["feasible_views"] == [] and sorted(rec["held_views"]) == sorted(rec["views"])
+    assert "0 of %d view(s) have an hour" % len(plans) in rec["reason"] and "%d kept round L5's sun" % len(plans) in rec["reason"]
+
+
+def test_the_try_folder_lives_under_stale_and_a_leftover_of_a_stopped_run_is_swept(tmp_path):
+    from wenart.blender import render as R
+
+    old = tmp_path / ".daylight_tries_ext_1"
+    new = tmp_path / "stale" / ".daylight_tries_ext_2"
+    other = tmp_path / "stale" / "ext_9.png"
+    for d in (old, new):
+        d.mkdir(parents=True)
+        (d / "x.png").write_bytes(b"x")
+    other.write_bytes(b"keep")
+    lines = R.sweep_try_stashes(tmp_path)
+    assert len(lines) == 2 and not old.exists() and not new.exists() and other.read_bytes() == b"keep"
+    assert all("leftover try folder" in t for t in lines) and R.sweep_try_stashes(tmp_path) == []
+    assert R.sweep_try_stashes(tmp_path / "nowhere") == []
+
+
 def test_the_best_try_keeps_its_files_and_its_entry_and_no_render_is_repeated(tmp_path, monkeypatch):
     """Review L7 F7: three tries miss the targets; the best one is not the last: its files and entry are put back, no 4th render, and
     the warnings are those of the kept try only (F9)."""
@@ -473,6 +507,9 @@ def test_the_best_try_keeps_its_files_and_its_entry_and_no_render_is_repeated(tm
     monkeypatch.setattr(R, "daylight_view_for", lambda *a, **k: day)
     monkeypatch.setattr(DL, "apply_view", lambda scene, rec, k: {"measured": {"k": k}})
     monkeypatch.setattr(DL, "restore_view", lambda scene, saved: None)
+    stashes = []
+    real_stash = R.stash_try_files
+    monkeypatch.setattr(R, "stash_try_files", lambda files, stash: (stashes.append(stash), real_stash(files, stash))[1])
     run = Stub()
     run.entries, run.warnings = {}, ["earlier warning"]
     R.RenderRun.render(run, Cam(), "key", "first")
@@ -487,7 +524,9 @@ def test_the_best_try_keeps_its_files_and_its_entry_and_no_render_is_repeated(tm
 
     assert K.check_daylight_applied(da) == [] and run.warnings == ["earlier warning", "ext_1: exposure at the limit (try 2)"]
     assert K.check_daylight_applied(dict(da, chosen_try=9)) and K.check_daylight_applied(dict(da, tries=[])) and K.check_daylight_applied("x")
+    assert stashes and all(st == tmp_path / "stale" / ".daylight_tries_ext_1" for st in stashes)    # not among the renders (review N2)
     assert not any(p.name.startswith(".daylight_tries") for p in tmp_path.iterdir())     # the stash is gone
+    assert not (tmp_path / "stale" / ".daylight_tries_ext_1").exists()
     # the pure parts
     t = [{"try": 1, "score": 0.5, "meter": {"ok": False}}, {"try": 2, "score": 0.5, "meter": {"ok": False}}, {"try": 3, "score": 0.9, "meter": {"ok": True}}]
     assert R.best_try(t)["try"] == 3 and R.best_try(t[:2])["try"] == 1 and R.best_try([]) is None

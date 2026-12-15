@@ -311,13 +311,14 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
     then the most modelled facade, then the least turn (one north for the project). ``accept(name, candidate)``: see
     ``choose_hour``; ``held``: round L5's sun (``{azimuth_deg, elevation_deg}``, building frame) for a view whose hours are all
     refused. Returns ``{"latitude_deg", "declination_deg", "north_deg", "north_drawn", "north_turn_deg", "frame_offset_deg",
-    "hour_range", "views": {name: choose_hour record}, "feasible_views": [names], "inferred": True, "decided_by": "code"}``."""
+    "hour_range", "views": {name: choose_hour record}, "feasible_views": [names with an hour and a sun behind the camera], "held_views": [names that kept round L5's sun: every hour
+    tried was refused], "inferred": True, "decided_by": "code"}``."""
     c = cfg_of(cfg)
     path = sun_path(latitude_deg, c)
     if not views:
         return {"latitude_deg": float(latitude_deg), "declination_deg": float(c["declination_deg"]), "north_deg": float(north_deg),
                 "north_drawn": bool(north_drawn), "north_turn_deg": 0.0, "frame_offset_deg": -float(north_deg) % 360.0,
-                "hour_range": list(c["hour_range"]), "views": {}, "feasible_views": [], "inferred": True, "decided_by": "code"}
+                "hour_range": list(c["hour_range"]), "views": {}, "feasible_views": [], "held_views": [], "inferred": True, "decided_by": "code"}
     turns = [0.0]
     if not north_drawn:
         step, top = float(c["north_step_deg"]), float(c["north_turn_max_deg"])
@@ -341,7 +342,8 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
     return {"latitude_deg": float(latitude_deg), "declination_deg": float(c["declination_deg"]), "north_deg": float(north_deg),
             "north_drawn": bool(north_drawn), "north_turn_deg": float(turn), "frame_offset_deg": round(offset, 3),
             "hour_range": list(c["hour_range"]), "views": out_views,
-            "feasible_views": [n for n, r in out_views.items() if r["feasible"]], "inferred": True, "decided_by": "code"}
+            "feasible_views": [n for n, r in out_views.items() if r["feasible"] and r["hour"] is not None],
+            "held_views": [n for n, r in out_views.items() if r["hour"] is None], "inferred": True, "decided_by": "code"}
 
 
 # --------------------------------------------------------------------------
