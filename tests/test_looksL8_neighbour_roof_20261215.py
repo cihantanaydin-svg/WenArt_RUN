@@ -165,3 +165,14 @@ def test_site_plan_hands_the_building_s_roof_to_the_neighbour_houses():
     b2["roof"] = _roof("vault")
     again = plan_of(b2)["neighbour_houses"]["houses"]
     assert again and all(h["roof_context"]["from"] == "region_default" for h in again)
+
+
+def test_the_region_default_s_own_covering_decides_the_material_family():
+    # review pass 1, F12: no hard-coded "tiled"
+    p = copy.deepcopy(CR.roof_params())
+    p["roof_default_by_region"]["default"]["covering"] = "standing_seam"
+    ctx = S.neighbour_roof_context({"roof": None, "rooms": []}, params=p)
+    assert ctx["from"] == "region_default" and ctx["covering_kind"] == "metal"
+    for h in _street(2, ctx, family="modern minimal")["houses"]:
+        assert h["roof_look"]["material"] == "standing_seam" or h["roof"] == "flat"
+    assert S.neighbour_roof_context({"roof": None, "rooms": []})["covering_kind"] == "tiled"

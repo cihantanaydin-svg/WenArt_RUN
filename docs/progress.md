@@ -15713,8 +15713,10 @@ for a region default). A hip roof is built with the S8 builders (`roof._rect_pla
 `eave_m`: soffit and fascia are `trim`, the covering is `roof`, no gable triangle, no chimney, no stair head (`_hip_solid`, in the
 shell for the planner and in the parts for the build; `_house_top`, `house_resized` follow). `site_plan` passes the context.
 
-**Defaults added (proposals for the user's OK; `neighbour_houses` of defaults.yaml and `NEIGHBOUR_HOUSES`):** `roof_context_on: true`,
-`roof_context_types: [hip, gable, flat]`, `roof_context_pitch_deg: [15, 45]`, `metal_roofs: [standing_seam]`.
+**Defaults added (proposals for the user's OK; `neighbour_houses` of defaults.yaml and `NEIGHBOUR_HOUSES`):**
+`roof_context_types: [hip, gable, flat]`, `roof_context_pitch_deg: [15, 45]`, `metal_roofs: [standing_seam]`. `roof_context_on: true` is
+on by default from L8 (coordinator decision, pending the user's OK; set false to restore the L6 behaviour: it changes the neighbour roofs
+of every project, real13: gable and flat -> hip).
 
 **Tests** (`tests/test_looksL8_neighbour_roof_20261215.py`, 10): a decided hip roof gives hip houses with `roof_source: context`; a drawn
 flat roof gives flat houses with the apartment stair head; a vault, a shed, a mansard and no roof give the region convention (with a
@@ -15724,3 +15726,6 @@ parts agree, `house_resized`); `site_plan` hands the building's roof to the hous
 
 **Not verified.** A pod render of real13 and real19 (how the hipped neighbour looks in the frames; whether a hip roof next to a large
 apartment block reads well); the real Blender build of a hip house (the CPU tests build the mesh, not the bpy object).
+
+**Review pass 1 (F12).** The region-default branch of `neighbour_roof_context` took `tiled` as a constant; it now reads the covering kind
+from the S8 region default's own covering (`roof.covering_kind`), so a metal convention gives the metal family of looks.

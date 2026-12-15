@@ -5092,7 +5092,8 @@ def neighbour_roof_context(building: Optional[dict], cfg: Optional[dict] = None,
         why = (f"the project building's roof is a {own} roof ({origin}"
                f"{', ' + str(decision.get('chosen')) if decision.get('chosen') else ''})")
     else:
-        origin, kind = "region_default", "tiled"
+        origin = "region_default"
+        kind = R.covering_kind({"covering": conv.get("covering")})       # the S8 region default's own covering (review pass 1, F12)
         typ = str(conv["type"])
         pitch = None
         why = ((f"the project building's roof is a {own} roof, which is not copied" if own else
