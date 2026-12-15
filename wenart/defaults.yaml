@@ -934,8 +934,12 @@ angled_rebuild:
   remnant_covered_share: 0.9           # a dropped remnant with at least this share of its pixels inside the walls built is covered, not lost (its note says so)
   face_close_m: 0.03                   # the closed faces of a wall set are counted with each wall grown by this (the wedge of a near-axis corner is no gap)
   face_min_m2: 0.5                     # ... and a closed face smaller than this is no room
-  whole_open_max_share: 0.5            # where a plan has no labelled building (every label open), a closure pass of the glazed facades or the room outlines is kept only when at most this share of the open labels stays open (core._fewer_open)
   run_on_ink_share: 0.8                # an angled wall's run-on beyond the old 0.35 m needs drawn wall material (mask ink) along this share of the extra run and no door arc over it; else the end stops at the old reach
+
+# Structure round R26-D, review pass 2 (15 Dec 2026): the outline closure's judge (wenart/ingest/generic/core.py CLOSURE_BUILTIN, read
+# through closure_params(); tests/test_structure_r26d_20261215.py pins the copy). A new threshold, a proposal, not approved.
+closure_judge:
+  free_support_min: 0.02               # a bridge from a free end needs the building's drawn lines (any kind) along at least this share of it; with none the wall would stand on a blank
 
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).

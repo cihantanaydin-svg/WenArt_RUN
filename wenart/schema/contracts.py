@@ -1820,7 +1820,8 @@ def check_wall_decision_row(x, where: str) -> list:
     """One row of ``levels[].wall_decisions`` (round R26-D, 15 Dec 2026; producer ``walls.rebuild_check`` through ``generic.core``;
     readers: ``reading_check.wall_decision_findings``, the ingest report): ``kind`` is ``angled_rebuild``, ``rule`` and ``reason``
     non-empty text, ``decided_by`` is ``code``, ``kept`` a bool that says ``answer`` (``kept`` | ``axis_only``), ``near_axis_walls``
-    a count of at least 1, ``length_angled_m``, ``length_axis_m``, ``loss_share``, ``max_loss_share`` numbers (the share between 0
+    a count of at least 1, ``length_angled_m``, ``length_axis_m``, ``uncovered_m`` (at least 0; ``loss_share`` is it over ``length_axis_m``),
+    ``loss_share``, ``max_loss_share`` numbers (the share between 0
     and 1), ``faces_angled`` and ``faces_axis`` counts. A refused rebuild (``kept`` false) holds a loss over ``max_loss_share`` or
     fewer closed faces than the axis-only walls: no refusal without its measured reason."""
     if not isinstance(x, dict):
@@ -1839,9 +1840,16 @@ def check_wall_decision_row(x, where: str) -> list:
     n = x.get("near_axis_walls")
     if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
         out.append(f"{where}: near_axis_walls is not a count of at least 1")
-    for k in ("length_angled_m", "length_axis_m", "loss_share", "max_loss_share"):
+    for k in ("length_angled_m", "length_axis_m", "uncovered_m", "loss_share", "max_loss_share"):
         if not _num(x.get(k)):
             out.append(f"{where}: {k} is not a number")
+    if _num(x.get("uncovered_m")):
+        if x["uncovered_m"] < 0.0:
+            out.append(f"{where}: uncovered_m {x['uncovered_m']} is negative")
+        elif _num(x.get("length_axis_m")) and _num(x.get("loss_share")) and x["length_axis_m"] > 1e-9 \
+                and abs(x["uncovered_m"] / x["length_axis_m"] - x["loss_share"]) > 0.002:
+            out.append(f"{where}: loss_share {x['loss_share']} is not uncovered_m {x['uncovered_m']} over length_axis_m "
+                       f"{x['length_axis_m']}")
     for k in ("loss_share", "max_loss_share"):
         if _num(x.get(k)) and not 0.0 <= x[k] <= 1.0:
             out.append(f"{where}: {k} {x[k]} is not a share between 0 and 1")

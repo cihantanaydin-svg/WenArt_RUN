@@ -171,14 +171,17 @@ def test_the_page_decision_has_a_contract_and_an_rc6_finding():
     from wenart import reading_check as RC
     from wenart.schema import contracts as C
     refused = {"kind": "angled_rebuild", "rule": "angled_rebuild_check", "decided_by": "code", "answer": "axis_only", "kept": False,
-               "near_axis_walls": 3, "length_angled_m": 40.0, "length_axis_m": 45.0, "loss_share": 0.111, "max_loss_share": 0.02,
+               "near_axis_walls": 3, "length_angled_m": 40.0, "length_axis_m": 45.0, "uncovered_m": 5.0, "loss_share": 0.1111, "max_loss_share": 0.02,
                "faces_angled": 1, "faces_axis": 2, "reason": "the drawn wall length falls from 45.00 m to 40.00 m (11.1 % lost)"}
     assert C.check_wall_decision_row(refused, "r") == []
     assert C.check_wall_decision_row(dict(refused, kept=True), "r") != []                  # answer says axis_only
     assert any("decided_by" in p for p in C.check_wall_decision_row(dict(refused, decided_by="agent"), "r"))
     assert any("loss_share" in p for p in C.check_wall_decision_row(dict(refused, loss_share="x"), "r"))
-    assert any("neither" in p for p in C.check_wall_decision_row(dict(refused, loss_share=0.0, faces_angled=2), "r"))
-    building = {"levels": [{"id": "L0", "wall_decisions": [refused, dict(refused, kept=True, answer="kept", loss_share=0.0)]}]}
+    assert any("uncovered_m" in p for p in C.check_wall_decision_row({k: v for k, v in refused.items() if k != "uncovered_m"}, "r"))
+    assert any("negative" in p for p in C.check_wall_decision_row(dict(refused, uncovered_m=-1.0), "r"))
+    assert any("not uncovered_m" in p for p in C.check_wall_decision_row(dict(refused, uncovered_m=1.0), "r"))   # loss_share says 5 m
+    assert any("neither" in p for p in C.check_wall_decision_row(dict(refused, loss_share=0.0, uncovered_m=0.0, faces_angled=2), "r"))
+    building = {"levels": [{"id": "L0", "wall_decisions": [refused, dict(refused, kept=True, answer="kept", loss_share=0.0, uncovered_m=0.0)]}]}
     assert C.check_wall_decisions(building) == []
     assert C.check_wall_decisions({"levels": [{"id": "L0", "wall_decisions": [dict(refused, near_axis_walls=0)]}]})
     found = RC.wall_decision_findings(building)
@@ -267,16 +270,55 @@ def test_the_labels_in_no_closed_face_are_counted_when_no_label_is_enclosed_at_a
     assert C._unplaced([], box, [], blocks, whole=True) == 2 and C._unplaced(none_enclosed, box, [], blocks, whole=False) == 0
 
 
-def test_a_closure_in_a_plan_without_a_labelled_building_counts_only_when_most_open_labels_close():
-    """fuzz-20261207-62: one room closed of six open labels (6 -> 5) made a hull, the outer-ring closure then built on it and
-    invented a 14 m2 hall the drawing does not hold. Where no labelled building stood before (``whole``), a pass counts when
-    at most ``whole_open_max_share`` of the open labels stay open; with a labelled building any fall counts, as before."""
+def _read_fuzz(tmp_path, k, base, conventions):
+    """Generate the fuzz plan ``(base, conventions)`` of the seeded fuzz and read it (the regression set's reader, no AI);
+    ``(building, score result, kinds)`` against the generated truth (the fuzz gate's own measure)."""
+    import json
+
+    from wenart.reading_check import regress as RG, score as SC, truth as TR
+    from wenart.synthetic import failure_classes as FCL, fuzz as FZ
+
+    sel = FZ.Selection(f"fuzz-r26d-{k}", 20261207, k, base, conventions)
+    FZ.generate(sel, tmp_path / "projects")
+    folder = RG.read_project(sel.name, tmp_path / "readings", projects_dir=tmp_path / "projects")
+    building = json.loads((folder / "building.json").read_text(encoding="utf-8"))
+    truth = TR.synthetic_truth(sel.name, tmp_path / "projects" / sel.name / FCL.TRUTH_FILE)
+    res = SC.match(truth, SC.reading_for(truth, building, sel.name), building)
+    return building, res, FZ.kinds_of(res, building.get("status"))
+
+
+def test_a_closure_that_the_drawing_confirms_is_kept_in_a_plan_with_no_labelled_building(tmp_path):
+    """fuzz-92 (upper plan, double walls 0.08): no wall component encloses an indoor label, so every label is open. The glazed
+    facades close the two south rooms (6 -> 5 open labels): the reading keeps them (perfect score, no invented element). A rule
+    that refused such a closure by its count of open labels cost three perfect readings (review pass 2, Q1)."""
+    building, res, kinds = _read_fuzz(tmp_path, 92, "upper", {"double_wall": {"cavity": 0.08, "shaft": False}})
+    l0 = {r["label"] for r in building["rooms"] if r["level_id"] == "L0"}
+    assert {"Salon", "Yatak Odası"} <= l0, l0
+    assert kinds == {} and not res.get("inferred_beyond")
+
+
+def test_an_inferred_wall_never_bridges_a_blank_to_close_a_hall_the_drawing_does_not_close(tmp_path):
+    """fuzz-62 (upper plan, double walls, the corridor's north wall and end left out): the outer-ring closure bridged the 3.25 m
+    gap with nothing drawn along it and closed a 14 m2 hall that the drawing leaves open (``room_invented``, six more fuzz
+    cases read the same). A bridge from a free end needs the building's drawn lines along some of it (``free_support_min``)."""
+    building, res, kinds = _read_fuzz(tmp_path, 62, "upper", {"double_wall": {"cavity": 0.08, "shaft": False},
+                                                                "partial_walls": {"missing": "north_and_corridor_end"},
+                                                                "title_marks": {"mark": "plain", "suffix": "scale"}})
+    l0 = sorted(r["label"] for r in building["rooms"] if r["level_id"] == "L0")
+    assert l0 == ["Salon", "Yatak Odası"], l0                                   # no hall on the ground floor
+    assert not [w for w in building["walls"] if w.get("level_id") == "L0"
+                and "outline_closure" in str((w.get("evidence") or [{}])[0] if isinstance(w.get("evidence"), list) else w.get("evidence"))]
+    assert kinds == {} and not res.get("inferred_beyond")
+
+
+def test_the_closure_judge_threshold_matches_defaults_yaml_and_is_read_through_the_params_function():
+    import yaml
+    from wenart.brief import DEFAULTS_PATH
     from wenart.ingest.generic import core as C
 
-    share = W.rebuild_params()["whole_open_max_share"]
-    assert 0.0 < share < 1.0
-    assert not C._fewer_open(6, 5, True) and not C._fewer_open(6, 6, True) and C._fewer_open(6, 3, True) and C._fewer_open(8, 1, True)
-    assert C._fewer_open(6, 5, False) and not C._fewer_open(6, 6, False) and C._fewer_open(1, 0, True)
+    block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["closure_judge"]
+    assert block == C.CLOSURE_BUILTIN and C.closure_params() == C.CLOSURE_BUILTIN
+    assert 0.0 < block["free_support_min"] < 0.5
 
 
 def test_a_slit_between_offset_corners_closes_a_face_only_where_the_first_closing_found_none():

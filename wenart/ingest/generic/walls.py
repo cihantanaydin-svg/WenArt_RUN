@@ -123,8 +123,6 @@ REBUILD_BUILTIN = {
     "remnant_covered_share": 0.9,              # a dropped remnant with this share of its pixels inside the walls built is covered, not lost
     "face_close_m": 0.03,                      # closed faces are counted with each wall grown by this (a near-axis wedge is no gap)
     "face_min_m2": 0.5,                        # ... a closed face smaller than this is no room
-    "whole_open_max_share": 0.5,               # core._fewer_open: where a plan has no labelled building, a closure pass counts only when
-                                               # at most this share of the open labels stay open (one room closed is no reading)
     "run_on_ink_share": 0.8,                   # a run-on beyond ANGLED_JOIN_M needs drawn wall material (mask ink) along this share of
                                                # the extra run, and no door arc over it; else the end stops at the old reach
 }
