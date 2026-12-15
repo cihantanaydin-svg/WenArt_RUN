@@ -105,7 +105,10 @@ day = {"sun": {"azimuth_deg": 100.0, "elevation_deg": 33.0},
        "world": {"strength": cal["strength"], "sun_intensity": M.sky_sun_intensity(1000.0, world_strength=cal["strength"])},
        "sky": {"candidates": [{"hdri": "kloofendal_48d_partly_cloudy_puresky", "rotation_deg": 40.0, "file": str(path),
                                "clip": plan["clip"], "gain": plan["gain"], "sun_u": stats["sun_u"]}]}}
-out = {"lamp_before": lamp_dir(), "nodes_before": nodes(), "bright_before": brightest("before")}
+from wenart.blender import build as B        # noqa: E402
+loaded = B.load_pure_sky(str(path))
+sample_ok = loaded["sample"].shape == (64, 128, 3) and loaded["stats"]["sun_u"] == stats["sun_u"] and loaded["file"] == str(path)
+out = {"load_pure_sky_ok": bool(sample_ok), "lamp_before": lamp_dir(), "nodes_before": nodes(), "bright_before": brightest("before")}
 saved = DL.apply_view(scene, day, 0)
 out.update(lamp_under=lamp_dir(), nodes_under=nodes(), bright_under=brightest("under"), measured=saved["measured"],
            expect_strength=day["world"]["strength"], expect_intensity=day["world"]["sun_intensity"], expect_gain=plan["gain"],

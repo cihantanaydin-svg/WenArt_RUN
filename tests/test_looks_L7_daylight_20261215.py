@@ -41,7 +41,7 @@ def test_the_yaml_block_and_the_builtin_copy_are_one_and_the_names_agree_with_th
     from wenart.blender import render as R
 
     assert DL.SKY_MEDIAN_SUNNY_MAX < R.SKY_PULL_MEDIAN_MAX and DL.SKY_SATURATION_SUNNY_MIN > R.SKY_PULL_SAT_MIN
-    assert DL.SUN_ELEVATION_MAX_DEG == SU.ELEVATION_DEG[1]
+    assert DL.SUN_ELEVATION_MAX_DEG == SU.ELEVATION_DEG[1] and DL.SUN_ELEVATION_PREFERRED_DEG == M.EXTERIOR_SKY_LOOK["default_elevation_deg"]
     assert R.RENDER_CODE_VERSION == "m13.10"
 
 
@@ -125,6 +125,15 @@ def test_the_sunlit_check_of_the_model_can_refuse_an_hour_and_the_next_is_taken(
     res = DL.choose_project({"v": view}, 0.0, True, 50.0, accept=accept)
     h = res["views"]["v"]
     assert len(seen) == 2 and h["clock"] == seen[1] and h["refused"] == [{"hour": 10.0, "why": "shaded by a neighbour"}]
+
+
+def test_of_equal_hours_the_sun_nearest_the_preferred_elevation_wins_not_the_noon_sun():
+    # at latitude 40 the equinox noon sun stands 50 degrees up; 35 is the pipeline's sun: the hour with the lower sun is taken
+    res = DL.choose_project({"v": _view(0.0)}, 0.0, True, 40.0)
+    h = res["views"]["v"]
+    every = [r for r in DL.hour_candidates(0.0, _view(0.0)["facades"], DL.sun_path(40.0), 0.0) if r["feasible"] and r["modelled_share"] >= h["modelled_share"] - 0.05]
+    assert abs(h["elevation_deg"] - 35.0) == min(abs(r["elevation_deg"] - 35.0) for r in every)
+    assert h["hour"] != 12.0
 
 
 def test_the_hour_range_the_step_and_the_elevation_floor_are_obeyed():
@@ -412,8 +421,13 @@ def test_the_sun_stays_where_the_agent_the_brief_or_the_mood_fixed_it(box_model)
     b, m, plans, style, sunny, _ = _built(box_model)
     agent = B.apply_daylight(m, plans, style, b, {"azimuth_deg": 100.0}, sunny)
     assert agent["applied"] is False and "agent" in agent["reason"] and agent["views"] == {}
-    named = dict(style, lighting=dict(style["lighting"], mood_source="brief"))
+    named = dict(style, lighting=dict(style["lighting"], mood="bright noon", sun_elevation_deg=65.0, mood_source="brief"))
     assert B.apply_daylight(m, plans, named, b, None, sunny)["applied"] is False
+    assert "keeps its own sun" in B.apply_daylight(m, plans, named, b, None, sunny)["reason"]
+    # the real projects' style: "warm daylight" at 35 degrees, mood_source brief: a sunny day, re-timed
+    warm = dict(style, lighting=dict(style["lighting"], mood_source="brief"))
+    assert B.apply_daylight(m, plans, warm, b, None, sunny)["applied"] is True
+    assert B.apply_daylight(m, plans, dict(style, lighting=dict(warm["lighting"], mood="studio sun")), b, None, sunny)["applied"] is False
     evening = dict(style, lighting=dict(style["lighting"], mood="golden evening", mood_source="family"))
     assert "sky of its own" in B.apply_daylight(m, plans, evening, b, None, sunny)["reason"]
     night = dict(style, lighting=dict(style["lighting"], sun_elevation_deg=-5.0))
@@ -506,6 +520,7 @@ def test_a_views_daylight_moves_the_lamp_the_sky_and_the_clouds_and_the_restore_
                           capture_output=True, text=True, timeout=600)
     assert out.exists(), proc.stdout[-2000:] + proc.stderr[-2000:]
     r = json.loads(out.read_text())
+    assert r["load_pure_sky_ok"] is True            # build.load_pure_sky reads the image the way the cloud layer does
     assert M.azimuth_error_deg(r["bright_under"]["azimuth_deg"], 100.0) <= 2.0 and abs(r["bright_under"]["elevation_deg"] - 33.0) <= 2.5
     assert r["lamp_under"] == pytest.approx(r["expect_lamp"], abs=1e-3)
     n = r["nodes_under"]

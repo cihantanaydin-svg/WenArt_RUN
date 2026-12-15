@@ -15,7 +15,7 @@ planned and ``sky_candidates`` after the cloud layer is built; ``render.Renderer
    Per view the hour is chosen so that the sun stands behind the camera within ``sun_behind_camera_max_deg`` of straight behind
    (the facade the camera sees is lit from the camera's side) and ``sun_elevation_min_deg`` or more above the horizon (at most
    ``sun_elevation_max_deg``); among those the hour whose sun models the seen facades best (``sunny.modelling_record``), then
-   the one in round L5's elevation band, then the one nearest noon. A view that faces the sun's side (no hour qualifies) gets
+   the one in round L5's elevation band, then the one whose sun stands nearest ``sun_elevation_preferred_deg`` (35). A view that faces the sun's side (no hour qualifies) gets
    the hour whose sun is nearest to behind the camera, and a note. The north is the drawn north (the path is turned by it); where
    none is drawn the compass means nothing and the path is turned the least angle (steps of ``north_step_deg``, at most
    ``north_turn_max_deg``) that gives the most views an hour: one north for the project. Every choice is ``decided_by: code``.
@@ -52,6 +52,7 @@ BUILTIN = {
     "sun_behind_camera_max_deg": 60.0,    # the sun stands within this of straight behind the camera
     "sun_elevation_min_deg": 25.0,        # ... and at least this far above the horizon (a sun lower than this casts long shade)
     "sun_elevation_max_deg": 50.0,        # ... and at most this (round L5's upper end)
+    "sun_elevation_preferred_deg": 35.0,  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg: the pipeline's sun)
     "north_step_deg": 15.0,               # where no north is drawn the sun path is turned in steps of this ...
     "north_turn_max_deg": 180.0,          # ... at most this far (the compass means nothing without a drawn north)
     "verify_tries": 3,                    # the hours tried per view until one is sunlit on the model (exterior.sun_view_record)
@@ -77,6 +78,7 @@ LATITUDE_BY_CLIMATE = dict(BUILTIN["latitude_by_climate"])
 SUN_BEHIND_CAMERA_MAX_DEG = BUILTIN["sun_behind_camera_max_deg"]
 SUN_ELEVATION_MIN_DEG = BUILTIN["sun_elevation_min_deg"]
 SUN_ELEVATION_MAX_DEG = BUILTIN["sun_elevation_max_deg"]
+SUN_ELEVATION_PREFERRED_DEG = BUILTIN["sun_elevation_preferred_deg"]
 NORTH_STEP_DEG = BUILTIN["north_step_deg"]
 NORTH_TURN_MAX_DEG = BUILTIN["north_turn_max_deg"]
 VERIFY_TRIES = BUILTIN["verify_tries"]
@@ -166,7 +168,7 @@ def hour_candidates(view_az: float, facades: Sequence[dict], path: Sequence[dict
     ``{hour, clock, azimuth_deg (building frame), compass_azimuth_deg, elevation_deg, behind_deg, feasible,
     elevation_ok, modelled_share, in_l5_band}``. Order: feasible hours first (behind within ``sun_behind_camera_max_deg`` and
     the elevation inside ``sun_elevation_min_deg`` .. ``sun_elevation_max_deg``) by the modelled share of the seen facades (to
-    0.05), the L5 elevation band, the hour nearest noon; then the others by the angle off straight behind the camera. Hours with
+    0.05), the L5 elevation band, the sun nearest ``sun_elevation_preferred_deg``, the earlier hour; then the others by the angle off straight behind the camera. Hours with
     the sun under ``sun_elevation_min_deg`` are never first when any other exists."""
     c = cfg_of(cfg)
     emin, emax = float(c["sun_elevation_min_deg"]), float(c["sun_elevation_max_deg"])
@@ -183,9 +185,10 @@ def hour_candidates(view_az: float, facades: Sequence[dict], path: Sequence[dict
                     "feasible": bool(elevation_ok and behind <= float(c["sun_behind_camera_max_deg"]) + 1e-9),
                     "elevation_ok": bool(elevation_ok), "modelled_share": float(rec["modelled_share"]),
                     "in_l5_band": bool(band[0] - 1e-9 <= e <= band[1] + 1e-9)})
-    out.sort(key=lambda r: ((0, -round(r["modelled_share"] / 0.05) * 0.05, not r["in_l5_band"], abs(r["hour"] - 12.0))
+    pref = float(c["sun_elevation_preferred_deg"])
+    out.sort(key=lambda r: ((0, -round(r["modelled_share"] / 0.05) * 0.05, not r["in_l5_band"], abs(r["elevation_deg"] - pref), r["hour"])
                             if r["feasible"] else
-                            (1, not r["elevation_ok"], r["behind_deg"], abs(r["hour"] - 12.0))))
+                            (1, not r["elevation_ok"], r["behind_deg"], abs(r["elevation_deg"] - pref), r["hour"])))
     return out
 
 

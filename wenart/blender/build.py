@@ -4081,8 +4081,9 @@ def update_exterior_sun_log(log: dict, sunny_rec: dict, plans: list[dict]) -> di
 
 def daylight_unapplied_reason(style: dict, sun_applied: Optional[dict]) -> Optional[str]:
     """Why round L7 leaves the sun of a build as it is (pure), else None: the switch is off, the agent set the sun, the brief
-    named the mood (a named mood keeps its own sun, as in ``apply_sun_elevation``), the mood has a sky of its own (a golden
-    evening) or the style has no sun."""
+    named a mood that is not a daylight mood of ``materials.EXTERIOR_SKY_CLASSES_BY_MOOD`` with its sun inside the hours' elevation
+    range (a bright noon at 65 degrees keeps its sun; the real projects' "warm daylight" at 35 is a sunny day and is re-timed), the
+    mood has a sky of its own (a golden evening) or the style has no sun."""
     from wenart.blender import daylight as DL
     from wenart.blender import materials as M
 
@@ -4094,10 +4095,17 @@ def daylight_unapplied_reason(style: dict, sun_applied: Optional[dict]) -> Optio
     el = light.get("sun_elevation_deg")
     if el is None or float(el) <= 0.0 or float(light.get("sun_strength", 1.0) or 0.0) <= 0.0:
         return "the style has no sun: nothing to time"
-    if not mood_is_default(style):
-        return f"the brief names the mood {light.get('mood')!r}: it keeps its own sun (a named mood is not re-timed)"
-    if str(light.get("mood") or "").strip().lower() in M.EXTERIOR_CLOUD_SKIES:
+    mood = str(light.get("mood") or "").strip().lower()
+    if mood in M.EXTERIOR_CLOUD_SKIES:
         return f"the {light.get('mood')} mood has a sky of its own, chosen for its sun: no hour is chosen"
+    if not mood_is_default(style):
+        # a named DAYLIGHT mood (warm daylight, cool daylight: the mood of the real projects' styles, ``mood_source`` brief) is a
+        # sunny day: re-timing it keeps its meaning while its sun stays in the hours' elevation range; any other named mood
+        # (a bright noon at 65 degrees) keeps its own sun
+        el = float(light.get("sun_elevation_deg"))
+        if mood not in M.EXTERIOR_SKY_CLASSES_BY_MOOD or not DL.SUN_ELEVATION_MIN_DEG <= el <= DL.SUN_ELEVATION_MAX_DEG:
+            return (f"the brief names the mood {light.get('mood')!r} at {el:g} degrees: it keeps its own sun (only a daylight mood "
+                    f"with its sun inside {DL.SUN_ELEVATION_MIN_DEG:g}-{DL.SUN_ELEVATION_MAX_DEG:g} degrees is re-timed)")
     return None
 
 

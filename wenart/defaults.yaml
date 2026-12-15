@@ -495,6 +495,7 @@ daylight:
   sun_behind_camera_max_deg: 60.0  # the sun stands within this of straight behind the camera
   sun_elevation_min_deg: 25.0      # ... and at least this far above the horizon
   sun_elevation_max_deg: 50.0      # ... and at most this (the upper end of sunny.elevation_deg)
+  sun_elevation_preferred_deg: 35.0  # of equal hours the one whose sun stands nearest this (= exterior_sky.default_elevation_deg, the pipeline's sun)
   north_step_deg: 15.0             # where no north is drawn the sun path is turned in steps of this ...
   north_turn_max_deg: 180.0        # ... at most this far
   verify_tries: 3                  # the hours tried per view until one is sunlit on the model
