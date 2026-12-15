@@ -177,3 +177,92 @@ def test_the_solid_runs_to_the_slab_above_and_the_stair_walk_and_rc17_treat_it_a
     assert ("col_L0_001" in [i for i, _p in g1["obstacles"]]) and g1["free"].area < g0["free"].area
 
 
+# ------------------------------------------------------------------------------------------------ 2. a cut facade's openings
+def window(wid, x, y=10.0, w=1.2, wall="w_L0_n", level="L0", sill=0.9, height=1.3, inferred=False):
+    return {"id": wid, "type": "window", "level_id": level, "wall_id": wall, "center": [x, y], "width": w, "height": height,
+            "sill_height": sill, "status": "verified", "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8,
+                                                                    "entity": f"INSERT:{wid}"}]} | ({"inferred": True} if inferred else {})
+
+
+def facade_building(windows, drop_front=False):
+    """The typical floor of ``building()`` with windows on its north wall (the wall the cut removes) and, when asked, no room
+    in front of x = 4-8 m (a hall bay the reading holds no room for)."""
+    b = building()
+    b["levels"][0]["evidence"] = [{"file": "x.dxf", "method": "vector", "confidence": 0.7, "region_id": "r6"}]
+    b["openings"] += windows
+    if drop_front:
+        b["rooms"] = [r for r in b["rooms"] if r["id"] not in ("r_L0_front", "r_L1_front")]
+        b["furniture"] = [f for f in b["furniture"] if f.get("room_id") != "r_L0_front"]
+    return b
+
+
+def run_cut(b, layer="KOLON"):
+    d = with_squares(drawn(*FOOT), square(0.25, 8.25, layer=layer, sid="LWPOLYLINE:C4"),
+                     square(11.75, 8.25, layer=layer, sid="LWPOLYLINE:C3"))
+    build = SimpleNamespace(building=b, ids=B.IdCounter(), warn=lambda *_: None)
+    build.ids.next("window", "L0")                          # the ids the typical floor's windows used
+    return GF.apply(build, b["levels"][0], CANT, [], d, STREET), d
+
+
+def test_the_windows_of_the_removed_band_stand_on_the_new_facade_and_one_with_no_room_behind_is_dropped():
+    wins = [window("win_L0_a", 0.8, w=1.0), window("win_L0_b", 3.0), window("win_L0_c", 10.0, w=1.4),
+            window("win_L0_d", 6.0)]                         # d: the hall bay holds no room
+    b = facade_building(wins, drop_front=True)
+    out, _d = run_cut(b)
+    cut = out["cut"]
+    moved = {m["from"]: m for m in cut["windows_moved"]}
+    assert set(moved) == {"win_L0_a", "win_L0_b", "win_L0_c"} and len(cut["windows_moved"]) == 3
+    new = {o["id"]: o for o in b["openings"] if o["id"] in {m["to"] for m in cut["windows_moved"]}}
+    walls = {w["id"]: w for w in b["walls"]}
+    for m in cut["windows_moved"]:
+        o = new[m["to"]]
+        w = walls[o["wall_id"]]
+        assert w["id"] in cut["walls_added"] and abs(o["center"][1] - w["start"][1]) < 1e-6      # on the new facade line
+        assert o["adjusted_by_ai"]["by"] == "code" and o["adjusted_by_ai"]["rule"] == "ground_window_moved"
+        assert o["drawn_footprint"]["from"] == m["from"] and o["drawn_footprint"]["center"][1] == 10.0
+        assert o["evidence"][0]["method"] == "vector" and o["evidence"][-1]["method"] == "inferred"
+        assert o["width"] in (1.0, 1.2, 1.4) and o["sill_height"] == 0.9 and o["height"] == 1.3     # width and sill kept
+    # window a stood 0.8 m along a facade whose corner column fills 0 - 0.5 m: it keeps 0.10 m from it, jambs inside
+    assert moved["win_L0_a"]["moved_m"] >= 0.29 and \
+        new[moved["win_L0_a"]["to"]]["center"][0] >= 0.5 + GF.WINDOW_COLUMN_CLEAR_M + 0.5 - 1e-6
+    assert moved["win_L0_c"]["moved_m"] == 0 and abs(new[moved["win_L0_c"]["to"]]["center"][0] - 10.0) < 1e-6
+    dropped = cut["openings_dropped"]
+    assert [d["id"] for d in dropped] == ["win_L0_d"] and "room" in dropped[0]["reason"]
+    assert set(cut["openings_removed"]) == {"win_L0_a", "win_L0_b", "win_L0_c", "win_L0_d"}
+    assert "3 window(s) moved" in out["questions"][0]["found"] and "1 opening(s) dropped" in out["questions"][0]["found"]
+    assert not K.check_building({"levels": [], "openings": [new[m["to"]] for m in cut["windows_moved"]]})
+
+
+def test_a_window_stays_on_its_own_side_and_a_plan_that_draws_no_windows_moves_none():
+    # a window on the north wall at x = 11.8 (the east room's corner) must not land on the east new wall
+    b = facade_building([window("win_L0_e", 11.7, w=0.8), window("win_L0_f", 2.0, inferred=True)])
+    out, _d = run_cut(b)
+    cut = out["cut"]
+    for m in cut["windows_moved"]:
+        w = next(w for w in b["walls"] if w["id"] == m["wall_id"])
+        assert abs(w["start"][1] - w["end"][1]) < 1e-6          # a north-south facade (the east one) takes no north window
+    b2 = facade_building([window("win_L0_g", 2.0, inferred=True), window("win_L0_h", 10.0, inferred=True)])
+    out2, _d = run_cut(b2)
+    assert out2["cut"]["windows_moved"] == []
+    assert all("draws no windows" in d["reason"] for d in out2["cut"]["openings_dropped"]) and out2["cut"]["openings_dropped"]
+
+
+def test_a_door_of_the_removed_band_is_dropped_with_its_reason_not_moved():
+    door = {"id": "d_L0_n", "type": "door", "level_id": "L0", "wall_id": "w_L0_n", "center": [2.0, 10.0], "width": 0.9,
+            "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8}]}
+    b = facade_building([window("win_L0_a", 3.0), door])
+    out, _d = run_cut(b)
+    dropped = {d["id"]: d for d in out["cut"]["openings_dropped"]}
+    assert "d_L0_n" in dropped and "entrance rule" in dropped["d_L0_n"]["reason"]
+    assert not any(o["id"] == "d_L0_n" for o in b["openings"])
+
+
+
+
+def test_the_ground_cut_thresholds_are_pinned_to_defaults_yaml():
+    import yaml
+    from wenart.ingest import ground_floor as GF
+
+    with open(__import__("pathlib").Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml") as fh:
+        y = yaml.safe_load(fh)["ground_cut"]
+    assert y["window_column_clear_m"] == GF.WINDOW_COLUMN_CLEAR_M

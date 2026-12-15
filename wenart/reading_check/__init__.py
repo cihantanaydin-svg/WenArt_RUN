@@ -1469,6 +1469,17 @@ def inferred_lines(inf: dict) -> list:
         if gf.get("dropped"):
             lines.append(f"\nGround floor: cantilevered balconies left out ({', '.join(d['id'] for d in gf['dropped'])}):"
                          f" {gf['dropped'][0]['reason']}.")
+        cut = gf.get("cut") or {}
+        if cut:
+            lines.append(f"\nGround floor cut to the drawn footprint: {len(cut.get('rooms_cut') or [])} room(s) cut, "
+                         f"{len(cut.get('rooms_dropped') or [])} left out, {len(cut.get('windows_moved') or [])} window(s) "
+                         f"moved onto the new facade (adjusted_by_ai), {len(cut.get('openings_dropped') or [])} opening(s) "
+                         f"of the removed band dropped.")
+            if cut.get("openings_dropped"):
+                lines += ["", "| dropped opening | type | wall | reason |", "|---|---|---|---|"]
+                for d in cut["openings_dropped"][:12]:
+                    lines.append(f"| {d.get('id')} | {d.get('type')} | {d.get('wall_id')} | "
+                                 f"{str(d.get('reason')).replace('|', '/')} |")
         if gf.get("entrance"):
             lines.append(f"\nEntrance: {gf['entrance']['reason']}.")
         if st.get("roof"):
