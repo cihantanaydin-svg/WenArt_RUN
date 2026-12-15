@@ -15153,7 +15153,26 @@ The terrace edges stay open under the vault (an open area's edge is closed by it
 | fuzz `--gate --seed 20261207 --count 100` | holds against 850329063b84 (mean 93.74) |
 | replay real13 real19 real03 real20 real06 | ok; real11 stops at review (the known twins finding) |
 | pre-flight `--projects real13` with Blender | fix before a pod run: 0 critical, 22 major, 2 stairs open (same as pass 3); build ok |
-| ray sweep (review pass 4 scripts) on the built real13 scene | the x 2.5 ray meets an end wall at both ends; no end wall is hit from any L4 opening's ray; open length of the sweep, own end / terrace edge: south 2.5 m / 2.5 m (pass 3 scene: 2.5 / 2.5; reviewer's pass-4 scene 4.0 / 2.5), north 0.5 m / 4.5 m (pass 3 scene: 1.0 / 4.5; reviewer's 5.5 / 4.5). What is left of the own-end figure: the two 0.5 m slivers at the vault's springing corners (z 11.05, the underside under the minimum end wall height), and on the south three stations beside the terrace cut-outs where the L4 facade stands 1.96 to 1.98 m behind the end line (the sweep's own limit is 1.0 m) |
+| ray sweep (review pass 4 scripts) on the built real13 scene | the x 2.5 ray meets an end wall at both ends; no end wall is hit from any L4 opening's ray; open length of the sweep, own end / terrace edge: south 2.5 m / 2.5 m (pass 3 scene: 2.5 / 2.5; reviewer's pass-4 scene 4.0 / 2.5), north 0.5 m / 4.5 m (pass 3 scene: 1.0 / 4.5; reviewer's 5.5 / 4.5). Corrected in pass 5 (the reviewer's fine sweep): what was left was not two slivers but a wedge about 0.9 m wide and up to 0.5 m high at each of the four springing corners, see through the whole building to the sky (`vault_end_wall_min_h_m` 0.5 left the end wall out, and the runs started one 0.25 m sample past it); fixed in pass 5 (B1), the south stations beside the terrace cut-outs are a covered recess (the L4 facade stands 1.96 to 1.98 m behind the end line) |
+
+**Review pass 5 (15 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| B1 (blocking) | the springing corners of both ends stood open to the sky: a wedge about 0.9 m wide and 0.5 m high at all four corners, where `vault_end_wall_min_h_m` 0.5 left the end wall out and the runs began one 0.25 m sample past the limit; the pass-4 sweep test skipped those stations | no minimum height for an edge on which the underside varies (an end): a run follows the underside down to `vault_end_wall_toe_m` 0.02 m over the floor, and to a drawn wall's end, found by bisection between two samples (`_refine_points`); a piece under 0.5 m is a board on the end line, same look. An edge along which the underside is constant (a springing line, the eaves, where the facade stands; `vault_springing_flat_tol_m` 0.02) keeps its low limit as `vault_springing_edge_max_h_m` 0.5, so a vault with no drawn walls on its sides gets no board there (the same as before). The cover test also needs the piece to lie along the covering wall's length. The sweep test has no springing skip (every 0.1 m along, every 0.05 m in height, from the floor to the underside) |
+| m1 | mutant 33 (a perpendicular wall counts as cover) survived | test: a wall at right angles through a short piece covers nothing |
+| m2 | `drawing_languages` returned None silently when its table could not be imported | it logs a warning and returns None |
+| m3 | the unused views' note was cut mid-clause at 300 characters | cut between clauses, with "... (n more)" |
+| m5 | 1757ddf2's body names real13 | noted, not rewritten |
+Keys: `vault_end_wall_min_h_m` is gone; `vault_end_wall_toe_m` 0.02, `vault_springing_edge_max_h_m` 0.5, `vault_springing_flat_tol_m` 0.02 are new (yaml, BUILTIN, pinned). `vault_end_wall_min_run_m` 0.3 still drops a run shorter than 0.3 m (a sliver between two closures); a gap that short beside a wall or an opening margin is left open.
+**Gates (review pass 5).**
+| Gate | Result |
+|---|---|
+| S8, roof, sheets, contract, exterior, lessons, structure rules, F1, brief, R1-R5, P2 replay groups | 820 pass, 2 skipped, 3 fail (UL330, the two m11 example builds, as on the base); S8 file 91 tests |
+| `score --gate` | holds against 381016c0d787 |
+| fuzz `--gate --seed 20261207 --count 100` | holds against 850329063b84 (mean 93.74) |
+| replay real13 real19 real03 real20 real06 / real11 | ok / stops at review (the known twins finding) |
+| pre-flight `--projects real13` with Blender | fix before a pod run: 0 critical, 22 major, RC17 4 major / 9 minor (unchanged) |
+| ray sweeps on the built real13 scene | the x 2.5 ray meets `roof_end_walls` at both ends; no L4 opening ray meets an end wall; coarse sweep, own end / terrace edge: south 1.5 m / 2.5 m, north 0.0 m / 4.5 m (the south 1.5 m are the three stations beside the terrace cut-outs, closed by the L4 facade 1.96 to 1.98 m behind the end line); the reviewer's fine sweep (0.1 m along, 0.05 m in height, floor to underside): no station sees the sky at any corner |
 
 **Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
 (R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
