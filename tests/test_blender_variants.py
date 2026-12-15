@@ -308,8 +308,10 @@ def example_builds(tmp_path_factory):
                      encoding="utf-8")
     built = {}
     (tmp / "dump.py").write_text(DUMP, encoding="utf-8")
+    example = tmp / EXAMPLE_PATH.name          # a copy: the build writes its architect seed beside the building it builds,
+    example.write_text(EXAMPLE_PATH.read_text(encoding="utf-8"), encoding="utf-8")   # never beside the committed example
     for variant in ("base", ALT):
-        path = cli.build(EXAMPLE_PATH, cli.variant_path(out, variant), style=STYLE, no_textures=True,
+        path = cli.build(example, cli.variant_path(out, variant), style=STYLE, no_textures=True,
                          preview_samples=1, camera_policy="search", variant=variant,
                          brief=brief if variant == ALT else None)
         manifest = json.loads(path.read_text(encoding="utf-8"))
