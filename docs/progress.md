@@ -15921,7 +15921,7 @@ merge). Lessons renumbered at the merge: L7 UL859, L8 UL860-UL862, S11 UL863, R2
 walls, 2 major), real26 fix before a pod run (172 walls, was 112; 15 major, was 16; 2 stairs open as before), gate 0
 worse, stored. Test groups 0 and 1: 11843 passed, 13 failed, every failure on the known base list (UL330, g3_fix1 stair
 type, generality, looksL2/L2b real19, m13_ingest_fixround x2, mirror_halves x2, audit_round5a real17, locked bath swap,
-blender_look fingerprint, blender_variants whole building); groups 2a and 2b: see the next paragraph when they finish.
+blender_look fingerprint, blender_variants whole building); groups 2a and 2b: 5956 passed, 7 failed, all on the known list (raster real01 x2, run_agent and run_stages code lists, sheets_real04 x2, streets_access flush entrance).
 
 **Not merged.** Structure round S12 (real19's drawn corner columns and the openings of the cut ground facade, branch
 `struct-S12` at 61c4b957): Opus review pass 1 not clean. Three tests pass on the base and fail on the branch (RC17
