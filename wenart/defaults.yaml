@@ -569,6 +569,13 @@ neighbour_houses:
   sill_lap_m: 0.005
   ridge_cap_sink_m: 0.02
   flat_roof_t_m: 0.02
+  # looks round L8 (cause 3, 15 Dec 2026; proposals for the user's OK): the roof of a neighbouring house follows the project building's
+  # roof (drawn or decided) when its type is in roof_context_types, else the region's convention (roof: roof_default_by_region);
+  # the pitch is the building's when it is inside roof_context_pitch_deg; metal_roofs are the looks of the metal family
+  roof_context_on: true
+  roof_context_types: [hip, gable, flat]
+  roof_context_pitch_deg: [15.0, 45.0]
+  metal_roofs: [standing_seam]
   type_order:                  # a type that does not fit its plot falls back down this list
     apartment: [apartment, block_two, detached]
     block_two: [block_two, detached]

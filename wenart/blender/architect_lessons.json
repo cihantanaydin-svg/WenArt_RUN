@@ -8928,6 +8928,20 @@
    "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13): an exterior view was refused at 27 % neighbour share by a house nobody drew (no site plan: the neighbour plots and houses are the pipeline's own guess), and the project had no right-front exterior view.",
    "lesson": "A guess of the pipeline never costs a view of a real facade: when the composition rule refuses a view and the offending neighbour is inferred, the neighbour is changed first (a smaller house, a house set back to the plot's far side, the plot left as garden), the place is measured again, and every change is logged on the house's record and undone when the view is not used; only a drawn thing may refuse the view for good. A slot is given up only after the ring has measured composition_places_min places, and a project whose exterior views fall under exterior_views_min gets a finding naming why each was lost. The relaxed pass runs only for a slot that is still lost after the unchanged search, so a project with a clean set is untouched.",
    "question": null
+  },
+  {
+   "id": "UL861",
+   "date": "2026-12-15",
+   "area": "site",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_decided_hip_roof_gives_hip_houses_that_say_where_the_roof_came_from",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_a_vault_is_never_copied_the_region_convention_is_taken_and_says_so",
+    "test:tests/test_looksL8_neighbour_roof_20261215.py::test_the_hip_house_is_built_from_the_s8_hip_planes_closed_with_no_gable_triangle"
+   ],
+   "request": "Looks round L8 (15 Dec 2026, D19 diagnosis, real13 and real19): the neighbouring houses had a gable or flat roof from a per-type list, whatever roof the project building has, and read as a different place beside its hipped tile roof; the frames also seemed to show windows without glass (the old massing, before round L6).",
+   "lesson": "The roof of an inferred neighbouring house comes from its context: the project building's roof type when it is drawn or decided (S8 roof.decision) and is a hip, gable or flat roof; otherwise (a vault, a shed, a mansard, no roof) the region's convention (S8 roof_default_by_region). The covering is of the same material family (tiled or metal). A hip roof is built with the S8 hip planes (roof._rect_planes, roof.roof_solid), never copied from a vault. The record carries roof_type, roof_source: context and the roof_context with its reason. The houses have real windows with glass (looks round L6); every new house type is checked for them.",
+   "question": null
   }
  ]
 }

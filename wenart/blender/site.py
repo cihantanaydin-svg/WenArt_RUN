@@ -4950,6 +4950,10 @@ NEIGHBOUR_HOUSES = {
     "sill_back_m": 0.02, "sill_lap_m": 0.005, "ridge_cap_sink_m": 0.02, "flat_roof_t_m": 0.02,
     "type_order": {"apartment": ["apartment", "block_two", "detached"], "block_two": ["block_two", "detached"],
                    "detached": ["detached"]},          # a type that does not fit its plot falls back down this list
+    # looks round L8 (15 Dec 2026, cause 3): the roof of a neighbouring house follows the project building's roof (its drawn or
+    # decided type) or, where that is none of ``roof_context_types``, the region's convention (S8 ``roof_default_by_region``)
+    "roof_context_on": True, "roof_context_types": ["hip", "gable", "flat"], "roof_context_pitch_deg": [15.0, 45.0],
+    "metal_roofs": ["standing_seam"],
 }
 NEIGHBOUR_HOUSES_ENV = "WENART_NEIGHBOUR_HOUSES"
 NEIGHBOUR_HOUSE_PART = "neighbour_house"
@@ -5052,11 +5056,111 @@ def neighbour_house_openings(house: dict, cfg: Optional[dict] = None) -> list[di
     return out
 
 
-def _house_top(roof: str, eave: float, d: float, tc: dict, c: dict, chimney: bool) -> float:
+def neighbour_roof_context(building: Optional[dict], cfg: Optional[dict] = None, params: Optional[dict] = None
+                           ) -> Optional[dict]:
+    """The roof a neighbouring house takes from its context (pure; looks round L8, cause 3, 15 Dec 2026): the project
+    building's roof type when it is drawn or decided (the S8 ``roof.decision``) and is one of ``roof_context_types``; else
+    (a vault, a shed, a mansard or a gambrel is never copied; no roof at all) the region's convention
+    (``roof_default_by_region``, S8). ``{"type", "from" (drawn | decided | region_default), "pitch_deg" or None, "covering_kind"
+    (tiled | metal | membrane), "region", "reason"}``; None when ``roof_context_on`` is off (the old per-type roof list).
+    ``params``: the S8 roof parameters (default ``roof_params()``)."""
+    from wenart.blender import roof as R
+    from wenart.blender.complete import roofs as CR
+
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    if not c.get("roof_context_on", True):
+        return None
+    b = building if isinstance(building, dict) else {}
+    p = params or CR.roof_params()
+    region, _words = CR.region_of(b, p)
+    conv = p["roof_default_by_region"].get(region) or p["roof_default_by_region"]["default"]
+    roof = b.get("roof") if isinstance(b.get("roof"), dict) else None
+    allowed = [str(t) for t in c["roof_context_types"]]
+    lo, hi = (float(v) for v in c["roof_context_pitch_deg"])
+    own = str(roof.get("type") or "") if roof else ""
+    if roof and own in allowed:
+        decision = roof.get("decision") if isinstance(roof.get("decision"), dict) else {}
+        origin = "drawn" if not roof.get("inferred") else "decided"
+        if roof.get("inferred") and decision.get("chosen") in (None, "region_default"):
+            origin = "region_default"                         # the S8 default roof: the convention itself
+        kind = R.covering_kind(roof)
+        typ = own
+        pitches = [x for x in roof.get("pitches_deg") or [] if isinstance(x, dict) and x.get("value") is not None]
+        pitch = float(pitches[0]["value"]) if pitches else None
+        if origin == "region_default" or pitch is None or not lo <= pitch <= hi:
+            pitch = None
+        why = (f"the project building's roof is a {own} roof ({origin}"
+               f"{', ' + str(decision.get('chosen')) if decision.get('chosen') else ''})")
+    else:
+        origin, kind = "region_default", "tiled"
+        typ = str(conv["type"])
+        pitch = None
+        why = ((f"the project building's roof is a {own} roof, which is not copied" if own else
+                "the project building has no roof record") +
+               f": the {region} convention (roof_default_by_region): a {typ} roof")
+    if typ not in allowed:                                    # the convention itself is no allowed type: the first allowed
+        typ = allowed[0]
+    if typ != "flat" and pitch is None:
+        pitch = round(math.degrees(math.atan(float(conv["pitch_pct"]) / 100.0)), 2)
+    pitch = None if typ == "flat" else min(max(float(pitch), lo), hi)
+    return {"type": typ, "from": origin, "pitch_deg": pitch, "covering_kind": kind, "region": region,
+            "covering_convention": conv.get("covering"), "reason": why}
+
+
+def _roof_slugs(tile_set: Sequence[str], ctx: Optional[dict], c: dict) -> list[str]:
+    """The tile slugs of the same material family as the context roof (pure): a metal covering keeps the metal looks of
+    ``metal_roofs``, a tiled one the others (the whole set when none is left)."""
+    if not ctx:
+        return list(tile_set)
+    metal = set(c["metal_roofs"])
+    if ctx["covering_kind"] == "metal":
+        keep = [s for s in tile_set if s in metal] or list(c["metal_roofs"])
+    else:
+        keep = [s for s in tile_set if s not in metal]
+        conv = ctx.get("covering_convention")
+        if ctx.get("from") == "region_default" and conv in keep:
+            keep = [conv] + [s for s in keep if s != conv]
+    return keep or list(tile_set)
+
+
+def _hip_solid(house: dict, c: dict, world, w: float, d: float, eave: float, pitch: float) -> list[tuple]:
+    """``[(verts, faces, slot)]`` of a neighbouring house's hip roof (pure; looks round L8, cause 3): the S8 hip planes
+    (``roof._rect_planes``, the same slopes on all four sides, the ridge along the longer side) over the footprint grown by
+    ``eave_m``, solid with its soffit and fascia (``roof.roof_solid``); the covering is slot ``roof``, soffit and fascia
+    are ``trim``."""
+    from wenart.blender import roof as R
+
+    e = float(c["eave_m"])
+    tan_p = math.tan(math.radians(pitch))
+    u, n = house["axes"]["u"], house["axes"]["n"]
+    hs, ht = w / 2.0 + e, d / 2.0 + e
+    r, hl, hc = (u, hs, ht) if hs >= ht else (n, ht, hs)
+    across = (-r[1], r[0])
+    eqs, _names, _notes = R._rect_planes(world(0.0, d / 2.0), r, across, hl, hc, eave - e * tan_p, tan_p, "hip", None, "")
+    outline = geom2d.ccw([world(-w / 2 - e, -e), world(w / 2 + e, -e), world(w / 2 + e, d + e), world(-w / 2 - e, d + e)])
+    verts, faces, slots = R.roof_solid({"equations": eqs, "outline": outline, "thickness": float(c["roof_t_m"]),
+                                        "openings": []})
+    names = {R.SLOT_COVERING: "roof", R.SLOT_SOFFIT: "trim", R.SLOT_FASCIA: "trim"}
+    out: dict = {}
+    for f, sl in zip(faces, slots):
+        out.setdefault(names[sl], []).append(f)
+    res = []
+    for slot, fs in out.items():
+        used = sorted({i for f in fs for i in f})
+        at = {i: k for k, i in enumerate(used)}
+        res.append(([tuple(verts[i]) for i in used], [[at[i] for i in f] for f in fs], slot))
+    return res
+
+
+def _house_top(roof: str, eave: float, d: float, tc: dict, c: dict, chimney: bool, pitch: Optional[float] = None,
+               w: Optional[float] = None) -> float:
     """The highest point of a neighbouring house (pure): a gable roof's ridge cap (a detached house's chimney with its
-    cap), a flat roof's coping (an apartment block's stair head with its coping)."""
+    cap), a hip roof's ridge (``w`` the width; the hip planes' top), a flat roof's coping (an apartment block's stair head
+    with its coping)."""
+    if roof == "hip":
+        return eave + min(float(w if w is not None else d), d) / 2.0 * math.tan(math.radians(float(pitch or tc["pitch_deg"])))
     if roof == "gable":
-        pitch = float(tc["pitch_deg"])
+        pitch = float(pitch or tc["pitch_deg"])
         tv = float(c["roof_t_m"]) / math.cos(math.radians(pitch))
         ridge = eave + d / 2.0 * math.tan(math.radians(pitch)) + tv
         if chimney:
@@ -5075,7 +5179,8 @@ def _with_article(label: str) -> str:
 
 def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequence = (), avoid: Sequence = (),
                      cfg: Optional[dict] = None, view_free: Sequence = (), own_storeys: Optional[int] = None,
-                     climate: str = "temperate", family: Optional[str] = None) -> dict:
+                     climate: str = "temperate", family: Optional[str] = None,
+                     roof_context: Optional[dict] = None) -> dict:
     """The house on each neighbour plot (pure; the comment above ``NEIGHBOUR_HOUSES``): ``{"houses": [{"id", "plot",
     "type" (detached | block_two | apartment), "type_reason", "footprint" (4 corners, counter-clockwise), "front" [a, b],
     "facing" (unit, out of the front), "width_m", "depth_m", "storeys", "roof" (gable | flat), "pitch_deg", "setback_m",
@@ -5087,7 +5192,9 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     ``view_corridor``): polygons a house never covers, the strip the exterior views look through (a house is moved along
     its plot's front or left out, with the reason). ``own_storeys`` (looks round L6): our building's storeys (the type and
     the storeys of the neighbours follow it, ``storey_range``); ``climate`` and ``family`` choose the cladding, the roof and
-    the colours."""
+    the colours. ``roof_context`` (looks round L8, ``neighbour_roof_context``): the roof every house takes (its type, pitch and
+    material family; ``roof_source`` "context", the context kept as ``roof_context``); None keeps the per-type ``roofs`` list
+    (``roof_source`` "default")."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
@@ -5104,6 +5211,7 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     palette = c["palettes"].get(fam) or c["palettes"]["default"]
     clim = climate if climate in c["roofs"] else "temperate"
     tile_set = c["roofs"]["mediterranean"] if clim == "mediterranean" else (c["family_roofs"].get(fam) or c["roofs"][clim])
+    tile_set = _roof_slugs(tile_set, roof_context, c)
     houses, skipped = [], []
     for k, nb in enumerate(neighbours):
         ring = [tuple(map(float, p[:2])) for p in nb.get("polygon") or []]
@@ -5173,17 +5281,19 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
         rect, w, d, sc = found
         tc = c["types"][typ]
         storeys = min(max(int(want_storeys), int(tc["storeys"][0])), int(tc["storeys"][1]))
-        roof = tc["roofs"][k % len(tc["roofs"])]
+        roof = roof_context["type"] if roof_context else tc["roofs"][k % len(tc["roofs"])]
+        pitch = (float(roof_context["pitch_deg"] or tc["pitch_deg"]) if roof_context else float(tc["pitch_deg"])) \
+            if roof != "flat" else None
         zs = [ground_z(terrain, x, y) for x, y in rect]
         ground_top = max(zs)
         base = min(zs) - float(c["sink_m"])
         eave = ground_top + float(c["plinth_m"]) + int(storeys) * float(c["storey_m"])
         chimney = bool(tc.get("chimney")) and roof == "gable"
-        top = _house_top(roof, eave, d, tc, c, chimney)
+        top = _house_top(roof, eave, d, tc, c, chimney, pitch, w)
         colour = palette[k % len(palette)]
         facade_mat = "render" if typ != "detached" else c["facades"][clim][k % len(c["facades"][clim])]
         facade = {"material": facade_mat, "colour": colour if facade_mat == "render" else None}
-        roof_slug = tile_set[k % len(tile_set)] if roof == "gable" else c["flat_roof"]
+        roof_slug = tile_set[k % len(tile_set)] if roof != "flat" else c["flat_roof"]
         window_slug = c["windows"].get(fam) or c["windows"]["default"]
         foot = geom2d.ccw(rect)
         side = 1.0 if k % 2 == 0 else -1.0
@@ -5206,7 +5316,8 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             "footprint": [[round(x, 4), round(y, 4)] for x, y in foot],
             "front": [list(a), list(b)], "facing": [round(-n[0], 6), round(-n[1], 6)],
             "width_m": round(w, 3), "depth_m": round(d, 3), "storeys": int(storeys), "roof": roof,
-            "pitch_deg": float(tc["pitch_deg"]) if roof == "gable" else None, "setback_m": t0,
+            "pitch_deg": pitch, "roof_type": roof, "roof_source": "context" if roof_context else "default",
+            "roof_context": dict(roof_context) if roof_context else None, "setback_m": t0,
             "base_z": round(base, 4), "ground_z": round(ground_top, 4), "eave_z": round(eave, 4), "top_z": round(top, 4),
             "axes": {"u": [round(u[0], 9), round(u[1], 9)], "n": [round(n[0], 9), round(n[1], 9)],
                      "origin": [round(v, 6) for v in world(sc, t0)]},
@@ -5217,10 +5328,10 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
             "chimney_look": {"material": c["chimney"], "colour": None},
             "chimney": {"s": round(side * (w / 2.0 - float(c["chimney_edge_m"])), 3), "t": round(d / 2.0, 3)} if chimney else None,
             "stair_head": {"s": round(-side * w * float(c["stair_head_s_share"]), 3),
-                           "t": round(d * float(c["stair_head_t_share"]), 3)} if tc.get("stair_head") else None,
+                           "t": round(d * float(c["stair_head_t_share"]), 3)} if tc.get("stair_head") and roof == "flat" else None,
             "inferred": True, "source": "inferred", "context": True, "hidden_rays": list(c["hidden_rays"]),
             "reason": (f"a neighbouring house on {nb.get('id')}: a {int(storeys)}-storey {tc['label']} ({type_reason}) "
-                       f"with a {roof} roof, {w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with "
+                       f"with a {roof} roof{' (' + roof_context['reason'] + ')' if roof_context else ''}, {w:.1f} x {d:.1f} m, set back {t0:g} m from its front (the fence edge with "
                        f"the gate, towards the road), {facade_mat} in {colour} and {roof_slug}, windows with reveals, "
                        f"frames, sills and lintels, a door with a frame and a canopy, a plinth (no neighbours drawn; "
                        f"site context, hidden from the haze volume only; inferred)")})
@@ -5256,7 +5367,7 @@ def house_resized(house: dict, terrain: dict, width: float, depth: float, front_
     out["footprint"] = [[round(x, 4), round(y, 4)] for x, y in geom2d.ccw(rect)]
     out.update(width_m=round(w, 3), depth_m=round(d, 3), setback_m=t_new, base_z=round(min(zs) - float(c["sink_m"]), 4),
                ground_z=round(ground_top, 4), eave_z=round(eave, 4))
-    out["top_z"] = round(_house_top(house["roof"], eave, d, tc, c, bool(house.get("chimney"))), 4)
+    out["top_z"] = round(_house_top(house["roof"], eave, d, tc, c, bool(house.get("chimney")), house.get("pitch_deg"), w), 4)
     out["axes"]["origin"] = [round(o2[0], 6), round(o2[1], 6)]
     if house.get("chimney"):
         side = 1.0 if float(house["chimney"]["s"]) >= 0.0 else -1.0
@@ -5338,6 +5449,10 @@ def neighbour_house_shell(house: dict, cfg: Optional[dict] = None) -> tuple[list
         for prof in ([(-e, eave - e * tan_p), (d / 2.0, ridge), (d / 2.0, ridge + tv), (-e, eave - e * tan_p + tv)],
                      [(d / 2.0, ridge), (d + e, eave - e * tan_p), (d + e, eave - e * tan_p + tv), (d / 2.0, ridge + tv)]):
             add(geom2d.extrude_profile(prof, o, n, w + 2.0 * e), "roof")
+    elif house["roof"] == "hip":
+        add(geom2d.prism(rect, base, eave), "facade")
+        for vf in _hip_solid(house, c, world, w, d, eave, float(house.get("pitch_deg") or tc["pitch_deg"])):
+            add(vf[:2], vf[2])
     else:
         add(geom2d.prism(rect, base, eave), "facade")
         pw, ph = float(c["parapet_w_m"]), float(tc["parapet_m"])
@@ -5493,8 +5608,11 @@ def neighbour_house_parts(house: dict, cfg: Optional[dict] = None) -> tuple[list
         add(geom2d.prism([world(s_, t_) for s_, t_ in strip], base, plinth_top), "plinth")
     rect3 = [world(-w / 2, 0.0), world(w / 2, 0.0), world(w / 2, d), world(-w / 2, d)]
     add(([(x, y, base) for x, y in reversed(rect3)], [[0, 1, 2, 3]]), "facade")
-    add(([(x, y, eave) for x, y in rect3], [[0, 1, 2, 3]]), "roof" if house["roof"] == "gable" else "flat_roof")
-    if house["roof"] == "gable":
+    add(([(x, y, eave) for x, y in rect3], [[0, 1, 2, 3]]), "roof" if house["roof"] in ("gable", "hip") else "flat_roof")
+    if house["roof"] == "hip":
+        for vf in _hip_solid(house, c, world, w, d, eave, float(house.get("pitch_deg") or tc["pitch_deg"])):
+            add(vf[:2], vf[2])
+    elif house["roof"] == "gable":
         pitch = float(house.get("pitch_deg") or tc["pitch_deg"])
         tan_p = math.tan(math.radians(pitch))
         tv = float(c["roof_t_m"]) / math.cos(math.radians(pitch))
@@ -8554,7 +8672,8 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
     rec = {"built": False, "houses": [h["id"] for h in houses], "looks": [k for k, _ in looks],
            "inferred": True, "context": True,
            "records": [{k: h.get(k) for k in ("id", "plot", "type", "type_reason", "footprint", "width_m", "depth_m",
-                                              "storeys", "roof", "setback_m", "top_z", "inferred", "source", "reason", "relaxed")}
+                                              "storeys", "roof", "roof_type", "roof_source", "roof_context", "pitch_deg", "setback_m", "top_z",
+                                              "inferred", "source", "reason", "relaxed")}
                        for h in houses]}
     ob = None
     try:
@@ -9007,7 +9126,8 @@ def site_plan(building: dict, levels: Sequence[dict], outline: Sequence[Sequence
                   for t in trees if t.get("center")]
         houses = neighbour_houses(nbs, terrain, keep_out=keep_out, avoid=crowns, view_free=free,
                                   own_storeys=own_storeys_of(levels, default_z), climate=climate["climate"],
-                                  family=(options or {}).get("style_family"))
+                                  family=(options or {}).get("style_family"),
+                                  roof_context=neighbour_roof_context(building))
         for h in houses["houses"]:
             assumed.append({"field": f"neighbour_house:{h['id']}", "value": h["footprint"], "reason": h["reason"]})
         for s in houses["skipped"]:
