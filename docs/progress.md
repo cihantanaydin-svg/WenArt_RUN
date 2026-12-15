@@ -15629,3 +15629,41 @@ maker (`live_previews`, `metrics13._views`, `sheets13._view_map`, the audit, the
 
 **Not verified.** The pod render (a real Blender run that drops a camera on a volume that holds its files); the Blender
 render tests of `test_blender_render.py` ran on this tree (see the round's report).
+
+### Cause 2: an inferred neighbour cost a view
+
+**Case.** real13 has no site plan (`plot_source: none`); its neighbour plots, fences and houses are the pipeline's own guess
+(`site.NEIGHBOURS`, `NEIGHBOUR_HOUSES`, lesson UL172). In the run of 15 Dec 2026 ext_2 (right-front corner view) was refused by
+`exterior.COMPOSITION` at 27 % neighbour share (`composition_refused`: one place quoted), ext_1 was dropped by the sun rule, so the
+project had four exterior views and no right-front one: a view of a real facade lost to a house nobody drew.
+
+**Rule.** (1) `composition_check` returns `offenders` (the ids of the neighbouring houses its rays meet; `ExteriorModel.owners`
+tags every triangle, `cast(want_index=True)` returns the hit). (2) `exterior.relax_neighbours`: a place the composition rule
+refuses changes the offending INFERRED houses (record `inferred` not False and `source: inferred`; a drawn house is never
+touched) one step at a time and measures again: `smaller` (0.7 of the size, at least the type's smallest; `site.house_resized`
+recomputes footprint, heights, chimney, stair head), `far_side` (set back to the plot's far side, `site.house_far_side_t`, not
+within `clear_m` of our building or a tree), `garden` (the plot is left as garden: the house leaves the records, a `skipped`
+entry with the reason). The first clean measure is kept with a record (`composition.neighbour_relaxed`: steps with from / to,
+share before / after, reason; the house's `relaxed` list; `site.neighbour_houses.relaxed`; its `assumed` line); when no step makes
+the view clean (a drawn thing, a fence, nothing inferred) every change is undone. A change is also undone when the place is then
+refused for another reason or is not the slot's view (sun, apart). (3) Order: the existing search runs first and untouched
+(including the slot's ring); only a corner slot still lost gets the same ring again with `relax=True`, so no project that has a clean
+set today changes. (4) The ring measures at least `composition_places_min` (6) places before a slot is given up
+(`ring_angles_more_deg` are added until it does); a lost slot's record carries `composition_places_tried`. (5)
+`exterior_views_finding`: fewer than `exterior_views_min` (5) exterior views are a finding (`whole_building.exterior_views`, a
+build warning) naming each dropped view and why. (6) `build.main` builds the neighbour object again
+(`site.rebuild_neighbour_object`) when a view changed a house, because the planner runs after `build_site`.
+
+**Defaults added (proposals for the user's OK; `exterior_composition` of defaults.yaml and `COMPOSITION`):** `composition_places_min: 6`,
+`ring_angles_more_deg: [30, -30, 40, -40]`, `relax_enabled: true`, `relax_steps: [smaller, far_side, garden]`,
+`relax_smaller_share: 0.7`, `exterior_views_min: 5`; `neighbour_houses.far_gain_m: 1.0`.
+
+**Tests** (`tests/test_looksL8_neighbour_relax_20261215.py`, 12): a synthetic inferred house at 28 % share: the view is kept, the
+house changed (smaller, then set back, then garden as needed), the record says so and the share ends under 15 %; the same share
+with a drawn house is refused and nothing changes; an inferred house beside a drawn one: everything is undone; a change is undone
+when `view_check` refuses the place; `plan_exterior`: the relaxed ring finds the lost slot for an inferred house, a drawn house
+loses it only after at least `composition_places_min` places, the angles are added to reach the minimum; the finding for 4 of 6
+views names why; the neighbour object is built again from the changed records (bpy stubbed).
+
+**Not verified.** A pod build of real13 (whether its ext_2 place is clean after the change, and how the changed house looks); the
+real `rebuild_neighbour_object` under Blender (stubbed in the test).

@@ -4896,7 +4896,7 @@ def _fence_ring(ring: Sequence, roads=None) -> list[dict]:
 NEIGHBOUR_HOUSES = {
     "on": True, "front_m": 5.0, "side_m": 3.0, "rear_m": 4.0, "width_share": 0.5, "depth_share": 0.4,
     "shrink": [1.0, 0.85, 0.0], "storey_m": 2.9, "plinth_m": 0.3, "sink_m": 0.3, "eave_m": 0.4, "roof_t_m": 0.2,
-    "parapet_w_m": 0.25, "clear_m": 2.0, "tree_clear_m": 0.5, "hidden_rays": ["visible_volume_scatter"],
+    "parapet_w_m": 0.25, "clear_m": 2.0, "tree_clear_m": 0.5, "far_gain_m": 1.0, "hidden_rays": ["visible_volume_scatter"],
     "storeys_max": 6, "storey_stride": 5, "storey_offset": 2,
     "types": {
         "detached": {"label": "detached house", "storeys": [1, 2], "width_m": [8.0, 12.0], "depth_m": [7.0, 10.0],
@@ -5227,6 +5227,74 @@ def neighbour_houses(neighbours: Sequence[dict], terrain: dict, keep_out: Sequen
     reason = (f"{len(houses)} neighbouring house(s) on the {len(neighbours)} fenced neighbour plot(s), "
               f"{len(skipped)} plot(s) left empty (no neighbours drawn; site context; inferred)")
     return {"houses": houses, "skipped": skipped, "own_storeys": own_storeys, "storey_range": [lo, hi], "reason": reason}
+
+
+def house_resized(house: dict, terrain: dict, width: float, depth: float, front_t: Optional[float] = None,
+                  cfg: Optional[dict] = None) -> dict:
+    """A copy of the neighbouring ``house`` with another size and, with ``front_t``, another setback (pure; looks round L8,
+    15 Dec 2026): the same type, storeys, roof, looks and front line, the middle of its front wall kept along the front
+    (``axes.u``), the front wall ``front_t`` m into the plot (``setback_m``); the footprint, the ground, base, eave and top
+    heights, the chimney and the stair head follow (``neighbour_houses`` computes them the same way)."""
+    import copy
+
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    tc = c["types"][house.get("type") or "detached"]
+    u, n, o = house["axes"]["u"], house["axes"]["n"], house["axes"]["origin"]
+    t_old = float(house["setback_m"])
+    t_new = t_old if front_t is None else float(front_t)
+    o2 = (float(o[0]) + n[0] * (t_new - t_old), float(o[1]) + n[1] * (t_new - t_old))
+    w, d = float(width), float(depth)
+
+    def world(s_, t_):
+        return (o2[0] + u[0] * s_ + n[0] * t_, o2[1] + u[1] * s_ + n[1] * t_)
+
+    rect = [world(-w / 2, 0.0), world(w / 2, 0.0), world(w / 2, d), world(-w / 2, d)]
+    zs = [ground_z(terrain, x, y) for x, y in rect]
+    ground_top = max(zs)
+    eave = ground_top + float(c["plinth_m"]) + int(house["storeys"]) * float(c["storey_m"])
+    out = copy.deepcopy(house)
+    out["footprint"] = [[round(x, 4), round(y, 4)] for x, y in geom2d.ccw(rect)]
+    out.update(width_m=round(w, 3), depth_m=round(d, 3), setback_m=t_new, base_z=round(min(zs) - float(c["sink_m"]), 4),
+               ground_z=round(ground_top, 4), eave_z=round(eave, 4))
+    out["top_z"] = round(_house_top(house["roof"], eave, d, tc, c, bool(house.get("chimney"))), 4)
+    out["axes"]["origin"] = [round(o2[0], 6), round(o2[1], 6)]
+    if house.get("chimney"):
+        side = 1.0 if float(house["chimney"]["s"]) >= 0.0 else -1.0
+        out["chimney"] = {"s": round(side * (w / 2.0 - float(c["chimney_edge_m"])), 3), "t": round(d / 2.0, 3)}
+    if house.get("stair_head"):
+        side = -1.0 if float(house["stair_head"]["s"]) >= 0.0 else 1.0
+        out["stair_head"] = {"s": round(-side * w * float(c["stair_head_s_share"]), 3),
+                             "t": round(d * float(c["stair_head_t_share"]), 3)}
+    return out
+
+
+def house_far_side_t(house: dict, plot_ring: Sequence, cfg: Optional[dict] = None) -> Optional[float]:
+    """The setback (front wall to the plot's front edge) that puts the house at the far side of its plot (pure; looks
+    round L8): the plot's depth along ``axes.n`` less the house's depth and ``rear_m``; None when that is not deeper than
+    the present setback by ``far_gain_m`` or the lot (the house with ``side_m`` and ``rear_m``) would leave the plot."""
+    from shapely.geometry import Polygon
+
+    c = dict(NEIGHBOUR_HOUSES, **(cfg or {}))
+    if len(plot_ring or []) < 3:
+        return None
+    u, n, o = house["axes"]["u"], house["axes"]["n"], house["axes"]["origin"]
+    a = house["front"][0]
+    depth_plot = max((float(p[0]) - a[0]) * n[0] + (float(p[1]) - a[1]) * n[1] for p in plot_ring)
+    d, w, t_old = float(house["depth_m"]), float(house["width_m"]), float(house["setback_m"])
+    t_new = depth_plot - d - float(c["rear_m"])
+    if t_new < t_old + float(c["far_gain_m"]):
+        return None
+    sh = t_new - t_old
+    ox, oy = float(o[0]) + n[0] * sh, float(o[1]) + n[1] * sh
+
+    def world(s_, t_):
+        return (ox + u[0] * s_ + n[0] * t_, oy + u[1] * s_ + n[1] * t_)
+
+    sd, rr = float(c["side_m"]), float(c["rear_m"])
+    lot = Polygon([world(-w / 2 - sd, 0.0), world(w / 2 + sd, 0.0), world(w / 2 + sd, d + rr), world(-w / 2 - sd, d + rr)])
+    if not Polygon([(float(p[0]), float(p[1])) for p in plot_ring]).buffer(1e-6).contains(lot):
+        return None
+    return t_new
 
 
 def _house_frame(house: dict):
@@ -8478,7 +8546,7 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
     horizon trees keep ``CONTEXT_HIDDEN_RAYS``). Looks round L6: ``glass`` (the build's glass
     material, as ``build_site`` gets it) is the material of the panes; without it the panes take the window look (a dark
     pane, as before). Returns the site record ``{"built", "houses", "faces", "hidden_rays", "looks", "inferred", "context",
-    "records" (per house: id, plot, type, footprint, size, storeys, roof, setback, top, inferred, source, reason)}``; a
+    "records" (per house: id, plot, type, footprint, size, storeys, roof, setback, top, inferred, source, reason, relaxed)}``; a
     failure builds nothing and is recorded as ``error``."""
     from wenart.blender import common
 
@@ -8486,7 +8554,7 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
     rec = {"built": False, "houses": [h["id"] for h in houses], "looks": [k for k, _ in looks],
            "inferred": True, "context": True,
            "records": [{k: h.get(k) for k in ("id", "plot", "type", "type_reason", "footprint", "width_m", "depth_m",
-                                              "storeys", "roof", "setback_m", "top_z", "inferred", "source", "reason")}
+                                              "storeys", "roof", "setback_m", "top_z", "inferred", "source", "reason", "relaxed")}
                        for h in houses]}
     ob = None
     try:
@@ -8535,6 +8603,47 @@ def build_neighbour_houses(houses: Sequence[dict], collection, make_material, en
                 bpy.data.objects.remove(ob, do_unlink=True)
             except Exception:  # noqa: BLE001 - nothing more to undo
                 pass
+    return rec
+
+
+def rebuild_neighbour_object(plan: dict, collection, make_material, manifest_objects: list, assumed: list, summary: dict,
+                             glass=None) -> dict:
+    """Build the object ``neighbour_houses`` again from ``plan["neighbour_houses"]`` after the exterior views changed some
+    inferred house (bpy; looks round L8, 15 Dec 2026: the planner runs after ``build_site``): the old object and its
+    manifest entry go, the houses as they stand now are built, the ``assumed`` entries of the houses follow and
+    ``summary["neighbour_houses"]`` is replaced. Returns the new summary record."""
+    import bpy
+
+    old = bpy.data.objects.get(NEIGHBOUR_HOUSES_NAME)
+    if old is not None:
+        bpy.data.objects.remove(old, do_unlink=True)
+    manifest_objects[:] = [m for m in manifest_objects if m.get("wenart_id") != NEIGHBOUR_HOUSES_NAME]
+    summary["objects"] = [n for n in summary.get("objects") or [] if n != NEIGHBOUR_HOUSES_NAME]
+
+    def entry(name, wid, kind, mat, status, extra):
+        manifest_objects.append({"name": name, "wenart_id": wid, "kind": kind, "status": status, "level_id": None,
+                                 "element_id": wid, "evidence": [], "material": mat.name if mat else None,
+                                 "textured": False, "pass_index": None, **extra})
+        summary["objects"].append(name)
+
+    nh = plan.get("neighbour_houses") or {}
+    houses = nh.get("houses") or []
+    rec = (build_neighbour_houses(houses, collection, make_material, entry, glass=glass) if houses
+           else {"built": False, "houses": [], "looks": [], "inferred": True, "context": True, "records": []})
+    rec["relaxed"] = list(nh.get("relaxed") or [])
+    rec["left_as_garden"] = [x for x in nh.get("skipped") or [] if x.get("relaxed")]
+    summary["neighbour_houses"] = rec
+    kept = {f"neighbour_house:{h['id']}": h for h in houses}
+    for a in assumed:
+        field = a.get("field")
+        if a.get("object") == "site" and isinstance(field, str) and field.startswith("neighbour_house:"):
+            if field in kept:
+                a.update(value=kept[field]["footprint"], reason=kept[field]["reason"])
+            else:
+                plot = field.split(":", 1)[1].removesuffix("_house")
+                why = next((x["reason"] for x in nh.get("skipped") or [] if x.get("plot") == plot and x.get("relaxed")), None)
+                if why:
+                    a.update(value=None, reason=f"no neighbouring house on {plot}: {why} (site context; inferred)")
     return rec
 
 
@@ -9302,6 +9411,11 @@ def build_site(plan: dict, collection, looks: dict, make_material, manifest_obje
     houses = ((plan.get("neighbour_houses") or {}).get("houses") or []) if plan["mode"] == "full" else []
     if houses:
         summary["neighbour_houses"] = build_neighbour_houses(houses, collection, make_material, entry, glass=glass)
+        # looks round L8: what the exterior views changed of these inferred houses (exterior.relax_neighbours), and the
+        # plots they left as garden
+        summary["neighbour_houses"]["relaxed"] = list((plan.get("neighbour_houses") or {}).get("relaxed") or [])
+        summary["neighbour_houses"]["left_as_garden"] = [s_ for s_ in (plan.get("neighbour_houses") or {}).get("skipped") or []
+                                                         if s_.get("relaxed")]
         if summary["neighbour_houses"].get("error"):
             summary["warnings"].append(f"neighbouring houses not built: {summary['neighbour_houses']['error']}")
     outer_rect = list(plan["extent"])

@@ -519,6 +519,7 @@ neighbour_houses:
   parapet_w_m: 0.25
   clear_m: 2.0
   tree_clear_m: 0.5
+  far_gain_m: 1.0                  # looks round L8: a house is set back to the plot's far side only when that gains this much
   hidden_rays: [visible_volume_scatter]   # the houses cast shadows and take diffuse light (the planner counts them as casters); only the haze volume skips them
   storeys_max: 6
   storey_stride: 5
@@ -640,6 +641,19 @@ exterior_composition:
   ring_far_m: 12.0
   ring_budget: 24                    # places the ring of one slot evaluates at most
   ring_refine_steps: 2                # bisections between two neighbouring ring angles that fail for opposite reasons (composition, shade)
+  # Looks round L8 (15 Dec 2026; real13 ext_2 refused at 27 % neighbour share by an INFERRED neighbour house, one place quoted, no
+  # right-front view): a view refused only for an inferred neighbour (no document draws it) first changes that neighbour, then
+  # re-measures; a drawn thing is never changed. ``composition_places_min``: places of the slot's ring the composition rule measures
+  # before the slot is given up (the angles of ``ring_angles_more_deg`` are added until it is reached); ``relax_steps``: what a
+  # neighbouring house goes through, in this order (smaller: ``relax_smaller_share`` of its size, at least the type's smallest;
+  # far_side: set back to the plot's far side; garden: the plot is left as garden) until the view is clean, all undone when none
+  # is; ``exterior_views_min``: fewer exterior views than this are a finding of the scene (``exterior_views``) naming why.
+  composition_places_min: 6
+  ring_angles_more_deg: [30.0, -30.0, 40.0, -40.0]
+  relax_enabled: true
+  relax_steps: [smaller, far_side, garden]
+  relax_smaller_share: 0.7
+  exterior_views_min: 5
 
 # Round M2 (13 Dec 2026, finding 6 of the combined review; round L3): a text that the count rule calls sheet text is a repeated site
 # note (a street name written beside each plan) when it stands at one place in the BUILDING frame in several plan regions but at

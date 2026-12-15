@@ -3003,6 +3003,19 @@ def main(argv: list[str]) -> int:
         whole_info["exterior_cameras"] = {"planned": [p["name"] for p in camera_plans if p.get("kind") == E.KIND],
                                           "dropped": [d["name"] for d in dropped], "reason": views["exterior_reason"],
                                           "from": views["exterior_from"]}
+        # looks round L8 (15 Dec 2026): a view that only an inferred neighbouring house refused changed that house
+        # (exterior.relax_neighbours, in the site plan's records): the object built before the planning is built again
+        relaxed_nb = ((prep["site"] or {}).get("neighbour_houses") or {}).get("relaxed")
+        if relaxed_nb and whole_info.get("site"):
+            S.rebuild_neighbour_object(prep["site"], site_col, lambda look: shell.look_material(library, look),
+                                       manifest_objects, assumed, whole_info["site"], glass=library.thin_glass())
+            for rec in relaxed_nb:
+                warnings.append(f"neighbouring house changed for an exterior view: {rec['reason']}")
+        # and the set of exterior views is never cut below ``exterior_views_min`` without a finding that names why
+        finding = E.exterior_views_finding(ext_plans, dropped) if views["exterior"] else None
+        if finding is not None:
+            whole_info["exterior_views"] = finding
+            warnings.append(f"exterior_views_short: {finding['reason']}")
 
     # pre-flight of pod P3: a camera record the build did not replay (its room is not a rendered room of this
     # building or level, or the build has no exterior views) is listed with the reason, never lost silently
