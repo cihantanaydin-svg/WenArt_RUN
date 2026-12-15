@@ -30,7 +30,7 @@ WALL_CUT_M = 0.6                # 25 Oct 2026 (user: "halved the walls"): an ang
 # 2 critical Q3 "the stairwell opening has no guard rail" on the top-down views, the 1.0 m glass guards built: the
 # 0.6 m cut took their cap rail and left a low strip of clear glass): railings stay whole (guards are thin, they hide
 # no room)
-CUT_KINDS = {"wall", "door", "window", "facade_detail", "splashback", "light_well", "wall_plate"}
+CUT_KINDS = {"wall", "door", "window", "facade_detail", "splashback", "light_well", "wall_plate", "column"}
 # 26 Nov 2026 (re-render of real17, pod 23367e58pfhcq9: the handrails of the stair from L1 up to L2 hung over the L1 hall
 # as black lines, the stair being furniture and so never cut): a stair is cut as an architect's plan cuts it, at
 # ``STAIR_CUT_M`` over the level's floor (its first flight shows, the rest of it and its rails are cut away; the flight

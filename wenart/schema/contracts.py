@@ -277,6 +277,48 @@ def check_drawn_piece(piece) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- columns
+COLUMN_LABELS = ("from_documents", "inferred")
+
+
+def check_column(col, where: Optional[str] = None) -> list:
+    """A ``building.columns`` item (structure round S12, ``ingest.columns``). Consumers: the build (``blender.columns``
+    reads ``level_id``, ``footprint`` centre, size and rotation, and ``height``: a missing key is a ``KeyError`` there),
+    ``stair_access.walk_graph`` and RC17 ``column_in_the_way`` (``footprint``), the reading check's report (``label``,
+    ``inference.reason``) and the project rule that every element carries its label and its evidence: ``from_documents``
+    with an evidence entry that names the drawn entity, or ``inferred`` with the rule and the reason."""
+    if not isinstance(col, dict):
+        return [f"{where or 'column'}: a column is {type(col).__name__}, not a record"]
+    name = where or f"column {_id(col)}"
+    out = []
+    if not _text(col.get("id")):
+        out.append(f"{name}: id is {col.get('id')!r}, not a text")
+    if not _text(col.get("level_id")):
+        out.append(f"{name}: level_id is {col.get('level_id')!r}, not a text")
+    out += _footprint_problems(col.get("footprint"), f"{name}: footprint")
+    fp = col.get("footprint")
+    if isinstance(fp, dict) and isinstance(fp.get("size"), (list, tuple)) and len(fp["size"]) >= 2 \
+            and all(_num(v) for v in fp["size"][:2]) and not all(float(v) > 0 for v in fp["size"][:2]):
+        out.append(f"{name}: footprint.size {fp['size']!r} is not positive")
+    h = col.get("height")
+    if not (_num(h) and float(h) > 0):
+        out.append(f"{name}: height is {h!r}, not a positive number (the storey's floor-to-floor height)")
+    if col.get("label") not in COLUMN_LABELS:
+        out.append(f"{name}: label {col.get('label')!r} is neither from_documents nor inferred")
+    out += check_evidence_list(col, name)
+    ev = col.get("evidence")
+    if col.get("label") == "from_documents" and isinstance(ev, list) and ev and \
+            not any(isinstance(e, dict) and _text(e.get("entity")) and e.get("method") in ("vector", "raster", "ocr")
+                    for e in ev):
+        out.append(f"{name}: a from_documents column needs an evidence entry with the drawn entity and a drawn method")
+    if col.get("label") == "inferred":
+        inf = col.get("inference")
+        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))):
+            out.append(f"{name}: an inferred column needs inference.rule and inference.reason (text)")
+    out += check_adjusted(col.get("adjusted_by_ai"), name)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- evidence
 def check_evidence_entry(ev, where: str) -> list:
     """One evidence entry. Consumers: the reports and the reading check (``file``, ``method``, ``confidence`` are read
@@ -1788,6 +1830,8 @@ def check_building(building, live: bool = False) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    for i, col in enumerate(building.get("columns") or []):
+        out += check_column(col, f"columns/{i} {_id(col)}")
     out += check_street_storey(building)
     out += check_level_marks_refused(building)
     out += check_elevation_inference(building)

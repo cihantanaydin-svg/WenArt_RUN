@@ -34,7 +34,10 @@ KINDS = ("wall", "floor", "ceiling", "door", "window", "opening", "furniture_pro
          "wall_plate",
          # 13 Dec 2026 (looks round L4): the roof finish of an exposed flat slab (exposed_roof.py); not "roof": the top-downs
          # hide that kind and the roof checks read it; also in schemas.WHOLE_BUILDING_KINDS and topdown.COVER_KEEP_KINDS
-         "exposed_roof")
+         "exposed_roof",
+         # 15 Dec 2026 (structure round S12): a drawn column's solid (columns.build_columns); cut with the walls in the top-downs;
+         # also in schemas.WHOLE_BUILDING_KINDS and topdown.CUT_KINDS
+         "column")
 STATUSES = ("verified", "unverified", "assumed")
 
 

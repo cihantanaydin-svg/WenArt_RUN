@@ -1502,6 +1502,31 @@ def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, p
                                                                        "audit_abstained") if k in sr}
 
 
+def column_lines(cols: dict) -> list:
+    """15 Dec 2026 (structure round S12): the drawn columns the reading built (``ingest.columns``): per level how many, every
+    ``inferred`` one with its rule and reason (a square that could be a pier or a shaft), and the squares it left out with
+    the reason (pure)."""
+    if not isinstance(cols, dict) or not (cols.get("items") or cols.get("skipped")):
+        return []
+    levels = cols.get("levels") or {}
+    lines = ["", "### Drawn columns (built as solids; a column drawn on a structure layer is from the documents)", "",
+             "| level | columns built | squares seen |", "|---|---|---|"]
+    for lid in sorted(levels, key=lambda k: (len(k), k)):
+        lines.append(f"| {lid} | {len(levels[lid].get('columns') or [])} | {levels[lid].get('squares')} |")
+    inferred = [c for c in cols.get("inferred") or []]
+    if inferred:
+        lines += ["", "Inferred columns (to review: the layer says nothing, the typing is a guess):", "",
+                  "| column | level | rule | reason |", "|---|---|---|---|"]
+        for c in inferred:
+            lines.append(f"| {c['id']} | {c['level_id']} | {c['rule']} | {str(c['reason']).replace('|', '/')[:240]} |")
+    skipped = cols.get("skipped") or []
+    if skipped:
+        lines += ["", f"Squares left out ({len(skipped)}):", "", "| level | entity | layer | reason |", "|---|---|---|---|"]
+        for s in skipped[:12]:
+            lines.append(f"| {s.get('level_id')} | {s.get('entity')} | {s.get('layer')} | {str(s.get('reason')).replace('|', '/')} |")
+    return lines
+
+
 def inferred_lines(inf: dict) -> list:
     """The report's section on what the reading inferred where the documents are silent (6 Nov 2026, real21): the
     inferred storeys with the evidence ladder and the count's rule (a guess said so), the ground floor's changes, the
@@ -1510,7 +1535,9 @@ def inferred_lines(inf: dict) -> list:
     ops = inf.get("openings") or {}
     wells = inf.get("light_wells") or {}
     names = inf.get("storey_labels") or {}
-    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names and not st.get("blocks"):
+    cols = inf.get("columns") or {}
+    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names and not st.get("blocks") \
+            and not cols.get("items") and not cols.get("skipped"):
         return []
     lines = ["", "## What the reading inferred (the documents are silent)", ""]
     if st.get("inferred"):
@@ -1538,6 +1565,7 @@ def inferred_lines(inf: dict) -> list:
                          f"choices {op['options']} (brief `storeys: N`).")
     from wenart.sheets import blocks as BK
     lines += BK.report_lines(st.get("blocks"), "### Blocks (the plans of different blocks are never stacked)")
+    lines += column_lines(cols)
     if ops:
         lines += ["", f"Windows and doors inferred (the plans draw none; sizes: {inf.get('window_sizes') or '-'}):", "",
                   "| level | windows | doors | party walls (no window) |", "|---|---|---|---|"]

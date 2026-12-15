@@ -1049,3 +1049,20 @@ aerial:
   backdrop_reach_m: 1800.0        # the rising backdrop ring is this wide beyond the ground (the most; narrower where the clip end needs)
   backdrop_min_m: 600.0           # ... and never narrower than this
   camera_allowance_m: 100.0       # how far from the building's centre an exterior camera stands, where the context says nothing
+
+# Structure round S12 (15 Dec 2026): drawn columns are built (wenart/ingest/columns.py; BUILTIN there is a copy, a test pins
+# the two; Blender's Python has no PyYAML).
+columns:
+  column_side_m: [0.2, 0.8]           # both sides of a drawn square or rectangle are in this range
+  column_aspect_max: 2.0              # the long side is at most this many times the short one (a pier, not a wall)
+  column_square_deg: 4.0              # the corners are right angles within this
+  column_wall_covered_max: 0.9        # the other walls' bands cover the square to this share: the walls model it whole
+  column_corner_m: 0.25               # a square's corner this near a drawn footprint's vertex stands at its corner
+  column_set_min: 3                   # this many equal free squares on one layer are a column grid
+  column_size_tol: 0.05               # ... equal within this share of the side
+  column_free_cover_max: 0.25         # a square of a grid is free of walls: their bands cover at most this share
+  column_furniture_share: 0.5         # a square this much inside a drawn piece of furniture is no column
+  column_outline_min_m2: 20.0         # a closed outline of this area or more is a footprint a corner can stand on
+  column_stub_inside_m: 0.03          # a wall piece inside the square (its band within this of it) is its stub
+  column_inferred_confidence: 0.5     # the confidence of an inferred column
+  column_drawn_confidence: 0.8        # ... of a column on a structure layer

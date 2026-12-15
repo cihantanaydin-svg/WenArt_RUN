@@ -51,6 +51,7 @@ ID_PREFIX = {
     "opening": "o",
     "furniture": "f",
     "conflict": "c",
+    "column": "col",
 }
 
 # Keyword (lower-case, Turkish letters folded to ASCII) -> room_type
