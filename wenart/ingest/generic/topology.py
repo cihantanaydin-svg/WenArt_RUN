@@ -53,6 +53,7 @@ SEPARATOR_MAX_M = 2.4
 END_TO_END_ALIGN_M = 0.20
 SEPARATOR_CONFIDENCE = 0.8
 REVIEW_PREFIX = "needs_review: "
+NO_LABELLED_BUILDING = "no wall component encloses an indoor room label"   # R26-D: the warning of a level whose walls close no face round any indoor label
 
 
 # --------------------------------------------------------------------------
@@ -274,7 +275,7 @@ def split_plot(walls: list[WallItem], openings: list[OpeningItem], label_blocks:
                                     f"inside its outline next to the building: a wing of the building")
     labelled_building = bool(building)
     if not building:
-        warnings.append("no wall component encloses an indoor room label: every wall is kept as a building wall")
+        warnings.append(NO_LABELLED_BUILDING + ": every wall is kept as a building wall")
         building = set(range(len(comps)))
     outline = unary_union([Polygon(comps[i].exterior) for i in building])
 

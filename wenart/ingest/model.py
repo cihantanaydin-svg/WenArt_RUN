@@ -187,6 +187,11 @@ class LevelExtraction:
     # review of 10 Dec 2026 (R3 M4): the room labels that lie outside the building (the walls read as the building), building metres,
     # ``{"text", "at": [x, y]}``: the structured side of the "lies outside the building" warning (RC6)
     label_outside: list[dict] = field(default_factory=list)
+    # round R26-D (15 Dec 2026): the page-level reading decisions of the wall reader (``walls.rebuild_check``: did the rebuild of the
+    # near-axis walls on their drawn angle keep the page's drawn wall material, or does the page keep its axis-only walls);
+    # one row per page, ``decided_by: code``; written to ``levels[].wall_decisions`` (contract ``check_wall_decision_row``), read by
+    # ``reading_check.wall_decision_findings`` (RC6 minor)
+    wall_decisions: list[dict] = field(default_factory=list)
 
     @property
     def metres_per_unit(self) -> Optional[float]:

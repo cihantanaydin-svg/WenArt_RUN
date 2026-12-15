@@ -111,6 +111,19 @@ ANGLED_JOIN_TOUCH_M = 0.05     # ... any pieces that touch or stop this near eac
 ANGLED_LINE_GAP_M = 3.0        # S2 review: one drawn line is decided as a whole across gaps up to this (the openings reader's
                                # largest gap, ``openings.GAP_MAX_M``: a window or a door in the line): every piece of it is
                                # built at the line's angle or on the axis, never piece by piece. The gap stays a gap
+# R26-D (15 Dec 2026): the thresholds of the angled rebuild's page-level guard (defaults.yaml ``angled_rebuild:`` over this BUILTIN,
+# read through ``rebuild_params()``; tests/test_structure_r26d_20261215.py pins the copies)
+REBUILD_BUILTIN = {
+    "cover_dilate_m": 0.03,                    # only the mask pixels inside an angled wall's own footprint (its centre line, half its
+                                               # thickness, this much more, at most its thickness) leave the axis mask
+    "end_reach_m": 0.60,                       # an angled wall's end that stops short of a wall it meets runs on to it within this
+    "angled_rebuild_max_loss_share": 0.02,     # a page whose drawn wall length falls by more than this share against the axis-only
+                                               # walls, or whose closed faces fall, keeps the axis-only walls (logged, decided by code)
+    "remnant_min_m": 0.25,                     # a remnant of the mask touching an angled wall stays as a wall of its own when this long
+    "remnant_covered_share": 0.9,              # a dropped remnant with this share of its pixels inside the walls built is covered, not lost
+    "face_close_m": 0.03,                      # closed faces are counted with each wall grown by this (a near-axis wedge is no gap)
+    "face_min_m2": 0.5,                        # ... a closed face smaller than this is no room
+}
 SEGMENT_ANGLE_TOL_DEG = 1.0
 
 # Walls drawn as face lines (docs/milestone10.md §3.1 item 11, found on real02)
@@ -3188,10 +3201,34 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
                     units_to_m: Optional[float] = None) -> tuple[list[WallItem], dict]:
     """Wall rectangles from a wall mask (page metres) with faces snapped to the outline strokes.
 
+    R26-D (15 Dec 2026): the walls within ``ANGLED_DEG`` of the axes that S2 rebuilds on their drawn angle are measured on
+    the page. When the page has any, it is read twice (``_walls_from_mask``): with them and axis-only; the rebuild is kept
+    unless the drawn wall length falls by more than ``angled_rebuild_max_loss_share`` (``rebuild_params``) or the closed faces fall (``info
+    ["angled_rebuild"]``, a reading decision ``decided_by: code``, also a warning); then the axis-only walls stand.
+
     Returns ``(walls, info)``; ``info`` holds ``thickness_classes``, ``iou``, ``missed_m2``, ``dominant_deg``,
     ``faces_snapped``/``faces_unsnapped``, ``primitives``, ``dropped_strokes`` (primitive strokes that turned out
     not to be walls; §2.8 treats them as ordinary strokes), ``notes`` and ``warnings``.
     """
+    walls, info = _walls_from_mask(mask, outline_strokes_m, file_rel, page_no, units_to_m, True)
+    if not info.get("near_axis_angled"):
+        return walls, info
+    axis_walls, axis_info = _walls_from_mask(mask, outline_strokes_m, file_rel, page_no, units_to_m, False)
+    rec = rebuild_check(walls, axis_walls, int(info["near_axis_angled"]))
+    if rec["kept"]:
+        info["angled_rebuild"] = rec
+        info["notes"].append(f"angled rebuild kept: {rec['reason']}")
+        return walls, info
+    axis_info["angled_rebuild"] = rec
+    axis_info["notes"].append(f"angled rebuild refused, the axis-only walls stand: {rec['reason']}")
+    axis_info["warnings"].append(f"{rec['near_axis_walls']} near-axis angled wall(s) not built, the page keeps its axis-only "
+                                 f"walls: {rec['reason']}")
+    return axis_walls, axis_info
+
+
+def _walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: str, page_no: int,
+                     units_to_m: Optional[float], near_axis: bool) -> tuple[list[WallItem], dict]:
+    """``walls_from_mask`` with the near-axis angled walls on (``near_axis``) or off (the axis-only decomposition)."""
     info: dict = {"warnings": [], "notes": list(getattr(mask, "notes", []))}
     prims = list(getattr(mask, "prims", []) or [])
     index = getattr(mask, "prim_index", None)
@@ -3218,22 +3255,30 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     m_all = m.copy()                    # round G3 (W2): the whole material, for the decomposition per drawn direction
     # 20 Nov 2026 (rule R35, ``angled_wall``): a face-pair wall drawn at an angle off the plan's axes is one wall at its
     # angle; its pixels leave the mask, so the axis decomposition no longer cuts it into stubs along the axes
-    angled, angled_prims, kept_axis = angled_face_walls(prims, theta, file_rel, page_no, units_to_m)
+    members: dict = {}
+    angled, angled_prims, kept_axis = angled_face_walls(prims, theta, file_rel, page_no, units_to_m, near_axis, members)
     info["notes"].extend(kept_axis)
+    cover = np.zeros(m.shape, bool)          # R26-D: what the angled walls cover (their footprints), the anchor of the remnants
     if angled:
-        for k in angled_prims:
-            m &= index != k
+        # R26-D (15 Dec 2026): a wall rebuilt on its angle takes out of the mask what it covers (its footprint), not every
+        # pixel of its primitives: the material of those beyond its ends (a corner's return, a stub) stays and is built
+        for _k, w in angled:
+            fp = _footprint(w, grid)
+            cover |= fp
+            for k in members.get(id(w), []):
+                m &= ~((index == k) & fp)
         info["angled_walls"] = len(angled)
         info["notes"].append(f"{len(angled)} face-pair wall(s) drawn at an angle off the plan's axes kept at their "
                              f"angle (R35)")
     # 21 Nov 2026 (R35 in filled wall regions, ``angled_bands``): the strips between angled face pairs of a hatched or
     # filled wall body leave the mask (one pixel more, the strip's anti-aliased edge) and are walls at their angle
-    bands = angled_band_walls(prims, theta, file_rel, page_no, units_to_m)
+    bands = angled_band_walls(prims, theta, file_rel, page_no, units_to_m, near_axis)
     if bands:
         kernel = np.ones((3, 3), np.uint8)
         for corners, _w in bands:
             strip = np.zeros(m.shape, np.uint8)
             cv2.fillPoly(strip, [np.array([grid.to_px_f(q) for q in corners], np.float64).round().astype(np.int32)], 1)
+            cover |= cv2.dilate(strip, kernel) > 0
             m &= cv2.dilate(strip, kernel) == 0
         angled = list(angled) + [(0, w) for _c, w in bands]
         info["angled_walls"] = len(angled)
@@ -3281,8 +3326,12 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     for r in rects:
         _refine_faces(r, rot_m, claimed, rot_grid)
     all_rects = list(rects)
+    cover_rot = None
+    if cover.any():
+        cover_rot = _rotate_frame(cover, index, grid, -theta)[0] if abs(theta) > 0.5 else cover
     rects, dropped_regions = _filter_components(rects, rot_m, rot_index, rot_grid, _primary_prims(prims),
-                                                {k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS})
+                                                {k for k, p in enumerate(prims, start=1) if p.kind in FACE_KINDS},
+                                                anchor=cover_rot)
     if f_walls and dropped_regions:
         # Round G3 (W2): a short piece of the plan's frame between walls of other directions (a facet of a bay, the
         # end of an axis wall at a wing) touches their material, not a kept wall of its own frame: it stays
@@ -3291,7 +3340,19 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
             other |= kept
         other_rot = _rotate_frame(other, index, grid, -theta)[0] if abs(theta) > 0.5 else other
         dropped_regions = _touching_other(all_rects, rects, dropped_regions, other_rot, rot_grid)
+    cover_grown = None
+    remnants = []                             # R26-D: (index of its note, its pixels in page metres) of the dropped remnants
     for note, region in dropped_regions:
+        if cover_rot is not None and "without an elongated" in note:
+            if cover_grown is None:
+                k_ = max(1, int(math.ceil(TOUCH_FACE_M / rot_grid.px)))
+                cover_grown = cv2.dilate(cover_rot.astype(np.uint8), np.ones((2 * k_ + 1, 2 * k_ + 1), np.uint8)) > 0
+            ry, rx = np.nonzero(region)
+            step = max(1, len(ry) // 400)
+            pts = [(rot_grid.col_x(c + 0.5), rot_grid.row_y(r + 0.5)) for r, c in zip(ry[::step], rx[::step])]
+            if abs(theta) > 0.5:
+                pts = [_rot(q, theta) for q in pts]
+            remnants.append((len(info["notes"]), note, pts, bool((region & cover_grown).any())))
         info["notes"].append(note)
         inside = set(np.unique(rot_index[region]).tolist()) - {0}
         rot_m[region] = False
@@ -3340,6 +3401,23 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
             info["notes"].append(f"{n_joined} collinear angled wall piece(s) joined into the wall of their drawn line "
                                  f"(S2)")
     walls += [w for _k, w in angled]
+    if remnants and walls:
+        # R26-D: a remnant dropped for having no elongated part that lies inside the walls built (the corner square an angled
+        # wall's run-on covers) is covered, not lost; the note says so. Anything else stays a dropped note (and counts in
+        # the page's length check)
+        prm = rebuild_params()
+        union = unary_union([LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0 + prm["face_close_m"], cap_style=2,
+                                                                  join_style=2) for w in walls if math.dist(w.start, w.end) > 1e-9])
+        for at, note, pts, touches in remnants:
+            inside = sum(1 for q in pts if union.contains(Point(q)))
+            if pts and inside / len(pts) >= prm["remnant_covered_share"]:
+                info["notes"][at] = note.replace("without an elongated main-style part dropped",
+                                                 "lies inside the walls built (covered, not a wall of its own)")
+            elif touches:
+                info["notes"][at] = note.replace("without an elongated main-style part dropped",
+                                                 f"at an angled wall's end, under {prm['remnant_min_m']:g} m: the corner "
+                                                 f"square of its run-on, not built")
+    info["near_axis_angled"] = sum(1 for _k, w in angled if _off_axes(_dir_deg(w), theta) < ANGLED_DEG)
     if angled:
         joined = join_angled_ends(walls, [w for _k, w in angled], theta)
         if joined:
@@ -3351,17 +3429,134 @@ def walls_from_mask(mask: MaskLayer, outline_strokes_m: list[Stroke], file_rel: 
     return walls, info
 
 
+def _rebuild_yaml(path: str, mtime: int, _cache: dict = {}) -> dict:
+    """The numeric keys of defaults.yaml's ``angled_rebuild:`` block (read once per file version); no PyYAML or no file: ``{}`` (the
+    BUILTIN stays). A key that is no threshold or no number is a warning (logger ``wenart.ingest.walls``) and keeps its BUILTIN."""
+    import logging
+
+    key = (path, mtime)
+    if key in _cache:
+        return _cache[key]
+    _cache.clear()
+    block: dict = {}
+    _cache[key] = block
+    log = logging.getLogger("wenart.ingest.walls")
+    try:
+        import yaml
+
+        with open(path, encoding="utf-8") as fh:
+            raw = (yaml.safe_load(fh) or {}).get("angled_rebuild")
+    except (ImportError, OSError):
+        return block
+    except Exception as exc:                                   # yaml.YAMLError: the file is broken
+        log.warning("angled_rebuild thresholds: %s cannot be read (%s): the BUILTIN values are used", path, type(exc).__name__)
+        return block
+    if raw is not None and not isinstance(raw, dict):
+        log.warning("angled_rebuild thresholds: angled_rebuild is %r, not a mapping: the BUILTIN values are used", raw)
+        return block
+    for k, v in (raw or {}).items():
+        if k in REBUILD_BUILTIN and isinstance(v, (int, float)) and not isinstance(v, bool):
+            block[k] = float(v)
+        else:
+            log.warning("angled_rebuild thresholds: %s=%r is no number or no threshold of the angled rebuild: the BUILTIN value "
+                        "is used", k, v)
+    return block
+
+
+def rebuild_params() -> dict:
+    """R26-D: the thresholds of the angled rebuild's guard: ``REBUILD_BUILTIN`` over defaults.yaml's ``angled_rebuild:`` block
+    (read again when the file changes; Blender has no PyYAML and keeps the BUILTIN)."""
+    out = dict(REBUILD_BUILTIN)
+    try:
+        from wenart.brief import DEFAULTS_PATH
+
+        out.update(_rebuild_yaml(str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns))
+    except (ImportError, OSError):
+        pass
+    return out
+
+
+def _footprint(w: WallItem, grid: _Grid) -> np.ndarray:
+    """R26-D: the pixels of an angled wall's own footprint (page grid): its centre line run on by ``cover_dilate_m`` at
+    both ends and as wide as the wall plus ``cover_dilate_m`` on each side, never more than its thickness (pure)."""
+    ax, ay = w.start
+    bx, by = w.end
+    length = math.dist((ax, ay), (bx, by))
+    out = np.zeros((grid.rows, grid.cols), np.uint8)
+    if length <= 1e-9:
+        return out > 0
+    grow = min(rebuild_params()["cover_dilate_m"], float(w.thickness))
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    nx, ny = -uy * (w.thickness / 2.0 + grow), ux * (w.thickness / 2.0 + grow)
+    a = (ax - ux * grow, ay - uy * grow)
+    b = (bx + ux * grow, by + uy * grow)
+    corners = [(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)]
+    cv2.fillPoly(out, [np.array([grid.to_px_f(q) for q in corners], np.float64).round().astype(np.int32)], 1)
+    return out > 0
+
+
+def wall_length(walls: list[WallItem]) -> float:
+    """R26-D: the total length of the walls' centre lines (page metres; pure)."""
+    return float(sum(math.dist(w.start, w.end) for w in walls))
+
+
+def closed_faces(walls: list[WallItem]) -> int:
+    """R26-D: the number of closed faces (rooms) the walls enclose: the holes of the union of the walls, each grown by
+    ``face_close_m`` (a near-axis corner's wedge is no gap) and as long as it is wide plus that, of at least ``face_min_m2``
+    (``rebuild_params``; pure)."""
+    prm = rebuild_params()
+    polys = []
+    for w in walls:
+        if math.dist(w.start, w.end) <= 1e-9:
+            continue
+        polys.append(LineString([w.start, w.end]).buffer(float(w.thickness) / 2.0 + prm["face_close_m"], cap_style=2,
+                                                          join_style=2))
+    if not polys:
+        return 0
+    u = unary_union(polys)
+    n = 0
+    for g in getattr(u, "geoms", [u]):
+        n += sum(1 for ring in g.interiors if Polygon(ring).area >= prm["face_min_m2"])
+    return n
+
+
+def rebuild_check(angled_walls: list[WallItem], axis_walls: list[WallItem], near_axis_walls: int) -> dict:
+    """R26-D (15 Dec 2026, a reading decision of code): did rebuilding the near-axis walls on their drawn angle keep the page's
+    drawn wall material? ``kept`` is False when the walls' total length falls by more than ``angled_rebuild_max_loss_share``
+    against the axis-only decomposition of the same page, or when the closed faces fall. The record (a ``wall_decisions``
+    row of the level, contract ``check_wall_decision_row``) carries the measured numbers and the reason (pure)."""
+    share = rebuild_params()["angled_rebuild_max_loss_share"]
+    la, lx = wall_length(angled_walls), wall_length(axis_walls)
+    fa, fx = closed_faces(angled_walls), closed_faces(axis_walls)
+    loss = (lx - la) / lx if lx > 1e-9 else 0.0
+    reasons = []
+    if loss > share:
+        reasons.append(f"the drawn wall length falls from {lx:.2f} m to {la:.2f} m ({100 * loss:.1f} % lost, more than "
+                       f"{100 * share:g} %)")
+    if fa < fx:
+        reasons.append(f"the closed faces fall from {fx} to {fa}")
+    kept = not reasons
+    return {"kind": "angled_rebuild", "rule": "angled_rebuild_check", "decided_by": "code",
+            "answer": "kept" if kept else "axis_only", "kept": kept, "near_axis_walls": int(near_axis_walls),
+            "length_angled_m": round(la, 3), "length_axis_m": round(lx, 3), "loss_share": round(max(loss, 0.0), 4),
+            "max_loss_share": share, "faces_angled": fa, "faces_axis": fx,
+            "reason": ("; ".join(reasons) if reasons else
+                       f"drawn wall length {la:.2f} m against {lx:.2f} m axis-only ({100 * max(loss, 0.0):.1f} % lost), "
+                       f"closed faces {fa} against {fx}")}
+
+
 ANGLED_FILL_MIN = 0.9          # R35: a face-pair piece fills at least this share of its smallest rectangle (a clean band)
 
 
-def angled_enough(off_deg: float, length: float, thickness: float) -> bool:
+def angled_enough(off_deg: float, length: float, thickness: float, near_axis: bool = True) -> bool:
     """S2 (13 Dec 2026): the one test of every wall kind, whether a wall ``off_deg`` degrees off the plan's axes, ``length``
     long and ``thickness`` thick is built at its drawn angle: always above ``ANGLED_DEG``; never below ``ANGLED_MIN_OFF_DEG``;
     between the two when an axis rectangle over its length would drift past ``ANGLED_DRIFT_SHARE`` of its thickness
-    (``length * sin(off)``). Pure."""
+    (``length * sin(off)``). R26-D: ``near_axis=False`` (the page's axis-only decomposition, ``walls_from_mask``) never builds a
+    wall within ``ANGLED_DEG`` of the axes at its angle. Pure."""
     if off_deg > ANGLED_DEG:
         return True
-    if off_deg < ANGLED_MIN_OFF_DEG:
+    if off_deg < ANGLED_MIN_OFF_DEG or not near_axis:
         return False
     return length * math.sin(math.radians(off_deg)) > thickness * ANGLED_DRIFT_SHARE
 
@@ -3404,7 +3599,7 @@ def _off_axes(ang: float, theta: float) -> float:
     return min(d, 90.0 - d)
 
 
-def angled_piece(polygon, theta: float, span: Optional[float] = None) -> Optional[dict]:
+def angled_piece(polygon, theta: float, span: Optional[float] = None, near_axis: bool = True) -> Optional[dict]:
     """R35 (20 Nov 2026): ``{"start", "end", "thickness", "angle_deg", "off_deg"}`` of a wall band drawn at an angle off the
     plan's axes (``theta`` and ``theta`` + 90 degrees), or None (pure, page metres): a clean band (``band_geometry``)
     that ``angled_enough`` says is angled over ``span`` (S2: the length of the drawn line it lies on; default its own
@@ -3413,7 +3608,7 @@ def angled_piece(polygon, theta: float, span: Optional[float] = None) -> Optiona
     if g is None:
         return None
     off = _off_axes(g["angle_deg"], theta)
-    if not angled_enough(off, span if span else g["length"], g["thickness"]):
+    if not angled_enough(off, span if span else g["length"], g["thickness"], near_axis):
         return None
     g["off_deg"] = off
     return g
@@ -3535,7 +3730,8 @@ def join_collinear_angled(items: list, theta: Optional[float] = None) -> tuple[l
 
 
 def angled_face_walls(prims: list[WallPrim], theta: float, file_rel: str, page_no: int,
-                      units_to_m: Optional[float]) -> tuple[list[tuple[int, WallItem]], list[int], list[str]]:
+                      units_to_m: Optional[float], near_axis: bool = True,
+                      members_out: Optional[dict] = None) -> tuple[list[tuple[int, WallItem]], list[int], list[str]]:
     """R35 (20 Nov 2026, ``rule_guards`` ``angled_wall``; real20's street facade 16 degrees off the plan's axes was cut
     into axis stubs and its rooms stayed open): ``(walls, prim numbers, notes)``. ``walls``: ``[(primitive number,
     WallItem)]`` of the drawn lines off the plan's axes, each one wall at its own angle with the face-pair evidence; the
@@ -3543,7 +3739,10 @@ def angled_face_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
     ``ANGLED_MIN_OFF_DEG`` or more off the axes that an axis rectangle holds (kept on the axis, with the drift).
     S2 (13 Dec 2026): the face-pair pieces of one drawn line (``_lines_of``: collinear, at most ``ANGLED_JOIN_GAP_M``
     apart: a face pair is cut where a wall crosses it) are one wall first, and ``angled_enough`` decides on its whole length,
-    the one test of every wall kind. Off when the rule is switched off (``WENART_RULES_OFF``)."""
+    the one test of every wall kind. Off when the rule is switched off (``WENART_RULES_OFF``).
+    R26-D (15 Dec 2026): ``near_axis=False`` builds no wall within ``ANGLED_DEG`` of the axes (the page's axis-only decomposition);
+    ``members_out`` (a dict) gets ``id(WallItem) -> [the primitive numbers of its pieces]``, so the caller removes from the mask
+    only what each wall covers."""
     from wenart.ingest import rule_guards as RG
 
     if not RG.active("angled_wall"):
@@ -3569,7 +3768,7 @@ def angled_face_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
         t = round(round(sum(cands[i][2]["thickness"] * cands[i][2]["length"] for i in line)
                         / sum(cands[i][2]["length"] for i in line) / THICKNESS_ROUND_M) * THICKNESS_ROUND_M, 4)
         drift = length * math.sin(math.radians(off))
-        if not angled_enough(off, length, t):
+        if not angled_enough(off, length, t, near_axis):
             notes.append(f"a drawn line {length:.2f} m long {off:.2f} deg off the plan's axes drifts {drift:.2f} m, no more "
                          f"than {ANGLED_DRIFT_SHARE:g} of its {t:.2f} m thickness: kept on the axis (S2)")
             continue
@@ -3604,9 +3803,12 @@ def angled_face_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
                   f"{drift:.2f} m over it (S2)")
             ev["angled"] = {"off_deg": round(off, 3), "length_m": round(length, 3), "drift_m": round(drift, 3),
                             "rule": "angled_wall"}
-            out.append((main[0], WallItem(start=(round(pa[0], 4), round(pa[1], 4)), end=(round(pb[0], 4), round(pb[1], 4)),
-                                          thickness=pt, box=[round(v, 3) for v in box], entity=entity, evidence=ev)))
+            wall = WallItem(start=(round(pa[0], 4), round(pa[1], 4)), end=(round(pb[0], 4), round(pb[1], 4)),
+                            thickness=pt, box=[round(v, 3) for v in box], entity=entity, evidence=ev)
+            out.append((main[0], wall))
             used += [m[0] for m in members]
+            if members_out is not None:
+                members_out[id(wall)] = [m[0] for m in members]
     return out, sorted(used), notes
 
 
@@ -3618,7 +3820,7 @@ BAND_MIN_OFF_DEG = ANGLED_MIN_OFF_DEG   # R35 bands: a face less than ``ANGLED_M
                                # from S2 the strip's test is ``angled_enough``, the same as a face pair's
 
 
-def angled_bands(prims: list[WallPrim], theta: float) -> list[tuple[int, dict]]:
+def angled_bands(prims: list[WallPrim], theta: float, near_axis: bool = True) -> list[tuple[int, dict]]:
     """R35 (21 Nov 2026, dataset bench: 694 angled walls built as axis steps, 282 missed): the angled walls inside wall
     material drawn as filled regions (a hatch or a fill of the whole wall body, ``BAND_KINDS``), where the face-pair
     reading (``angled_face_walls``) never sees a single band. Every face of a region's rings (exterior and holes) off the
@@ -3672,7 +3874,7 @@ def angled_bands(prims: list[WallPrim], theta: float) -> list[tuple[int, dict]]:
                 lo, hi = max(0.0, s[0]), min(la, s[1])
                 if hi - lo < BAND_MIN_LEN * t:
                     continue
-                if not angled_enough(off_i, hi - lo, t):
+                if not angled_enough(off_i, hi - lo, t, near_axis):
                     continue                        # nearly on the axes: an axis rectangle holds it within the drift share
                 pairs.append((t, i, j, lo, hi))
         used: set = set()
@@ -3701,7 +3903,7 @@ def angled_bands(prims: list[WallPrim], theta: float) -> list[tuple[int, dict]]:
 
 
 def angled_band_walls(prims: list[WallPrim], theta: float, file_rel: str, page_no: int,
-                      units_to_m: Optional[float]) -> list[tuple[list, WallItem]]:
+                      units_to_m: Optional[float], near_axis: bool = True) -> list[tuple[list, WallItem]]:
     """R35 for filled wall regions (``angled_bands``): ``[(strip corners, WallItem)]``, the evidence the region's own
     (its entity, method and confidence). Off when the rule is switched off (``WENART_RULES_OFF``)."""
     from wenart.ingest import rule_guards as RG
@@ -3709,7 +3911,7 @@ def angled_band_walls(prims: list[WallPrim], theta: float, file_rel: str, page_n
     if not RG.active("angled_wall"):
         return []
     out = []
-    for k, piece in angled_bands(prims, theta):
+    for k, piece in angled_bands(prims, theta, near_axis):
         p = prims[k - 1]
         xs, ys = [q[0] for q in piece["corners"]], [q[1] for q in piece["corners"]]
         box = [min(xs), min(ys), max(xs), max(ys)]
@@ -4165,6 +4367,7 @@ def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optio
     longer's near face. Each end moved records the metres, the kind and the wall it ran on to in its wall's evidence
     (``run_on``). Changes ``walls`` in place; returns the ends moved."""
     angled_ids = {id(w) for w in angled}
+    end_reach = rebuild_params()["end_reach_m"]
     geo = [(tuple(w.start), tuple(w.end)) for w in walls]       # every end is judged on the walls as they came in
     moves = []
     for wi, w in enumerate(walls):
@@ -4195,7 +4398,8 @@ def join_angled_ends(walls: list[WallItem], angled: list[WallItem], theta: Optio
                 near_axis = theta is not None and abs(cross) >= math.cos(math.radians(ANGLED_DEG)) \
                     and _off_axes(_dir_deg(w), theta) <= ANGLED_DEG and _off_axes(_dir_deg(o), theta) <= ANGLED_DEG
                 slack = ANGLED_JOIN_SLACK_M if near_axis else 0.0
-                if not (1e-3 < t <= ANGLED_JOIN_M + half) or not (-half - slack <= s <= ol + half + slack):
+                reach = end_reach if id(w) in angled_ids else ANGLED_JOIN_M     # R26-D: an angled wall runs on to the corner
+                if not (1e-3 < t <= reach + half) or not (-half - slack <= s <= ol + half + slack):
                     continue
                 kind = "centre line"
                 if near_axis:
@@ -4508,10 +4712,12 @@ PRIMARY_SHARE = 0.25
 
 
 def _filter_components(rects: list[_Rect], m: np.ndarray, index: np.ndarray, grid: _Grid, primary: set,
-                       face: frozenset = frozenset()):
+                       face: frozenset = frozenset(), anchor: Optional[np.ndarray] = None):
     """Keep a mask component when it has an elongated rectangle (length >= 3 x thickness, thickness >= MIN_WALL_M)
     drawn by a primary primitive, or when it touches a kept component (§2.4.2); thinner rectangles of kept
-    components are dropped too. Returns (kept rects, [(note, region mask)])."""
+    components are dropped too. R26-D: ``anchor`` (the footprints of the walls rebuilt on their angle, same grid) counts as a
+    kept component: a remnant of the mask that touches it stays (an angled wall's corner return is no orphan).
+    Returns (kept rects, [(note, region mask)])."""
     dropped_regions = []
     n, lab = cv2.connectedComponents(m.astype(np.uint8), connectivity=8)
     by_comp: dict[int, list[_Rect]] = {}
@@ -4529,8 +4735,11 @@ def _filter_components(rects: list[_Rect], m: np.ndarray, index: np.ndarray, gri
         else:
             weak.append(comp)
     # A weak component touching a kept one (within TOUCH_M; a face-pair component within TOUCH_FACE_M) stays.
-    if weak and kept_comps:
+    prm = rebuild_params()
+    use_anchor = anchor is not None and anchor.shape == m.shape and bool(anchor.any())
+    if weak and (kept_comps or use_anchor):
         kept_mask = np.isin(lab, list(kept_comps)).astype(np.uint8)
+        grown_anchor = {}
         grown_at = {}
         for comp in list(weak):
             faces = bool(face) and all(r.prims and r.prims <= face for r in by_comp[comp])
@@ -4541,6 +4750,15 @@ def _filter_components(rects: list[_Rect], m: np.ndarray, index: np.ndarray, gri
             if (grown_at[reach] & (lab == comp)).any():
                 kept_comps.add(comp)
                 weak.remove(comp)
+            elif use_anchor and max(_comp_extent(by_comp[comp])) >= prm["remnant_min_m"] - 1e-9:
+                # R26-D: a remnant of the mask that touches an angled wall's footprint stays as a short wall of its own; one
+                # shorter than ``remnant_min_m`` is the corner square the wall's run-on covers
+                if reach not in grown_anchor:
+                    k = max(1, int(math.ceil(reach / grid.px)))
+                    grown_anchor[reach] = cv2.dilate(anchor.astype(np.uint8), np.ones((2 * k + 1, 2 * k + 1), np.uint8)) > 0
+                if (grown_anchor[reach] & (lab == comp)).any():
+                    kept_comps.add(comp)
+                    weak.remove(comp)
     out = []
     for comp, rs in by_comp.items():
         if comp in kept_comps:

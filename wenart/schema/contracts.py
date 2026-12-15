@@ -1734,6 +1734,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_agent_completion_skips(building)
     out += check_storey_labels(building)
     out += check_outline_reductions(building)
+    out += check_wall_decisions(building)
     return out
 
 
@@ -1812,6 +1813,60 @@ def check_outline_reductions(building) -> list:
     out = []
     for i, x in enumerate(rows):
         out += check_outline_row(x, f"outline_reductions/{i}", ids)
+    return out
+
+
+def check_wall_decision_row(x, where: str) -> list:
+    """One row of ``levels[].wall_decisions`` (round R26-D, 15 Dec 2026; producer ``walls.rebuild_check`` through ``generic.core``;
+    readers: ``reading_check.wall_decision_findings``, the ingest report): ``kind`` is ``angled_rebuild``, ``rule`` and ``reason``
+    non-empty text, ``decided_by`` is ``code``, ``kept`` a bool that says ``answer`` (``kept`` | ``axis_only``), ``near_axis_walls``
+    a count of at least 1, ``length_angled_m``, ``length_axis_m``, ``loss_share``, ``max_loss_share`` numbers (the share between 0
+    and 1), ``faces_angled`` and ``faces_axis`` counts. A refused rebuild (``kept`` false) holds a loss over ``max_loss_share`` or
+    fewer closed faces than the axis-only walls: no refusal without its measured reason."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    if x.get("kind") != "angled_rebuild":
+        out.append(f"{where}: kind {x.get('kind')!r} is not angled_rebuild")
+    if not _text(x.get("rule")) or not _text(x.get("reason")):
+        out.append(f"{where}: rule and reason must be non-empty text")
+    if x.get("decided_by") != "code":
+        out.append(f"{where}: decided_by {x.get('decided_by')!r} is not code")
+    if not isinstance(x.get("kept"), bool):
+        out.append(f"{where}: kept is not a bool")
+    elif x.get("answer") != ("kept" if x["kept"] else "axis_only"):
+        out.append(f"{where}: answer {x.get('answer')!r} does not say kept={x['kept']}")
+    n = x.get("near_axis_walls")
+    if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
+        out.append(f"{where}: near_axis_walls is not a count of at least 1")
+    for k in ("length_angled_m", "length_axis_m", "loss_share", "max_loss_share"):
+        if not _num(x.get(k)):
+            out.append(f"{where}: {k} is not a number")
+    for k in ("loss_share", "max_loss_share"):
+        if _num(x.get(k)) and not 0.0 <= x[k] <= 1.0:
+            out.append(f"{where}: {k} {x[k]} is not a share between 0 and 1")
+    for k in ("faces_angled", "faces_axis"):
+        v = x.get(k)
+        if not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+            out.append(f"{where}: {k} is not a count")
+    if x.get("kept") is False and not out and not (x["loss_share"] > x["max_loss_share"] or x["faces_angled"] < x["faces_axis"]):
+        out.append(f"{where}: the rebuild is refused but neither the loss ({x['loss_share']}) is over {x['max_loss_share']} nor the "
+                   f"closed faces fall ({x['faces_angled']} against {x['faces_axis']})")
+    return out
+
+
+def check_wall_decisions(building) -> list:
+    """``levels[].wall_decisions`` (round R26-D): every row passes ``check_wall_decision_row``."""
+    out = []
+    for i, lv in enumerate(building.get("levels") or []):
+        rows = lv.get("wall_decisions") if isinstance(lv, dict) else None
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            out.append(f"levels/{i} {_id(lv)}: wall_decisions is not a list")
+            continue
+        for j, x in enumerate(rows):
+            out += check_wall_decision_row(x, f"levels/{i} {_id(lv)}/wall_decisions/{j}")
     return out
 
 

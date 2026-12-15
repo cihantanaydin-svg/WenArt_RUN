@@ -168,6 +168,26 @@ def outline_reduction_findings(building: dict) -> list:
     return out
 
 
+def wall_decision_findings(building: dict) -> list:
+    """15 Dec 2026 (round R26-D, ``walls.rebuild_check``): a page whose near-axis walls were not rebuilt on their drawn angle because
+    the rebuild would have lost drawn wall material (``levels[].wall_decisions``, ``kept`` false) is an RC6 minor finding: the page
+    keeps its axis-only walls, the numbers and the reason are in the finding (pure)."""
+    from wenart.schema.contracts import check_wall_decision_row
+
+    out = []
+    for lv in building.get("levels") or []:
+        for i, x in enumerate((lv.get("wall_decisions") if isinstance(lv, dict) else None) or []):
+            if check_wall_decision_row(x, f"{lv.get('id')}/wall_decisions/{i}") or x.get("kept"):
+                continue
+            out.append(_finding("RC6", "minor", lv.get("id"),
+                                f"{x.get('near_axis_walls')} near-axis wall(s) of the page are not built on their drawn angle: "
+                                f"{x.get('reason')}; the page keeps its axis-only walls (decided by code, rule {x.get('rule')})",
+                                claim="angled_rebuild_refused", length_angled_m=x.get("length_angled_m"),
+                                length_axis_m=x.get("length_axis_m"), faces_angled=x.get("faces_angled"),
+                                faces_axis=x.get("faces_axis")))
+    return out
+
+
 def block_findings(building: dict) -> list:
     """13 Dec 2026 (structure round S1, ``wenart.sheets.blocks``): every plan of a block that is not built is an RC6 finding
     (major, never critical: the open point ``N1b:block`` asks the user which block to build), and every plan the evidence did not
@@ -1127,6 +1147,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
     findings += outline_reduction_findings(building)               # round D2 (14 Dec 2026)
+    findings += wall_decision_findings(building)                   # round R26-D (15 Dec 2026)
     scene = scene_manifest(out_dir)
     findings += roof_findings(building, sheets, scene)             # round S8 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
