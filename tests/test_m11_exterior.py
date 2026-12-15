@@ -73,7 +73,8 @@ def test_m11_brief_keys_have_their_defaults_in_both_copies():
     assert block["site_options"] == {"front_court": "auto"}
     assert B.M11_BRIEF_DEFAULTS == {"markers_in_final": block["markers_in_final"],
                                     "roof_terraces": block["roof_terraces"],
-                                    "site_options.front_court": block["site_options"]["front_court"]}
+                                    "site_options.front_court": block["site_options"]["front_court"],
+                                    "roof_default": block["roof_default"]}
 
 
 def test_brief_site_mapping_and_yaml_booleans():

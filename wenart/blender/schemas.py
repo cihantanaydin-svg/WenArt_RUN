@@ -591,7 +591,7 @@ EXTERIOR_LOOK = {
     "required": ["material", "colour", "source", "assumed", "reason"],
     "properties": {"material": {"type": "string"}, "colour": {"type": ["string", "null"]},
                    "rgb": {"oneOf": [{"type": "null"}, _VEC3]}, "asset": {"type": ["string", "null"]},
-                   "source": {"enum": ["documents", "brief", "style", "fallback", "build", "agent"]},   # agent: M11
+                   "source": {"enum": ["documents", "brief", "style", "fallback", "build", "agent", "inferred"]},   # agent: M11; inferred: round S8
                    "assumed": {"type": "boolean"}, "reason": {"type": "string"},
                    "warnings": {"type": "array", "items": {"type": "string"}}},
 }

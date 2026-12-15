@@ -14988,6 +14988,219 @@ C1, `open_ring` wrote `adjusted_by_ai` over an earlier record of the wall: the e
 Measured: fresh real17 reading identical to pass 4 (walls 291, rooms 99; `ro_001` parapets w_L4_003/020/025, `w_L4_004` interior and no parapet, `w_L4_001`/`w_L4_025` exterior).
 Lesson (text for lessons add, the coordinator numbers it, review pass 5): "A threshold on a share is the second guard, never the rule: name the situation the share stands for (a room's wall with a terrace on its far side) and test it at a share the threshold would let through; a stage that labels a record adds to an earlier label (previous), never overwrites it."
 
+## Structure round S8 (14 Dec 2026): the roof as the drawings show it; never a flat lid by default
+
+**Cause (real13: "why the roofs are missing why?"; real19).** real13's section A-A and four elevations draw a segmental vault (rise
+0.14 of the chord; a barrel only from 0.45) over the building (level marks +13.30 at the eaves, +15.95 at the apex, "ÇATI ARASI" and
+"ÇATI EĞİMİ TONOZ" under it). The roof reader knew only straight lines (the generic DXF reader flattens an ARC, a SPLINE or a bulged
+polyline into a stroke with an `arc`), the section was no usable section for heights (no slab bands), so no roof was read; the top
+plan's title "TERAS KATI" then made the roof flat (`roof_terrace`: parapets on the attic's walls and a flat roof over the stair
+house). A project with no section, no elevation and no roof plan (real19) got a flat lid from `f1_roof_cover`.
+
+**Rule.** (1) `wenart/sheets/roof_curve.py` reads the roof profile vector first, straight or curved: arcs of one centre are one roof
+(the arc that spans most is the profile, a larger radius gives the shell's thickness), a free curve (spline, ellipse) the same; the
+drawing's y is put on building z by the level marks printed in the same region (a mark frame: every mark votes for `value - y x
+metres_per_unit`, the largest cluster is the frame), the ends and the apex snap to a printed mark. The record gets `type: vault`
+(barrel or segmental) with `vault`: chord, rise, eaves and apex z, the span axis (the section's cut line, else an elevation's compass
+side; a drawing with no north arrow reads plan-up as north, assumed and listed), `roof_curve_segments` (12) named segments as a
+profile `[[u, z]]`, thickness, `seen_in`, evidence on every value. A vault is accepted only when it springs from the top storey (base
+within `vault_base_gap_m` of its floor) and its chord is at least `vault_chord_footprint_share` of the footprint's shorter side (else
+a warning, no vault). (2) The decision order, logged in `roof.decision`: roof plan, section, elevation, `block_definitions` (the
+unused section or elevation block definitions of a DWG: flat or pitched, confidence 0.4), `terrace_plan` (a terrace plan of the top
+storey only says that its terrace is open; the roof is built over the attic when a roof line stands over attic words, `roof_over_attic`),
+`parapet_evidence` (walls flagged parapet at 1.5 m or lower on at least half of the outer walls' length decide flat; stubs are listed,
+never decide), `region_default`. A roof words hint (`roof_hint`: roof words of every region whatever its class, the drawn pitch from a
+slope text such as 35 %) gives the default its pitch; a roof plan drawn inside another region is named as such, not "no roof plan".
+Flat also when the brief says `roof_default: flat` (`pitched` forces the convention), or when the block has more than
+`roof_default_max_storeys` storeys above ground (taller blocks: flat with a parapet, inferred). (3) The builder: `roof.derive` of a
+vault gives one plane per profile segment (the roof is the lowest plane: convex, so walls, ceilings and the exposed-roof rules work
+on it like on a gable), the chord's centre on the footprint's centre along the span, the outline the walls grown by the overhang
+(`vault_fit`: derived at build; the storey the vault springs from when it is wider and fits the chord), the open terraces under the
+vault (`site.outdoor_spaces` of the roof level, at least `roof_cutout_min_m2`) are cut out of its outline (a notch or an interior
+hole, listed; never roofed over). The two gable ends are closed by `roof_end_walls`: runs along the outline's edges, built in steps of
+`vault_end_wall_step_m` up to the roof's underside, 0.20 m thick, skipped where the underside is lower than
+`vault_end_wall_min_h_m` above the floor, in the facade's look, status assumed (inset by the overhang on the original edges, none on a
+cut edge). Covering: a standing seam metal sheet in the style's roof colour (`vault_covering`, inferred); a fascia in the gutter's
+look. The hipped default has real planes, a ridge, eaves and tiles; its covering is `covering_default` (clay tiles for the region
+`tr`, concrete tiles otherwise), source `inferred`, below the brief and the style in the look order, a drawn covering stays
+`documents`. (4) Self-check RC6 (`roof_findings`): a vault drawn but no roof built (major, `roof_missing`; the built scene's roof type
+is read where it exists), the section's or an elevation's roof against the built roof (type or apex height off by more than
+`roof_profile_tol_m`, major), a roof plan that wins over a curve (minor), the inferred default roof (minor). RC17 counts a built
+vault or pitched roof over a storey as cover: the slab under it is no notch open to the sky (see the gates). (5) A contract (`check_roof_decision`,
+enforced where the ingest writes the roof) pins the decision and vault records; the roof default is a code completion kind
+(`CODE_COMPLETION_KINDS`: `roof_default`, `roof_flat`), the reading agent never proposes it.
+
+**Thresholds** (`wenart/defaults.yaml` `roof:`, copied in `roof_curve.BUILTIN`, `roof.VAULT_BUILTIN` and `complete/roofs.ROOF_BUILTIN`,
+pinned by tests): `roof_curve_segments` 12, `roof_profile_tol_m` 0.30, `curve_radius_min_m` 4.0, `curve_sweep_min_deg` 15,
+`curve_chord_min_m` 4.0, `curve_rise_min_m` 0.30, `curve_family_tol` 0.01, `curve_thickness_max_m` 0.60, `curve_marks_min` 3,
+`curve_mark_tol_m` 0.05, `curve_mark_cluster_m` 0.03, `curve_elevation_chord_tol` 0.08, `curve_free_turn_deg` 35,
+`curve_free_points_min` 8, `curve_apex_snap_m` 0.05, `facade_axis_tol_deg` 10, `vault_north_default_deg` 0, `vault_overhang_max_m` 1.5,
+`vault_barrel_rise_share` 0.45, `vault_base_gap_m` 0.5, `vault_chord_footprint_share` 0.5, `vault_chord_note_tol_m` 0.05,
+`vault_end_wall_t_m` 0.20, `vault_end_wall_min_h_m` 0.50, `vault_end_wall_step_m` 0.25, `roof_cutout_min_m2` 1.0, `vault_covering`,
+`attic_tol_m` 0.30, `attic_roof_width_share` 0.5, `roof_default_parapet_share` 0.5, `roof_parapet_height_max_m` 1.5,
+`roof_default_max_storeys` 4, `language_word_min` 2, `roof_default_by_region`; brief key `roof_default: auto`.
+
+**Defaults the user has not approved yet** (decide before they ship as they are):
+| | Default | Where |
+|---|---|---|
+| (a) | where nothing draws a roof (no roof plan, section, elevation, block definition or parapet): a hipped roof at 30 % with a 0.5 m overhang, clay tiles for the `tr` room words and concrete tiles otherwise, `inferred` with the rule and the reason (before: a flat lid); a drawn pitch overrides the 30 % | `roof_default_by_region` |
+| (b) | a block of more than 4 storeys above ground gets a flat roof with a parapet instead (`roof_default_max_storeys` 4, a judgement; the parapet share 0.5 is the drawn evidence) | `roof_default_max_storeys` |
+| (c) | a flat default roof is built with a 0.9 m parapet (inferred) where no drawn parapet or view rim of up to 1.5 m gives its height | `roof_default_parapet_m` |
+| (d) | a roof plan title or a ridge mark read anywhere forces a pitched roof whatever the number of storeys (a flat roof has a roof plan too, and its slope texts are falls of 1 to 3 %: today the slope read is not looked at) | `complete/roofs.default_roof` (`drawn_pitched`) |
+| (e) | the unused section and elevation views (a building view: at least 3 storey lines a storey height apart) decide a low house's roof, before the storey limit: a flat top line with a rim makes it flat, sloped lines pitched, at lower confidence 0.4 | `dwg_blocks.roof_read` |
+real01 stays flat (user decision of 10 Oct 2026).
+
+**Where the vault's end walls stand.** On the line of the roof outline's edge moved in by the overhang (the storey-below line when the
+vault spans it), not on the roof storey's facade line, and only where the drawings leave the end open: where a drawn wall of the roof
+storey stands along the edge within the overhang and its thickness it closes the end (and is raised to the underside when it is a
+drawn exterior wall of at least 1.8 m that stands lower); no end wall piece crosses the outward ray of a drawn door or window of the
+storey (from its centre along its wall's normal to the outline, its half width and 0.30 m to each side), however far the facade is set back;
+none on the edge of an open area; pieces under 1.0 m and a corner of pieces none of whose ends meets a drawn wall (within 0.25 m and its
+thickness) are skipped and listed (`end_wall_skipped:*`). Where the facade stands behind the outline the end wall stays on the outline
+(it closes the gable end in front of the loggia); it is not moved onto the facade line.
+
+**Files.** `wenart/sheets/roof_curve.py` (new), `wenart/sheets/roof_hint.py` (new), `wenart/sheets/exterior.py` (`vault_decision`,
+`facade_axis`, `attic_over_roof`), `wenart/sheets/titles.py` (`ROOF_WORDS`), `wenart/sheets/to_building.py`,
+`wenart/sheets/dwg_blocks.py` (`roof_read`, `roof_geometry`), `wenart/blender/roof.py` (`_derive_vault`, `vault_end_walls`, `roof_cutouts`),
+`wenart/blender/complete/roofs.py` (`default_roof`, `parapet_evidence`, `flat_parapet`), `wenart/blender/build.py`, `wenart/ingest/completion.py`,
+`wenart/reading_check/__init__.py` (`roof_findings`), `wenart/reading_check/structure.py` (`_roof_cover`), the schemas,
+`wenart/schema/contracts.py`, `wenart/brief.py`, `wenart/defaults.yaml`.
+
+**Tests.** `tests/test_roof_s8_20261214.py` (generated sections and plans, no project word; 73 tests after pass 2; a mutation run of 29 mutants (pass 1)
+of the new code leaves none alive); the F1, R1 and variants tests that asserted a flat lid or a roof_flat agent proposal now assert
+the hipped default or `roof_outline`. Lesson UL855.
+
+**Measured.** real13 (fresh reading + bare build on the CPU, pre-flight `fix before a pod run`, as before the round: 0 critical, 22
+major, 2 stairs open, 8 levels, 452 walls): the roof was a flat stair-house lid with parapets on L4; it is now a `vault` over L4 and L3
+(`type_source: section`, decision `section`, `roof_over_attic: true`): chord 19.40 m, rise 2.65 m (radius 19.08 m, sweep 61.1 degrees),
+eaves +10.80 and apex +13.45 (marks +13.30 and +15.95 on the datum +2.50), thickness 0.20 m, span axis x, seen in the section and
+the elevation (both agree), overhang fitted to the walls' outer faces; L4 keeps its drawn walls (45, no parapet conversion). real19 (no section, no elevation, no roof plan): `hip` over L3, inferred by `f1_roof_cover` (region `tr`; clay tile, 30 %, overhang
+0.5 m), pre-flight `ready` as before; before this round a flat lid. real03 (14 storeys) stays flat; its first-pass reason was the storey limit, from pass 2 on it is the views' geometry (see below).
+The classifier that names a region a roof plan (`classify.py`) is not changed (it would move the reading score); `roof_hint` reads the
+roof words of every region instead. real26 crashes on the base too (`completion._windows`), not touched. `regress` died after real07 in
+the first pass: that was the memory killer (real08, 2.1 GB), not a code fault; it is run one project at a time with a timeout.
+**Gates (review pass 1).** `score --gate` holds (synthetic 98.5, overall 98.7, against `381016c0d787`); the fuzz gate holds (mean 93.74,
+against `850329063b84`; a first run showed `needs_review` on 84 of 100 fuzz projects because the new roof contract refused the single-level
+`flat_cut` roof that the live writer `wenart/levels/model.py` wrote with an evidence entry and no `inference`. The first fix was to let the
+contract accept that old form; the reviewer found that this weakened it for new readings. Pass 2 (S3) fixes the writer instead: it writes
+the full record, and the old form is read only from a stored reading, which the loader marks `legacy: true`); `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (its known finding of `known.json`); pre-flight
+real13 `fix before a pod run` as before the round (0 critical, 22 major, 2 stairs open); `reading_check regress` per project with a
+timeout (real13 ok, real20 ok, real11 ok; real19, real03, real06 read REGRESSED against their baseline exactly as at the base, only the
+roof lines differ: real19 flat -> hip default, real03 stays flat, real20 stays flat). RC17 on real13's built building: the slab notches
+"open to the sky" under L4 were the attic under the vault; the building JSON holds no roof outline (the build derives it), so RC17 takes
+the outlines of the storeys the roof stands on (`footprint_levels`) grown by its overhang as the cover: the findings of that kind 4 -> 2
+(L-2 and L3 remain, not under the roof). Tests: the roof, brief, F1, M10 to M13 contract, structure-rule, lessons, sheets-exterior,
+exterior and reading-agent groups pass (one failure, UL330, the base's).
+The failures that remain are the base's (UL330 and the next-lesson-id test, four `test_blender_variants` example builds, two
+`test_sheets_real04`, the build fingerprint closure, real17 french windows, the locked bath swap, the mirror-halves variants,
+`reading_check` project words, two m13 ingest crops, generality).
+
+**Review pass 2 (14 Dec 2026): what changed, by cause.**
+| Item | Cause | Fix (general rule) |
+|---|---|---|
+| B1 | the vault's end walls bricked up drawn openings (real13's L4 openings) | (pass 2 wording, see "Where the vault's end walls stand": the outline's edge moved in by the overhang) the end wall is built only where no drawn wall of that storey stands under the profile; a drawn wall there that is lower than the underside is raised to it (`kind: raised`, drawn height kept, openings kept; a railing is not raised); no end wall on a drawn opening's outward ray (pass 3); a cut-out within overhang + `vault_notch_margin_m` of the outline is a notch (cut before the overhang is grown), not a hole |
+| B2 | real11's roof plan (ridge mark + "EĞİMİ" and "%%% 35" as two stacked texts) read as flat | a roof plan title or a ridge mark forces pitched whatever the storey count; the slope word and the neighbouring `%` number are joined within `roof_slope_join_heights` text heights; the DXF escape `%%%` is folded to `%` by `titles.unescape_dxf` (struct-S10 has the shared decoder `wenart/cad_text.py`, not on this branch: at the merge `unescape_dxf` must call it); real11 reads 35 % |
+| S1 | RC6 read the built scene from the wrong place | `reading_check.scene_manifest(out_dir)` reads `scene/scene_manifest.json`; the built roof top is compared with the drawn ridge |
+| S2 | `footprint_m` was None on real projects, so the chord-share rule never ran | computed from the storey outlines (shapely, point lists or dicts) |
+| S3 | the legacy acceptance of the contract weakened it for new readings | live writers write `inferred` and `inference` (rule, reason, round); `legacy: true` is set only by the loader of a stored reading (`replay.corpus.mark_legacy`); a new record without them fails |
+| S4 | `roof_read` returned `kind: null` on real03 (no roof word in its views) | it reads the roof-line geometry of the unused views per owner building (never pooled): storey lines one spacing apart, a rim above the last one = flat with a parapet, sloped lines = pitched; the scale comes from the level marks; real03's D BLOK views read flat with a rim of 2.20 m (taller than a parapet), the decision is `block_definitions`; the staircase word is no roof housing |
+| S5 | "flat with a parapet" built no parapet | a flat default roof carries `parapet_height` (the views' rim when up to 1.5 m, else the named default `roof_default_parapet_m` 0.9, `inferred`) and `roof_model` builds the ring (none where the top storey draws its own parapet walls or is a terrace floor) |
+| S6 | `decision.chosen` | names the step that decided, one test per step |
+| S7 | end walls had no source | `method: inferred`, rule `vault_end_wall`, an evidence entry pointing at the section's arc; the status word stays `assumed` |
+| m1-m4 | text, north, word table, thresholds | covering text; `north_source: assumed|drawn` on the facade axis; `BRUESTUNG` under `de`, `PARAPET` once; the block confidence, the RC17 overhang fallback 0.5 and the new limits in `defaults.yaml` and the modules' BUILTIN copies (pinned); project names out of docstrings |
+New thresholds: `vault_end_parallel_deg` 20, `vault_end_opening_margin_m` 0.30, `vault_notch_margin_m` 0.35, `vault_end_wall_min_run_m` 0.30,
+`vault_raise_wall_min_h_m` 1.80, `vault_end_confidence` 0.5, `roof_slope_join_heights` 6.0, `roof_block_confidence` 0.4,
+`roof_block_regular_share` 0.5, `roof_block_rim_share` 0.15, `roof_block_spacing_tol` 0.15, `roof_block_rim_max_storeys` 0.9,
+`roof_block_slope_min_deg` 3, `roof_block_slope_max_deg` 70, `roof_block_slope_len_share` 0.05, `roof_block_max_segments` 400000,
+`roof_block_scale_marks` 3, `roof_default_parapet_m` 0.9, `roof_cover_overhang_fallback_m` 0.5.
+
+**Review pass 3 (14 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| S1 | a top storey set back 1.5 m or more got end walls in front of its windows (the circle round an opening did not reach) | the opening's outward ray replaces the circle; tests at 0.6, 1.5 and 3 m |
+| S2 | the German ridge word `FIRST` made every English "FIRST FLOOR PLAN" a ridge mark, now forcing a pitched roof | roof words are read in the drawing's language (`titles.drawing_languages`, marker words, `language_word_min` 2); `FIRST` takes no floor word after it |
+| S3 | a section-line tag block was read as a building view and made a two-storey house flat | a view needs `roof_view_min_storey_lines` 3 storey lines, and where the scale is known 2.0 to 5.0 m apart |
+| S4 | four end-wall rules had vacuous tests | a railing under the high part, an interior wall at the facade, the raised prism on the drawn axis within 1 cm, an opening on an open stretch: each mutant dies |
+| S5 | the defaults list was incomplete | the table above |
+| m1 to m8 | slope join takes only `%` numbers; end pieces under 1 m and loose corners skipped (real13: 6 runs -> 1, the other 5 listed); one threshold decides a housing; the 0.5 m literal is gone (the ray replaced the circle); `building.save` refuses `legacy`; the pitched reason says the roof plan was read as words; project names out of test docstrings; the lessons file keeps its final newline | |
+New thresholds: `vault_end_wall_min_len_m` 1.0, `vault_end_wall_join_m` 0.25, `roof_view_min_storey_lines` 3, `roof_view_spacing_min_m` 2.0, `roof_view_spacing_max_m` 5.0, `roof_language_word_min` 2.
+
+**Gates (review pass 3).** S8 tests 85 pass (corrected from 86); the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
+(R1 to R5), replay and exterior groups pass, except UL330 in `test_lessons` (the base's); `score --gate` holds (synthetic 98.5, overall
+98.7); the fuzz gate holds (mean 93.74, 0 `needs_review`); the exterior group also fails the two m11 example builds (`test_example_build_has_the_m11_exterior`, `test_example_build_applies_the_agent_overrides`), the base's too; `replay run` real13, real19, real03, real20, real06 ok, real11 stops at review (known
+finding); pre-flight real13 with the Blender build `fix before a pod run` as before (0 critical, 22 major, 2 stairs open): one end-wall run
+(1.14 m; 5 pieces skipped and listed), and the pass-2 ray cast from both sides of every L4 door and window hits no `roof_end_walls` object. The
+reviewer's mutants 1, 2, 3 and 5 die (openings, railing, interior wall, prism axis); mutant 21 is redundant (no action).
+
+**Review pass 4 (14 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| B1 (blocking) | the pass-3 rules that dropped end pieces under 1 m and corners meeting no drawn wall removed the 3.99 m and 3.36 m pieces that closed real13's vault north end (the sweep found 10.0 of 17.5 m open there); the pass-3 note that called that corner an artefact was wrong | a piece is dropped only when a drawn wall of the roof storey stands behind it along its whole length, within `vault_end_cover_behind_m` 0.6 m, up to the underside; a piece across a span nothing covers stays whatever its length; a drawn wall closes the end only along its own length (the old circle closed 1.3 m of open end beyond a wall's end). real13: 6 runs again, nothing dropped but the piece a drawn wall covers; test: a generated vault whose roof storey closes only part of each end, a ray sweep every 0.5 m along and in height finds 0 m open |
+| S1 | a second language table | `titles.LANGUAGE_MARKERS` is gone; `drawing_languages` reads `site.LANGUAGE_WORDS` (en, de, fr, it room words added as data; `region_of` skips a language with no convention of its own); `roof_words_language_min` is the roof readers' threshold, `language_word_min` stays `region_of`'s; both pinned |
+| S2 | three rules without a test | the terrace-edge rule, the straight chain that stays, and the tie that keeps both languages each have a test that fails on its mutant |
+| m8 | real03's reason mixed its views | the note says "N building view(s)", names each block with its clause and lists a block that is no view |
+Deviations: 2ced2d2e (the `%` join) also carries an unrelated float cast in `dwg_blocks`. `WENART_REPLAY_READING=1` is process-wide while a replay step
+runs (any save in the process may then carry the loader's `legacy` mark); today the replay runs alone, a thread-local or a keyword on `save` would be tighter.
+**A choice for the user:** where the roof storey's facade is set back 1.5 m or more behind the outline, the end wall stays on the outline as a screen
+with slots at the openings' rays, in front of the facade (it closes the vault's gable end); a covered loggia (no end wall over that stretch) may look better.
+The terrace edges stay open under the vault (an open area's edge is closed by its railing, 1.1 m, while the underside is 1.5 to 2.3 m higher): look at it in the first render.
+
+**Gates (review pass 4).**
+| Gate | Result |
+|---|---|
+| S8 tests, roof, sheets, contract, exterior, lessons, structure rules, F1, brief, R1-R5, P2 replay groups | 816 pass, 2 skipped, 3 fail: UL330 in `test_lessons`, `test_example_build_has_the_m11_exterior`, `test_example_build_applies_the_agent_overrides` (all three fail on the base too); S8 file 87 tests |
+| `score --gate` | holds against 381016c0d787 |
+| fuzz `--gate --seed 20261207 --count 100` | holds against 850329063b84 (mean 93.74) |
+| replay real13 real19 real03 real20 real06 | ok; real11 stops at review (the known twins finding) |
+| pre-flight `--projects real13` with Blender | fix before a pod run: 0 critical, 22 major, 2 stairs open (same as pass 3); build ok |
+| ray sweep (review pass 4 scripts) on the built real13 scene | the x 2.5 ray meets an end wall at both ends; no end wall is hit from any L4 opening's ray; open length of the sweep, own end / terrace edge: south 2.5 m / 2.5 m (pass 3 scene: 2.5 / 2.5; reviewer's pass-4 scene 4.0 / 2.5), north 0.5 m / 4.5 m (pass 3 scene: 1.0 / 4.5; reviewer's 5.5 / 4.5). Corrected in pass 5 (the reviewer's fine sweep): what was left was not two slivers but a wedge about 0.9 m wide and up to 0.5 m high at each of the four springing corners, see through the whole building to the sky (`vault_end_wall_min_h_m` 0.5 left the end wall out, and the runs started one 0.25 m sample past it); fixed in pass 5 (B1), the south stations beside the terrace cut-outs are a covered recess (the L4 facade stands 1.96 to 1.98 m behind the end line) |
+
+**Review pass 5 (15 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| B1 (blocking) | the springing corners of both ends stood open to the sky: a wedge about 0.9 m wide and 0.5 m high at all four corners, where `vault_end_wall_min_h_m` 0.5 left the end wall out and the runs began one 0.25 m sample past the limit; the pass-4 sweep test skipped those stations | no minimum height for an edge on which the underside varies (an end): a run follows the underside down to `vault_end_wall_toe_m` 0.02 m over the floor, and to a drawn wall's end, found by bisection between two samples (`_refine_points`); a piece under 0.5 m is a board on the end line, same look. An edge along which the underside is constant (a springing line, the eaves, where the facade stands; `vault_springing_flat_tol_m` 0.02) keeps its low limit as `vault_springing_edge_max_h_m` 0.5, so a vault with no drawn walls on its sides gets no board there (the same as before). The cover test also needs the piece to lie along the covering wall's length. The sweep test has no springing skip (every 0.1 m along, every 0.05 m in height, from the floor to the underside) |
+| m1 | mutant 33 (a perpendicular wall counts as cover) survived | test: a wall at right angles through a short piece covers nothing |
+| m2 | `drawing_languages` returned None silently when its table could not be imported | it logs a warning and returns None |
+| m3 | the unused views' note was cut mid-clause at 300 characters | cut between clauses, with "... (n more)" |
+| m5 | 1757ddf2's body names real13 | noted, not rewritten |
+Keys: `vault_end_wall_min_h_m` is gone; `vault_end_wall_toe_m` 0.02, `vault_springing_edge_max_h_m` 0.5, `vault_springing_flat_tol_m` 0.02 are new (yaml, BUILTIN, pinned). `vault_end_wall_min_run_m` 0.3 still drops a run shorter than 0.3 m (a sliver between two closures); a gap that short beside a wall or an opening margin is left open.
+**Gates (review pass 5).**
+| Gate | Result |
+|---|---|
+| S8, roof, sheets, contract, exterior, lessons, structure rules, F1, brief, R1-R5, P2 replay groups | 820 pass, 2 skipped, 3 fail (UL330, the two m11 example builds, as on the base); S8 file 91 tests |
+| `score --gate` | holds against 381016c0d787 |
+| fuzz `--gate --seed 20261207 --count 100` | holds against 850329063b84 (mean 93.74) |
+| replay real13 real19 real03 real20 real06 / real11 | ok / stops at review (the known twins finding) |
+| pre-flight `--projects real13` with Blender | fix before a pod run: 0 critical, 22 major, RC17 4 major / 9 minor (unchanged) |
+| ray sweeps on the built real13 scene | the x 2.5 ray meets `roof_end_walls` at both ends; no L4 opening ray meets an end wall; coarse sweep, own end / terrace edge: south 1.5 m / 2.5 m, north 0.0 m / 4.5 m (the south 1.5 m are the three stations beside the terrace cut-outs, closed by the L4 facade 1.96 to 1.98 m behind the end line); the reviewer's fine sweep (0.1 m along, 0.05 m in height, floor to underside): no station sees the sky at any corner |
+
+**Review pass 6 (15 Dec 2026).**
+| Item | Cause | Fix |
+|---|---|---|
+| S1 | the pass-5 eaves exception (an edge with constant underside up to 0.5 m over the floor gets no end wall) assumed a facade there; a generated vault with an overhang of 0.15 to 0.3 m and no drawn side walls has its skin edge 0.2 to 0.5 m over the floor and stood open along both sides | `vault_springing_edge_max_h_m` is gone: an edge along which the underside is constant is skipped only where the skin's own edge (the outline's edge) stands within `vault_end_wall_toe_m` of the floor; otherwise the low board is built, and a drawn wall closes it through `_wall_close` where one stands. Every skipped edge is in `end_walls_skipped` and in the roof's `assumed` list (`end_wall_skipped:springing_edge_N`) with its reason. Test: the vault with overhang 0.15, 0.2 and 0.3 m and no side walls, swept across the sides every 0.1 m along and 0.05 m in height, 0 m open; the eaves-at-floor case still builds no side board and lists two skipped edges |
+| m4 | `drawing_languages` warned on every failed call | once per process (`_LANGUAGE_TABLE_WARNED`), tested with two calls and one warning |
+Gates (pass 6): S8, roof, sheets, contract, exterior, lessons, structure rules, F1, brief and P2 replay groups 613 pass, 2 skipped, 3 fail (UL330 and the two m11 example builds, as on the base; S8 file 92 tests); `score --gate` holds against 381016c0d787; fuzz `--gate` holds against 850329063b84 (mean 93.74); replay real13, real19, real03, real20, real06 ok. real13's end walls are unchanged (the same 8 runs); only two `springing_edge` skips are listed in its roof's `assumed`, so no new pre-flight was run.
+Left open, for a later round (noted, no change): m1 and m2, two unjoined wall ends 0.3 m or less apart that line up leave a slit (to the sky, or into the storey), because `vault_end_wall_min_run_m` 0.3 drops a run that short between two closings; drawing defects the sweep lists. m3, follow-up round: `geom2d.offset_polygon` (26 Nov 2026, shared with the pitched roofs' eaves) folds over a recess narrower than about twice the overhang (a loggia 1.8 m wide with overhang 1.075 m, 0.5 m with 0.32 m) and gives a self-intersecting vault outline; `roof_solid` still builds, and shapely operations on it need `buffer(0)`; real13's outline is valid.
+
+**Gates (review pass 2).** S8 tests 75 pass; the roof, sheets, contract (M10 to M13, S7), structure-rule, F1, brief, lessons, reading-agent
+(R1 to R5), replay and exterior groups: 772 pass, 2 skipped, 3 fail: UL330 in `test_lessons` (the base's) and two replay-corpus tests
+that the loader's `legacy` mark broke (fixed in the last pass-2 commit, 22 pass). `score --gate` holds (synthetic 98.5, overall 98.7,
+against `381016c0d787`). Fuzz gate (`--seed 20261207 --count 100`) holds (mean 93.74, no `needs_review`, against `850329063b84`).
+`replay run` real13, real19, real03, real20, real06 ok; real11 stops at review (its known finding of `known.json`: the lift shaft
+twin's evidence has no `file`). Pre-flight real13 with the Blender build: `fix before a pod run`, as before (0 critical, 22 major, 2
+stairs open), 6 end-wall runs; the reviewer's ray cast (`raycast_doors.py`) from both sides of every L4 door and window hits no
+`roof_end_walls` object. `regress`, one project at a time: real13 ok, real20 ok (flat default roof with its 0.9 m parapet), real11 ok
+(reads 35 %, hipped default), real19, real03, real06 REGRESSED against their baselines in rooms, walls and openings exactly as at the
+base (the roof lines are the only difference this round: real03 stays flat, now by `block_definitions`).
+**Not done in pass 2.** The classifier (`classify.py`) still names a roof plan a site plan; `roof_hint` reads the words of every region
+instead. real26 crashes on the base too (`completion._windows`). The parapet of a flat default roof (0.9 m, inferred), its look
+(facade render with the coping on top) and the vault with its end walls are not looked at in a GPU render. real03's views read a rim
+of 2.20 m over the last storey line: taller than a parapet, so the default 0.9 m is used and the rim is listed.
+`titles.unescape_dxf` and struct-S10's `wenart/cad_text.py` decode the same DXF escapes: unify at the merge.
+
+**Not verified without a GPU.** The renders of the vault (standing seam material look, the fascia, the end walls and the attic's
+ceiling under the facets) and the hipped default's tile look; the bare Blender build and the top-downs ran on the CPU only.
+
 ## Merge M4 (14 Dec 2026): a void is no floor that covers the storey below; the lessons UL846 to UL852
 
 Review of struct-S2 pass 5, finding S1. Cause: `slabs.storey_cover` took each storey's footprint from `exposed_roof.covered_by`, which unions every room of the level, voids included, so a lower-storey part under an eaves void of the storey above read as covered and got no roof slab (the floor rule skips `slab_no_types` rooms, so nothing filled it). Fix (commit `d5e0f896`): `_level_shape` leaves out the rooms that are open to the floors (`is_open_to_floors`: void, eaves void, light well, air shaft, lift shaft, void labels) from both footprints: the upper one (a void covers nothing; the slab under the storey still covers what it lies under) and the lower one (a light well through both storeys stays open and needs no cover). Tests in `tests/test_mergeM3_20261213.py` (23 now): the review's probe (a 2 x 6 m strip of the lower storey under an upper `void` gets its cover slab, 12.4 m2, built by this rule; typed living or terrace it ends with a slab from the floor rule), a light well, a void and an air shaft over a lower light well or shaft get none, a void inside the slab of the storey above changes nothing. The probe test fails without the fix. Measured on fresh real17 (`wenart.preflight run`, 694 s): ready, 0 critical, 9 major, 0 rooms with no slab; the void `r_L4_oda` is 40.1 m2, 30.4 m2 of it lies over the L3 floor and all 30.4 m2 under `sl_L4`, so nothing is built: `storey_cover.built` is empty, `noted` holds three slivers of 0.02 to 0.03 m2 (thinner than 0.15 m), and no slab completion is made (the three completions are `f1_stair_arrival`, as before). Replay real13 and real19 ok; test_mergeM3, test_roundF1_complete, test_looksL4_finishes, the S2 files, test_m13_contracts: 174 passed.

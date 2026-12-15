@@ -320,7 +320,7 @@ def _wall_colour(style: dict) -> tuple[Optional[str], Optional[list], str]:
 
 def _look(material, colour, source: str, reason: str, rgb=None, asset=None, evidence=None) -> dict:
     return {"material": material, "colour": colour, "rgb": rgb, "asset": asset, "source": source,
-            "assumed": source in ("fallback", "build"), "reason": reason, "evidence": list(evidence or [])}
+            "assumed": source in ("fallback", "build", "inferred"), "reason": reason, "evidence": list(evidence or [])}
 
 
 def resolve_looks(building: dict, style: dict, brief=None) -> dict:
@@ -353,7 +353,7 @@ def resolve_looks(building: dict, style: dict, brief=None) -> dict:
                 f = whole[0]
                 look = _look(f["material"], f.get("colour"), "documents", f"facade.faces: the whole facade "
                              f"({f.get('source') or 'drawn'})", evidence=f.get("evidence"))
-        elif slot == "roof" and roof.get("covering"):
+        elif slot == "roof" and roof.get("covering") and roof.get("covering_source") != "inferred":
             look = _look(roof["covering"], roof.get("covering_colour"), "documents",
                          f"roof.covering ({roof.get('covering_source') or 'drawn'})")
         phrase = str(words.get(slot) or "").strip()
@@ -377,6 +377,16 @@ def resolve_looks(building: dict, style: dict, brief=None) -> dict:
             src = "brief" if e.get("source") == "brief" else "style"
             look = _look(e.get("material") or e.get("slug"), e.get("colour"), src, f"style profile exterior.{slot}",
                          asset=e.get("asset"))
+        if look is None and slot == "roof" and (roof.get("covering_default") or roof.get("covering_source") == "inferred"
+                                                 and roof.get("covering")):
+            # round S8 (review 1, S1): the covering the roof's inference names, below the brief and the style: never
+            # "from the documents"; the slug is a vocabulary finish (style/finishes.py)
+            slug = str(roof.get("covering_default") or roof.get("covering"))
+            known = look_from_words(slot, slug.replace("_", " "))
+            slug = known["material"] if known else slug
+            look = _look(slug, roof.get("covering_colour") or (known or {}).get("colour"), "inferred",
+                         f"roof.covering_default: {slug} inferred ({(roof.get('inference') or {}).get('rule') or 'roof inference'}: "
+                         f"no drawing, brief or style names the roof covering)", asset=_asset_of(slug))
         if look is None and isinstance(e, dict) and (e.get("material") or e.get("slug")):
             look = _look(e.get("material") or e.get("slug"), e.get("colour"), "fallback",
                          f"style profile exterior.{slot} (assumed)", asset=e.get("asset"))

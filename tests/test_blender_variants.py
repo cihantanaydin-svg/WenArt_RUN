@@ -173,12 +173,12 @@ def test_prepare_the_whole_building():
     assert B.prepare(legacy)["whole"] is False
     with pytest.raises(KeyError):
         B.prepare(EXAMPLE, "nope")
-    # no roof evidence (roof: null): an assumed flat roof over the top level
+    # no roof evidence (roof: null): the region's roof over the top level (round S8, 14 Dec 2026: a hipped tile roof, no flat lid)
     flat = B.prepare(dict(EXAMPLE, roof=None), "base")
-    assert flat["roof"]["type"] == "flat" and flat["roof"]["over_level_id"] == "L1"
-    # round F1 (8 Dec 2026, f1_roof_cover): the flat roof is a completion, labelled inferred, no longer a bare warning
-    assert any("flat roof over the top storey L1" in w and "f1_roof_cover" in w for w in flat["warnings"])
-    assert [c["kind"] for c in flat["completions"] if c["rule"] == "f1_roof_cover"] == ["roof_flat"]
+    assert flat["roof"]["type"] == "hip" and flat["roof"]["over_level_id"] == "L1"
+    # round F1 (8 Dec 2026, f1_roof_cover): the default roof is a completion, labelled inferred, no longer a bare warning
+    assert any("hip clay tile roof at 30 %" in w and "f1_roof_cover" in w for w in flat["warnings"])
+    assert [c["kind"] for c in flat["completions"] if c["rule"] == "f1_roof_cover"] == ["roof_default"]
     assert B.interior_camera_fields({"name": "c"}, ALT) == {"name": "c", "kind": "interior", "variant": ALT,
                                                              "view": None, "sides": [], "region_id": None,
                                                              "dropped_reason": None}
@@ -308,8 +308,10 @@ def example_builds(tmp_path_factory):
                      encoding="utf-8")
     built = {}
     (tmp / "dump.py").write_text(DUMP, encoding="utf-8")
+    example = tmp / EXAMPLE_PATH.name          # a copy: the build writes its architect seed beside the building it builds,
+    example.write_text(EXAMPLE_PATH.read_text(encoding="utf-8"), encoding="utf-8")   # never beside the committed example
     for variant in ("base", ALT):
-        path = cli.build(EXAMPLE_PATH, cli.variant_path(out, variant), style=STYLE, no_textures=True,
+        path = cli.build(example, cli.variant_path(out, variant), style=STYLE, no_textures=True,
                          preview_samples=1, camera_policy="search", variant=variant,
                          brief=brief if variant == ALT else None)
         manifest = json.loads(path.read_text(encoding="utf-8"))

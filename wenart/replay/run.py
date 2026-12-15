@@ -31,8 +31,11 @@ def replay_project(project: str, work: Path, corpus: Path = C.CORPUS_DIR, repo: 
     """The consumers of ``CO.STEPS`` over one corpus project, in this process; the report (also written to
     ``<work>/replay/<project>/replay.json|md``). ``deep`` / ``bare``: the steps ``--deep`` and ``--bare`` turn on."""
     work = Path(work)
-    keep = {k: os.environ.get(k) for k in (*CO.OFFLINE_ENV, "WENART_OUTPUTS_ARCHIVE")}
+    from wenart.schema import contracts as K
+
+    keep = {k: os.environ.get(k) for k in (*CO.OFFLINE_ENV, "WENART_OUTPUTS_ARCHIVE", K.REPLAY_READING_ENV)}
     os.environ.update(CO.OFFLINE_ENV)
+    os.environ[K.REPLAY_READING_ENV] = "1"        # a stored reading carries the loader's legacy mark through the stages' saves
     os.environ["WENART_OUTPUTS_ARCHIVE"] = str(work / "outputs-archive")
     t_all = time.monotonic()
     rows: list = []
@@ -82,6 +85,10 @@ def run_step(ctx: "CO.Ctx", step: "CO.Step") -> None:
         return
     t0 = time.monotonic()
     printed = io.StringIO()                  # what the pod's functions print goes to the row, not to the terminal
+    from wenart.schema import contracts as K
+
+    was = os.environ.get(K.REPLAY_READING_ENV)
+    os.environ[K.REPLAY_READING_ENV] = "1"        # the stored reading carries the loader's legacy mark through the stage's saves
     try:
         with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
             out = step.fn(ctx)
@@ -91,6 +98,11 @@ def run_step(ctx: "CO.Ctx", step: "CO.Step") -> None:
         rows.append(row)
         rows.extend(_row(n, Result(SKIPPED, f"{step.name} crashed"), 0.0) for n in step.names[1:])
         return
+    finally:
+        if was is None:
+            os.environ.pop(K.REPLAY_READING_ENV, None)
+        else:
+            os.environ[K.REPLAY_READING_ENV] = was
     spent = time.monotonic() - t0
     pairs = [(step.name, out)] if isinstance(out, Result) else list(out)
     for name, res in pairs:

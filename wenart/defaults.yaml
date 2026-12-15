@@ -145,6 +145,7 @@ brief:
   # Milestone 11 (docs/milestone11.md §17, the user's decisions D3, D5, D6 of 9 Oct 2026):
   markers_in_final: false          # D3: false = no unverified stripes in any render (debug images and the report list them) | true
   roof_terraces: auto              # D5: auto = a terrace is cut into the roof when the plan of that level draws it as a room with a door to it, else the roof stays closed | cut | closed
+  roof_default: auto               # round S8: the roof of a building whose drawings show none: auto = the region's convention (a hipped tile roof; flat only over a terrace plan with a parapet) | flat | pitched
   site_options:                    # brief.yaml may also write these inside site: {mode: full, front_court: auto}
     front_court: auto              # D6: auto = an inferred sunken court in front of a basement window whose sill is > 1.0 m below the ground, else the light well | yes | no
   # Milestone 12 (docs/milestone12.md §3.3, decision D3a of 10 Oct 2026): the ground and the entrances. Any key of the
@@ -257,6 +258,73 @@ storey_labels:
 # of wenart/blender/complete (a copy is BUILTIN in wenart/blender/complete/__init__.py: Blender's Python has no PyYAML;
 # tests/test_roundF1_complete_20261208.py pins the two). Every completion is built and labelled `inferred`; the rules
 # stand behind the switches f1_* of wenart/ingest/rule_guards.py (all on).
+# Round S8 (14 Dec 2026): the roof as the drawings show it, never a flat lid by default (user, 14 Dec 2026: "why the roofs are
+# missing why?"). The reader's thresholds (wenart/sheets/roof_curve.py BUILTIN) and the region's convention for a roof nothing draws
+# (wenart/blender/complete/roofs.py ROOF_BUILTIN); tests pin both copies.
+roof:
+  # the roof decision order (logged in roof.decision.order): roof_plan, section, elevation, block_definitions (the unused section and elevation blocks, lower confidence, inferred), terrace_plan (only says the terrace is open), parapet_evidence (the top storey's parapet walls, roof_default_parapet_share), region_default (the region's convention, flat above roof_default_max_storeys)
+  roof_curve_segments: 12          # a curved roof profile is read as this many named segments (planes of the built vault)
+  roof_profile_tol_m: 0.30         # self-check: the section's or an elevation's roof profile and the built roof differ by more than this (type or apex height) -> a finding
+  curve_radius_min_m: 4.0          # an arc is a roof curve at this radius or more (door swings and arched windows are smaller) ...
+  curve_sweep_min_deg: 15.0        # ... sweeps at least this much, bulges upward (its top point lies on it) ...
+  curve_chord_min_m: 4.0           # ... its chord is at least this wide ...
+  curve_rise_min_m: 0.30           # ... and rises at least this much
+  curve_family_tol: 0.01           # arcs whose centres lie within this share of the radius are one roof (the layers of its shell)
+  curve_thickness_max_m: 0.60      # the shell's thickness (the larger concentric radius less the profile's) when it is at most this
+  curve_marks_min: 3               # the level marks of a drawing form one frame when this many (of two values) agree ...
+  curve_mark_tol_m: 0.05           # ... the curve's ends and apex snap to a printed mark within this ...
+  curve_mark_cluster_m: 0.03       # ... and marks whose offsets lie within this agree
+  curve_elevation_chord_tol: 0.08  # an elevation draws the section's curve when its chord is within this share (plus the profile tolerance)
+  curve_free_turn_deg: 35.0        # a free curve (spline, ellipse) turns at most this much at a vertex
+  curve_free_points_min: 8         # ... and has at least this many points
+  vault_overhang_max_m: 1.5        # the vault's eaves overhang from the chord and the walls' extent: used when at most this, else the default overhang
+  vault_barrel_rise_share: 0.45    # a vault whose rise is at least this share of its chord is a barrel vault, else a segmental one
+  vault_end_wall_t_m: 0.20         # the closed ends of a vault (in the facade's look) are this thick
+  vault_springing_flat_tol_m: 0.02     # pass 5: the underside along an edge differs by at most this: constant (a springing line; pass 6: skipped only where its skin edge stands within vault_end_wall_toe_m of the floor)
+  vault_end_wall_toe_m: 0.02       # pass 5 (B1): the end face is closed down to the springing, to where the underside stands this much over the floor (no minimum height)
+  vault_end_wall_step_m: 0.25      # ... the end wall follows the curve at this pitch along the edge
+  vault_end_parallel_deg: 20.0     # a drawn wall within this angle of an outline edge stands along it and closes that end
+  vault_end_opening_margin_m: 0.30 # an end wall keeps this far from a drawn door or window (beside its width)
+  vault_notch_margin_m: 0.35       # an open area within the overhang and this much of the outline's edge (a wall's thickness) is a notch
+  vault_end_wall_min_run_m: 0.30   # an end wall run shorter than this is a sliver and not built
+  vault_raise_wall_min_h_m: 1.80   # a drawn wall this high or higher under the roof is raised to its underside (a railing is not)
+  vault_end_cover_behind_m: 0.6    # pass 4 (B1): an end piece is dropped only when a drawn wall of the storey stands this far behind it, whole length, up to the underside
+  vault_end_confidence: 0.5        # the confidence of an end wall's inference
+  roof_block_confidence: 0.4       # the confidence of what the unused section and elevation blocks say about the roof
+  roof_block_regular_share: 0.5    # a horizontal line at least this share of the longest one's total length is a storey line of a view
+  roof_block_spacing_tol: 0.15     # storey lines of a view are one storey spacing apart within this fraction
+  roof_block_rim_share: 0.15       # ... and a rim line at least this share
+  roof_block_rim_max_storeys: 0.9  # a rim above the last storey line up to this fraction of the storey spacing is a parapet, more a housing
+  roof_block_slope_min_deg: 3.0    # a roof slope line stands at least this far off horizontal ...
+  roof_block_slope_max_deg: 70.0   # ... and at most this far
+  roof_block_slope_len_share: 0.05 # ... and is at least this share of the view's width long (two of them, or one of three times that)
+  roof_block_max_segments: 400000  # a view with more strokes is not read (listed)
+  roof_words_language_min: 2       # pass 4 (S1): a language is the drawing's (for the roof words) when this many of its room words (blender.site.LANGUAGE_WORDS) are in its texts; language_word_min below is region_of's own
+  roof_view_min_storey_lines: 3    # pass 3 (S3): an unused block is a view of a building only with this many storey lines ...
+  roof_view_spacing_min_m: 2.0     # ... one storey height apart (where the scale is known): at least this ...
+  roof_view_spacing_max_m: 5.0     # ... and at most this
+  roof_block_scale_marks: 3        # level marks needed to give a view's scale (metres per unit)
+  roof_slope_join_heights: 6.0     # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
+  roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
+  vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
+  attic_tol_m: 0.30                # review 1 (S3): an attic word counts when it stands under the roof's line and at most this far under its lowest end
+  attic_roof_width_share: 0.5      # review 1 (S3): ... under a roof line that spans at least this share of the section's width (a stair house on a flat roof is a small volume, not a storey)
+  vault_base_gap_m: 0.5            # review 1 (S4): a curve is a roof vault only when its base lies at most this far under the top storey's floor (at the top of the building)
+  vault_chord_footprint_share: 0.5 # review 1 (S4): ... and its chord is at least this share of the footprint's shorter side
+  curve_apex_snap_m: 0.05          # review 1: the profile's top point is the printed apex mark when it lies within this of it
+  facade_axis_tol_deg: 10.0        # review 1: an elevation's facade is along an axis of the building when its normal is within this of it
+  vault_north_default_deg: 0.0     # review 1: no north drawn: the compass bearing of the plan's +Y (up = north), assumed and listed
+  vault_chord_note_tol_m: 0.05     # review 1: the footprint and the vault's chord differ by more than this: noted (the vault runs on or is cut)
+  roof_default_parapet_share: 0.5  # review 1 (S2): the top storey's parapet walls make at least this share of its outer walls' length: its roof is flat (the parapet evidence, before the default)
+  roof_parapet_height_max_m: 1.5   # review 1 (S2): a wall flagged parapet counts as one at this height or less
+  roof_cover_overhang_fallback_m: 0.5  # pass 2 (m3): RC17 grows a roof cover whose record has no overhang by this much (reading_check.structure)
+  roof_default_parapet_m: 0.9      # pass 2 (S5): a flat default roof is built with a parapet this high (inferred) where no drawn parapet or block rim gives its height
+  roof_default_max_storeys: 4      # review 1 (S9): the hipped default is for buildings of at most this many storeys above the ground; a taller one is flat with a parapet (inferred, a default to put to the user)
+  language_word_min: 2             # review 1: a language is the drawing's when this many of its room words are in the labels (region of the default roof)
+  roof_default_by_region:          # nothing drawn (no roof plan, section or elevation): the region's convention by building type, inferred
+    tr: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: clay_tiles}       # the convention of the language table's code tr (blender/site.LANGUAGE_WORDS): a hipped tile roof at 30 %
+    default: {type: hip, pitch_pct: 30.0, overhang_m: 0.5, covering: concrete_tiles}  # a region with no convention of its own
+
 complete:
   slab_tol_m: 0.05                 # f1_slab_cover: a room this close inside the slab's outline is covered
   slab_close_m: 0.30               # ... rooms that are added close over the walls between them (the width of a wall)

@@ -278,6 +278,8 @@ def whole_single_level(building: dict, params: dict, brief: Optional[dict], infe
         "assumed": [f"upper floors not drawn: a flat roof slab with a {float(params['parapet']):.2f} m parapet over "
                     f"{lv['id']} (flat_cut, inferred)"],
         "status": "assumed", "inferred": True, "note": "upper floors not drawn",
+        "inference": {"rule": "single_level", "reason": note, "round": "user decision of 10 Oct 2026 (a single drawn ground floor)",
+                      "convention": "flat_cut"},
         "evidence": [_evidence(file, "single_level", note)]}
     site = building.get("site") if isinstance(building.get("site"), dict) else \
         {"boundary_walls": [], "areas": [], "decor": [], "openings": []}

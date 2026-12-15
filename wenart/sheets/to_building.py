@@ -1125,6 +1125,72 @@ def roof_frame_guard(roof: Optional[dict], levels: list[dict], sheets: dict) -> 
             f"({floor:.2f} m): a frame error; the roof is moved {delta:+.2f} m (its eaves {rise:.2f} m over that floor)")
 
 
+def roof_over_attic(sheets: dict) -> bool:
+    """Round S8: the sheets' exterior roof is a roof the section or an elevation draws over an attic (a roof of any type with an
+    attic word under its line, review S3): it outranks a terrace plan's title (decision (d); pure)."""
+    ex = (sheets.get("exterior") or {}).get("roof")
+    return isinstance(ex, dict) and bool(ex.get("roof_over_attic"))
+
+
+def _vault_fields(roof: dict, ex: dict, top: Optional[dict], walls: Optional[list], shift: Shift,
+                  levels: Optional[list] = None) -> None:
+    """Round S8: a vault roof's record: the vault (profile in building z), its eaves overhang from the chord and the
+    top level's walls along the span axis, its covering (a drawn one, else the region's standing seam, inferred), its
+    thickness and decision (in place)."""
+    import copy as _copy
+    from wenart.sheets import roof_curve as RC
+
+    p = RC.params()
+    vault = _copy.deepcopy(ex["vault"])
+    roof["vault"] = vault
+    roof["decision"] = _copy.deepcopy(ex.get("decision"))
+    roof["roof_over_attic"] = bool(ex.get("roof_over_attic"))
+    if ex.get("thickness"):
+        roof["thickness"] = ex["thickness"]
+    axis = vault.get("span_axis")
+    vault["overhang_from_chord"] = axis in ("x", "y")      # the builder fits it again to the walls of the build (roof.vault_fit)
+    mine = [w for w in walls or [] if top is not None and w.get("level_id") == top["id"]]
+    if axis in ("x", "y") and mine:
+        k = 0 if axis == "x" else 1
+
+        def reach(ws):
+            coords = [float(c[k]) for w in ws for c in (w["start"], w["end"])]
+            return max(coords) - min(coords) + max([float(w.get("thickness") or 0.0) for w in ws] or [0.0])   # outer faces
+
+        extent, used = reach(mine), [top["id"]]
+        # the vault springs from the storey under the top plan when that storey is wider (an attic set back from the
+        # facade under a vault that spans the whole building): its walls are under the vault too, and the vault's chord
+        # fits them (the overhang within vault_overhang_max_m)
+        below = [lv for lv in levels or [] if not lv.get("base_level_id") and lv["id"] != top["id"]
+                 and float(lv.get("elevation") or 0.0) < float(top.get("elevation") or 0.0)]
+        under = max(below, key=lambda lv: float(lv.get("elevation") or 0.0)) if below else None
+        if under is not None:
+            theirs = [w for w in walls or [] if w.get("level_id") == under["id"] and w.get("exterior", True)]
+            if theirs and extent < reach(theirs) <= float(vault["chord_m"]) + 1e-6:
+                extent, used = reach(theirs), [top["id"], under["id"]]
+                roof["footprint_levels"] = list(used)
+        ov = (float(vault["chord_m"]) - extent) / 2.0
+        if 0.0 <= ov <= p["vault_overhang_max_m"]:
+            roof["overhang"] = {"value": round(ov, 3) + 0.0, "method": "derived", "confidence": 0.7,
+                                "evidence": list((ex.get("eaves_height") or {}).get("evidence") or [])[:1],
+                                "note": f"the vault's chord {vault['chord_m']:.2f} m less the walls' outer extent "
+                                        f"{extent:.2f} m along {axis} ({', '.join(used)}), half each side"}
+            vault["overhang_m"] = roof["overhang"]["value"]
+        else:
+            roof["assumed"].append(f"overhang (the vault's chord {vault['chord_m']:.2f} m and the walls' extent "
+                                   f"{extent:.2f} m along {axis} give {ov:.2f} m, outside 0 to "
+                                   f"{p['vault_overhang_max_m']:.1f} m: the default)")
+    if not roof.get("covering"):
+        roof["covering_default"], roof["covering_source"] = _vault_covering(), "inferred"
+        roof["assumed"].append(f"covering ({roof['covering_default']}: the vault's covering when no drawing names one)")
+
+
+def _vault_covering() -> str:
+    from wenart.sheets import roof_curve as RC
+
+    return str(RC.params()["vault_covering"])
+
+
 def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optional[list[dict]] = None,
                shift: Shift = (0.0, 0.0), site: Optional[dict] = None, terrace: Optional[dict] = None) -> Optional[dict]:
     """The roof over the top level, or None when neither a section nor a plan draws it (the build then makes a flat
@@ -1191,6 +1257,11 @@ def roof_block(sheets: dict, levels: list[dict], rooms: list[dict], walls: Optio
             "covering": (ex or {}).get("covering"), "covering_colour": None,
             "covering_source": (ex or {}).get("covering_source") if (ex or {}).get("covering") else None,
             "assumed": assumed, "evidence": list((ex or {}).get("evidence") or [])}
+    if (ex or {}).get("type") == "vault" and isinstance((ex or {}).get("vault"), dict):
+        _vault_fields(roof, ex, top, walls, shift, levels)
+    elif (ex or {}).get("roof_over_attic"):
+        roof["roof_over_attic"], roof["attic_words"] = True, list(ex.get("attic_words") or [])[:6]
+        roof["assumed"].append("the roof is over an attic: " + ", ".join(w["text"] for w in roof["attic_words"][:2]) + " under its line")
     if (ex or {}).get("hip_ends"):
         # 30 Nov 2026 (the round 5c-B review, follow-up c): the ends the roof plan draws hipped, for the build
         roof["hip_ends"] = list(ex["hip_ends"])
@@ -1255,6 +1326,15 @@ def roof_terrace(b: dict, sheets: dict, warn, shift: Optional[Shift] = None) -> 
 
     top = next((lv for lv in b.get("levels") or [] if lv.get("roof_terrace") and not lv.get("base_level_id")), None)
     if top is None:
+        return None
+    if roof_over_attic(sheets):
+        # round S8 (14 Dec 2026, decision (d) of the roof type): the section or an elevation shows a roof over an attic:
+        # the terrace plan of the top storey says that its terrace is open, never that the roof is flat; the roof is
+        # built over the storey (``roof_block``), its walls stay the plan's walls (no parapet conversion)
+        warn(f"roof terrace {top['id']}: the drawings show a roof over an attic "
+             f"({(sheets.get('exterior') or {}).get('roof', {}).get('decision', {}).get('reason', 'a curved roof')}): "
+             f"the storey keeps its walls, the roof is built over it, not a flat roof over the stair house")
+        top["roof_terrace_overridden"] = {"rule": "roof_over_attic", "reason": "the section or an elevation draws the roof over an attic"}
         return None
     rt = (sheets.get("heights") or {}).get("roof_terrace") or {}
     rooms = [Polygon(r["polygon"]) for r in b.get("rooms") or [] if r["level_id"] == top["id"]

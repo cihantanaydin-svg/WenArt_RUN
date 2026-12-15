@@ -547,11 +547,14 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 27 Nov 2026 (audit fix round 4, R06): a reference plan drawn in a frame: its building outline (frame left out)
     bld_outline = RG.building_outline_m(reference) if reference is not None and reference.id in outlines \
         and RG.frame_stack_ids(reference) else None
+    from wenart.sheets import roof_hint as RH
+    roof_hint_json = RH.build(regions, docs)             # round S8 (review 1): the roof words of every region, whatever its class
     exterior_json = EX.exterior(top_plan, section_geom, elevations, sites,
                                 outlines.get(reference.id) if reference is not None else None, conflict, warnings,
                                 reference=reference if reference is not None and reference.id in outlines else None,
                                 heights=heights_json, plans=read_plans, outlines=outlines, roof_plans=roof_plans,
-                                building_outline=bld_outline)
+                                building_outline=bld_outline, sections=sections, cut=cut, roof_hint=roof_hint_json)
+    exterior_json["roof_hint"] = roof_hint_json
     if multi and not elevations:
         warnings.append("no elevation drawn: facade materials and outside openings are not drawn (facade empty)")
 

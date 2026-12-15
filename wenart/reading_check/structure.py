@@ -12,7 +12,7 @@ reads), each finding ``{"check": "RC17", "rule", "severity", "level_id", "messag
    lost (real20's angled street wall: the hall doors of every upper storey opened into the air).
 2. ``slab_beyond_walls``: the floor slab under a storey (the union of its outline and the storey below's, as the build
    makes it) open to the sky inside that storey's own walls: a notch of at least ``NOTCH_MIN_M2`` within the convex
-   hull of the storey's walls, covered by no outdoor space of the storey. The slab then sticks out past walls that stop
+   hull of the storey's walls, covered by no outdoor space of the storey and by no built roof (a vault or a pitched roof over it, S8). The slab then sticks out past walls that stop
    short, like an empty frame (a storey wall left out or not closed).
 3. ``angled_wall_straight`` (rule R35): drawn wall strokes at an angle off the model's axes (more than
    ``ANGLE_OFF_DEG``), ``ANGLED_MIN_M`` or more of them, that no model wall at their angle follows: the wall was cut
@@ -65,6 +65,7 @@ ANGLED_MIN_M = 2.0            # this much angled drawn wall on a level before it
 ANGLE_SAME_DEG = 2.0          # a model wall within this angle of a drawn stroke follows it ...
 FOLLOW_M = 0.25               # ... when the stroke lies within this distance of its centre line plus half its thickness
 FOLLOW_SHARE = 0.5            # under this share of the angled drawn length followed, the finding is written
+ROOF_OVERHANG_FALLBACK_M = 0.5  # a roof cover with no overhang on its record is grown by this much (pinned to defaults.yaml roof.roof_cover_overhang_fallback_m)
 OPEN_AIR_TYPES = ("balcony", "terrace", "loggia", "deck", "patio", "courtyard", "roof_terrace", "garden",
                   "porch")                    # 28 Nov 2026 (round 5a fix-up, ENTRANCES-12): the open porch (R08)
 
@@ -119,6 +120,31 @@ def _open_air(building: dict, lid: str) -> list:
                 and len(r.get("polygon") or []) >= 3:
             out.append(Polygon(r["polygon"]).buffer(0.05))
     return out
+
+
+def _roof_cover(building: dict, lid: str, shapes: Optional[dict] = None):
+    """The cover of a roof over level ``lid`` that is not a flat one (S8, 14 Dec 2026: the floor under a vault is covered
+    by the vault; its open terraces are the roof's cut-outs and not in the outline): the drawn or built outline, else (the
+    building JSON holds none, the build derives it) the outlines of the storeys the roof stands on (``footprint_levels``,
+    else its own level) grown by its overhang. None for no roof, a flat one, or a roof over another storey."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+
+    roof = building.get("roof") or {}
+    if roof.get("over_level_id") != lid or str(roof.get("type") or "flat") == "flat":
+        return None
+    pts = roof.get("outline") or []
+    if len(pts) >= 3:
+        poly = Polygon([tuple(p[:2]) for p in pts])
+        return poly if poly.is_valid else poly.buffer(0)
+    shapes = outlines(building) if shapes is None else shapes
+    parts = [shapes.get(x) for x in (roof.get("footprint_levels") or [lid])]
+    parts = [g for g in parts if g is not None]
+    if not parts:
+        return None
+    ov = roof.get("overhang")
+    ov = ov.get("value") if isinstance(ov, dict) else ov
+    return unary_union(parts).buffer(max(float(ov), 0.0) if isinstance(ov, (int, float)) else ROOF_OVERHANG_FALLBACK_M)
 
 
 def doors_into_air(building: dict, shapes: Optional[dict] = None) -> list:
@@ -189,6 +215,9 @@ def slabs_beyond_walls(building: dict, shapes: Optional[dict] = None) -> list:
         exposed = own.union(under).difference(own)
         if air:
             exposed = exposed.difference(unary_union(air))
+        cover = _roof_cover(building, lv["id"], shapes)
+        if cover is not None:
+            exposed = exposed.difference(cover)              # a built roof (vault, pitched) is a cover, not the sky
         notch = exposed.intersection(hull)
         parts = [g for g in getattr(notch, "geoms", [notch]) if g.geom_type == "Polygon" and g.area >= NOTCH_MIN_M2]
         for g in parts:

@@ -133,7 +133,7 @@ KINDS = ("space", "room", "stair", "door", "window", "wall", "fixture", "furnitu
 ELEVATION_KINDS = ("space", "floors", "roof", "window", "door", "stair", "wall", "level")
 CHANGES = ("missing_in_model", "different_in_model", "extra_in_model")
 ASPECTS = ("presence", "type", "position", "size", "orientation", "height", "shape", "count")
-ROOF_FORMS = ("flat", "shed", "gable", "hip", "mansard", "gambrel", "other", "none")
+ROOF_FORMS = ("flat", "shed", "gable", "hip", "mansard", "gambrel", "vault", "other", "none")
 CHECK_OF_KIND = {"space": "B1", "room": "B2", "stair": "B3", "door": "B4", "window": "B5", "wall": "B6",
                  "fixture": "B7", "furniture": "B8", "level": "B9", "floors": "B9", "roof": "B9"}
 # The model elements a claim of each kind may target (``element_index`` categories); "" and "building" always.

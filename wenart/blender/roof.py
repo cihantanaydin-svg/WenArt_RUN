@@ -71,7 +71,7 @@ from wenart.blender import geom2d
 
 Plane = tuple[float, float, float]           # z = a x + b y + c
 
-ROOF_TYPES = ("flat", "gable", "hip", "mansard", "gambrel", "shed", "other")
+ROOF_TYPES = ("flat", "gable", "hip", "mansard", "gambrel", "shed", "vault", "other")
 DEFAULTS = {
     "pitch_deg": 30.0,           # no pitch and no ridge height drawn
     "shed_pitch_deg": 10.0,
@@ -1031,13 +1031,13 @@ FULL_STOREY_SLAB_M = 0.20        # 27 Nov 2026 (R07 e): a full storey's eaves st
 PITCH_AGREE_DEG = 2.0
 EAVES_CEILING_TOL_M = 0.30       # eaves this far under a full storey's ceiling still stand on it (the eaves edge drops)
 PITCH_MIN_DEG = {"tiled": 10.0, "metal": 3.0, "membrane": 1.0}
-METAL_COVER_WORDS = ("metal", "sheet", "steel", "zinc", "copper", "aluminium", "sandwich", "trapez", "panel", "sac")
+METAL_COVER_WORDS = ("metal", "sheet", "seam", "steel", "zinc", "copper", "aluminium", "sandwich", "trapez", "panel", "sac")
 MEMBRANE_COVER_WORDS = ("membrane", "bitum", "epdm", "pvc", "felt", "membran")
 
 
 def covering_kind(roof: dict) -> str:
     """'tiled' (the default of a pitched roof), 'metal' or 'membrane' from the roof's drawn covering (pure)."""
-    text = str(roof.get("covering") or "").lower()
+    text = str(roof.get("covering") or roof.get("covering_default") or "").lower().replace("_", " ")
     if any(w in text for w in MEMBRANE_COVER_WORDS):
         return "membrane"
     if any(w in text for w in METAL_COVER_WORDS):
@@ -1504,6 +1504,543 @@ def elevation_eaves(roof: dict) -> tuple[dict, Optional[dict]]:
     return roof, None
 
 
+VAULT_OVERHANG_MAX_M = 1.5               # a copy of defaults.yaml roof.vault_overhang_max_m (a test pins it)
+
+
+def vault_fit(roof: dict, building: dict, level: Optional[dict]) -> Optional[dict]:
+    """The overhang that puts the vault's chord on the walls under it (pure): ``{"overhang", "levels", "extent", "axis"}`` or
+    None. The footprint is the roof level's walls and, when the storey directly under it is wider along the span and fits the
+    chord, that storey's too (an attic set back under a vault that spans the whole building); the overhang is half the chord
+    less the footprint's outer extent along the span axis, kept when it lies within 0 and ``VAULT_OVERHANG_MAX_M``."""
+    vault = roof.get("vault") or {}
+    axis, chord = vault.get("span_axis"), vault.get("chord_m")
+    if level is None or axis not in ("x", "y") or not chord:
+        return None
+    k = 0 if axis == "x" else 1
+
+    def reach(lid):
+        ws = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
+        line, _how = geom2d.wall_outline(ws) if ws else ([], "")
+        return (max(p[k] for p in line) - min(p[k] for p in line)) if len(line) >= 3 else 0.0
+
+    ids, extent = [level["id"]], reach(level["id"])
+    elev = float(level.get("elevation") or 0.0)
+    below = [lv for lv in building.get("levels") or [] if not lv.get("base_level_id") and lv.get("id") != level["id"]
+             and float(lv.get("elevation") or 0.0) < elev]
+    under = max(below, key=lambda lv: float(lv.get("elevation") or 0.0)) if below else None
+    if under is not None:
+        wide = reach(under["id"])
+        if extent < wide <= float(chord) + 1e-6:
+            ids, extent = [level["id"], under["id"]], wide
+    ov = (float(chord) - extent) / 2.0
+    if extent <= 0.0 or not 0.0 <= ov <= VAULT_OVERHANG_MAX_M:
+        return None
+    return {"overhang": round(ov, 3), "levels": ids, "extent": round(extent, 3), "axis": axis}
+
+
+def _vault_outline(roof: dict, building: dict, level: Optional[dict], overhang: float, overhang_assumed: bool,
+                   assumed: list, notes: list, level_ids: Optional[Sequence[str]] = None) -> list:
+    """The vault's outline: the drawn one, else the roof level's walls grown by the overhang (as ``_derive``)."""
+    outline = geom2d.ccw(roof.get("outline") or [])
+    if len(outline) >= 3:
+        return outline
+    lids = {level["id"]} if level else set()
+    lids |= {str(i) for i in (level_ids if level_ids is not None else roof.get("footprint_levels") or [])}
+    walls = [w for w in building.get("walls") or [] if w.get("level_id") in lids]
+    wall_line, method = geom2d.wall_outline(walls)
+    if len(wall_line) < 3:
+        return []
+    wall_line, closed = geom2d.close_jogs(wall_line, EAVES_JOG_MAX_M, inward_max=max(0.0, overhang - EAVES_MIN_COVER_M))
+    outline = geom2d.ccw(geom2d.offset_polygon(wall_line, -overhang) if overhang > 0 else wall_line)
+    from wenart.blender import party_eaves as PE
+    outline, cut_notes = PE.clip(outline, building, level["id"] if level else None)
+    notes.extend(cut_notes)
+    assumed.append({"field": "outline", "value": [[round(x, 4), round(y, 4)] for x, y in outline],
+                    "reason": f"no roof outline drawn: the walls' outline ({method}) grown by the "
+                              f"{'assumed ' if overhang_assumed else ''}overhang {overhang:.2f} m"})
+    return outline
+
+
+# Round S8 (review 1, B1 and B2): a vault is cut by the top storey's open areas and its ends are closed. A copy of the
+# ``roof:`` block of defaults.yaml (a test pins it).
+VAULT_BUILTIN = {
+    "roof_cutout_min_m2": 1.0,        # an open area of the top storey cuts the roof when at least this much of it lies under the outline
+    "vault_end_wall_t_m": 0.20,       # the closed ends of a vault (in the facade's look) are this thick
+    "vault_springing_flat_tol_m": 0.02,    # pass 5: the underside along an edge differs by at most this: constant
+    "vault_end_wall_toe_m": 0.02,     # pass 5 (B1): the end face is closed down to the springing, to where the underside stands this much over the floor (no minimum height)
+    "vault_end_wall_step_m": 0.25,    # the end wall follows the curve at this pitch along the edge
+    "vault_chord_note_tol_m": 0.05,   # the footprint and the vault's chord differ by more than this: noted
+    "vault_end_parallel_deg": 20.0,   # a drawn wall within this angle of an outline edge stands along it (it closes the end)
+    "vault_end_opening_margin_m": 0.30,  # an end wall keeps this far from a drawn door or window (beside its width)
+    "vault_notch_margin_m": 0.35,     # an open area within the overhang and this much of the outline's edge (a wall's thickness) is a notch
+    "vault_end_wall_min_run_m": 0.30,    # an end wall run shorter than this is a sliver and not built
+    "vault_end_cover_behind_m": 0.6,     # pass 4 (B1): an end piece is dropped only when a drawn wall of the storey stands this far behind it, whole length, up to the underside
+    "vault_raise_wall_min_h_m": 1.80,    # a drawn wall this high or higher under the roof is raised to the underside (a railing is not)
+    "vault_end_confidence": 0.5,      # the confidence written on an end wall's inference
+}
+
+
+def vault_params() -> dict:
+    """The thresholds of a vault's cut-outs and ends (``VAULT_BUILTIN`` over ``defaults.yaml``'s ``roof:`` block)."""
+    out = dict(VAULT_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("roof") or {}
+        out.update({k: float(v) for k, v in block.items() if k in VAULT_BUILTIN})
+    except (ImportError, OSError, ValueError, TypeError):
+        pass
+    return out
+
+
+def roof_cutouts(building: dict, level: Optional[dict], outline: Sequence[Sequence[float]], min_m2: float) -> list[dict]:
+    """The open areas of the roof's storey that lie under ``outline`` (pure; round S8, review B1): the outdoor spaces of that level
+    (``site.outdoor_spaces``) that carry no cover or roof of their own and are no ``roof_only`` record. Each is
+    ``{"id", "kind", "level_id", "polygon" (clipped to the outline), "area_m2", "share_under", "evidence"}``; an area with less than
+    ``min_m2`` under the outline is left out (a sliver). A roof is never built over the terraces of its own storey."""
+    if level is None or len(outline) < 3:
+        return []
+    from shapely.geometry import Polygon
+
+    full = Polygon(outline).buffer(0)
+    out = []
+    for s in (building.get("site") or {}).get("outdoor_spaces") or []:
+        if not isinstance(s, dict) or s.get("roof_only") or str(s.get("level_id")) != str(level.get("id")):
+            continue
+        if s.get("cover") or s.get("roof") or len(s.get("polygon") or []) < 3:
+            continue
+        sp = Polygon([tuple(p[:2]) for p in s["polygon"]]).buffer(0)
+        part = sp.intersection(full)
+        if part.is_empty or sp.area <= 0.0:
+            continue
+        geoms = [g for g in getattr(part, "geoms", [part]) if g.geom_type == "Polygon" and g.area >= min_m2]
+        for k, g in enumerate(sorted(geoms, key=lambda q: -q.area)):
+            out.append({"id": str(s.get("id")) + (f"_{k + 1}" if k else ""), "kind": str(s.get("kind") or "terrace"),
+                        "level_id": str(level.get("id")),
+                        "polygon": [[round(x, 4), round(y, 4)] for x, y in list(g.exterior.coords)[:-1]],
+                        "area_m2": round(g.area, 3), "share_under": round(g.area / sp.area, 3),
+                        "evidence": list(s.get("evidence") or [])[:3]})
+    return out
+
+
+def cut_outline(outline: Sequence[Sequence[float]], cutouts: Sequence[dict], reach: float = 0.0
+                ) -> tuple[list, list[dict], list[str]]:
+    """``(outline, holes, notes)``: ``outline`` less the cut-outs (pure). A cut-out that reaches the outline, or stands within
+    ``reach`` of it (the overhang: the band over the facade, round S8 pass 2, B1), is a notch: it is cut before the outline is
+    grown, so no strip of roof stays over its outer side; one further inside is a hole (its record, kept for ``roof.openings``);
+    when the cuts split the outline the largest part is kept and the loss noted."""
+    from shapely.affinity import translate
+    from shapely.geometry import MultiPoint, Polygon
+    from shapely.ops import nearest_points, unary_union
+
+    full = Polygon(outline).buffer(0)
+    notches, holes = [], []
+    for c in cutouts:
+        poly = Polygon([tuple(p) for p in c["polygon"]]).buffer(0)
+        gap = poly.distance(full.exterior) if full.buffer(-1e-3).contains(poly) else 0.0
+        if gap > reach:
+            holes.append((c, poly))
+            continue
+        if gap > 0.0:                                          # sweep it to every edge of the outline within reach: no strip of roof stays outside it
+            from shapely.geometry import LineString
+
+            ring = list(full.exterior.coords)
+            base = poly
+            for e0, e1 in zip(ring, ring[1:]):
+                edge = LineString([e0, e1])
+                if base.distance(edge) > reach or base.distance(edge) <= 0.0:
+                    continue
+                a, b = nearest_points(base, edge)
+                d = (b.x - a.x, b.y - a.y)
+                n = math.hypot(*d) or 1.0
+                moved = translate(base, d[0] + d[0] / n * 1e-3, d[1] + d[1] / n * 1e-3)
+                poly = poly.union(MultiPoint(list(base.exterior.coords) + list(moved.exterior.coords)).convex_hull).buffer(0)
+        notches.append((c, poly))
+    notes: list[str] = []
+    res = full.difference(unary_union([p for _c, p in notches])) if notches else full
+    if res.geom_type == "MultiPolygon":
+        parts = sorted(res.geoms, key=lambda g: -g.area)
+        lost = sum(g.area for g in parts[1:])
+        notes.append(f"the open areas split the roof's outline in {len(parts)} parts: the largest is kept ({lost:.1f} m2 not roofed)")
+        res = parts[0]
+    ring = geom2d.ccw([tuple(q) for q in list(res.exterior.coords)[:-1]])
+    ring = geom2d._drop_collinear(ring, 1e-7) if len(ring) > 3 else ring
+    return ring, [c for c, _p in holes], notes
+
+
+def _wall_close(pt, walls, direction, extra, prm) -> bool:
+    """True when a drawn wall stands along ``direction`` within ``extra`` + its thickness (and its half) of ``pt`` (pure)."""
+    cos_min = math.cos(math.radians(prm["vault_end_parallel_deg"]))
+    for w in walls:
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length < 1e-6:
+            continue
+        if abs(((x1 - x0) * direction[0] + (y1 - y0) * direction[1]) / length) < cos_min:
+            continue
+        # the wall closes the end where it stands: ``pt`` must lie along its length (a wall's end does not close the stretch beyond it)
+        along = ((pt[0] - x0) * (x1 - x0) + (pt[1] - y0) * (y1 - y0)) / length
+        if -0.05 <= along <= length + 0.05 and G.point_segment_distance(pt, (x0, y0), (x1, y1)) <= extra + float(w.get("thickness") or 0.2):
+            return True
+    return False
+
+
+def _opening_rays(outer, openings, walls, overhang, prm) -> list:
+    """The outward ray of every drawn opening of the roof storey (pure; round S8 pass 3, S1): ``[(centre, end, half_width)]``, from the
+    opening's centre along its wall's normal to the roof outline's boundary on the side that reaches it first (the facade's own side);
+    an opening that stands outside the outline, or whose wall is not known, gets a short stub (the overhang) both ways."""
+    from shapely.geometry import LineString, Point, Polygon
+
+    poly = Polygon([tuple(q[:2]) for q in outer])
+    by_id = {w.get("id"): w for w in walls}
+    out = []
+    for o in openings:
+        c = o.get("center")
+        if not c:
+            continue
+        c = (float(c[0]), float(c[1]))
+        half = float(o.get("width") or 1.0) / 2.0 + prm["vault_end_opening_margin_m"]
+        w = by_id.get(o.get("wall_id"))
+        if not w:
+            out.append((c, c, half))
+            continue
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        ln = math.hypot(x1 - x0, y1 - y0)
+        if ln < 1e-6:
+            out.append((c, c, half))
+            continue
+        n = (-(y1 - y0) / ln, (x1 - x0) / ln)
+        far = max(poly.bounds[2] - poly.bounds[0], poly.bounds[3] - poly.bounds[1]) * 2.0 + 10.0
+        dist = []
+        for sgn in (1.0, -1.0):
+            ray = LineString([c, (c[0] + sgn * n[0] * far, c[1] + sgn * n[1] * far)])
+            hit = ray.intersection(poly.boundary)
+            d = ray.project(hit.centroid) if not hit.is_empty and poly.contains(Point(c)) else None
+            if d is not None:
+                # the nearest crossing of the boundary
+                parts = list(getattr(hit, "geoms", [hit]))
+                d = min(ray.project(pp) for pp in parts)
+            dist.append((d, sgn))
+        known = [(d, sgn) for d, sgn in dist if d is not None]
+        if not known:
+            for sgn in (1.0, -1.0):
+                out.append((c, (c[0] + sgn * n[0] * overhang, c[1] + sgn * n[1] * overhang), half))
+            continue
+        d, sgn = min(known)
+        out.append((c, (c[0] + sgn * n[0] * d, c[1] + sgn * n[1] * d), half))
+    return out
+
+
+def _on_opening_ray(pt, rays) -> bool:
+    """True when ``pt`` lies within an opening's half width (and margin) of its outward ray (pure)."""
+    return any(G.point_segment_distance(pt, c, e) <= half for c, e, half in rays)
+
+
+def _drop_covered_pieces(runs: list, walls: Sequence[dict], floor_z: float, overhang: float, prm: dict, skipped: list) -> list:
+    """The end pieces that close nothing new (pure; pass 4, B1): an ``end`` piece is dropped only when a drawn wall of the storey stands
+    behind it along its whole length, within ``vault_end_cover_behind_m`` (and its thickness) of the end line (the outline moved in by the overhang), parallel to it and
+    reaching the roof's underside there. A piece across a span of the end that no such wall covers is never dropped, whatever its
+    length or whether its ends meet a wall. Dropped pieces are appended to ``skipped`` as ``{"id", "length", "reason"}``."""
+    cos_min = math.cos(math.radians(prm["vault_end_parallel_deg"]))
+    reach = prm["vault_end_cover_behind_m"]
+    out = []
+    for r in runs:
+        if r["kind"] != "end" or not walls:
+            out.append(r)
+            continue
+        px, py = r["path"][0][0], r["path"][0][1]
+        qx, qy = r["path"][-1][0], r["path"][-1][1]
+        ln = math.hypot(qx - px, qy - py) or 1.0
+        d = ((qx - px) / ln, (qy - py) / ln)
+        cover = []
+        for w in walls:
+            (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+            wl = math.hypot(x1 - x0, y1 - y0)
+            if wl < 1e-6 or abs(((x1 - x0) * d[0] + (y1 - y0) * d[1]) / wl) < cos_min:
+                continue
+            cover.append((tuple(w["start"][:2]), tuple(w["end"][:2]), float(w.get("thickness") or 0.2), floor_z + float(w.get("height") or 0.0)))
+        def stands_behind(pt, a, b2, t, top):
+            wl = math.hypot(b2[0] - a[0], b2[1] - a[1])
+            along = ((pt[0] - a[0]) * (b2[0] - a[0]) + (pt[1] - a[1]) * (b2[1] - a[1])) / wl     # the wall's end covers nothing beyond it
+            return -0.05 <= along <= wl + 0.05 and G.point_segment_distance(pt[:2], a, b2) <= reach + t and top >= pt[2] - 0.05
+
+        covered = all(any(stands_behind(pt, a, b2, t, top) for a, b2, t, top in cover) for pt in r["path"]) if cover else False
+        if covered:
+            skipped.append({"id": r["id"], "length": r["length"],
+                            "reason": "a drawn wall of the storey stands behind it along its whole length up to the underside"})
+        else:
+            out.append(r)
+    return out
+
+
+def _refine_points(model: dict, pts: list, ok) -> list:
+    """``pts`` (``[(x, y, underside z)]`` along an edge) with, between two samples where ``ok(pt)`` changes, the last point that is still
+    ``ok`` found by bisection (pure; pass 5, B1): an end run then reaches the springing, a drawn wall or an opening's margin and not
+    only the last sample before it (the 0.25 m step leaves no wedge open)."""
+    out = [pts[0]] if pts else []
+    for a, b in zip(pts, pts[1:]):
+        if ok(a) != ok(b):
+            lo, hi = (a, b) if ok(a) else (b, a)                  # lo: ok, hi: not ok
+            for _ in range(24):
+                m = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
+                try:
+                    pm = (m[0], m[1], underside_z(model, m[0], m[1]))
+                except (KeyError, TypeError, ValueError):
+                    break
+                lo, hi = (pm, hi) if ok(pm) else (lo, pm)
+            out.append(lo)
+        out.append(b)
+    return out
+
+
+def vault_end_walls(model: dict, floor_z: float, params: Optional[dict] = None, walls: Optional[Sequence[dict]] = None,
+                    openings: Optional[Sequence[dict]] = None, skipped: Optional[list] = None) -> list[dict]:
+    """The closed ends of a vault (pure; round S8, review B2, pass 2 B1): along the edges of the roof's outline (its boundary less
+    the cut-outs of the storey's open areas) the wall from the storey's floor (``floor_z``) up to the roof's underside,
+    ``vault_end_wall_t_m`` thick, standing on the line of the outline's edge moved in by the overhang. It is built only where the
+    drawings leave the end open: where a drawn wall of the storey (``walls``: its walls, any height) stands along the edge within the
+    overhang and its thickness, that wall closes the end, and where it stands lower than the underside it is raised to it (kind
+    ``raised``, the drawn height kept, ``vault_raise_wall_min_h_m``); no end wall crosses the outward ray of a drawn door or window
+    (``openings``: from its centre along its wall's normal to the outline, its half width and ``vault_end_opening_margin_m`` to each side)
+    and none on the edge of an open area (a terrace is open to the sky, its edge is a drawn wall or a railing). An edge along which the underside is
+    constant (``vault_springing_flat_tol_m``: a springing line) gets none only where the skin's own edge (the outline's edge) stands within
+    ``vault_end_wall_toe_m`` of the floor (listed in ``skipped``); otherwise its low board is built, and a drawn wall closes it where one stands
+    (pass 6, S1). The end face is closed down to the springing (pass 5, B1): an edge on which the underside varies has no
+    minimum height, a run follows the underside to where it stands
+    ``vault_end_wall_toe_m`` over the floor, and to a drawn wall's end (found between two samples by bisection, so the last
+    ``vault_end_wall_step_m`` is not left open); a run shorter than ``vault_end_wall_min_run_m`` is a sliver and gets none. A piece is dropped (and listed in ``skipped``) only when a drawn wall of the storey stands behind it along its whole length up
+    to the underside (``_drop_covered_pieces``); a piece across a span nothing covers is never dropped, whatever its length. Each run is ``{"id", "kind": "end"|"raised", "path": [(x, y, z_top)], "z0", "t",
+    "inset", "normal", "length", "max_h", "wall_id"}``."""
+    prm = dict(vault_params(), **(params or {}))
+    t, toe, step = prm["vault_end_wall_t_m"], prm["vault_end_wall_toe_m"], prm["vault_end_wall_step_m"]
+    if model.get("type") != "vault" or not model.get("equations"):
+        return []
+    walls = [w for w in walls or [] if w.get("start") and w.get("end")]
+    openings = list(openings or [])
+    outer = geom2d.ccw(model["outline"])
+    holes = [o["polygon"] for o in model.get("openings") or []]
+    cut_polys = [c["polygon"] for c in model.get("cutouts") or []]
+    overhang = float(model.get("overhang") or 0.0)
+    rays = _opening_rays(outer, openings, walls, overhang, prm)
+    runs = []
+    n = 0
+
+    def add(kind, run, z0, thick, inset, normal, wall_id=None):
+        nonlocal n
+        n += 1
+        runs.append({"id": f"vault_end_{n}", "kind": kind,
+                     "path": [(round(a, 4), round(b, 4), round(c, 4)) for a, b, c in run], "z0": float(z0), "t": thick,
+                     "inset": round(inset, 3), "normal": normal,
+                     "length": round(G.distance(run[0][:2], run[-1][:2]), 3),
+                     "max_h": round(max(c for _a, _b, c in run) - z0, 3), "wall_id": wall_id})
+
+    for p, q in geom2d.region_boundary(outer, holes):
+        length = G.distance(p, q)
+        if length < 1e-6:
+            continue
+        mid = ((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0)
+        if any(G.point_segment_distance(mid, a, b) < 0.05 for poly in cut_polys for a, b in zip(poly, list(poly[1:]) + [poly[0]])):
+            continue                                            # the edge of an open area: the drawn wall or railing there is all
+        ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+        nx, ny = -uy, ux                                         # the region is on the left of a boundary edge: the way in
+        k = max(1, int(math.ceil(length / step)))
+        pts = []
+        for i in range(k + 1):
+            x, y = p[0] + ux * length * i / k + nx * overhang, p[1] + uy * length * i / k + ny * overhang
+            pts.append((x, y, underside_z(model, x, y)))
+        flat = max(c for _a, _b, c in pts) - min(c for _a, _b, c in pts) <= prm["vault_springing_flat_tol_m"]
+        if flat:
+            # a springing line (the underside is constant along the edge): nothing to close only where the skin's own edge, the outline's
+            # edge, stands on the floor; otherwise the low board is built (that a facade stands there is never assumed: a drawn wall
+            # closes it through ``_wall_close`` anyway)
+            try:
+                edge_z = underside_z(model, mid[0] + nx * 0.001, mid[1] + ny * 0.001)
+            except (KeyError, TypeError, ValueError):
+                edge_z = pts[0][2]
+            if edge_z - floor_z <= toe:
+                if skipped is not None:
+                    skipped.append({"id": f"springing_edge_{len(skipped) + 1}", "length": round(length, 3),
+                                    "reason": f"a springing line whose skin edge stands on the floor ({edge_z - floor_z:.3f} m over it, at most "
+                                              f"{toe:.2f} m): the roof meets the floor there"})
+                continue
+        def open_here(pt):
+            return pt[2] - floor_z >= toe - 1e-9 and not _wall_close(pt[:2], walls, (ux, uy), overhang, prm) \
+                and not _on_opening_ray(pt[:2], rays)
+
+        pts = _refine_points(model, pts, open_here)
+        run: list = []
+        for pt in pts + [None]:
+            if pt is not None and open_here(pt):
+                run.append(pt)
+                continue
+            if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:
+                add("end", run, floor_z, t, overhang, (nx, ny))
+            run = []
+    # a drawn wall of the storey that stands along the outline's boundary and is lower than the roof's underside is raised to it
+    from shapely.geometry import LineString, Point
+
+    edges = [LineString(list(loop) + [loop[0]]) for loop in [outer] + [h for h in holes if len(h) >= 3]]
+    for w in walls:
+        h = float(w.get("height") or 0.0)
+        if not w.get("exterior") or h < prm["vault_raise_wall_min_h_m"]:
+            continue
+        (x0, y0), (x1, y1) = w["start"][:2], w["end"][:2]
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length < 1e-6:
+            continue
+        ux, uy = (x1 - x0) / length, (y1 - y0) / length
+        nx, ny = -uy, ux
+        wt = float(w.get("thickness") or 0.2)
+        k = max(1, int(math.ceil(length / step)))
+        top = floor_z + h
+        run = []
+        for i in range(k + 1):
+            x, y = x0 + ux * length * i / k, y0 + uy * length * i / k
+            ok = False
+            if edges and min(e.distance(Point(x, y)) for e in edges) <= overhang + wt:
+                try:
+                    z = underside_z(model, x, y) if covers(model, x, y) else None
+                except (KeyError, TypeError, ValueError):
+                    z = None
+                ok = z is not None and z - top > 0.05
+            if ok:
+                run.append((x - nx * wt / 2.0, y - ny * wt / 2.0, z))
+                continue
+            if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:
+                add("raised", run, top, wt, 0.0, (nx, ny), w.get("id"))
+            run = []
+        if len(run) >= 2 and G.distance(run[0][:2], run[-1][:2]) >= prm["vault_end_wall_min_run_m"]:
+            add("raised", run, top, wt, 0.0, (nx, ny), w.get("id"))
+    return _drop_covered_pieces(runs, walls, floor_z, overhang, prm, skipped if skipped is not None else [])
+
+
+def end_wall_solid(runs: Sequence[dict]) -> tuple[list, list]:
+    """``(verts, faces)`` of the end walls: per run a prism, the outer face on the path, the inner face ``t`` further in (pure)."""
+    verts: list = []
+    faces: list = []
+    for r in runs:
+        nx, ny = r["normal"]
+        t, z0 = r["t"], r["z0"]
+        base = len(verts)
+        for x, y, z in r["path"]:
+            verts += [(x, y, z0), (x, y, z), (x + nx * t, y + ny * t, z0), (x + nx * t, y + ny * t, z)]
+        m = len(r["path"])
+        for i in range(m - 1):
+            a, b = base + 4 * i, base + 4 * (i + 1)
+            faces += [[a, b, b + 1, a + 1], [a + 2, a + 3, b + 3, b + 2], [a + 1, b + 1, b + 3, a + 3]]
+        e = base + 4 * (m - 1)
+        faces += [[base, base + 1, base + 3, base + 2], [e, e + 2, e + 3, e + 1]]
+    return verts, faces
+
+
+def vault_axis(rect: dict, span_axis: Optional[str]) -> tuple[tuple[float, float], str]:
+    """``(unit vector the vault spans along, how it was chosen)``: the drawn span axis (x or y, snapped to the
+    footprint's rectangle axis nearest to it when the footprint is turned), else the rectangle's shorter side."""
+    u, v = rect["u"], rect["v"]
+    if span_axis in ("x", "y"):
+        want = (1.0, 0.0) if span_axis == "x" else (0.0, 1.0)
+        best = max((u, v), key=lambda d: abs(d[0] * want[0] + d[1] * want[1]))
+        if abs(best[0] * want[0] + best[1] * want[1]) >= 0.9999:
+            return want, f"the drawn span axis {span_axis}"
+        sign = 1.0 if best[0] * want[0] + best[1] * want[1] >= 0 else -1.0
+        return (best[0] * sign, best[1] * sign), (f"the drawn span axis {span_axis}, turned onto the footprint's axis "
+                                                  f"nearest to it")
+    return v, "the shorter side of the footprint (the drawings do not say which way the vault spans)"
+
+
+def vault_planes(profile: Sequence[Sequence[float]], axis: tuple[float, float], centre_s: float) -> list[Plane]:
+    """The planes of a vault's facets: segment ``k`` of the profile ``[(u, z)]`` (``u`` from the chord's centre, which
+    stands at ``centre_s`` along ``axis``) is ``z = z_k + m (s - centre_s - u_k)`` with ``s = x ax + y ay``."""
+    out = []
+    for (u0, z0), (u1, z1) in zip(profile, profile[1:]):
+        if u1 - u0 <= 1e-9:
+            continue
+        m = (z1 - z0) / (u1 - u0)
+        out.append((m * axis[0], m * axis[1], z0 - m * (centre_s + u0)))
+    return out
+
+
+def _derive_vault(roof: dict, building: dict) -> dict:
+    """The derivation of a vault roof (round S8): the drawn profile (``roof["vault"]["profile"]``, ``roof_curve_segments``
+    named segments, building z) spans along the drawn axis over the footprint, its chord's centre on the footprint's
+    centre; every segment is a plane (the roof is the lowest plane everywhere: a convex roof for every wall, ceiling
+    and mesh helper). Same record as ``_derive``."""
+    vault = roof["vault"]
+    assumed: list[dict] = []
+    warnings: list[str] = []
+    notes: list[str] = []
+    prof = [(float(u), float(z)) for u, z in vault.get("profile") or []]
+    level = over_level(roof, building)
+    overhang = _value(roof.get("overhang"))
+    overhang_assumed = overhang is None or _is_assumed(roof.get("overhang"))
+    if overhang is None:
+        overhang = DEFAULTS["overhang"]
+    fit = vault_fit(roof, building, level) if vault.get("overhang_from_chord") else None
+    if fit is not None:
+        # the walls the roof stands on are read in the pipeline's later stages too (closed outlines, completed walls): the
+        # overhang is fitted again to the walls of the build, so the chord lands on the outer faces
+        overhang, overhang_assumed = fit["overhang"], False
+        notes.append(f"the overhang {fit['overhang']:.2f} m puts the chord {vault['chord_m']:.2f} m on the walls' outer extent "
+                     f"{fit['extent']:.2f} m along {fit['axis']} ({', '.join(fit['levels'])})")
+    outline = _vault_outline(roof, building, level, overhang, overhang_assumed, assumed, notes,
+                             fit["levels"] if fit is not None else None)
+    if len(prof) < 3 or len(outline) < 3:
+        return {"planes": [], "equations": [], "outline": outline, "eaves_z": None, "ridge_z": None, "pitches": [],
+                "assumed": assumed, "warnings": ["a vault roof with no profile or no outline: no roof"], "notes": notes,
+                "_ctx": {"fit": None}}
+    rect = geom2d.oriented_rectangle(outline)           # the rectangle and the centre come from the whole footprint, before the cuts
+    full_outline = outline
+    prm = vault_params()
+    cutouts = roof_cutouts(building, level, outline, prm["roof_cutout_min_m2"])
+    cut_holes: list = []
+    if cutouts:
+        outline, cut_holes, cut_notes = cut_outline(outline, cutouts, overhang + prm["vault_notch_margin_m"])
+        notes.extend(cut_notes)
+        notes.append("the roof is cut by the open areas of its storey: " + ", ".join(
+            f"{c['id']} ({c['kind']}, {c['area_m2']:.1f} m2, {round(100 * c['share_under'])} % of it under the vault)" for c in cutouts))
+        assumed.append({"field": "roof_cutouts", "value": [{"id": c["id"], "kind": c["kind"], "area_m2": c["area_m2"]} for c in cutouts],
+                        "reason": "a roof is not built over the open terraces of its own storey: the outline is cut by "
+                                  "site.outdoor_spaces of the roof's level that carry no cover"})
+    axis, how = vault_axis(rect, vault.get("span_axis"))
+    if not vault.get("span_axis"):
+        assumed.append({"field": "vault_span_axis", "value": [round(axis[0], 4), round(axis[1], 4)],
+                        "reason": f"the drawings do not say which way the vault spans: {how}"})
+    elif "turned" in how:
+        notes.append(how)
+    cs = rect["center"][0] * axis[0] + rect["center"][1] * axis[1]
+    eqs = vault_planes(prof, axis, cs)
+    names = [f"vault_segment_{k + 1}" for k in range(len(eqs))]
+    planes = planes_from_equations(eqs, outline, names)
+    s_vals = [x * axis[0] + y * axis[1] for x, y in full_outline]
+    ext = (min(s_vals) - cs, max(s_vals) - cs)
+    chord = (prof[0][0], prof[-1][0])
+    tol_c = prm["vault_chord_note_tol_m"]
+    if ext[0] < chord[0] - tol_c or ext[1] > chord[1] + tol_c:
+        notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) reaches beyond the "
+                     f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the end segments run on")
+    elif ext[0] > chord[0] + tol_c or ext[1] < chord[1] - tol_c:
+        notes.append(f"the footprint ({ext[0]:.2f} to {ext[1]:.2f} m from its centre along the span) is narrower than the "
+                     f"vault's chord ({chord[0]:.2f} to {chord[1]:.2f} m): the vault is cut at the outline")
+    top = max((plane_z(eq, x, y) for eq, poly in zip(eqs, _region_polygons(eqs, outline)) for x, y in poly),
+              default=max(z for _u, z in prof))
+    low = min((plane_z(eq, x, y) for eq, poly in zip(eqs, _region_polygons(eqs, outline)) for x, y in poly),
+              default=min(z for _u, z in prof))
+    slope = [slope_aspect(eq)[0] for eq in eqs]
+    assumed.append({"field": "vault_registration", "value": round(cs, 4),
+                    "reason": "the chord's centre stands on the footprint's centre along the span axis (the drawings' "
+                              "registration of the section onto the plan is not used)"})
+    return {"planes": planes, "equations": eqs, "outline": outline, "eaves_z": low, "ridge_z": top,
+            "pitches": [max(slope)] if slope else [], "assumed": assumed, "warnings": warnings, "notes": notes,
+            "cutouts": cutouts, "openings": [{"id": f"cut_{c['id']}", "kind": "terrace", "room_id": None, "polygon": c["polygon"],
+                                              "note": "an open area of the roof's storey (site.outdoor_spaces)"} for c in cut_holes],
+            "overhang": overhang,
+            "vault": {"axis": [round(axis[0], 6), round(axis[1], 6)], "centre_s": round(cs, 4), "axis_how": how,
+                      "chord": [round(chord[0], 3), round(chord[1], 3)], "extent": [round(ext[0], 3), round(ext[1], 3)]},
+            "_ctx": {"fit": None, "rect": rect, "rtype": "vault", "ridge_source": "vault profile", "turned": False,
+                     "layout": False, "pitch": None, "why_fixed": "a vault is the drawn profile"}}
+
+
 def derive(roof: dict, building: dict) -> dict:
     """The derivation behind ``planes_for``: ``{"planes": [...], "equations": [(a, b, c)], "outline",
     "eaves_z", "ridge_z", "pitches", "assumed": [{"field", "value", "reason"}], "warnings", "notes",
@@ -1515,6 +2052,8 @@ def derive(roof: dict, building: dict) -> dict:
     (round 5b5): a registered section that disagrees with the ridge mark is listed beside it as an open point (both
     heights, the candidate the section fits), never a change of the roof. 30 Nov 2026: the elevations' eaves
     (``elevation_eaves``) where the roof has no drawn eaves height; a disagreement with a drawn one is listed."""
+    if roof.get("type") == "vault" and isinstance(roof.get("vault"), dict):
+        return _derive_vault(roof, building)         # round S8: a curved roof is the drawn profile, not a pitch
     roof, eaves_note = elevation_eaves(roof)
     base = _derive(roof, building)
     refused = None
@@ -2356,7 +2895,7 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
         assumed.append({"field": "thickness", "value": thickness,
                         "reason": (roof.get("thickness") or {}).get("note") or "assumed in the building JSON"})
     openings = []
-    for o in roof.get("openings") or []:
+    for o in list(roof.get("openings") or []) + (list(der.get("openings") or []) if source == "derived" else []):
         poly = geom2d.ccw(o.get("polygon") or [])
         if len(poly) < 3:
             continue
@@ -2392,7 +2931,8 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
              "planes_source": source, "equations": eqs, "outline": outline, "openings": openings,
              "thickness": thickness, "eaves_z": eaves, "ridge_z": ridge, "convex": convex,
              "covering": roof.get("covering"), "covering_colour": roof.get("covering_colour"),
-             "covering_source": roof.get("covering_source"), "assumed": assumed, "warnings": warnings,
+             "covering_source": roof.get("covering_source"), "covering_default": roof.get("covering_default"),
+             "assumed": assumed, "warnings": warnings,
              "notes": notes, "derived_check": check, "profile": roof.get("profile"),
              "kind": roof.get("kind"), "parapet": 0.0,
              # 26 Oct 2026: how the derived roof follows its drawn section (follow_section; drawn planes stay as drawn)
@@ -2400,6 +2940,34 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
              "follows_section": bool(der.get("follows_section")) if source == "derived" else False}
     if der.get("parts_refused") and source == "derived":
         model["parts_refused"] = der["parts_refused"]           # round 5c-A review (D2)
+    if roof.get("type") == "vault" and source == "derived":
+        # round S8 (review 1): the cut-outs of the storey's open areas and the closed ends of the vault
+        model["cutouts"], model["overhang"] = der.get("cutouts") or [], der.get("overhang")
+        floor = float(level["elevation"]) if level is not None else float(eaves or 0.0)
+        lid = level["id"] if level is not None else None
+        top_walls = [w for w in building.get("walls") or [] if w.get("level_id") == lid]
+        top_openings = [o for o in building.get("openings") or [] if o.get("level_id") == lid]
+        skipped: list = []
+        model["end_walls"] = vault_end_walls(model, floor, None, top_walls, top_openings, skipped)
+        model["end_walls_skipped"] = skipped
+        prm = vault_params()
+        thick = prm["vault_end_wall_t_m"]
+        arc = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("entity")][:1]
+        model["end_wall_evidence"] = [{"file": (arc[0].get("file") if arc else None) or "roof", "method": "inferred",
+                                       "rule": "vault_end_wall", "confidence": prm["vault_end_confidence"],
+                                       "entity": arc[0].get("entity") if arc else None,
+                                       "note": "the section's profile arc, the wall under it is not drawn"}]
+        for r in model["end_walls"]:
+            raised = r["kind"] == "raised"
+            assumed.append({"field": f"end_wall:{r['id']}", "value": {"length": r["length"], "max_h": r["max_h"], "t": r["t"]},
+                            "reason": (f"the drawn wall {r.get('wall_id')} is raised from its drawn height to the roof's underside"
+                                       if raised else
+                                       f"the vault's end is closed by a wall {thick:.2f} m thick from the storey's floor to the "
+                                       f"roof's underside, where no drawn wall of the storey stands along it")
+                            + " (inferred: the drawings show the roof's profile, not the wall under it)"})
+        for sk in skipped:
+            assumed.append({"field": f"end_wall_skipped:{sk['id']}", "value": {"length": sk["length"]},
+                            "reason": f"an end wall piece of {sk['length']:.2f} m is not built: {sk['reason']}"})
     if parts:
         model["parts"], model["faces"] = parts, der["faces"]
         low = _flat_ceiling_clash(model, building, level)
@@ -2411,13 +2979,15 @@ def roof_model(roof: Optional[dict], building: dict) -> Optional[dict]:
             if low[1] - low[0] >= CEILING_CLASH_TOL_M - 1e-9:
                 model["ceiling_clash"] = {"level_id": level["id"], "flat": round(low[1], 3),
                                           "underside": round(low[0], 3)}
-    if roof.get("kind") == "flat_cut":
+    if roof.get("kind") == "flat_cut" or (roof.get("type") == "flat" and _value(roof.get("parapet_height")) is not None):
+        # round S8 pass 2 (S5): a flat roof whose record carries a parapet height (the default roof's) is built with its parapet
         # Milestone 12 (docs/milestone12.md §3.4, U2): a single drawn ground floor ends with a flat roof slab and a
         # low parapet on its outer walls (inferred, "upper floors not drawn").
         ph = _value(roof.get("parapet_height"))
         model["parapet"] = DEFAULTS["flat_cut_parapet"] if ph is None else max(0.0, ph)
-        assumed.append({"field": "flat_cut", "value": model["parapet"],
-                        "reason": roof.get("note") or "upper floors not drawn: a flat roof slab with a parapet"})
+        pnote = roof.get("parapet_height", {}).get("note") if isinstance(roof.get("parapet_height"), dict) else None
+        assumed.append({"field": "flat_cut" if roof.get("kind") == "flat_cut" else "flat_parapet", "value": model["parapet"],
+                        "reason": roof.get("note") or pnote or "upper floors not drawn: a flat roof slab with a parapet"})
     # 31 Oct 2026: the dormers the build raised (dormers.raise_dormers keeps them on the building's roof record, so a
     # check that rebuilds the roof from building_built.json sees them; a new plan starts from the bare roof again)
     if isinstance(roof.get("dormers"), list) and model["convex"]:
@@ -2862,8 +3432,8 @@ def ridge_lines(model: dict) -> list[tuple[tuple, tuple]]:
     (``surface_pieces`` of the top equations; the outer surface is the lowest plane, so every shared edge is a
     ridge, a hip or a break line) but the break lines (both planes falling the same way, ``break_cos``). [] for a
     flat roof."""
-    if model.get("type") in ("flat", None) or model.get("kind") == "flat_cut" or not model.get("equations"):
-        return []
+    if model.get("type") in ("flat", None, "vault") or model.get("kind") == "flat_cut" or not model.get("equations"):
+        return []                                        # round S8: a vault's facets are one curved sheet, no ridge tiles
     top = list(model["equations"])
     holes = [o["polygon"] for o in model.get("openings") or []]
     parts = model.get("parts")
@@ -2965,7 +3535,7 @@ def parapet_ring(model: dict) -> list[tuple[list, list]]:
     """The parapet of a ``flat_cut`` roof (Milestone 12, pure): one box per outline edge, ``parapet_thickness``
     inside the outline, from the roof top up by ``model["parapet"]``; [] for any other roof."""
     h = float(model.get("parapet") or 0.0)
-    if model.get("kind") != "flat_cut" or h <= 0 or not model.get("equations"):
+    if h <= 0 or not model.get("equations") or not (model.get("kind") == "flat_cut" or model.get("type") == "flat"):
         return []
     t = DEFAULTS["parapet_thickness"]
     pts = geom2d.ccw(model["outline"])
@@ -3378,7 +3948,8 @@ def gable_closure(model: dict, wall: dict, t0: float, t1: float, floor_z: float,
 # Blender
 # --------------------------------------------------------------------------
 
-def build_roof(model: dict, collection, materials: Sequence, manifest_objects: list, assumed: list) -> object:
+def build_roof(model: dict, collection, materials: Sequence, manifest_objects: list, assumed: list,
+               end_wall_material=None) -> object:
     """The roof object (``roof``, kind ``roof``; status ``assumed`` when its planes were derived, else
     ``verified``) with the covering, soffit and fascia materials (``materials``, three slots). Its manifest
     entry lists the planes, their source and the z range; every assumption goes to ``assumed``."""
@@ -3403,6 +3974,24 @@ def build_roof(model: dict, collection, materials: Sequence, manifest_objects: l
     })
     for a in model["assumed"]:
         assumed.append({"object": "roof", "field": a["field"], "value": a["value"], "reason": a["reason"]})
+    ev, ef = end_wall_solid(model.get("end_walls") or [])
+    if ef:                                       # round S8 (review 1): the closed ends of a vault, in the facade's look
+        reason = ("the ends of the vault are closed by a wall under its profile, from the storey's floor to the roof's underside "
+                  "(inferred: the drawings show the roof's profile, not the wall under it)")
+        mat = end_wall_material if end_wall_material is not None else (materials[2] if len(materials) > 2 else None)
+        walls = common.new_mesh_object("roof_end_walls", ev, ef, collection=collection, wenart_id="roof_end_walls", kind="roof",
+                                       status="assumed", materials=[mat] if mat is not None else [])
+        manifest_objects.append({
+            "name": walls.name, "wenart_id": "roof_end_walls", "kind": "roof", "status": "assumed",
+            "level_id": model.get("over_level_id"), "element_id": "roof", "method": "inferred",
+            "evidence": list(model.get("end_wall_evidence") or []),
+            "material": getattr(mat, "name", None), "textured": False, "pass_index": None,
+            "assumed": {"detail": "vault_end_walls", "reason": reason}, "end_walls": [
+                dict({k: r[k] for k in ("id", "kind", "length", "max_h", "t", "inset")},
+                     evidence=list(model.get("end_wall_evidence") or []), wall_id=r.get("wall_id"))
+                for r in model["end_walls"]]})
+        assumed.append({"object": walls.name, "field": "vault_end_walls", "value": len(model["end_walls"]), "reason": reason,
+                        "parent": "roof", "kind": "vault_end_walls"})
     cv, cf = ridge_caps(model)
     if cf:                                       # 24 Oct 2026: the ridge and hip tiles (not drawn)
         caps = common.new_mesh_object("roof_ridges", cv, cf, collection=collection, wenart_id="roof_ridges",

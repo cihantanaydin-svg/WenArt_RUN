@@ -27,6 +27,7 @@ list of problems (empty = holds); ``enforce`` raises ``ContractError`` with all 
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Optional
 
@@ -349,9 +350,11 @@ def check_level(level, where: Optional[str] = None) -> list:
 # ---------------------------------------------------------------------------------------------------- completions
 # round F1: the kinds the completions of wenart/blender/complete make (``kind`` of their records; checked by ``check_completion``)
 COMPLETION_KINDS = ("slab", "slab_piece", "stair_continues", "stair_landing", "stair_passage", "stair_own_floor",
-                    "roof_flat", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
-# round S10: the kinds the reading's own code completions make (``wenart.ingest.label_rooms``); the reasoning reader may not propose them (``COMPLETION_KINDS`` is its list)
-CODE_COMPLETION_KINDS = ("label_room", "shopfront")
+                    "roof_flat", "roof_default", "roof_outline", "hull_wall", "door_landing", "door_from_twin", "slab_cover")
+# kinds only the code makes; the reasoning reader never proposes them (``reading_agent.schemas.COMPLETIONS`` leaves them out):
+# round S10 the reading's own label-room completions (``wenart.ingest.label_rooms``); round S8 (review S7) the roof default,
+# a rule of the build decided from the building's own evidence
+CODE_COMPLETION_KINDS = ("label_room", "shopfront", "roof_default", "roof_flat")
 
 
 def check_completion(rec, where: str = "completions") -> list:
@@ -383,6 +386,77 @@ def check_completion(rec, where: str = "completions") -> list:
             out += check_evidence_entry(e, f"{name}/evidence/{i}")
         if not any(isinstance(e, dict) and e.get("method") == "inferred" for e in ev):
             out.append(f"{name}: no evidence entry of method inferred")
+    return out
+
+
+ROOF_SPAN_AXES = ("x", "y", None)
+
+
+REPLAY_READING_ENV = "WENART_REPLAY_READING"     # set to 1 by ``wenart.replay`` (and inherited by its stage processes): the reading is a stored one
+
+
+def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
+    """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
+    roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of
+    texts, a ``chosen`` that is one of them and a ``reason`` text; a vault holds a ``profile`` of at least 3 points ``[u, z]`` with
+    ``u`` rising, ``eaves_z`` not above ``apex_z``, a ``span_axis`` x, y or null and a ``chord_m`` over 0. A roof the code made up
+    (``inferred`` True, or ``type_source`` assumed with a type) carries ``inferred`` True and an ``inference`` with a rule and a
+    reason: a live writer always writes this full record (pass 2, S3). The one exception is a reading stored before the round: its
+    loader (``replay.corpus.load``) marks the roof ``legacy`` True, and then an inferred evidence entry with a rule and a text
+    stands for the inference; a writer never writes ``legacy`` (``live``: the check at the write refuses it). Returns the
+    problems (empty = holds)."""
+    if roof is None:
+        return []
+    if not isinstance(roof, dict):
+        return [f"{where}: a roof is {type(roof).__name__}, not a record"]
+    out = []
+    dec = roof.get("decision")
+    if dec is not None:
+        if not isinstance(dec, dict):
+            out.append(f"{where}/decision: is {type(dec).__name__}, not a record")
+        else:
+            order = dec.get("order")
+            if not (isinstance(order, list) and order and all(_text(x) for x in order)):
+                out.append(f"{where}/decision: order {order!r} is not a list of texts")
+            elif dec.get("chosen") not in order:
+                out.append(f"{where}/decision: chosen {dec.get('chosen')!r} is none of the order {order}")
+            if not _text(dec.get("reason")):
+                out.append(f"{where}/decision: reason is {dec.get('reason')!r}, not a text")
+    made_up = roof.get("inferred") is True or (roof.get("type_source") == "assumed" and roof.get("type") not in (None, "other"))
+    inf = roof.get("inference")
+    full = isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))
+    if roof.get("legacy") is True:
+        legacy = [e for e in roof.get("evidence") or [] if isinstance(e, dict) and e.get("method") == "inferred"
+                  and _text(e.get("rule")) and (_text(e.get("text")) or _text(e.get("reason")))]
+        if live and os.environ.get(REPLAY_READING_ENV) != "1":
+            out.append(f"{where}: a writer never marks a roof legacy (only the loader of a stored reading does): write the full inference")
+        elif made_up and not full and not legacy:
+            out.append(f"{where}: a legacy roof carries an inferred evidence entry with a rule and a text")
+    elif made_up:
+        if roof.get("inferred") is not True:
+            out.append(f"{where}: a roof of assumed type_source carries inferred True")
+        if not full:
+            out.append(f"{where}: an inferred roof carries an inference with a rule and a reason")
+    if roof.get("type") == "vault":
+        v = roof.get("vault")
+        if not isinstance(v, dict):
+            return out + [f"{where}: a vault roof carries a vault record"]
+        prof = v.get("profile")
+        if not (isinstance(prof, list) and len(prof) >= 3 and all(isinstance(p, (list, tuple)) and len(p) == 2
+                                                                     and _num(p[0]) and _num(p[1]) for p in prof)):
+            out.append(f"{where}/vault: profile needs at least 3 points [u, z] of numbers")
+        else:
+            us = [p[0] for p in prof]
+            if any(b <= a for a, b in zip(us, us[1:])):
+                out.append(f"{where}/vault: profile u does not rise ({us[:4]} ...)")
+        if v.get("span_axis") not in ROOF_SPAN_AXES:
+            out.append(f"{where}/vault: span_axis {v.get('span_axis')!r} is none of x, y, null")
+        if not (_num(v.get("chord_m")) and v["chord_m"] > 0):
+            out.append(f"{where}/vault: chord_m {v.get('chord_m')!r} is not above 0")
+        if _num(v.get("eaves_z")) and _num(v.get("apex_z")) and v["eaves_z"] > v["apex_z"] + 1e-9:
+            out.append(f"{where}/vault: eaves_z {v['eaves_z']} is above apex_z {v['apex_z']}")
+        elif not (_num(v.get("eaves_z")) and _num(v.get("apex_z"))):
+            out.append(f"{where}/vault: eaves_z and apex_z are numbers")
     return out
 
 
@@ -1615,10 +1689,11 @@ def check_storey_cover(building) -> list:
     return out
 
 
-def check_building(building) -> list:
+def check_building(building, live: bool = False) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
-    problems name the record and the key; a stage calls ``enforce(check_building(b), ...)`` when it writes."""
+    problems name the record and the key; a stage calls ``enforce(check_building(b), ...)`` when it writes. ``live``: a writer's record (``building.save``), so a roof's
+    ``legacy`` mark, which only the loader of a stored reading sets, is refused (round S8 pass 3, m5)."""
     if not isinstance(building, dict):
         return ["building: not a record"]
     out = []
@@ -1648,6 +1723,7 @@ def check_building(building) -> list:
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
                         "level_inference/storeys/blocks")
     out += check_completions(building)
+    out += check_roof_decision(building.get("roof"), live=live)
     out += check_agent_completions(building)
     out += check_agent_hulls(building)
     out += check_agent_finding_verdicts(building)

@@ -15,6 +15,7 @@ no class word and never become titles.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Optional
 
@@ -112,6 +113,69 @@ def class_of(text: str) -> Optional[tuple[str, list[str], str]]:
                 words.insert(0, level.word)
             return cls, words, lang
     return None
+
+
+# Round S8 (review 1, M1/M5): the words of a roof in a drawing's texts, by class (language tables like ``CLASS_WORDS``; folded,
+# upper case). A region's texts that hold them say what the region draws, whatever its title or its class says.
+ROOF_WORDS: list[tuple[str, str, str]] = [
+    ("roof_plan_title", r"\bCATI(?: KAT)? PLANI\b", "tr"),
+    ("roof_plan_title", r"\bROOF PLAN\b", "en"),
+    ("roof_plan_title", r"\bDACH(?:DR)?AUFSICHT\b", "de"),
+    ("roof_plan_title", r"\bPLAN DE(?:S)? TOITURES?\b", "fr"),
+    ("ridge_mark", r"\bMAHYA\b", "tr"),
+    ("ridge_mark", r"\bRIDGE\b", "en"),
+    ("ridge_mark", r"\bFIRSTH[OÖ]HE\b|\bFIRST\b(?!\s+(?:FLOOR|STOREY|STORY|LEVEL|PLAN|FL\b))", "de"),
+    ("ridge_mark", r"\bFAITAGE\b", "fr"),
+    ("ridge_mark", r"\bCOLMO\b", "it"),
+    ("attic_space", r"\bCATI ARASI\b", "tr"),
+    ("attic_space", r"\bATTIC(?: SPACE)?\b|\bROOF SPACE\b|\bLOFT\b", "en"),
+    ("attic_space", r"\bDACHRAUM\b|\bDACHGESCHOSS\b|\bSPITZBODEN\b", "de"),
+    ("attic_space", r"\bCOMBLES\b", "fr"),
+    ("roof_housing", r"\bASANSOR (?:KULESI|MAKINE|DAIRESI)\b|\bMERDIVEN (?:KULESI|EVI|KAFESI)\b", "tr"),
+    ("roof_housing", r"\bLIFT (?:OVERRUN|MOTOR ROOM|HOUSING)\b|\bELEVATOR PENTHOUSE\b|\bSTAIR(?:CASE)? (?:HOUSE|TOWER|HEAD)\b", "en"),
+    ("roof_housing", r"\bAUFZUGSUEBERFAHRT\b|\bAUFZUGSMASCHINENRAUM\b", "de"),
+    ("parapet", r"\bPARAPET\b|\bATTIKA\b|\bPARAPE\b", "tr"),
+    ("parapet", r"\bACROTERE\b", "en"),
+    ("parapet", r"\bBRUESTUNG\b|\bATTIKA\b", "de"),
+    ("vault_shape", r"\bTONOZ\b", "tr"),
+    ("vault_shape", r"\bVAULT(?:ED)?\b|\bBARREL\b", "en"),
+    ("vault_shape", r"\bVOUTE\b", "fr"),
+    ("vault_shape", r"\bGEWOELBE\b|\bTONNENDACH\b", "de"),
+]
+_ROOF_WORD_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in ROOF_WORDS]
+
+
+_LANGUAGE_TABLE_WARNED: list = []          # filled after the first warning (a list: no global statement)
+
+
+def drawing_languages(texts, min_hits: int) -> Optional[set]:
+    """The language(s) of a drawing from its texts (pure; pass 4, S1): the languages of the shared table ``blender.site.LANGUAGE_WORDS``
+    (the room words ``complete.roofs.region_of`` reads too) with the most distinct words in the texts, when that number is at least
+    ``min_hits`` (a tie keeps both languages); None when no language reaches it (then no language is excluded)."""
+    try:
+        from wenart.blender import site as SITE
+    except Exception as exc:  # noqa: BLE001 - no language table: no language is excluded, said once in the log
+        if not _LANGUAGE_TABLE_WARNED:                  # once per process, whatever the number of drawings
+            _LANGUAGE_TABLE_WARNED.append(True)
+            logging.getLogger(__name__).warning("drawing_languages: the room-word table blender.site.LANGUAGE_WORDS could not be read "
+                                                "(%s: %s); no roof word is excluded by language", type(exc).__name__, exc)
+        return None
+    blob = SITE._plain(" ".join(str(t) for t in texts or []))
+    count = {lang: len(set(SITE._words_in(blob, words))) for lang, words in SITE.LANGUAGE_WORDS.items()}
+    top = max(count.values()) if count else 0
+    return {lang for lang, n in count.items() if n == top} if top >= min_hits else None
+
+
+def roof_words(text: str, languages: Optional[set] = None) -> list[dict]:
+    """The roof words of a text: ``[{"class", "word", "language"}]`` (pure; classes of ``ROOF_WORDS`` and ``roof_slope`` for a
+    slope text that names the roof: 'ÇATI EĞİMİ %35'). ``languages``: only the words of these languages count (the drawing's own,
+    ``drawing_languages``); None: every language's."""
+    folded = fold(text)
+    out = [{"class": cls, "word": m.group(0), "language": lang} for cls, pat, lang in _ROOF_WORD_RE for m in [pat.search(folded)]
+           if m and (languages is None or lang in languages)]
+    if re.search(r"\bCATI\b|\bROOF\b|\bDACH\b|\bTOIT(?:URE)?\b", folded) and slope_reading(text) is not None:
+        out.append({"class": "roof_slope", "word": slope_reading(text)["form"], "language": ""})
+    return out
 
 
 DETAIL_SCALE_MAX = 25            # a drawing at 1:25 or larger (1:20, 1:10, 1:5) is a detail
@@ -394,6 +458,33 @@ SLOPE_BARE_PCT = (5.0, 150.0)       # 28 Nov 2026 (fix-up, SECTIONS-7): a bare n
 PLAN_ANGLES_DEG = (45.0, 90.0)      # ... and a bare angle on a roof plan of 45 or 90 degrees is a plan angle, no pitch
 
 
+_DXF_ESCAPES = (("%%%", "%"), ("%%d", "°"), ("%%D", "°"), ("%%p", "±"), ("%%P", "±"), ("%%c", "Ø"), ("%%C", "Ø"))
+
+
+def unescape_dxf(text: str) -> str:
+    """A DXF text with its ``%%`` escapes read (pure; round S8 pass 2, B2: ``'%%% 35'`` is ``'% 35'``, ``%%d`` a degree sign):
+    the one place of the slope and roof readers; a shared decoder of the texts (round S10's) replaces it when the rounds merge."""
+    out = text or ""
+    for a, b in _DXF_ESCAPES:
+        out = out.replace(a, b)
+    return out
+
+
+_SLOPE_WORD_RE = re.compile(r"\b" + _SLOPE_WORD + r"\b")
+_SLOPE_NUMBER_RE = re.compile(r"^\s*(?:%\s*[:=]?\s*\d{1,3}(?:[.,]\d+)?|\d{1,3}(?:[.,]\d+)?\s*%)\s*$")
+
+
+def has_slope_word(text: str) -> bool:
+    """True when the text holds a slope word ('EĞİMİ', 'SLOPE', 'PENTE', 'NEIGUNG') (pure)."""
+    return bool(_SLOPE_WORD_RE.search(fold(unescape_dxf(text))))
+
+
+def is_slope_number(text: str) -> bool:
+    """True when the text is a slope's number alone with its percent sign ('%35', '% 35', '35 %'; DXF escapes read; pass 3, m1: a bare
+    number ('26.56' is a level mark, '12.50' an area) is no slope) (pure)."""
+    return bool(_SLOPE_NUMBER_RE.match(unescape_dxf(text)))
+
+
 def slope_reading(text: str, roof: bool = False) -> Optional[dict]:
     """``{"pct", "deg", "unit": "percent" | "degrees", "form"}`` of a slope text, or None (pure): ``SLOPE_PCT_RE`` (a
     '%' sign), then degrees (a degree sign or 'DERECE' next to a slope word; on a roof plan, ``roof``, a bare angle),
@@ -405,7 +496,7 @@ def slope_reading(text: str, roof: bool = False) -> Optional[dict]:
     plan's corner or hip angle) and has the form "bare angle" (the roof plan reader counts it only inside the eaves
     loop and never on a dimension layer)."""
     import math as _m
-    raw = (text or "").replace("°", " DEG ").replace("º", " DEG ").replace("˚", " DEG ")
+    raw = unescape_dxf(text or "").replace("°", " DEG ").replace("º", " DEG ").replace("˚", " DEG ")
     folded = fold(raw)
     m = SLOPE_PCT_RE.search(folded)
     if m:

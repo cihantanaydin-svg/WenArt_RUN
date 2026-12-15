@@ -12,7 +12,9 @@ CAD document) and returns the findings, each with its check, severity, level and
   ``generic.layer_names``; major over ``MISSING_MAJOR_M`` of wall face per level);
 - RC5 model walls on no drawn wall line (major; inferred walls are listed apart);
 - RC6 the reading's own review reasons (needs review) and the labels it found outside the building (major); the
-  sheets' review reasons (critical: a pod's sheets stage stops the project) and their schema errors (major);
+  sheets' review reasons (critical: a pod's sheets stage stops the project) and their schema errors (major); round S8
+  (14 Dec 2026, ``roof_findings``): the built roof differs from the section's or an elevation's roof by more than
+  ``roof_profile_tol_m`` in type or apex height (major), and the roof is the inferred default (minor);
 - RC7 low-confidence places (4 Nov 2026, Milestone 14 R2; user: "never leave a level out; carry confidence instead"):
   a level built with ``reading_confidence: low`` (its ``reading_review`` reasons; major), every room label the level
   left in no closed face (``reading_places``; minor) and every wall the outline closure inferred (evidence rule
@@ -1016,6 +1018,102 @@ def low_confidence_findings(building: dict) -> list:
 
 
 # ------------------------------------------------------------------------------------------------------- the check
+def _roof_num(v) -> Optional[float]:
+    if isinstance(v, dict):
+        v = v.get("value")
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def built_roof_type(scene: Optional[dict], roof: Optional[dict]) -> tuple[Optional[str], str]:
+    """``(type, where)`` of the roof as built: the scene manifest's roof object (``roof_type``) where a build exists, else the
+    stored roof record's type (``where`` says which; pure; review S5)."""
+    for o in (scene or {}).get("objects") or []:
+        if isinstance(o, dict) and o.get("wenart_id") == "roof" and o.get("roof_type"):
+            return str(o["roof_type"]), "the built scene's roof"
+    if isinstance(roof, dict) and roof.get("type"):
+        return str(roof["type"]), "the stored roof record"
+    return None, "no roof record"
+
+
+def built_roof_top(scene: Optional[dict]) -> Optional[float]:
+    """The highest z of the roof as built (the scene manifest's roof object ``z_range``; None without a build; pure; pass 2, S1)."""
+    for o in (scene or {}).get("objects") or []:
+        if isinstance(o, dict) and o.get("wenart_id") == "roof" and isinstance(o.get("z_range"), (list, tuple)) and len(o["z_range"]) == 2:
+            try:
+                return float(o["z_range"][1])
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def scene_manifest(out_dir) -> Optional[dict]:
+    """The build's scene manifest of a pipeline output: ``<out>/scene/scene_manifest.json`` (where the build writes it), else
+    ``<out>/scene_manifest.json``; None when no build ran (pass 2, S1: the reader looked at the wrong path and never saw a build)."""
+    out_dir = Path(out_dir)
+    for path in (out_dir / "scene" / "scene_manifest.json", out_dir / "scene_manifest.json"):
+        if path.is_file():
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+    return None
+
+
+def roof_findings(building: dict, sheets: dict, scene: Optional[dict] = None) -> list:
+    """14 Dec 2026 (structure round S8, ``wenart.sheets.roof_curve``, ``wenart.blender.complete.roofs``): the roof's own
+    checks, as RC6 findings. (a) The section or an elevation draws a roof (``sheets.exterior.roof``, ``type_source`` section
+    or elevation) and the built roof differs from it by more than ``roof_profile_tol_m`` in type or apex height (major:
+    a vault turned into a flat lid, a gable into a hip); a roof plan that wins over a drawn curve is listed (minor, its
+    decision). (b) The roof is the inferred default (nothing drawn gives it: the region's convention, ``f1_roof_cover``;
+    minor: the review page shows it, the open point is the roof's type). Pure."""
+    from wenart.sheets import roof_curve as RC
+
+    tol = float(RC.params()["roof_profile_tol_m"])
+    out = []
+    roof = building.get("roof") if isinstance(building.get("roof"), dict) else None
+    drawn = ((sheets.get("exterior") or {}).get("roof")) if isinstance(sheets, dict) else None
+    drawn = drawn if isinstance(drawn, dict) else None
+    built, where = built_roof_type(scene, roof)
+    if drawn is not None and drawn.get("type_source") in ("section", "elevation") and built is None:
+        dv = drawn.get("vault") if isinstance(drawn.get("vault"), dict) else None
+        what = (f"a vault is drawn (the {drawn['type_source']} {dv.get('source_region')}: chord {dv.get('chord_m')} m, rise "
+                f"{dv.get('rise_m')} m)" if dv else f"a {drawn.get('type')} roof is drawn (the {drawn['type_source']})")
+        out.append(_finding("RC6", "major", None, f"roof: {what}, no roof built ({where})", claim="roof_missing",
+                            drawn=drawn.get("type")))
+    if drawn is not None and roof is not None and drawn.get("type_source") in ("section", "elevation"):
+        dt, bt = drawn.get("type"), built or roof.get("type")
+        da, ba = _roof_num(drawn.get("ridge_height")), _roof_num(roof.get("ridge_height"))
+        top = built_roof_top(scene)
+        if top is not None:
+            ba = top                                              # the built roof's own top, not the record's value
+        if dt and bt and dt != bt:
+            out.append(_finding("RC6", "major", roof.get("over_level_id"),
+                                f"roof: the {drawn['type_source']} draws a {dt} roof, the model builds a {bt} roof "
+                                f"({(roof.get('type_source') or 'no source')}); the drawn profile is the roof (roof_profile_tol_m "
+                                f"{tol:g})", claim="roof_profile", drawn=dt, built=bt))
+        elif da is not None and ba is not None and abs(da - ba) > tol:
+            out.append(_finding("RC6", "major", roof.get("over_level_id"),
+                                f"roof: the {drawn['type_source']} draws the roof's top at {da:.2f} m, the "
+                                f"{'built scene' if top is not None else 'model'} has it at "
+                                f"{ba:.2f} m ({abs(da - ba):.2f} m apart, more than roof_profile_tol_m {tol:g})",
+                                claim="roof_profile", drawn=da, built=ba))
+    for c in (drawn or {}).get("conflicts") or []:
+        out.append(_finding("RC6", "minor", (roof or {}).get("over_level_id"), f"roof: {str(c)[:260]}", claim="roof_conflict"))
+    inferred = roof is None or (isinstance(roof.get("inference"), dict) and roof["inference"].get("rule") == "f1_roof_cover")
+    if inferred and building.get("levels") and not (drawn is not None and built is None and drawn.get("type_source") in ("section", "elevation")):
+        if roof is None:
+            from wenart.blender.complete import roofs as CR
+
+            roof = CR.default_roof(building, "auto", CR.roof_params())
+        out.append(_finding("RC6", "minor", roof.get("over_level_id"),
+                            f"roof: the roof is the inferred default, nothing drawn gives it ({roof['inference']['reason'][:300]})",
+                            claim="roof_default", type=roof.get("type")))
+    return out
+
+
 def check(out_dir, reference: Optional[str] = None) -> dict:
     """The findings of a pipeline output (the module docstring)."""
     out_dir = Path(out_dir)
@@ -1029,6 +1127,8 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     findings += stage_failed_findings(building)                    # R1 (4 Dec 2026)
     findings += block_findings(building)                           # round S1 (13 Dec 2026)
     findings += outline_reduction_findings(building)               # round D2 (14 Dec 2026)
+    scene = scene_manifest(out_dir)
+    findings += roof_findings(building, sheets, scene)             # round S8 (14 Dec 2026)
     # 20 Nov 2026 (real03's basement L-1 read, then left out of the bare build: no variant listed it): a level in the
     # reading that no variant's build takes is left out as surely as one the reading drops
     from wenart import views as _V

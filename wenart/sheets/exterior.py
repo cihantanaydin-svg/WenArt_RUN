@@ -1672,9 +1672,177 @@ def ridge_lines(roof: dict, heights: dict, reference_outline, building_outline=N
     return [[[round(b[0], 4) + 0.0, s_ridge], [round(b[2], 4) + 0.0, s_ridge]]]
 
 
+def facade_axis(region, north_deg: Optional[float]) -> Optional[str]:
+    """The horizontal axis of an elevation's facade in building coordinates: ``x`` when its facade looks along y, ``y``
+    when it looks along x, from the side its title names and the north (None when either is unknown or the facade is
+    skewed by more than ``roof.facade_axis_tol_deg``)."""
+    side = side_of(region.title["text"] if getattr(region, "title", None) else None)
+    n = normal_deg(side, north_deg)
+    if n is None:
+        return None
+    n = n % 180.0
+    tol = _roof_curve_params()["facade_axis_tol_deg"]
+    if min(n, 180.0 - n) <= tol:
+        return "y"
+    if abs(n - 90.0) <= tol:
+        return "x"
+    return None
+
+
+def _roof_curve_params() -> dict:
+    from wenart.sheets import roof_curve as RC
+
+    return RC.params()
+
+
+def vault_decision(roof: Optional[dict], plan_roof: Optional[dict], sections: list, elevations: list,
+                   cut: Optional[dict], heights: dict, north_deg: Optional[float], section, warnings: list,
+                   conflict: Callable, cover: Optional[dict], roof_hint: Optional[dict] = None,
+                   footprint_m: Optional[float] = None) -> Optional[dict]:
+    """Round S8: the roof of a building whose section or elevation draws a curve over it. The order (logged in
+    ``roof.decision``): (a) a roof plan, (b) the section's profile, (c) the elevations' top outline, (c2) the section and elevation block definitions no layout inserts (lower confidence, inferred), (d) a terrace plan of
+    the top storey decides only that the terrace is open, never that the roof is flat, (e) the top storey's parapet evidence
+    (its parapet walls make ``roof_default_parapet_share`` of its outer walls: flat), (f) the region's convention for a
+    roof nothing draws (``blender.complete.roofs``). A roof the roof plan gave (type_source roof_plan or plan_roof_lines)
+    stays, the curve is listed; a straight section profile whose ridge stands higher than the curve's apex stays
+    (listed); else the vault is the roof."""
+    from wenart.sheets import roof_curve as RC
+
+    north_assumed = north_deg is None
+    if north_assumed:
+        # review 1 (M3): no north is drawn, so no elevation's compass side gave a facade axis and the curve an elevation draws
+        # could not confirm the span; the plan's up is taken as north (the drawing convention), assumed and listed
+        north_deg = float(RC.params()["vault_north_default_deg"])
+    try:
+        floors = [float(lv["floor_z"]["value"]) for lv in heights.get("levels") or []
+                  if isinstance(lv.get("floor_z"), dict) and lv["floor_z"].get("value") is not None]
+        found = RC.vault_roof(sections, elevations, cut, heights.get("datum"), lambda r: facade_axis(r, north_deg),
+                              warnings, top_floor_z=max(floors) if floors else None, footprint_m=footprint_m)
+    except Exception as exc:  # noqa: BLE001 - logged: the roof keeps what the straight reader found
+        warnings.append(f"roof: the curved-roof reader failed ({type(exc).__name__}: {exc}): no curve used")
+        return roof
+    if found is None:
+        return roof
+    vault = found["vault"]
+    for e in vault.get("seen_in") or []:
+        if e.get("facade_axis"):
+            e["north_source"] = "assumed" if north_assumed else "drawn"      # pass 2 (m2): the facade axis was read against this north
+    from wenart.sheets.roof_hint import DECISION_ORDER as order
+    source = found["role"]
+    ridge = ((heights.get("roof") or {}).get("ridge_z") or {}).get("value")
+    if roof is not None and roof.get("type_source") in ("roof_plan", "plan_roof_lines"):
+        conflict("other", [vault["source_region"]],
+                 f"roof type: {vault['source_region']} draws a curved roof (chord {vault['chord_m']:.2f} m, rise "
+                 f"{vault['rise_m']:.2f} m), the roof plan gives {roof.get('type')}",
+                 "the roof plan wins (decision order: a roof plan first); the curve is listed")
+        roof.setdefault("assumed", []).append(f"a curved roof is drawn in {vault['source_region']}: not used, the roof plan decides")
+        return roof
+    if roof is not None and roof.get("type") in ("gable", "gambrel", "mansard", "hip") and ridge is not None \
+            and float(ridge) > vault["apex_z"] + RC.params()["roof_profile_tol_m"]:
+        conflict("other", [vault["source_region"]],
+                 f"roof type: the section's straight profile rises to {float(ridge):+.2f}, the curve to "
+                 f"{vault['apex_z']:+.2f}", "the section's straight profile wins (it stands higher); the curve is listed")
+        return roof
+    out = {"type": "vault", "type_source": source, "outline": (plan_roof or {}).get("outline"), "break_line": None,
+           "ridge_lines": [], "covering": None, "evidence": list(found["evidence"]) + list((plan_roof or {}).get("evidence") or []),
+           "assumed": [], "eaves_height": found["eaves_height"], "ridge_height": found["ridge_height"],
+           "pitches_deg": [], "vault": vault}
+    if vault.get("thickness_m"):
+        out["thickness"] = vault["thickness_m"]
+    if not vault.get("span_axis"):
+        out["assumed"].append("the axis the vault spans (no cut line and no compass-sided elevation: the builder spans "
+                              "the shorter side of the roof's footprint)")
+    out["assumed"].append("the vault's place along its span (the chord's centre on the footprint's centre)")
+    if north_assumed and any(e.get("facade_axis") for e in vault.get("seen_in") or []):
+        out["assumed"].append("no north is drawn: the plan's up is read as north for the compass sides of the elevations "
+                              "(the facade axis that confirms the vault's span)")
+    if cover is not None:
+        out["covering"], out["covering_source"] = cover["covering"], cover["source"]
+        out["evidence"] += cover["evidence"]
+    top_terrace = bool(vault.get("attic_words"))
+    inside = [x for x in (roof_hint or {}).get("regions") or []
+              if {"roof_plan_title", "ridge_mark"} & set(x.get("words") or {}) and x.get("cls") != "roof_plan"]
+    plan_text = "no roof plan split out"
+    if inside:
+        plan_text = (f"a roof plan is drawn inside {', '.join(x['region_id'] for x in inside[:2])} "
+                     f"({'; '.join(t for x in inside[:2] for ws in x['words'].values() for t in ws[:1])[:80]}), not split out as a "
+                     f"sheet of its own: its slopes are not read, the vault's cut-outs come from the top storey's open areas")
+    out["decision"] = {"order": order, "chosen": source,
+                       "reason": f"the {source} {vault['source_region']} draws a {vault['kind']} vault "
+                                 f"(chord {vault['chord_m']:.2f} m, rise {vault['rise_m']:.2f} m): {plan_text}"
+                                 + ("; an attic word under it (" + ", ".join(w["text"] for w in vault["attic_words"][:2])
+                                    + "): the roof is built over the attic, a terrace plan of the top storey only "
+                                      "says that its terrace is open" if top_terrace else "")}
+    out["roof_over_attic"] = top_terrace
+    warnings.append(f"roof: decision {out['decision']['reason']}")
+    return out
+
+
+def attic_over_roof(roof: Optional[dict], section, warnings: list) -> Optional[dict]:
+    """Round S8 (review S3): the attic decision of every roof type (the vault's has its own): an attic word of the section that
+    stands under the section's roof line, over its eaves, says the roof is built over a storey (``roof_over_attic``: a
+    terrace plan of the top storey then only says that its terrace is open). The roof line must span at least
+    ``attic_roof_width_share`` of the section's width: a stair house or a lift housing on a flat roof is a small volume, no
+    storey; such a word is listed (``attic_words_ignored``, a warning), never dropped silently."""
+    from wenart.sheets import roof_curve as RC
+
+    if roof is None or section is None or roof.get("type") in (None, "flat", "vault") or len(section.profile or []) < 3 \
+            or not section.mpu:
+        return roof
+    p = RC.params()
+    words = RC.attic_words(section.region, section.profile, p["attic_tol_m"] / section.mpu)
+    if not words:
+        return roof
+    xs = [q[0] for q in section.profile]
+    span, width = max(xs) - min(xs), section.width
+    if width and span < p["attic_roof_width_share"] * width:
+        roof["attic_words_ignored"] = words[:3]
+        warnings.append(f"roof: the attic word '{words[0]['text']}' stands under a roof line {round(100 * span / width)} % of the "
+                        f"section's width (less than {round(100 * p['attic_roof_width_share'])} %): a housing on the roof, not a storey")
+        return roof
+    roof["attic_words"], roof["roof_over_attic"] = words[:6], True
+    roof.setdefault("assumed", []).append(f"an attic word under the roof line ({words[0]['text']}): the roof is built over the storey")
+    return roof
+
+
+def _bounds_of(o) -> Optional[tuple]:
+    """``(x0, y0, x1, y1)`` of an outline: a shapely geometry (``bounds``), a list of points, or a dict of those (the union), else None (pure)."""
+    if o is None:
+        return None
+    if isinstance(o, dict):
+        parts = [x for x in (_bounds_of(v) for v in o.values()) if x]
+        return (min(q[0] for q in parts), min(q[1] for q in parts), max(q[2] for q in parts), max(q[3] for q in parts)) if parts else None
+    b = getattr(o, "bounds", None)
+    if b is not None:
+        try:
+            return tuple(float(v) for v in b) if len(b) == 4 and not getattr(o, "is_empty", False) else None
+        except (TypeError, ValueError):
+            return None
+    try:
+        pts = [(float(p[0]), float(p[1])) for p in o if isinstance(p, (list, tuple)) and len(p) >= 2]
+    except TypeError:
+        return None
+    if len(pts) < 3:
+        return None
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _footprint_short_m(*outlines) -> Optional[float]:
+    """The shorter side of the bounding box of the first outline (building metres) that has one, else None (pure; round S8 pass 2, S2:
+    the outlines the sheets stage holds are shapely geometries, not point lists, so the chord-share rule never ran). An outline may be
+    a dict of the storeys' outlines (their union)."""
+    for o in outlines:
+        b = _bounds_of(o)
+        if b is not None and (b[2] - b[0] > 0.0 or b[3] - b[1] > 0.0):
+            return min(b[2] - b[0], b[3] - b[1])
+    return None
+
+
 def exterior(top_plan, section, elevations: list, sites: list, reference_outline, conflict: Callable,
              warnings: list, reference=None, heights: Optional[dict] = None, plans: Optional[list] = None,
-             outlines: Optional[dict] = None, roof_plans: Optional[list] = None, building_outline=None) -> dict:
+             outlines: Optional[dict] = None, roof_plans: Optional[list] = None, building_outline=None,
+             sections: Optional[list] = None, cut: Optional[dict] = None, roof_hint: Optional[dict] = None) -> dict:
     """The ``exterior`` block. ``reference``: the reference plan region (site plans register onto it);
     ``heights``: the ``heights`` block (datum, ground, cut axis, roof profile); ``plans`` / ``outlines``: the read
     plans and their outlines in building metres (11 Oct 2026: every copy of the building on a site plan,
@@ -1874,6 +2042,11 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     grounds = [g["z"]["value"] for g in heights.get("ground") or [] if g["z"].get("value") is not None]
     ground_z = sum(grounds) / len(grounds) if grounds else None
     north_deg = (out["north"] or {}).get("value")
+    # Round S8 (14 Dec 2026): a curved roof the section or an elevation draws (decision order b, c, d of the roof type)
+    out["roof"] = vault_decision(out["roof"], plan_roof, sections or ([section.region] if section is not None else []),
+                                 elevations, cut, heights, north_deg, section, warnings, conflict,
+                                 covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline, outlines))
+    out["roof"] = attic_over_roof(out["roof"], section, warnings)
     for r in elevations:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):

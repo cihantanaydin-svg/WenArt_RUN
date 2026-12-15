@@ -3158,6 +3158,11 @@ def _building_m10(build: ProjectBuild, project_dir: Path) -> None:
     terrace = TB.roof_terrace(b, sheets, build.warn, build.frame_shift)   # real10: parapets, stair house (R23 ring)
     b["roof"] = TB.roof_block(sheets, b["levels"], b["rooms"], b["walls"], build.frame_shift, b.get("site"),
                               terrace=terrace)
+    from wenart.schema import contracts as K_
+    K_.enforce(K_.check_roof_decision(b["roof"], live=True), "roof record")     # round S8 (review S7): the roof's record at the write
+    hint = (sheets.get("exterior") or {}).get("roof_hint")     # round S8 (review 1): the roof words of every region
+    if hint:
+        b["roof_hint"] = hint
     why = TB.roof_frame_guard(b["roof"], b["levels"], sheets)        # 20 Nov 2026 (pre-pod check, R09-10)
     if why:
         build.conflict("roof_frame", [b["roof"].get("over_level_id") or "roof"], why, "roof moved over its storey")

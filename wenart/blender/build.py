@@ -505,9 +505,10 @@ def brief_args(building: dict, brief: dict | None = None) -> dict:
 
 
 # Milestone 11 (docs/milestone11.md §17, decisions D3, D5, D6): the brief keys and their defaults (wenart/defaults.yaml).
-M11_BRIEF_DEFAULTS = {"markers_in_final": False, "roof_terraces": "auto", "site_options.front_court": "auto"}
+M11_BRIEF_DEFAULTS = {"markers_in_final": False, "roof_terraces": "auto", "site_options.front_court": "auto",
+                      "roof_default": "auto"}         # roof_default: round S8 (14 Dec 2026)
 M11_BRIEF_CHOICES = {"markers_in_final": (True, False), "roof_terraces": ("auto", "cut", "closed"),
-                     "site_options.front_court": ("auto", "yes", "no")}
+                     "site_options.front_court": ("auto", "yes", "no"), "roof_default": ("auto", "flat", "pitched")}
 
 
 def _sha256_file(path: Path) -> str | None:
@@ -2807,7 +2808,9 @@ def main(argv: list[str]) -> int:
                     shell.look_material(library, fascia)]
             if fascia_note is not None:
                 assumed.append(fascia_note)
-            R.build_roof(roof, roof_col, mats, manifest_objects, assumed)
+            end_look = looks.get("facade") if isinstance(looks.get("facade"), dict) else None
+            R.build_roof(roof, roof_col, mats, manifest_objects, assumed,
+                         end_wall_material=shell.look_material(library, end_look) if end_look and roof.get("end_walls") else None)
             # 31 Oct 2026 (user on real04 run 20261030-181158-full: "the door the toilet not making sense at all"): the
             # dormers over the drawn doors and windows the roof left too low (wenart/blender/dormers.py; the roof above
             # is cut where they sit), one object each, kind roof, detail dormer
@@ -3285,9 +3288,11 @@ def architect_compact(rec: dict | None) -> dict | None:
     return AR.compact(rec)
 
 
-PITCHED_FASCIA_TYPES = ("gable", "hip", "mansard", "gambrel", "shed")
+PITCHED_FASCIA_TYPES = ("gable", "hip", "mansard", "gambrel", "shed", "vault")
 PITCHED_FASCIA_REASON = ("pitched roof: the eaves and verge edges are a fascia board in the gutter's {material} (not "
                          "drawn; the roof covering stretched over a 0.2 m edge read as a paper-thin sheet)")
+VAULT_COVERING_REASON = ("vault roof: a standing seam metal sheet follows the curve (a tile covering does not bend over a "
+                         "barrel; the covering is not drawn)")
 FLAT_CUT_FASCIA_REASON = ("flat_cut roof: the slab edge and the {h:.2f} m parapet are walling finished like the "
                           "facade ({material}), with the coping on top, not the roof covering ({covering})")
 
@@ -3366,13 +3371,27 @@ def roof_slot_looks(roof: dict, looks: dict) -> tuple[dict, dict, dict | None]:
     a wall; ``facade.py`` adds the coping on top) and the build lists it as assumed with the reason; every other roof
     (real02 pitched, real04 mansard) keeps the roof look on both slots."""
     covering = looks["roof"]
-    if roof.get("kind") == "flat_cut" and isinstance(looks.get("facade"), dict):
+    if (roof.get("kind") == "flat_cut" or (roof.get("type") == "flat" and float(roof.get("parapet") or 0.0) > 0.0)) \
+            and isinstance(looks.get("facade"), dict):
         facade = looks["facade"]
         note = {"object": "roof", "field": "parapet_material", "value": facade.get("material"),
                 "reason": FLAT_CUT_FASCIA_REASON.format(h=float(roof.get("parapet") or 0.0),
                                                         material=facade.get("material"),
                                                         covering=covering.get("material"))}
         return covering, facade, note
+    if roof.get("type") == "vault":
+        # round S8 (14 Dec 2026): a vault is covered with a sheet (standing seam metal in the style's roof colour, the
+        # drawn covering when one is named), its eaves and verges edged by a fascia in the gutter's look
+        from wenart.blender import facade as FA
+        if str(covering.get("material") or "") not in FLAT_COVERINGS and covering.get("source") != "documents":
+            covering = dict(covering, material="standing_seam", assumed=True, source="build",
+                            reason=VAULT_COVERING_REASON)       # review 1 (S1): a drawn covering is never replaced
+        material, colour, _why = FA.KIT_LOOKS["gutter"]
+        fascia = {"material": material, "colour": colour, "rgb": None, "asset": None, "source": "build",
+                  "assumed": True, "reason": PITCHED_FASCIA_REASON.format(material=material), "evidence": []}
+        note = {"object": "roof", "field": "fascia_material", "value": material,
+                "reason": PITCHED_FASCIA_REASON.format(material=material)}
+        return covering, fascia, note
     if roof.get("type") in PITCHED_FASCIA_TYPES:
         # 24 Oct 2026 (real04): the 0.2 m roof edge carried the tile texture stretched over it and read as a paper-thin
         # sheet; a pitched roof's eaves and verges get a fascia board in the gutter's look (facade.KIT_LOOKS)

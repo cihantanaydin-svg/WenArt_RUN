@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from wenart.schema.contracts import COMPLETION_KINDS
+from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
          "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
@@ -29,7 +29,7 @@ REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roo
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
 OPENING_TYPES = ("door", "window", "opening", "closed")
 DIRECTIONS = ("up", "down", "left", "right")
-COMPLETIONS = tuple(COMPLETION_KINDS) + ("none",)
+COMPLETIONS = tuple(k for k in COMPLETION_KINDS if k not in CODE_COMPLETION_KINDS) + ("none",)   # review S7: the roof default is the code's
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
