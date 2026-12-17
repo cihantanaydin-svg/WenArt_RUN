@@ -959,6 +959,9 @@ reading_agent:
   elevation_pin_floors_min: 2     # apply: the storey lines of accepted proposals pin the heights when they name this many levels
   elevation_ground_plinth_tol_m: 1.5   # verify ground_line: the ground line is within this of the reading's plinth top (else the lowest above-ground floor); a ground that falls or rises more is no ground of the plinth
   elevation_ground_range_pad_m: 1.0    # verify ground_line: the ground line may lie this far under the lowest level mark the view prints
+  elevation_line_pad_m: 1.5            # verify/shape: a drawn line "at a height" is searched this far beyond the view's body on either side (the lines of a frame, a ramp)
+  elevation_view_pad_units: 1          # shape: a box belongs to the view whose body it is within this many drawing units of
+  elevation_region_entities_min: 20    # questions: a section, elevation or other region with at least this many drawn entities that read no view is asked its class
   elevation_ground_confidence: 0.7     # apply ground_line: the confidence of a side's ground level the drawn elevation gave (derived, inferred)
   elevation_ground_profile_band_m: 4.0 # verify ground_line: the ground's profile heights are the long ground lines within this of the ground line (a roof or a terrace line is no grade)
 
@@ -1105,6 +1108,8 @@ elevation:
   classify_room_labels_max: 0                 # ... and at most this many room labels is an elevation (or a section)
   classify_edge_share: 0.25                   # a level mark counts when it stands in this share of the width at the left or right edge
   classify_confidence: 0.7                    
+  mark_word_dy_text_h: 1.8                    # the word of a level mark stands within this many text heights of it vertically ...
+  mark_word_dx_text_h: 14.0                   # ... and within this many text heights horizontally
   levels_tol_m: 0.15                          # a drawn storey line this close to a built floor is that floor
   datum_votes_min: 2                          # printed marks of the drawing matching built floors needed to find the datum
   site_area_classes_min: 2                    # a sheet whose texts hold this many word classes of the block-area table ...
@@ -1127,6 +1132,11 @@ elevation:
   wall_parapet_min_m: 0.2                     # a built wall on the top level lower than this is no parapet
   band_major_m: 0.6                           # a drawn cornice band this high that the model lacks: major
   ground_tol_m: 0.5                           # a storey whose floor is this far under the ground line or more is below ground
+  facade_depth_reach_m: 6.0                   # a balcony stands on a facade when its far edge is at most this far behind the facade's walls
+  plinth_floor_margin_m: 0.5                  # the walls of a floor count for the body's width from this far under the plinth top
+  balcony_storey_tol_m: 0.05                  # a drawn balcony band belongs to a storey within levels_tol_m plus this
+  opening_sill_band_m: 0.3                    # a drawn opening belongs to the storey whose floor is at most this under its sill ...
+  opening_top_pad_m: 1.0                      # ... and the top storey reaches this far over its ceiling
   openings_may_be_major: false                # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
   pitch_min_floors: 3                         # floors the drawn elevation must give for a storey pitch
   pitch_spread_m: 0.15                        # ... whose steps differ by at most this from their median

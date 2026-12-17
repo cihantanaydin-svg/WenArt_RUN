@@ -62,7 +62,7 @@ def test_the_new_params_are_pinned_to_the_defaults():
     for k in ("elevation_line_tol_m", "elevation_line_min_m", "elevation_mark_reach_m", "elevation_ground_tol_m", "elevation_roof_tol_m",
               "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min",
               "elevation_ground_plinth_tol_m", "elevation_ground_range_pad_m", "elevation_ground_profile_band_m",
-              "elevation_ground_confidence"):
+              "elevation_ground_confidence", "elevation_line_pad_m", "elevation_view_pad_units", "elevation_region_entities_min"):
         assert BUILTIN[k] == block[k]
 
 
@@ -437,3 +437,19 @@ def test_the_roof_conflict_is_a_reader_question(tmp_path):
     assert q["points_at"] == [q["draft_answer"]["elevation"]["id"]] and "roof_spring" in q["options"]
     assert "roof_spring" in next(x for x in qs if x["kind"] == "elevation_view")["options"]
     assert SC.OPTIONAL["elevation_feature"]["prefer"]
+
+
+def test_every_number_of_the_round_is_a_named_default():
+    """Review S13 pass 1 R4: the numbers the review found unnamed are keys of the defaults block and their BUILTIN copy (one accessor each)."""
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["elevation"]
+    for k in ("mark_word_dy_text_h", "mark_word_dx_text_h", "facade_depth_reach_m", "plinth_floor_margin_m", "balcony_storey_tol_m",
+              "opening_sill_band_m", "opening_top_pad_m", "site_area_classes_min", "site_area_texts_min"):
+        assert k in block
+    from wenart.reading_check import elevation as EL
+    assert ES.params()["mark_word_dx_text_h"] == 14.0 and EL.params()["opening_sill_band_m"] == 0.3
+    import inspect
+    from wenart.reading_agent import verify as VV
+    assert "_site_area_params()" in inspect.getsource(VV.v_region_class)
+    assert VV._site_area_params() == (block["site_area_classes_min"], block["site_area_texts_min"])
+    with pytest.raises(TypeError):
+        T.site_area_sheet([])            # no third unpinned copy of the thresholds in the function's own defaults

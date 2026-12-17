@@ -74,6 +74,8 @@ BUILTIN = {
     "classify_room_labels_max": 0,    # ... and at most this many room labels is an elevation (or a section)
     "classify_edge_share": 0.25,      # a level mark counts when it stands in this share of the width at the left or right edge
     "classify_confidence": 0.7,
+    "mark_word_dy_text_h": 1.8,       # the word of a level mark ("OKOK", "ground") stands within this many text heights of it vertically ...
+    "mark_word_dx_text_h": 14.0,      # ... and within this many text heights horizontally
     "site_area_classes_min": 2,       # a sheet whose texts hold this many word classes of the block-area table ...
     "site_area_texts_min": 2,         # ... and this many area texts is a site sheet (round S13, review D20: real19 r1, r2)
     "pitch_min_floors": 3,            # floors a drawn elevation must give for a storey pitch ...
@@ -259,13 +261,14 @@ def mark_rows(view_texts, view_strokes, frame: Optional[dict], mpu: float) -> li
     from wenart.sheets import elevation_data as ED
 
     segs = UC.segments(view_strokes)
+    q_ = params()
     rows = []
     for t, rec in UC.mark_records(view_texts):
         mp = UC.mark_point(t, segs)
         if mp is None:
             continue
-        near = [q for q in view_texts if q is not t and abs(q.point[1] - t.point[1]) <= 1.8 * max(t.height, 1e-9)
-                and abs(q.point[0] - t.point[0]) <= 14.0 * max(t.height, 1e-9)]
+        near = [q for q in view_texts if q is not t and abs(q.point[1] - t.point[1]) <= q_["mark_word_dy_text_h"] * max(t.height, 1e-9)
+                and abs(q.point[0] - t.point[0]) <= q_["mark_word_dx_text_h"] * max(t.height, 1e-9)]
         kw = ED.mark_kind([q.text for q in near])
         rows.append({"id": t.id, "text": t.text, "value": float(rec["value"]), "relative": bool(rec.get("relative")), "y": mp[1],
                      "x": mp[0], "kind": kw[0] if kw else None, "word": kw[1] if kw else None})
@@ -501,7 +504,9 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
            "side": side, "title": ({"text": view["title"].text, "entity": view["title"].id} if view["title"] is not None else None),
            "scale": scale_of(view["title"].text if view["title"] is not None else None),
            "mpu": mpu, "frame": {"offset": round(offset, 4), "marks": len(frame["marks"]), "method": "mark_frame"},
-           "body": {"x0_units": round(bx0, 3), "x1_units": round(bx1, 3), "width_m": round(width, 3)},
+           "body": {"x0_units": round(bx0, 3), "x1_units": round(bx1, 3), "width_m": round(width, 3),
+                    "y0_units": round(min((q[1] for st in strokes for q in st.pts), default=0.0), 3),
+                    "y1_units": round(max((q[1] for st in strokes for q in st.pts), default=0.0), 3)},
            "ground": ground, "storey_lines": storey_lines, "floors": [s["id"] for s in floors], "silhouette": sil,
            "roof": roof, "top_z": top_z, "parapet": parapet, "balconies": balconies, "bands": bands, "openings": openings,
            "marks": [{k: m[k] for k in ("id", "text", "value", "kind", "word")} for m in marks],

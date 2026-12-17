@@ -107,7 +107,7 @@ _SITE_AREA_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in SITE_AREA_WO
 _AREA_TEXT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:M2|M\u00b2|SQM)\b")
 
 
-def site_area_sheet(texts, classes_min: int = 2, areas_min: int = 2) -> Optional[dict]:
+def site_area_sheet(texts, classes_min: int, areas_min: int) -> Optional[dict]:
     """``{classes, areas}`` when the texts of a sheet hold ``classes_min`` word classes of the block-area table and ``areas_min`` area texts, else None."""
     classes, areas = set(), 0
     for t in texts:

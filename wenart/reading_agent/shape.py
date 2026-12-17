@@ -48,16 +48,19 @@ def datum(src, rec: dict) -> tuple:
     return cache[rec["id"]]
 
 
-def view_of_box(src, thing) -> Optional[dict]:
-    """The view whose region and body hold the centre of a pixel box (a Thing of kind ``image_box`` in DXF units)."""
+def view_of_box(src, thing, p: Optional[dict] = None) -> Optional[dict]:
+    """The view whose region and body hold the centre of a pixel box (a Thing of kind ``image_box`` in DXF units): its x within the body (and its
+    y within the body's strokes, review S13 pass 1 M7: views stacked in one region are told apart), ``elevation_view_pad_units`` of slack."""
     c = thing.centre()
     if c is None:
         return None
+    pad = (p or params_of(src))["elevation_view_pad_units"]
     best = None
     for rec in src.elevations().values():
         if thing.region and rec["region"] != thing.region:
             continue
-        if rec["body"]["x0_units"] - 1 <= c[0] <= rec["body"]["x1_units"] + 1:
+        b = rec["body"]
+        if b["x0_units"] - pad <= c[0] <= b["x1_units"] + pad and (b.get("y0_units") is None or b["y0_units"] - pad <= c[1] <= b["y1_units"] + pad):
             best = rec
             break
     return best
@@ -99,7 +102,7 @@ def locate(src, ref: str, p: dict) -> dict:
         rec, feature, item = src.elevation_item(ref)
         return {"rec": rec, "feature": feature, "item": item, "lines": [], "how": "id", "thing": t}
     if t.kind == "image_box":
-        rec = view_of_box(src, t)
+        rec = view_of_box(src, t, p)
         if rec is None:
             raise ResolveError(f"{ref}: the box lies on no drawn elevation view (views: {', '.join(sorted(src.elevations())) or 'none'})")
         return {"rec": rec, "feature": None, "item": None, "lines": box_lines(src, rec, t.box, p), "how": "box", "thing": t}
@@ -126,7 +129,7 @@ def lines_at(src, rec: dict, z_printed: float, p: dict) -> list:
     mpu, off = rec["mpu"], rec["frame"]["offset"]
     y = (z_printed - off) / mpu
     tol = p["elevation_line_tol_m"] / mpu
-    pad = 1.5 / mpu
+    pad = p["elevation_line_pad_m"] / mpu
     box = (rec["body"]["x0_units"] - pad, y - tol, rec["body"]["x1_units"] + pad, y + tol)
     return box_lines(src, rec, box, p)
 

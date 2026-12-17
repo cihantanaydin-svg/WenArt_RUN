@@ -196,13 +196,13 @@ def v_region_class(cx: Ctx, rec: dict):
         return REJECTED, (f"{rid} reads as a plan: {labels} room labels, {pairs} wall face pairs, {swings} door swings; "
                           f"it is no {want}"), checks, effect, True
     if want == "site_plan":
-        area = TT.site_area_sheet(cx.texts_of_region(rid))        # round S13 (review D20): a block-area table is a site sheet
+        area = TT.site_area_sheet(cx.texts_of_region(rid), *_site_area_params())        # round S13 (review D20): a block-area table is a site sheet
         checks.append(chk("block_area_table", bool(area), area))
         if area:
             return FROM_DOCUMENTS, (f"{rid}: the texts hold the block-area table words {', '.join(area['classes'])} and {area['areas']} area texts"), \
                 checks, effect, True
     if want in ("elevation", "section"):
-        area = TT.site_area_sheet(cx.texts_of_region(rid))
+        area = TT.site_area_sheet(cx.texts_of_region(rid), *_site_area_params())
         if area:
             checks.append(chk("block_area_table", True, area))
             return REJECTED, (f"{rid} holds the block-area table words {', '.join(area['classes'])} and {area['areas']} area texts: a site sheet, "
@@ -3490,6 +3490,14 @@ def v_standing_veto(cx: Ctx, rec: dict):
 
 
 # ------------------------------------------------------------------------------------------------------ elevation_feature (round S13)
+def _site_area_params() -> tuple:
+    """``(classes_min, texts_min)`` of the block-area table, the one named copy (``sheets.elevation_shape.params``)."""
+    from wenart.sheets import elevation_shape as ES
+
+    q = ES.params()
+    return q["site_area_classes_min"], q["site_area_texts_min"]
+
+
 def v_elevation_feature(cx: Ctx, rec: dict):
     """A line or band of a drawn elevation, measured against the drawing's own lines and level marks (``reading_agent.shape``). The reader names
     the feature (``schemas.ELEVATION_FEATURES``) and the level; code resolves the id (or the box) to the drawn thing and checks:

@@ -56,6 +56,11 @@ BUILTIN = {
     "wall_parapet_min_m": 0.2,        # a built wall on the top level lower than this is no parapet
     "band_major_m": 0.60,             # a drawn cornice band this high that the model lacks: major
     "ground_tol_m": 0.5,              # a storey whose floor is this far under the ground line or more is below ground
+    "facade_depth_reach_m": 6.0,      # a balcony stands on a facade when its far edge is at most this far behind the facade's walls
+    "plinth_floor_margin_m": 0.5,     # the walls of a floor count for the body's width from this far under the plinth top
+    "balcony_storey_tol_m": 0.05,     # a drawn balcony band belongs to a storey within levels_tol_m plus this
+    "opening_sill_band_m": 0.3,       # a drawn opening belongs to the storey whose floor is at most this under its sill ...
+    "opening_top_pad_m": 1.0,         # ... and the top storey reaches this far over its ceiling
     "openings_may_be_major": False,   # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
 }
 
@@ -242,7 +247,7 @@ def project_built(building: dict, side: str, north_deg: Optional[float] = None, 
         if kind not in ("balcony", "loggia") or len(poly) < 3 or row is None or row["facade_d"] is None:
             continue
         ds, us = [_dot(q, n) for q in poly], [_dot(q, u) for q in poly]
-        if max(ds) < row["facade_d"] - p["side_reach_m"] or min(ds) > row["facade_d"] + 6.0:
+        if max(ds) < row["facade_d"] - p["side_reach_m"] or min(ds) > row["facade_d"] + p["facade_depth_reach_m"]:
             continue
         spaces.append({"id": sp.get("id") or sp.get("label"), "level": sp["level_id"], "u0": min(us), "u1": max(us),
                        "depth": round(max(ds) - min(ds), 3), "kind": kind})
@@ -390,7 +395,7 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
                                 built=0.0, delta=round(h, 3), z0=round(bd["z0"] - datum, 3), z1=round(bd["z1"] - datum, 3),
                                 evidence=_ev_ids([bd]), **base))
     # body width: when it differs, x is not compared
-    walls_u = [(r["u0"], r["u1"]) for r in rows if r["floor"] >= (built.get("plinth_top") or -1e9) - 0.5]
+    walls_u = [(r["u0"], r["u1"]) for r in rows if r["floor"] >= (built.get("plinth_top") or -1e9) - p["plinth_floor_margin_m"]]
     aligned = False
     if walls_u:
         u_min, u_max = min(a for a, b in walls_u), max(b for a, b in walls_u)
@@ -422,7 +427,7 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
                                         built=round(bv, 3), delta=round(dlt, 3), edge=edge, **base))
     # balconies per storey
     for r in [q for q in rows if above(q)]:
-        dr = [b for b in rec.get("balconies") or [] if abs(b["storey_z"] - datum - r["floor"]) <= p["levels_tol_m"] + 0.05]
+        dr = [b for b in rec.get("balconies") or [] if abs(b["storey_z"] - datum - r["floor"]) <= p["levels_tol_m"] + p["balcony_storey_tol_m"]]
         bl = [b for b in built.get("balconies") or [] if b["level"] == r["level"]]
         if not dr and not bl:
             continue
@@ -443,8 +448,8 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
     for i, r in enumerate(rows):
         if not above(r):
             continue
-        hi = floors[i + 1] if i + 1 < len(floors) else r["ceiling"] + 1.0
-        dr = [o for o in rec.get("openings") or [] if o.get("sill") is not None and r["floor"] - 0.3 <= o["sill"] - datum < hi - 0.3]
+        hi = floors[i + 1] if i + 1 < len(floors) else r["ceiling"] + p["opening_top_pad_m"]
+        dr = [o for o in rec.get("openings") or [] if o.get("sill") is not None and r["floor"] - p["opening_sill_band_m"] <= o["sill"] - datum < hi - p["opening_sill_band_m"]]
         bl = [o for o in built.get("openings") or [] if o["level"] == r["level"]]
         if not dr and not bl:
             continue

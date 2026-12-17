@@ -352,7 +352,7 @@ def build(src: Source, draft: dict, p: dict) -> list:
                     region=v["region"], options=["keep_section", "roof_spring"])
     seen_regions = {v["region"] for v in views}
     for r in draft["regions"]:
-        if r.get("class") in ("section", "elevation", "other") and r["id"] not in seen_regions and (r.get("features") or {}).get("entities", 0) >= 20 \
+        if r.get("class") in ("section", "elevation", "other") and r["id"] not in seen_regions and (r.get("features") or {}).get("entities", 0) >= p["elevation_region_entities_min"] \
                 and r.get("use") != "ignored":
             add("elevation_region", None, [r["id"]], None, {"class": r.get("class"), "method": r.get("class_method"), "title": r.get("title")},
                 f"region {r['id']} (class {r.get('class')}) read no elevation or section view: is it a section, an elevation (which side), a "

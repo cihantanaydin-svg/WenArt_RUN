@@ -206,8 +206,8 @@ def test_a_site_sheet_is_no_elevation(tmp_path):
         def __init__(self, t):
             self.text = t
     texts = [X("A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2"), X("B BLOK 19582 OTURUM 206 M2 NORMAL 289 M2")]
-    assert T.site_area_sheet(texts)
-    assert T.site_area_sheet([X("KUZEY CEPHESI"), X("+3.00 KOTU")]) is None
+    assert T.site_area_sheet(texts, 2, 2)
+    assert T.site_area_sheet([X("KUZEY CEPHESI"), X("+3.00 KOTU")], 2, 2) is None
     reg = _region(tmp_path, {"title_text": False})
     c = ES.classify_region(reg.ents, reg.texts, reg.metres_per_unit, 0)
     assert c and c["class"] == "elevation"                         # the untitled elevation stays one ...
