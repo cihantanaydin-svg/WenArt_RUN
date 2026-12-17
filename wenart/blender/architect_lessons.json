@@ -9159,6 +9159,20 @@
    "request": "Round S15: the reasoning reader decides the doubtful cases of outdoor outlines and blocks by pointing at ids (candidate, block); code verifies and applies, the answer is text only.",
    "lesson": "Proposal kinds outdoor_outline and region_block are verified against the drawn candidates and the block table; a candidate with an open side is listed and refused (four_sides_drawn blocks); room_add of a balcony box also accepts a rectangle of drawn lines and the facade.",
    "question": null
+  },
+  {
+   "id": "UL877",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_gate_out_equal_to_the_round_folder_keeps_the_record_and_publish_works",
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_publish_says_a_summary_in_the_records_place_is_a_summary",
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_results_dir_naming_results_is_resolved_and_a_refusal_names_the_path"
+   ],
+   "request": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
+   "lesson": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
+   "question": null
   }
  ]
 }

@@ -16326,3 +16326,17 @@ critical, 2 major as stored); no pod run, no render: the model view of the new w
 candidate crops of the outdoor spaces are boxes in the packet, not drawn images. The rectangle is checked against the facade outline only, never against the level's rooms (that outline can lack a wing, the very cause on real13); `agent_outdoor.apply` leaves a space's roof and steps on the old outline. A second block is never built (its site parcel is
 not read). The canopy's printed area was not found in the drawing (the diagnosis quoted about 5.4 m²; the drawn outline is 4.10
 m²). Lessons UL880 to UL882 (numbered UL873 to UL875 on the branch; renumbered at the merge, S12 holds UL873 and UL874). Gates ran under shared load, results in the commit message of the docs commit.
+
+## Tooling round T1 (17 Dec 2026)
+
+Two defects found while publishing reader round 7 of real13, both of the reading agent's commands (lesson UL877).
+(1) `gate --out <round folder>` wrote its summary (`holds` a list) over the round's per-project record `W/<p>/round<n>/gate.json` (`holds` a bool); `publish`
+then read the summary and said "FALLS". The summary now has its own name, `gate_summary.json`, always written to `--out`; `gate.json` is written there only
+when that folder holds no per-project record of any project or round (the gate says so on stderr); `publish` recognises a summary document in the
+record's place and says so. (2) `publish --results-dir results/` looked at `results/<p>/accepted.json` and refused with "not the one the gate compared
+with". `standing.resolve_results_dir` resolves a folder that holds `reading_agent/` and no `<p>/accepted.json` to that child (logged, printed by
+`publish`), `gate` takes the same `--results-dir` (the packet's standing, `standing_doc`/`load`, resolves it the same way, since `published_path` does), the help, `tools.md` and the module text name the folder exactly (`results/reading_agent`), and the
+refusal names the path it looked at. The gate prints a timestamped line per phase on stderr (apply.json read, unpinned baseline, self-check compare,
+published state, fresh process, verdict): the fresh-process reading stays a rule of the gate and cannot be skipped, a long run (real13 took 75 min) is
+now visible. Tests: `tests/test_roundT1_gate_publish_20261217.py` (gate with `--out` = round folder then publish, summary refusal, `results/` resolved,
+refusal path, help text).

@@ -369,6 +369,12 @@ a frame, the numbers). `--at` and `--to` take any id of the packet (`draft.json`
 
 Verify a proposals file (round `n`) with `python -m wenart.reading_agent verify --project {project} --packet {packet} --proposals
 <file> --out {packet}/round<n>/`; it writes `verdicts.json` and `feedback.md`, which the next `packet --round n+1` copies in.
+
+After `apply`: `python -m wenart.reading_agent gate --work <W> --projects {project} --round <n> [--out <folder of its own>] [--results-dir results/reading_agent]`
+writes the record `<W>/{project}/round<n>/gate.json` (what `publish` reads) and, in `--out`, `gate.md` and `gate_summary.json`; never give a round folder as
+`--out`. Then `publish --work <W> --project {project} --round <n> [--results-dir results/reading_agent]`: `--results-dir` is the published folder ITSELF
+(`results/reading_agent`, the folder that holds `<project>/accepted.json`), not `results/`; give the same one to `gate` and `publish`. The gate of a big
+project runs more than an hour (the fresh-process reading is a rule of the gate and cannot be skipped); it prints a timestamped line per phase on stderr.
 """
 
 
