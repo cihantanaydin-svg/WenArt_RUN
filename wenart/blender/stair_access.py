@@ -457,6 +457,25 @@ def reach(graph: dict, area) -> dict:
             "missed": missed, "doors": doors, "room": best[1] if best[0] > 1e-6 else None}
 
 
+def is_steps(piece: dict) -> bool:
+    """17 Dec 2026 (round S18): the piece is a flight of steps (an entrance or landing flight, ``levels.stair_rise``): it joins the
+    outside grade or a landing to the floor it stands on and never reaches the storey above (pure)."""
+    from wenart.levels import stair_rise as SR
+    return SR.is_steps(piece)
+
+
+def steps_text(piece: dict) -> str:
+    """What a flight of steps is, in words (the walk check's row; pure)."""
+    from wenart.levels import stair_rise as SR
+    rec = SR.rise_of(piece) or {}
+    n, rise = SR.steps_risers(piece), SR.steps_rise(piece) or 0.0
+    where = ""
+    if isinstance(rec.get("low"), dict) and isinstance(rec.get("high"), dict):
+        where = f", {rec['low'].get('z'):+.2f} to {rec['high'].get('z'):+.2f}"
+    return (f"stair {piece.get('id')} is a flight of {n} steps ({rise:.2f} m{where}): it joins the outside grade or a landing to "
+            f"the floor it stands on and reaches no floor above, nothing to walk up to")
+
+
 def assess(building: dict, piece: dict, level: Optional[dict] = None, items: Optional[list] = None) -> dict:
     """The walk from a stair into its floors (module docstring): ``{"stair", "level_id", "up_level_id", "judged",
     "ok", "arrival", "start", "plan", "ends"}`` (``arrival`` / ``start``: ``reach`` on the level above and on its own
@@ -466,6 +485,8 @@ def assess(building: dict, piece: dict, level: Optional[dict] = None, items: Opt
     up = level_above(building, level) if level is not None else None
     rec = {"stair": pid, "level_id": (level or {}).get("id"), "up_level_id": (up or {}).get("id"), "judged": False,
            "ok": None}
+    if is_steps(piece):
+        return dict(rec, note=steps_text(piece))          # round S18: a flight of steps reaches no floor above, nothing to judge
     if level is None or up is None:
         return dict(rec, note="no level above")
     items = planned(building, level) if items is None else items
@@ -1109,7 +1130,7 @@ def fix_arrivals(building: dict) -> dict:
     "after", "tried"}], "fixed", "open"}``. Every row has ``stair``, ``level_id``, ``up_level_id``, ``status``,
     ``change`` and ``found``; every ``fixed`` and every ``open`` row also has ``reason`` (the build's reader needs it:
     7 Dec 2026, round R26-C)."""
-    out = {"stairs": [], "fixed": 0, "open": 0, "arrives_on_floor": 0}
+    out = {"stairs": [], "fixed": 0, "open": 0, "arrives_on_floor": 0, "steps": 0}
     levels = sorted(building.get("levels") or [], key=_elev)
     for level in levels:
         if level_above(building, level) is None:
@@ -1120,6 +1141,12 @@ def fix_arrivals(building: dict) -> dict:
             if it is None or not it.get("plan"):
                 continue
             piece = it["piece"]
+            if is_steps(piece):
+                # 17 Dec 2026 (round S18, D21 row 26-3): an entrance flight is no stair to the floor above: never "open", never completed
+                out["stairs"].append({"stair": piece.get("id"), "level_id": level["id"], "up_level_id": None,
+                                      "status": "steps", "change": None, "found": steps_text(piece)})
+                out["steps"] += 1
+                continue
             blk = blocked(building, piece)
             if blk:
                 # 28 Nov 2026 (round 5b fix-up, SLABS-2): the reading found the stair does not stack with the plan

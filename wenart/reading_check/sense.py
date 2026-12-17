@@ -769,8 +769,14 @@ def stairs_of(building: dict, lid: str) -> list:
     out = [(r.get("id"), p) for r in _rooms_of(building, lid) if sense_type(r) == "stair"
            for p in [_poly(r.get("polygon"))] if p is not None]
     out += [(f.get("id"), p) for f in building.get("furniture") or []
-            if f.get("level_id") == lid and f.get("type") == "stair" for p in [_footprint(f)] if p is not None]
+            if f.get("level_id") == lid and f.get("type") == "stair" and not _steps(f) for p in [_footprint(f)] if p is not None]
     return out
+
+
+def _steps(piece: dict) -> bool:
+    """17 Dec 2026 (round S18): a flight of steps (``levels.stair_rise``: an entrance or landing flight) is no stair between two storeys."""
+    from wenart.levels import stair_rise as SR
+    return SR.is_steps(piece)
 
 
 def _el(lv: dict) -> float:
@@ -791,7 +797,7 @@ def core_stairs(building: dict, lid: str, false_ids: Optional[set] = None) -> li
     rooms when the level has no such piece (a stair read as a room only)."""
     pieces = [(f.get("id"), p) for f in building.get("furniture") or []
               if f.get("level_id") == lid and f.get("type") == "stair" and f.get("id") not in (false_ids or set())
-              for p in [_footprint(f)] if p is not None]
+              and not _steps(f) for p in [_footprint(f)] if p is not None]
     if pieces:
         return pieces
     return [(r.get("id"), p) for r in _rooms_of(building, lid) if sense_type(r) == "stair"
