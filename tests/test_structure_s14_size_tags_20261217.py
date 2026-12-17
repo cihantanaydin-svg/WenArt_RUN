@@ -602,6 +602,21 @@ def test_an_opening_taller_than_its_wall_is_capped_with_a_size_tag_vs_wall_confl
     assert len(seen) == 1 and "size_over_wall" not in fit["openings"][0]
 
 
+def test_the_cap_keeps_the_drawn_sill_makes_up_none_and_names_the_source_of_the_wall_height():
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2, sill_height=0.9, height=1.9)])
+    b["walls"][0]["height"] = 2.5
+    b["levels"][0]["ceiling_height_source"] = "assumed_default"
+    seen = []
+    rec = TBN.cap_to_wall(b, b["openings"][0], lambda *a: seen.append(a), "elevation r2")
+    o = b["openings"][0]
+    assert o["sill_height"] == pytest.approx(0.9) and o["height"] == pytest.approx(1.6)           # not a 0.60 m sill with the full 1.9 m
+    assert rec["wall_height_source"] == "assumed_default" and "assumed_default" in seen[0][2] and "assumed number" in seen[0][2]
+    d = _building([_win("w1", "w_s", (2.0, 0.0), 1.2, sill_height=0.9, height=2.1)])
+    d["walls"][0]["height"] = 2.5
+    TBN.cap_to_wall(d, d["openings"][0], None, "size tag")
+    assert d["openings"][0]["sill_height"] == 0.0 and d["openings"][0]["height"] == pytest.approx(2.1)      # a door's size reaches the floor
+
+
 def test_a_bay_over_its_wall_is_capped_and_a_bay_shorter_than_its_tag_is_a_conflict_row():
     b = _bay_building()
     for w in b["walls"]:

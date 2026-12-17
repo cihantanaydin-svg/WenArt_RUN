@@ -309,8 +309,9 @@ def _merge(b: dict, host: dict, pieces: list, wall: dict, tag: TG.SizeTag, why: 
 
 def cap_to_wall(b: dict, o: dict, conflict: Optional[Callable] = None, source: str = "size tag") -> Optional[dict]:
     """Review R5: an opening whose head (sill + height) stands over its host wall's top is capped at the wall (the wall's own height, the
-    storey's ceiling when it has none): first the sill goes down (the written size fits when the opening reaches the floor), then
-    the height is cut; the opening keeps what the ``source`` gave in ``size_over_wall`` and a ``size_tag_vs_wall`` conflict row
+    storey's ceiling when it has none): the drawn sill stays and the height is cut; an opening of a door's size (``door_size_min_h_m``
+    or more) reaches the floor and is cut at the wall's top (a sill nobody drew is never made up); the opening keeps what the ``source``
+    gave in ``size_over_wall`` and a ``size_tag_vs_wall`` conflict row
     (``conflict(kind, ids, description, resolution)``) says both values. Returns the record, None when the opening fits."""
     from wenart.ingest import size_tag_stacks as SS
 
@@ -322,14 +323,17 @@ def cap_to_wall(b: dict, o: dict, conflict: Optional[Callable] = None, source: s
         return None
     if sill + float(h) <= float(top) + float(SS.params()["wall_head_tol_m"]):
         return None
-    new_sill = max(0.0, float(top) - float(h)) if sill > 0 else sill
+    new_sill = 0.0 if float(h) >= float(SS.params()["door_size_min_h_m"]) else sill
     new_h = round(min(float(h), float(top) - new_sill), 3)
     if new_h <= 0:
         return None
-    rec = {"kind": "size_tag_vs_wall", "opening": o["id"], "wall": o.get("wall_id"), "wall_height": round(float(top), 3), "source": source,
+    hsrc = (wall or {}).get("height_source") if (wall or {}).get("height") else None
+    hsrc = hsrc or (lv or {}).get("ceiling_height_source") or "not recorded"
+    rec = {"kind": "size_tag_vs_wall", "opening": o["id"], "wall": o.get("wall_id"), "wall_height": round(float(top), 3), "wall_height_source": hsrc,
+           "source": source,
            "given_height": round(float(h), 3), "given_sill": round(sill, 3), "built_height": new_h, "built_sill": round(new_sill, 3)}
     desc = (f"{o['id']}: the {source} gives {float(h):.2f} m on a {sill:.2f} m sill, its head {sill + float(h):.2f} m stands over the wall's top "
-            f"{float(top):.2f} m")
+            f"{float(top):.2f} m (its height's source: {hsrc}{', an assumed number: a reader may confirm it' if 'assumed' in str(hsrc) else ''})")
     res = f"built {new_h:.2f} m high on a {new_sill:.2f} m sill (the head at the wall's top); the {source} is kept as evidence"
     keep_drawn(o, "height", o.get("height"))
     o["height"] = new_h
