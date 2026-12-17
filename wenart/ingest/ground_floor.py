@@ -209,7 +209,7 @@ def _clip_wall(w: dict, area) -> Optional[tuple]:
     return [round(x0, 4), round(y0, 4)], [round(x1, 4), round(y1, 4)]
 
 
-def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
+def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None, texts: Optional[list] = None) -> dict:
     """The cut of the module docstring (2); the record."""
     prm = params()
     share = prm["band_furniture_share"]
@@ -356,7 +356,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     b["openings"] = keep_ops
     level = CP.Level(b, lid)
     # 15 Dec 2026 (structure round S12, rule 2): the drawn columns of the plan stand at the footprint (a window keeps away)
-    avoid = _column_polygons(b, lid, poly, drawn)
+    avoid = _column_polygons(b, lid, poly, drawn, texts)
     for o in moved:
         new, reason = _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axes, avoid)
         if new is not None:
@@ -576,7 +576,7 @@ def _dropped(o: dict, reason: str) -> dict:
             "center": [round(v, 3) for v in (o.get("center") or [])[:2]] or None, "width": o.get("width"), "reason": reason}
 
 
-def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
+def _column_polygons(b: dict, lid: str, poly, drawn, texts: Optional[list] = None) -> list:
     """The drawn columns of the plan that stand at the footprint (the squares ``ingest.columns`` reads as columns of this
     storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``columns.column_opening_clear_m``: the
     places a moved window keeps away from (pure; none without strokes)."""
@@ -586,7 +586,7 @@ def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
         from wenart.ingest import columns as COL
 
         th = COL.thresholds()
-        got = COL.read(b, lid, drawn, th)
+        got = COL.read(b, lid, drawn, th, texts=texts)       # the column stage's own reader, with its texts: one answer
         zone = poly.buffer(th["column_corner_m"])
         return [c["square"]["polygon"].buffer(th["column_opening_clear_m"], join_style=2) for c in got["columns"]
                 if zone.contains(Point(c["square"]["center"]))]
@@ -791,13 +791,14 @@ def _adjacent(level: "CP.Level", rooms: dict) -> dict:
     return out
 
 
-def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str, drawn=None) -> dict:
+def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str, drawn=None,
+                  texts: Optional[list] = None) -> dict:
     """The entrance hall of the module docstring (3); the record (``open`` with the question when nothing is made)."""
     from wenart.ingest import core_rules as CR
 
     rec = {"rooms": [], "openings": [], "door": None, "street": None, "open": None, "flat_rooms_left": []}
     level = CP.Level(b, lid)
-    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn, texts) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     core = CR.core_rooms(b, level)
     if not core or level.outline is None:
         rec["open"] = "no common core is read on the ground floor: no entrance hall is inferred"
@@ -869,7 +870,7 @@ def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], wh
     b["furniture"] = [f for f in b.get("furniture") or [] if f.get("room_id") not in set(hall_rooms)]
     # the passages: core -> hall -> hall ..., where no door or opening joins them yet
     level = CP.Level(b, lid)
-    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn, texts) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     links = CR._links(level)
     for ra, rb in zip(path, path[1:]):
         if any({ra, rb} == {x, y} for x, y, _o in links):
@@ -980,7 +981,7 @@ def apply(build, ground: dict, rec: dict, texts: Optional[list], drawn, side: Op
         out["footprint"] = {"area_m2": foot["area_m2"], "entities": foot["entities"], "layer": foot["layer"],
                             "linetype": foot["linetype"],
                             "polygon": [[round(x, 3), round(y, 3)] for x, y in list(foot["polygon"].exterior.coords)[:-1]]}
-        out["cut"] = cut(build, b, lid, foot, why, drawn)
+        out["cut"] = cut(build, b, lid, foot, why, drawn, texts)
         c = out["cut"]
         build.warn(f"{lid}: {why}: {len(c['rooms_cut'])} room(s) cut, {len(c['rooms_dropped'])} left out, "
                    f"{len(c['walls_removed'])} wall(s) gone, {len(c['walls_added'])} new facade wall(s) (inferred)")
@@ -1002,7 +1003,7 @@ def apply(build, ground: dict, rec: dict, texts: Optional[list], drawn, side: Op
         b.setdefault("needs_review", []).append({"id": f"ground_floor:{lid}", "kind": "ground_floor_inferred",
                                                  "reason": why, "crop": None, "room_id": None, "level_id": lid})
     why = "the ground floor is not drawn (read from the typical plan)"
-    hall = entrance_hall(build, b, lid, side or [], foot, why, drawn)
+    hall = entrance_hall(build, b, lid, side or [], foot, why, drawn, texts)
     out["entrance_hall"] = hall
     if hall["rooms"] or hall["open"]:
         found = (f"the entrance hall from the street ({hall['street']}) into the core: {', '.join(hall['rooms'])} "

@@ -34,7 +34,7 @@ def with_squares(d, *sq):
     return d
 
 
-def cut_building(layer="kolon", extra=()):
+def cut_building(layer="kolon", extra=(), texts=None):
     """The 12 x 10 m typical floor read as the ground floor, cut to a footprint 1.5 m short of the north facade (the footprint's
     corners are (0,0) (12,0) (12,8.5) (0,8.5)) and four 0.5 m squares at its corners."""
     b = building()
@@ -44,7 +44,7 @@ def cut_building(layer="kolon", extra=()):
                      square(11.75, 8.25, layer=layer, sid="LWPOLYLINE:C3"),
                      square(0.25, 8.25, layer=layer, sid="LWPOLYLINE:C4"), *extra)
     build = SimpleNamespace(building=b, ids=B.IdCounter(), warn=lambda *_: None)
-    out = GF.apply(build, b["levels"][0], CANT, [], d, STREET)
+    out = GF.apply(build, b["levels"][0], CANT, texts or [], d, STREET)
     b["level_inference"]["storeys"] = {"ground_floor": out}
     return b, d, build
 
@@ -669,3 +669,22 @@ def test_pass2_M4_the_move_and_the_conflict_have_switches_and_a_move_keeps_an_ea
     a = f["adjusted_by_ai"]
     assert a["rule"] == "snap_size" and a["rules"] == ["snap_size", "column_clearance"] and "size snapped" in a["reason"]
     assert "moved" in a["reason"] and set(a["changed"]) == {"size", "footprint"} and f["drawn_footprint"]["center"] == [3.25, 3.3]
+
+
+def test_pass3_R1_the_cut_and_the_column_stage_agree_labelled_units_at_the_street_facade_are_no_columns_for_the_door():
+    units = tuple(square(x, 8.0, side=0.4, layer="0", sid=f"LWPOLYLINE:U{k}") for k, x in enumerate((5.0, 6.0, 7.0)))
+    texts = [{"text": "klima", "x": x, "y": 8.0, "entity": f"TEXT:{k}"} for k, x in enumerate((5.0, 6.0, 7.0))]
+
+    def door(b):
+        return next((o for o in b["openings"] if (o.get("inference") or {}).get("rule") == "entrance_hall"
+                     or (o.get("inference") or {}).get("rule") == "inferred_entrance"), None)
+
+    b0, _d0, _ = cut_building(layer="KOLON")
+    b1, d1, build1 = cut_building(layer="KOLON", extra=units, texts=texts)
+    rec = COL.apply(build1, {"L0": d1}, {"L0": texts})
+    assert [c for c in rec["candidates"] if c["entity"].startswith("LWPOLYLINE:U")] and not any(
+        c["evidence"][0]["entity"].startswith("LWPOLYLINE:U") for c in b1.get("columns") or [])
+    assert door(b0) is not None and door(b1) is not None and door(b1)["center"] == door(b0)["center"]      # the same door
+    # the cut's polygons are the column stage's own: the labelled units are in neither
+    assert not [p for p in GF._column_polygons(b1, "L0", Polygon([(0, 0), (12, 0), (12, 8.5), (0, 8.5)]), d1, texts)
+                if p.intersects(Point(6.0, 8.0))]
