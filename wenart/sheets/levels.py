@@ -353,6 +353,13 @@ def fit_outliers(marks: list) -> set:
     return {k for k, r in enumerate(res) if r > max(FIT_OUTLIER_M, 5.0 * med)}
 
 
+def _roof_storey_min_rise() -> float:
+    """The rise a roof storey's floor mark needs over the storey below's: the one named value of ``roof_storey.params`` (yaml)."""
+    from wenart.sheets import roof_storey as RSY
+
+    return float(RSY.params()["roof_storey_min_rise_m"])
+
+
 def storey_elevations(regions: list, notes: Optional[list] = None, detail: Optional[dict] = None) -> dict:
     """3 Nov 2026 (real09, user: "You can understand this by checking the other sections in the drawing like this one":
     B-B KESİTİ names 1.BODRUM KAT 0.00, ZEMİN KAT +2.50, 1.NORMAL KAT +5.50, 2.NORMAL KAT +8.50, ÇATI KAT +11.50):
@@ -419,7 +426,7 @@ def storey_elevations(regions: list, notes: Optional[list] = None, detail: Optio
         found: dict = {}
         floor_below = None
         # round S17: the roof storey's names come after the numbered storeys (a flat's own attic label low on a mixed region
-        # names no storey of the section), and its mark stands at least ``SECTION_STOREY_MIN_M`` over the storey below's
+        # names no storey of the section), and its mark stands at least ``roof:roof_storey_min_rise_m`` (``roof_storey.params``, one source) over the storey below's
         named_by: dict = {}
         for here, key, name_t in sorted(names, key=lambda n: (n[1] == "top", n[0])):
             below = [v for v in vals if v <= here + STOREY_MARK_TOL_M]
@@ -427,7 +434,7 @@ def storey_elevations(regions: list, notes: Optional[list] = None, detail: Optio
                 continue
             raw = max(below)
             got = _storey_mark(raw, ev, vals, floor_below)
-            if key == "top" and floor_below is not None and got < floor_below + SECTION_STOREY_MIN_M:
+            if key == "top" and floor_below is not None and got < floor_below + _roof_storey_min_rise():
                 continue
             plain.setdefault(key, raw)
             if floor_below is not None and got <= floor_below + 1e-6:

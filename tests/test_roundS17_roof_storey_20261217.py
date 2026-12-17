@@ -387,3 +387,16 @@ def test_a_built_pitch_that_differs_from_the_sections_is_a_listed_conflict_with_
     for width, sp in ((16.0, 24.2), (11.2, None)):
         d = R.derive(_hip_over(width, sp), top)
         assert not [a for a in d["assumed"] if isinstance(a, dict) and a.get("field") == "conflict" and "pitch" in str(a.get("value"))]
+
+
+# ------------------------------------------------------------------------------------------ review M1: one source for the rise
+def test_the_rise_a_roof_storey_mark_needs_is_the_yaml_value_in_the_section_reader_too(tmp_path, monkeypatch):
+    import wenart.brief as brief
+
+    marks = MARKS + (11.06, 12.4)                       # a mark 1.2 m over the top storey's floor (9.86), named as the roof storey
+    section = lambda: [_storeys(STOREYS + [("ÇATI A. PİYESİ", 11.5)], marks)]
+    assert "top" not in LV.storey_elevations(section())            # 1.2 m < 1.5 m: no storey
+    custom = tmp_path / "defaults.yaml"
+    custom.write_text("roof:\n  roof_storey_min_rise_m: 1.0\n", encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", custom)
+    assert LV.storey_elevations(section())["top"] == 11.06          # the yaml value reaches the reader (it was a code constant)
