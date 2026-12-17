@@ -1813,7 +1813,9 @@ def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict,
     return {"polygon": roof["polygon"], "method": method, "why": why, "z": round(bottom, 3), "z_source": z_src,
             "roof": roof, "door": door["id"], "door_level_id": door["level_id"], "doors_covered": [door["id"]],
             "label_distance_m": round(dist, 2), "building_cut": cut, "shape_read": shape_read,
-            "marks": [m.get("id") for m in at_label] if used else []}, ""
+            "marks": [m.get("id") for m in at_label] if used else [],
+            **({"outline": {k: oi[k] for k in ("layers", "entities", "bridges", "drawn_rectangle", "replaces", "outer_line") if oi.get(k) is not None}}
+               if method == "strokes" and isinstance(oi := a.get("outline_inferred"), dict) else {})}, ""
 
 
 def roof_surface(space: dict, why: str) -> dict:
@@ -1988,6 +1990,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                                    "building_cut": part["building_cut"], "reason": part["why"],
                                    "shape_read": part["shape_read"], "marks": part["marks"]},
                         **({"decided_by": "code"} if len(canopy_rivals.get(part["door"]) or []) > 1 else {}),
+                        **({"outline": part["outline"]} if part.get("outline") else {}),        # the drawn strokes the canopy is read from (ids kept)
                         "reason": (f"canopy '{a.get('label')}' on {level_id}: a roof over {part['door']} "
                                    f"({part['door_level_id']}), {roof['area_m2']:.2f} m², {part['method']}; its top "
                                    f"{roof['top_z']:+.2f} m ({part['z_source']}); no floor, railing or steps (inferred)")})

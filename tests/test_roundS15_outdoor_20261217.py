@@ -146,7 +146,10 @@ def test_a_canopy_over_the_entrance_is_built_from_its_drawn_outline_not_the_defa
     assert default["area_m2"] == pytest.approx(3.0, abs=0.1), "no outline: the door's width and the named default depth"
     assert built["area_m2"] == pytest.approx(3.0 * 1.4, abs=0.1) and built["canopy"]["shape_read"] is True
     assert built["method"] == "strokes" or "drawn" in built["canopy"]["reason"]
-    assert built["outline"]["drawn_rectangle"]["area_check"] == "no_written_area" if "outline" in built else True
+    assert built["method"] == "strokes", "the canopy was read from its drawn strokes"
+    kept = built.get("outline") or {}
+    assert kept.get("entities"), "the canopy record keeps the entity ids of the strokes it is read from"
+    assert kept["drawn_rectangle"]["area_check"] == "no_written_area"
 
 
 def test_a_balcony_built_from_its_drawn_rectangle_holds_the_printed_area_and_carries_both_evidences():
