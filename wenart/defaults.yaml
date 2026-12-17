@@ -957,6 +957,9 @@ reading_agent:
   elevation_views_max: 12         # packet: at most this many drawn elevation views get their own pictures
   elevation_image_px: 1800        # packet: a view's picture is this wide
   elevation_pin_floors_min: 2     # apply: the storey lines of accepted proposals pin the heights when they name this many levels
+  elevation_ground_plinth_tol_m: 1.5   # verify ground_line: the ground line is within this of the reading's plinth top (else the lowest above-ground floor); a ground that falls or rises more is no ground of the plinth
+  elevation_ground_range_pad_m: 1.0    # verify ground_line: the ground line may lie this far under the lowest level mark the view prints
+  elevation_ground_profile_band_m: 4.0 # verify ground_line: the ground's profile heights are the long ground lines within this of the ground line (a roof or a terrace line is no grade)
 
 # Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"): the white point of the renders (a copy
 # is LOOKS_BUILTIN in wenart/blender/render.py: Blender's Python has no PyYAML; tests/test_looks_L1_20261213.py pins the two).

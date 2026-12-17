@@ -60,7 +60,8 @@ def test_the_new_params_are_pinned_to_the_defaults():
 
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
     for k in ("elevation_line_tol_m", "elevation_line_min_m", "elevation_mark_reach_m", "elevation_ground_tol_m", "elevation_roof_tol_m",
-              "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min"):
+              "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min",
+              "elevation_ground_plinth_tol_m", "elevation_ground_range_pad_m", "elevation_ground_profile_band_m"):
         assert BUILTIN[k] == block[k]
 
 
@@ -288,3 +289,31 @@ def test_a_ground_line_with_a_mark_text_that_prints_another_height_is_rejected(t
     assert ok["verdict"] != V.REJECTED, ok["message"]
     bad = V.verdict_of(_ctx(src), _prop("p2", [gid, _mark_id(src, 3.0)], "ground_line", "none", side="south"))
     assert bad["verdict"] == V.REJECTED and "prints" in bad["message"]
+
+
+def test_a_ground_line_that_the_building_contradicts_is_rejected_with_the_distance(tmp_path):
+    """Review S13 pass 1 R1 (real13: the cornice top mark named as the ground was accepted from_documents at z +14.70 m over the plinth)."""
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    rec = next(iter(src.elevations().values()))
+    cx = _ctx(src)
+    # the +12.00 mark stands at the top of the drawing (a drawn line stands there): it is no ground, the plinth top is -0.5
+    top = V.verdict_of(cx, _prop("w1", [_mark_id(src, 12.0)], "ground_line", "none", side="south"))
+    assert top["verdict"] == V.REJECTED and "plinth" in top["message"] and "+12.50" in top["message"], top["message"]
+    assert any(c["name"] == "near_the_plinth" and not c["ok"] for c in top["checks"])
+    # the drawn ground line itself, near the plinth: accepted, and not from_documents without a mark that is not the pointed text
+    own = V.verdict_of(cx, _prop("w2", [rec["ground"]["id"]], "ground_line", "none", side="south"))
+    assert own["verdict"] != V.REJECTED, own["message"]
+    # a ground mark of the view that says another height rejects the line
+    ground_mark = next(m for m in rec["marks"] if abs(m["value"] - 3.0) < 0.01)
+    ground_mark["kind"] = "ground"
+    mism = V.verdict_of(cx, _prop("w3", [rec["ground"]["id"]], "ground_line", "none", side="south"))
+    assert mism["verdict"] == V.REJECTED and "ground mark" in mism["message"], mism["message"]
+    # a plan ground point at the line's height confirms it as drawn
+    ground_mark["kind"] = None
+    src.building["site"]["ground"] = {"points": [{"x": 0, "y": 0, "z": 0.0, "kind": "ground_mark"}]}
+    conf = V.verdict_of(cx, _prop("w4", [rec["ground"]["id"]], "ground_line", "none", side="south"))
+    assert conf["verdict"] == V.FROM_DOCUMENTS and any(c["name"] == "ground_mark_confirms" and c["ok"] for c in conf["checks"])
+    src.building["site"]["ground"] = {}
+    cx.p = dict(cx.p, elevation_mark_reach_m=-1.0)               # no level mark reaches the line: nothing but the drawn line itself stands there
+    inferred = V.verdict_of(cx, _prop("w5", [rec["ground"]["id"]], "ground_line", "none", side="south"))
+    assert inferred["verdict"] == V.INFERRED

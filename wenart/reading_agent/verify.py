@@ -3498,8 +3498,9 @@ def v_elevation_feature(cx: Ctx, rec: dict):
                  it is that floor (from_documents); a level whose floor a drawing measured and that differs is a contradiction (rejected);
                  a level whose floor is only assumed takes the line (inferred, or from_documents when a level mark prints the height) and
                  pins the storey heights (``agent_reading.elevation_pitch``); the order of the storeys must hold against every measured level.
-    ground_line  the ground line against the ground marks of the view (from_documents within ``elevation_ground_tol_m``, else inferred) and
-                 the printed range of the view's marks; the effect carries the built plinth top for the delta.
+    ground_line  the ground line against the building (review S13 pass 1 R1): a drawn line stands at it, it is within ``elevation_ground_plinth_tol_m``
+                 of the plinth top, no ground mark of the view contradicts it; from_documents only when a ground mark, a level mark that is
+                 not the pointed text or a plan ground point stands at its height, else inferred; the effect carries the built plinth top.
     roof_line    the roof type of the reader against the rule reader's (a flat roof read as curved is rejected with the measurement).
     parapet, balcony, setback, band  the drawn item the rule reader measured (or the drawn lines in the box): recorded as a shape delta."""
     from wenart.reading_agent import shape as SH
@@ -3614,25 +3615,60 @@ def v_elevation_feature(cx: Ctx, rec: dict):
                        + (f" with the level mark {mark['text']!r}" if mark else "") + f" stands at {zb:.2f} m ({delta:+.2f} m)"), checks, base, True
 
     if feature == "ground_line":
+        # round S13, review pass 1 R1: the ground line is measured against the BUILDING, not only against the view's marks. A drawn horizontal
+        # line stands at it (the id, the box or the mark's own line check above), the plinth top (or the lowest above-ground floor) is within
+        # ``elevation_ground_plinth_tol_m``, no ground mark of the view contradicts it, and only a mark or a plan ground point that is not the
+        # pointed text confirms it (``from_documents``); else it is the reader's inference.
+        if z is None or zb is None:
+            return REJECTED, f"no datum is known for {view['id']} ({how}): the ground line cannot be read as a building height", checks, None, True
         gm = [m for m in view.get("marks") or [] if m.get("kind") == "ground"]
         rng = [m["value"] for m in view.get("marks") or [] if m.get("value") is not None]
-        if z is not None and rng:
-            ok = min(rng) - 1.0 <= z <= max(rng)
+        if rng:
+            pad = p["elevation_ground_range_pad_m"]
+            ok = min(rng) - pad <= z <= max(rng)
             checks.append(chk("inside_the_marks_range", ok, round(z, 3), [min(rng), max(rng)]))
             if not ok:
                 return REJECTED, f"the ground line at printed z {z:.2f} m lies outside the level marks of the view ({min(rng):.2f} to {max(rng):.2f})", \
                     checks, None, True
         plinth = ((src.building.get("site") or {}).get("plinth") or {}).get("top_z")
         base["plinth_top"] = plinth
+        ref, ref_name = plinth, "plinth top"
+        if ref is None:                                         # no plinth: the lowest floor of the reading that is at or above the ground (z >= 0)
+            above = [float(l.get("elevation") or 0.0) for l in cx.src.levels.values() if float(l.get("elevation") or 0.0) >= 0.0]
+            ref, ref_name = (min(above) if above else None), "lowest above-ground floor"
+        if ref is not None:
+            dist = round(zb - float(ref), 3)
+            ok = abs(dist) <= p["elevation_ground_plinth_tol_m"]
+            checks.append(chk("near_the_plinth", ok, dist, p["elevation_ground_plinth_tol_m"], note=f"the ground against the {ref_name} {float(ref):+.2f} m"))
+            if not ok:
+                return REJECTED, (f"the ground line at z {zb:.2f} m is {dist:+.2f} m from the reading's {ref_name} ({float(ref):+.2f} m), more than "
+                                  f"{p['elevation_ground_plinth_tol_m']} m: a ground line stands near the plinth"), checks, None, True
+        if gm:
+            near_g = [m for m in gm if abs(m["value"] - z) <= p["elevation_ground_tol_m"]]
+            checks.append(chk("no_ground_mark_contradicts", bool(near_g), len(gm), p["elevation_ground_tol_m"],
+                              note=f"the ground marks of the view print {sorted(m['value'] for m in gm)}"))
+            if not near_g:
+                return REJECTED, (f"the ground line at printed z {z:.2f} m is not at any ground mark of {view['id']} "
+                                  f"({sorted(m['value'] for m in gm)}, within {p['elevation_ground_tol_m']} m)"), checks, None, True
         prof = (view.get("ground") or {}).get("profile_z") or []
-        if d is not None and len(prof) > 1:
-            base["item_row"] = {"profile_z": [round(q - d, 2) for q in prof], "falls_m": round(max(prof) - min(prof), 2)}
-        near = [m for m in gm if z is not None and abs(m["value"] - z) <= p["elevation_ground_tol_m"]]
-        checks.append(chk("ground_mark_confirms", bool(near), len(gm), p["elevation_ground_tol_m"]))
-        msg = f"the ground of {view['id']} is at z {zb} m" if zb is not None else f"the ground of {view['id']} is at printed z {z}"
-        if plinth is not None and zb is not None:
-            msg += f"; the reading's plinth top is {plinth:.2f} m ({zb - float(plinth):+.2f} m)"
-        return (FROM_DOCUMENTS if (near or mark) else INFERRED), msg, checks, base, True
+        if d is not None and len(prof) > 1:             # the profile keeps the heights near the ground line; the rest (a roof, a terrace) are not its grade
+            band = p["elevation_ground_profile_band_m"]
+            kept = [q for q in prof if abs(q - z) <= band]
+            checks.append(chk("profile_near_the_ground", len(kept) == len(prof), len(kept), len(prof), note=f"profile heights within {band} m of the line"))
+            if len(kept) > 1:
+                base["item_row"] = {"profile_z": [round(q - d, 2) for q in kept], "falls_m": round(max(kept) - min(kept), 2)}
+        plan = [float(q["z"]) for q in ((src.building.get("site") or {}).get("ground") or {}).get("points") or []
+                if isinstance(q, dict) and isinstance(q.get("z"), (int, float))]
+        near_plan = [q for q in plan if abs(q - zb) <= p["elevation_ground_tol_m"]]
+        confirm = [m for m in gm if abs(m["value"] - z) <= p["elevation_ground_tol_m"]]
+        if mark and mark["id"] != (refs[0] if loc["how"] == "mark" else None):
+            confirm.append(mark)
+        checks.append(chk("ground_mark_confirms", bool(confirm) or bool(near_plan), len(confirm) + len(near_plan), p["elevation_ground_tol_m"],
+                          note="a ground mark of the view, a level mark that is not the pointed text, or a plan ground point stands at the height"))
+        msg = f"the ground of {view['id']} is at z {zb} m"
+        if ref is not None:
+            msg += f"; the reading's {ref_name} is {float(ref):.2f} m ({zb - float(ref):+.2f} m)"
+        return (FROM_DOCUMENTS if (confirm or near_plan) else INFERRED), msg, checks, base, True
 
     if feature == "roof_spring":
         if loc["how"] != "mark":
