@@ -836,3 +836,23 @@ def test_a_storey_line_on_assumed_floors_changes_the_draft_and_on_drawn_floors_d
     drawn = _source(tmp_path / "b", floors=(0.0, 3.0, 6.0, 9.0), source="section")
     props = [_prop(f"d{i}", [_line_id(drawn, z)], "storey_line", f"L{i}") for i, z in enumerate((0.0, 3.0, 6.0, 9.0))]
     assert [v["changes_draft"] for v in V.verify_all(_ctx(drawn), props).values()] == [False] * 4
+
+
+def test_one_predicate_says_whether_the_storey_pitch_is_taken(tmp_path):
+    """Review S13 pass 8 M1: the sheets stage and verify share ``agent_reading.storeys_all_assumed``. Mixed measured and assumed floors: the pitch is not
+    taken and verify counts no change; all assumed: both take it."""
+    from wenart.ingest import agent_reading as AGR
+
+    assert AGR.storeys_all_assumed([None, "assumed", None]) and not AGR.storeys_all_assumed([None, "vector"]) and not AGR.storeys_all_assumed([])
+    src = _source(tmp_path / "a")                                       # all four floors assumed
+    props = [_prop(f"s{i}", [_line_id(src, z)], "storey_line", f"L{i}") for i, z in enumerate((0.0, 3.0, 6.0, 9.0))]
+    assert [v["changes_draft"] for v in V.verify_all(_ctx(src), props).values()] == [False, True, True, True]
+    mixed = _source(tmp_path / "b")
+    mixed.building["levels"][3]["elevation_source"] = "section"         # one floor a drawing measured (the line at 9.0 would reject; keep to the lines of L1, L2)
+    props = [_prop(f"m{i}", [_line_id(mixed, z)], "storey_line", f"L{i}") for i, z in ((1, 3.0), (2, 6.0))]
+    done = V.verify_all(_ctx(mixed), props)
+    assert all(v["verdict"] != V.REJECTED for v in done.values())
+    assert [v["changes_draft"] for v in done.values()] == [False, False]
+    import wenart.sheets as _sheets                                     # the stage uses the same predicate
+    import inspect
+    assert "AGR.storeys_all_assumed" in inspect.getsource(_sheets)

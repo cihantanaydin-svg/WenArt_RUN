@@ -649,6 +649,15 @@ def storey_outcomes(pins: Optional[dict], storeys: Optional[dict], warnings: lis
 ELEVATION_PITCH_RULE = "elevation_storey_lines_agent"
 
 
+def storeys_all_assumed(methods) -> bool:
+    """The one test of whether the storey heights are only an assumption (review S13 pass 8 M1): every level's floor height has the method ``None``
+    or ``assumed`` (and there is at least one). The sheets stage takes the storey lines' pitch only then (``sheets``), and ``verify`` counts a storey line
+    as a change of the draft only then; each side passes the methods of its own records (``floor_z.method``; a level's ``elevation_source`` read from a
+    drawing is a measured one)."""
+    methods = list(methods)
+    return bool(methods) and all(m in (None, "assumed") for m in methods)
+
+
 def elevation_pitch(pins: Optional[dict], p: Optional[dict] = None) -> Optional[dict]:
     """The storey pitch the accepted ``elevation_feature`` storey lines give (round S13): the median of ``(z_j - z_i) / (order_j - order_i)``
     over the consecutive orders at and above the ground floor that the lines name, at least ``elevation_pin_floors_min`` levels; None

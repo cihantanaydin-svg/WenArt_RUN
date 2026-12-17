@@ -4121,6 +4121,7 @@ def elevation_changes_pass(cx: Ctx, done: dict) -> None:
     not built) leaves the draft as it is. Measured on a copy of the packet's reading with the elevation decisions of this file, in the file's order."""
     from wenart.ingest import agent_reading as AR
     from wenart.reading_agent import apply as AP
+    from wenart.reading_agent import shape as SH
 
     todo = [v for _i, v in sorted(done.items()) if v.get("kind") == "elevation_feature" and v.get("verdict") != REJECTED and isinstance(v.get("effect"), dict)]
     if not todo:
@@ -4128,7 +4129,9 @@ def elevation_changes_pass(cx: Ctx, done: dict) -> None:
     rows = AP.decisions_of({"verdicts": todo, "round": getattr(cx, "round", 0) or 0, "model": "reader"})
     pins = {"decisions": rows, "model": "reader", "round": getattr(cx, "round", 0) or 0}
     outs = {o["id"]: o for o in AR.apply_building(copy.deepcopy(cx.src.building), pins, None, None)}
-    pitch = AR.elevation_pitch(pins)       # review S13 pass 7: a storey line is applied by the sheets stage, not by apply_building: it changes the draft
+    # review S13 pass 8 M1: the sheets stage takes the pitch only when EVERY floor is assumed (``agent_reading.storeys_all_assumed``, its own test)
+    all_assumed = AR.storeys_all_assumed(("section" if SH.is_measured(lv) else None) for lv in cx.src.building.get("levels") or [])
+    pitch = AR.elevation_pitch(pins) if all_assumed else None       # review S13 pass 7: a storey line is applied by the sheets stage, not by apply_building: it changes the draft
     for v in todo:                         # when the stage's own pitch takes it (assumed floors, not drawn ones) and its own verdict says the floor moves
         if (v.get("effect") or {}).get("feature") == "storey_line":
             v["changes_draft"] = bool(v.get("changes_draft")) and bool(pitch) and v["id"] in pitch["decisions"]
