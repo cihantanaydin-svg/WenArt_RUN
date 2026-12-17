@@ -4,8 +4,8 @@
                                                                   questions.json, tools.md) on a FRESH reading of the project by default
     verify --project P --packet W/P --proposals F --out W/P/round<n>/   measure every proposal: verdicts.json, feedback.md, log
     apply --project P --packet W/P --verdicts V --out W/P/round<n>/apply [--no-rerun]   pin the accepted ones, run the stages again
-    gate --work W [--projects a,b] [--round n] [--out D]         what the decisions did: loop findings, self-check, the user's corrections (gate.md, gate.json)
-    publish --work W --project P [--round n]                     copy accepted.json to results/reading_agent/ only when that round's gate holds
+    gate --work W [--projects a,b] [--round n] [--out D]         what the decisions did: loop findings, self-check, the user's corrections (gate.md, gate_summary.json; per project round<n>/gate.json)
+    publish --work W --project P [--round n] [--results-dir R]  copy accepted.json to results/reading_agent/ (R = that folder itself, not results/) only when that round's gate holds
     check --proposals F                                          read a proposals file: ok, or the lines of its faults (nothing is written)
     measure --project P --packet W/P --what distance|area|text|layers|zoom|lines --at ID [--to ID]   the reader's instrument (JSON)
 
@@ -70,14 +70,18 @@ def main(argv=None) -> int:
     gt.add_argument("--projects", default=None, help="comma list (default: every project of the work folder)")
     gt.add_argument("--round", type=int, default=None, dest="round_n")
     gt.add_argument("--loop-dir", default=None, help="the structure loop's results (default: results/loop)")
-    gt.add_argument("--out", default=None, help="where gate.md and gate.json go (default: the work folder)")
+    gt.add_argument("--out", default=None, help="where gate.md and the summary (gate_summary.json, and gate.json unless that is a round's record) go "
+                    "(default: the work folder); the per-project record is always W/<project>/round<n>/gate.json")
+    gt.add_argument("--results-dir", default=None, help="the PUBLISHED folder itself, results/reading_agent (holding <project>/accepted.json); "
+                    "the same one `publish` gets (default: results/reading_agent)")
     gt.add_argument("--projects-dir", default=None, help="the folder of the project folders (default: projects/)")
 
     pb = sub.add_parser("publish", help="copy accepted.json to results/reading_agent/<project>/ (only after the gate of the round holds)")
     pb.add_argument("--work", required=True)
     pb.add_argument("--project", required=True)
     pb.add_argument("--round", type=int, default=None, dest="round_n")
-    pb.add_argument("--results-dir", default=None)
+    pb.add_argument("--results-dir", default=None, help="the PUBLISHED folder itself, results/reading_agent (it holds <project>/accepted.json), not results/ "
+                    "(a folder that holds reading_agent/ is resolved to it, logged); give the same one to `gate`")
 
     ck = sub.add_parser("check", help="check a proposals file against the strict format")
     ck.add_argument("--proposals", required=True)
@@ -126,13 +130,15 @@ def main(argv=None) -> int:
         except ValueError as exc:
             print(f"publish refused: {exc}")
             return 1
+        if res.get("resolved"):
+            print(res["resolved"])
         print(f"published {args.project} round {res['round']} -> {res['published']}")
         return 0
     if args.cmd == "gate":
         from wenart.reading_agent import gate as GT
 
         doc = GT.gate(Path(args.work), [p for p in (args.projects or "").split(",") if p] or None, args.round_n, args.loop_dir, None, args.out,
-                      args.projects_dir)
+                      args.projects_dir, args.results_dir)
         print((Path(args.out) if args.out else Path(args.work)).joinpath("gate.md").read_text(encoding="utf-8"))
         return 1 if doc["falls"] else 0
     if args.cmd == "check":

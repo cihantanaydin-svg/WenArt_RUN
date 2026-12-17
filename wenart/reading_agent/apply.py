@@ -174,6 +174,10 @@ def publish(work, project: str, round_n: Optional[int] = None, results_dir: Opti
     gate = read_json(gate_file) if gate_file.is_file() else None
     if not gate:
         raise ValueError(f"round {n} has no gate result (run `gate --work {Path(work).as_posix()}` first): nothing is published")
+    if isinstance(gate.get("holds"), list) or isinstance(gate.get("projects"), list):      # UL877: the gate's SUMMARY stands where the record belongs
+        raise ValueError(f"{gate_file.as_posix()} is the gate's summary document (keys projects/holds/falls), not the record of round {n} of {project} "
+                         f"(it was written there by `gate --out` pointing at the round folder, an older gate): run `gate --work "
+                         f"{Path(work).as_posix()} --projects {project} --round {n}` again without --out {gate_file.parent.as_posix()}; nothing is published")
     if gate.get("holds") is not True:
         why = "; ".join(gate.get("why") or []) or "the gate did not hold"
         raise ValueError(f"the gate of round {n} says {'not measured' if gate.get('holds') is None else 'it FALLS'}: {why}")
@@ -188,10 +192,14 @@ def publish(work, project: str, round_n: Optional[int] = None, results_dir: Opti
     cmp_ = gate.get("published")
     if not (isinstance(cmp_, dict) and cmp_.get("evaluated") is True):
         raise ValueError(f"the gate of round {n} lacks the comparison with the published state (run the gate again at this code): nothing is published")
+    results_dir, note = _resolve(project, results_dir)
     now = ST.published_path(project, results_dir)
     was = (cmp_.get("published") or {}).get("sha256")
     if (now is not None) != (cmp_.get("published") is not None) or (now is not None and GT.sha256_of(now) != was):
-        raise ValueError(f"the published accepted.json of {project} is not the one the gate of round {n} compared with: run the gate again")
+        looked = ST.published_looked_at(project, results_dir).as_posix()
+        raise ValueError(f"the published accepted.json of {project} ({looked}: {'there is none' if now is None else 'sha256 differs'}) is not the one the "
+                         f"gate of round {n} compared with ({'none' if cmp_.get('published') is None else 'a file with sha256 ' + str(was)[:12]}): "
+                         f"run the gate again with the same --results-dir (the folder results/reading_agent itself)")
     # round R6 (cause 1): the gate must have read this very file the way the pod reads it (fresh processes) and found no more critical
     # self-check findings than ``apply``'s re-run: a file whose reading depends on the process that made it is not published
     fresh = gate.get("fresh")
@@ -207,7 +215,17 @@ def publish(work, project: str, round_n: Optional[int] = None, results_dir: Opti
     target = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project
     target.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src, target / ACCEPTED_NAME)
-    return {"project": project, "round": n, "published": (target / ACCEPTED_NAME).as_posix()}
+    out = {"project": project, "round": n, "published": (target / ACCEPTED_NAME).as_posix()}
+    if note:
+        out["resolved"] = note
+    return out
+
+
+def _resolve(project: str, results_dir):
+    from wenart.reading_agent import standing as ST
+
+    folder, note = ST.resolve_results_dir(project, results_dir)
+    return (folder if results_dir else None), note
 
 
 def apply_md(res: dict, doc: dict) -> str:
