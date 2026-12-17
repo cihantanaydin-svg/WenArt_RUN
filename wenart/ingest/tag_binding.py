@@ -3,7 +3,7 @@
 What: ``bind(b, texts_by_level) -> list[dict]`` runs after the openings are read (in ``completion``, before the core
 rules): every size tag of a level (``tag_grammar.parse``; never one on a dimension or axis layer, never a stair
 formula) binds to exactly one opening: the nearest whose wall it faces (within the opening's half width plus
-``BIND_REACH_M`` along the wall and the wall's half thickness plus ``BIND_REACH_M`` across it), nearest pairs first, one
+``size_tags.bind_reach_m`` along the wall and the wall's half thickness plus it across it), nearest pairs first, one
 tag an opening; an opening of the tag's own kind (a door for a door-high or door-coded tag, else a window) whose width
 agrees comes first, then the nearest, the width only breaking a near tie (``NEAR_TIE_M``: a door read narrower than its
 tag keeps it against a window of the tag's width beside it, TAGS-3). A tag a reader already bound to an opening (its evidence holds the tag's
@@ -14,7 +14,7 @@ opening's width agrees with; it never sets a width alone (TAGS-1). Then the tag 
   GENERAL-11), end to end (gaps under ``PIECE_GAP_M``: a mullion), whose extent is the tag's width within
   ``PIECE_TOL_M``, are one opening (the others go to ``openings_merged``): one window block insert split at its mullion
   is one window;
-- the width, when the opening's agrees within ``WIDTH_AGREE_M`` (else the read gap wins and a finding says so);
+- the width, when the opening's agrees within ``size_tags.conflict_tol_m`` (else the read gap wins and a finding says so);
 - the height, when the reading assumed it or gave none (a drawn height that differs by more than
   ``HEIGHT_FINDING_M`` is a finding); a window's assumed sill follows the reader's head rule (``WINDOW_HEAD_M`` less
   the height, at the floor from ``FULL_GLASS_M``: TAGS-7), and a doorless gap with a window tag is that window, at its
@@ -48,9 +48,9 @@ from typing import Callable, Optional
 from wenart.ingest import tag_grammar as TG
 from wenart.drawn import keep_drawn
 
-BIND_REACH_M = 0.8              # a tag binds to an opening within its half width plus this along its wall, and the
-#                                 wall's half thickness plus this across it
-WIDTH_AGREE_M = 0.15            # the tag sets the width when the read width agrees within this
+# ``size_tags.bind_reach_m`` (a tag binds to an opening within its half width plus this along its wall, and the wall's half
+# thickness plus this across it) and ``size_tags.conflict_tol_m`` (the tag sets the width when the read width agrees within this)
+# are read through ``size_tag_stacks.params()``: one home for each number (round S14, review R4).
 HEIGHT_FINDING_M = 0.30         # a drawn height this far off the tag's is a finding
 HEIGHT_TOL_M = 0.02
 PIECE_GAP_M = 0.25              # pieces of one window this close end to end (a mullion) ...
@@ -85,13 +85,26 @@ def _local(p, axis) -> tuple[float, float]:
     return dx * ux + dy * uy, -dx * uy + dy * ux
 
 
-def facing_distance(tag_xy, o: dict, wall: dict, reach: float = BIND_REACH_M) -> Optional[float]:
+def _reach() -> float:
+    from wenart.ingest import size_tag_stacks as SS
+
+    return float(SS.params()["bind_reach_m"])
+
+
+def _agree() -> float:
+    from wenart.ingest import size_tag_stacks as SS
+
+    return float(SS.params()["conflict_tol_m"])
+
+
+def facing_distance(tag_xy, o: dict, wall: dict, reach: Optional[float] = None) -> Optional[float]:
     """The distance from a tag at ``tag_xy`` to opening ``o``'s span when the tag faces the opening's wall within
     ``reach`` (module docstring), else None (pure)."""
     axis = _axis(wall) if wall else None
     c = o.get("center")
     if axis is None or not c:
         return None
+    reach = _reach() if reach is None else float(reach)
     s_t, n_t = _local(tag_xy, axis)
     s_o, n_o = _local(c[:2], axis)
     half = float(o.get("width") or 0.0) / 2.0
@@ -335,6 +348,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
 
     out: list[dict] = []
     sp = SS.params()
+    agree = float(sp["conflict_tol_m"])
     rows: list[dict] = []
     pins = (b.get("level_inference") or {}).get("agent_tag_bindings") or {}
     levels = {lv["id"]: lv for lv in b.get("levels") or []}
@@ -398,7 +412,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
                 continue
             i = next((i for i, s in texts_of.items() if i not in used_t and s == rt.strip()
                       and facing_distance((float(tags[i][0]["x"]), float(tags[i][0]["y"])), o,
-                                          walls[o["wall_id"]], 2.0 * BIND_REACH_M) is not None), None)
+                                          walls[o["wall_id"]], float(sp["reader_tag_reach_m"])) is not None), None)
             rtag = TG.parse(rt, None, conv)
             bound[o["id"]] = (i, rtag.pick(o.get("width")) if rtag is not None else None, 0.0)
             if i is not None:
@@ -440,7 +454,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
                     mine = [x for x in mine if x[2] == pin]
                 else:
                     po = next((o for o in ops if o["id"] == pin and o["id"] not in bound), None)
-                    d = facing_distance((float(t["x"]), float(t["y"])), po, walls[po["wall_id"]], 2.0 * BIND_REACH_M) if po else None
+                    d = facing_distance((float(t["x"]), float(t["y"])), po, walls[po["wall_id"]], float(sp["bind_reach_m"])) if po else None
                     if d is not None:
                         pinned_of[i] = pin
                         mine = [(d, min(abs(float(po.get("width") or 0) - w) for w in tg.widths), pin)]
@@ -458,8 +472,8 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             # 'K1 90/210' against the 0.90 m window beside it, the tag 0.6-0.7 m off the wall)
             # 5a3 (B5): ... only while its read width lies within ``OWN_KIND_OFF_M`` of the tag's (a 2.60 m sliding
             # door read as a window keeps its 'CK3 260/240' against a 0.90 m swing door beside it)
-            pairs += [(not (types[oid] == own and wd <= WIDTH_AGREE_M), d > dmin + NEAR_TIE_M,
-                       not (types[oid] == own and wd <= OWN_KIND_OFF_M), wd > WIDTH_AGREE_M, d, wd, i, oid)
+            pairs += [(not (types[oid] == own and wd <= agree), d > dmin + NEAR_TIE_M,
+                       not (types[oid] == own and wd <= OWN_KIND_OFF_M), wd > agree, d, wd, i, oid)
                       for d, wd, oid in mine]
         by_id = {o["id"]: o for o in ops}
         for _kind, _far, _other, _off, d, _wd, i, oid in sorted(pairs):
@@ -788,7 +802,7 @@ def _same_tag_same_type(lid: str, bound: dict, by_id: dict, level=None, at_grade
         if not doors:
             continue
         for o in members:
-            if o.get("type") != "window" or abs(float(o.get("width") or 0.0) - _key[2] / 100.0) > WIDTH_AGREE_M:
+            if o.get("type") != "window" or abs(float(o.get("width") or 0.0) - _key[2] / 100.0) > _agree():
                 continue                                  # a window the tag does not fit stays as read (a finding)
             if o.get("french_window") or level is None:
                 continue                                  # TAGS-5: floor-level glass over a drop stays a window
@@ -827,12 +841,12 @@ SECOND_LEAF_NEAR_M = 0.6        # ... with a door leaf symbol this close to its 
 
 def second_leaf(b: dict, level, o: dict, tg: TG.SizeTag) -> Optional[dict]:
     """``{"id", "center"}``: the second, smaller leaf of an unequal double door (pure): ``o`` is narrower than its tag
-    by more than ``WIDTH_AGREE_M`` and at most ``SECOND_LEAF_MAX_M``, a door leaf symbol (``symbols`` kind door_arc, or
+    by more than ``size_tags.conflict_tol_m`` and at most ``SECOND_LEAF_MAX_M``, a door leaf symbol (``symbols`` kind door_arc, or
     a door-layer piece of the door's own drawn entity) stands within ``SECOND_LEAF_NEAR_M`` of its wall beside it, inside
     the tag's width, and the widened door stays on its wall and clear of the wall's other openings. ``center`` is the
     widened door's; None otherwise."""
     w = float(o.get("width") or 0.0)
-    if tg.ambiguous or not WIDTH_AGREE_M < tg.w - w <= SECOND_LEAF_MAX_M:
+    if tg.ambiguous or not _agree() < tg.w - w <= SECOND_LEAF_MAX_M:
         return None                                     # TAGS-1: an ambiguous glued tag never sets a width alone
     wall = level.walls.get(o.get("wall_id"))
     axis = _axis(wall) if wall else None
@@ -953,7 +967,7 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
                            f"well's wall)"}
     o["size_tag"] = dict(tg.as_dict(), entity=t.get("entity"), distance=round(float(d), 3))
     w = float(o.get("width") or 0.0)
-    if abs(w - tg.w) <= WIDTH_AGREE_M:
+    if abs(w - tg.w) <= _agree():
         if abs(w - tg.w) > 0.005:
             keep_drawn(o, "width", o.get("width"))
             o["width"] = round(tg.w, 4)

@@ -37,9 +37,10 @@ BUILTIN = {
     "stack_max_cm": 600,             # ... and at most this
     "mark_reach_h": 4.0,             # a mark stands within this many text heights of the stack's centre
     "mark_height_ratio": 2.0,        # a mark's letters are at most this many times the numbers' height
-    "bind_reach_m": 0.8,             # a tag binds to an opening within its half width plus this along the wall (= tag_binding.BIND_REACH_M)
+    "bind_reach_m": 0.8,             # a tag binds to an opening within its half width plus this along the wall (read by the binding, the bay and the reader's check)
+    "reader_tag_reach_m": 1.6,       # a tag the reader's own text names binds to its opening within this
     "margin_low_m": 0.30,            # two candidate openings this close in distance make the binding doubtful (a question)
-    "conflict_tol_m": 0.15,          # a tag's width and the drawn gap's agree within this (= tag_binding.WIDTH_AGREE_M)
+    "conflict_tol_m": 0.15,          # a tag's width and the drawn gap's agree within this (read by the binding and the reader's check)
     "conflict_ratio": [0.5, 2.0],    # a tag still gives the height of a gap whose width it does not match when the two widths are within this ratio
     "leader_tag_m": 0.35,            # a leader line starts within this of the tag's mark or numbers ...
     "leader_reach_m": 0.60,          # ... and ends within this of an opening's span
@@ -51,12 +52,18 @@ BUILTIN = {
 }
 
 
+_CACHE: dict = {}
+
+
 def _block() -> dict:
     try:
         import yaml
         from wenart.brief import DEFAULTS_PATH
 
-        return (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("size_tags") or {}
+        stamp = (str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns)
+        if _CACHE.get("stamp") != stamp:                 # the binding asks for a number in loops: the file is read once per change
+            _CACHE["stamp"], _CACHE["block"] = stamp, (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("size_tags") or {}
+        return _CACHE["block"]
     except (ImportError, OSError, ValueError):
         return {}
 

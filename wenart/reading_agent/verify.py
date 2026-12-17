@@ -3473,14 +3473,16 @@ def v_standing_veto(cx: Ctx, rec: dict):
 # ------------------------------------------------------------------------------------------------------ tag_binding (round S14)
 def v_tag_binding(cx: Ctx, rec: dict):
     """A size tag labels the opening the reader points at, or no opening (module ``questions``, kind ``size_tag``). Code measures: the
-    tag must lie within ``tag_bind_reach_m`` of the opening's span along its wall (``tag_binding.facing_distance``, the tag's numbers or
+    tag must lie within ``size_tags.bind_reach_m`` of the opening's span along its wall (``tag_binding.facing_distance``, the tag's numbers or
     its mark), the opening must be of a kind the tag may label (``tag_binding.kind_agrees``) on the tag's level, and the tag's width over
-    the opening's drawn width must lie within ``tag_width_ratio``. A notation is refused while an opening of the tag's width stands
+    the opening's drawn width must lie within ``size_tags.conflict_ratio``. A notation is refused while an opening of the tag's width stands
     within reach of it. The binding the code made, confirmed, is ``from_documents``; any other that passes is ``inferred``."""
     from wenart.ingest import tag_binding as TBN
     from wenart.ingest import tag_grammar as TG
 
-    p = cx.p
+    from wenart.ingest import size_tag_stacks as SS
+
+    sp = SS.params()
     tag = cx.thing(rec["points_at"][0], "size_tag")
     row = tag.data
     binds = rec["answer"]["binds"]
@@ -3490,7 +3492,7 @@ def v_tag_binding(cx: Ctx, rec: dict):
     if tg is None or not row.get("entity"):
         raise Reject(f"{tag.id}: the tag's text {row.get('text')!r} reads as no size tag")
     at = (float(row["at"][0]), float(row["at"][1]))
-    reach = float(p["tag_bind_reach_m"])
+    reach = float(sp["bind_reach_m"])
 
     def near(o):
         w = cx.src.walls.get(o.get("wall_id"))
@@ -3499,7 +3501,7 @@ def v_tag_binding(cx: Ctx, rec: dict):
     if binds == "notation":
         if len(rec["points_at"]) != 1:
             raise Reject("a notation points at the size tag only")
-        tol = float(p["tag_notation_width_tol_m"])
+        tol = float(sp["conflict_tol_m"])
         fits = [o["id"] for o in cx.src.openings.values() if o.get("level_id") == tag.level and o.get("type") in ("window", "door", "opening")
                 and near(o) is not None and TBN.kind_agrees(tg, o) and min(abs(float(o.get("width") or 0) - x) for x in tg.widths) <= tol]
         effect["opening"] = None
@@ -3519,7 +3521,7 @@ def v_tag_binding(cx: Ctx, rec: dict):
     d = near(o)
     wd = min(abs(float(o.get("width") or 0) - x) for x in tg.widths)
     ratio = (tg.w / float(o["width"])) if o.get("width") else None
-    lo, hi = (float(x) for x in p["tag_width_ratio"])
+    lo, hi = (float(x) for x in sp["conflict_ratio"])
     checks = [chk("within_reach_m", d is not None, None if d is None else r3(d), reach), chk("kind_agrees", TBN.kind_agrees(tg, o), o.get("type")),
               chk("width_ratio", ratio is not None and lo <= ratio <= hi, None if ratio is None else r3(ratio), [lo, hi])]
     bad = [c for c in checks if not c["ok"]]

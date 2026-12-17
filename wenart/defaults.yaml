@@ -766,10 +766,7 @@ reading_agent:
   unassigned_texts_max: 3000        # round R4 (cause 7): texts read in a region that is no level's plan when looking for a plan title
   plan_title_height_ratio: 2.0     # ... a title with a name and a level mark but no sheet word counts when its letters are this many times the region's median text height
   draft_findings_max: 300          # self-check and loop findings listed in draft.json
-  size_tag_questions_max: 40       # round S14: size tags asked at most (doubtful, conflicting or bound to nothing), the smallest margin first
-  tag_bind_reach_m: 0.8            # verify tag_binding: the tag lies within this of the opening's span along its wall (= size_tags.bind_reach_m)
-  tag_width_ratio: [0.5, 2.0]      # verify tag_binding: the tag's width over the opening's drawn width lies within this
-  tag_notation_width_tol_m: 0.15   # verify tag_binding notation: an opening within reach whose drawn width agrees with the tag's within this is its opening, not a notation
+  size_tag_questions_max: 40       # round S14: size tags asked at most (doubtful, conflicting, kept or bound to nothing), the smallest margin first
   reach_m: 0.6                     # measure: texts, layers and things at a place are looked for this far around it
   line_reach_m: 0.35               # measure: a line set or a wall is at a place when within this
   texts_max: 60                    # measure: at most this many texts are listed
@@ -1028,9 +1025,10 @@ size_tags:
   stack_max_cm: 600             # ... and at most this
   mark_reach_h: 4.0             # a mark stands within this many text heights of the stack's centre
   mark_height_ratio: 2.0        # a mark's letters are at most this many times the numbers' height
-  bind_reach_m: 0.8             # a tag binds to an opening within its half width plus this along the wall (= tag_binding.BIND_REACH_M)
+  bind_reach_m: 0.8             # a tag binds to an opening within its half width plus this along the wall (read by the binding, the bay and the reader's check)
+  reader_tag_reach_m: 1.6       # a tag the reader's own text names binds to its opening within this
   margin_low_m: 0.30            # two candidate openings this close in distance make the binding doubtful (a question)
-  conflict_tol_m: 0.15          # a tag's width and the drawn gap's agree within this (= tag_binding.WIDTH_AGREE_M)
+  conflict_tol_m: 0.15          # a tag's width and the drawn gap's agree within this (read by the binding and the reader's check)
   conflict_ratio: [0.5, 2.0]    # a tag still gives the height of a gap whose width it does not match when the two widths are within this ratio
   leader_tag_m: 0.35            # a leader line starts within this of the tag's mark or numbers ...
   leader_reach_m: 0.60          # ... and ends within this of an opening's span
@@ -1045,7 +1043,7 @@ size_tags:
 # New thresholds, proposals pending the user's OK.
 elevation_match:
   title_height_ratio: 1.5      # a view's title letters are this many times the region's median text height
-  x_tol_m: 0.35                # a plan opening and an elevation opening this close along the facade are one (= elevation_data.MATCH_M)
+  x_tol_m: 0.35                # a plan opening and an elevation opening this close along the facade are one
   calibrate_share: 0.5         # the plan openings that must pair before the elevation is trusted on this facade
   pairs_min: 2                 # ... and at least this many pairs
   trim_max_m: 0.35             # the trim the elevation draws round a window: at most this each side

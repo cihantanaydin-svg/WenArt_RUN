@@ -36,7 +36,7 @@ KIND_MISSING = "opening_missing_in_plan"
 
 BUILTIN = {
     "title_height_ratio": 1.5,     # a view's title letters are this many times the region's median text height
-    "x_tol_m": 0.35,               # a plan opening and an elevation opening this close along the facade are one (= elevation_data.MATCH_M)
+    "x_tol_m": 0.35,               # a plan opening and an elevation opening this close along the facade are one
     "calibrate_share": 0.5,        # the plan openings that must pair before the elevation is trusted on this facade
     "pairs_min": 2,                # ... and at least this many pairs
     "trim_max_m": 0.35,            # the trim the elevation draws round a window: at most this each side

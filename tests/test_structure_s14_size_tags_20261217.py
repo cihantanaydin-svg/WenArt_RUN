@@ -321,7 +321,7 @@ def test_the_agent_thresholds_match_defaults_yaml_and_the_contract_knows_the_op(
     from wenart import reading_agent as RA
     from wenart.brief import DEFAULTS_PATH
     block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["reading_agent"]
-    for k in ("size_tag_questions_max", "tag_bind_reach_m", "tag_width_ratio", "tag_notation_width_tol_m"):
+    for k in ("size_tag_questions_max",):
         assert block[k] == RA.BUILTIN[k]
     assert "tag_binding" in K.ACCEPTED_OPS
 
@@ -428,3 +428,37 @@ def test_a_wall_the_reader_builds_after_the_binding_still_gets_its_bay_from_the_
     row = b["level_inference"]["size_tag_bindings"][0]
     assert row["status"] == "bay" and row["opening"] == "win_L0_901" and K.check_size_tag_bindings(b) == []
     assert TBN.bay_pass(b, lambda kind, lid: "win_L0_902") == []        # idempotent
+
+
+def _patched(monkeypatch, **kw):
+    """The ``size_tags:`` block of a changed defaults.yaml: what ``params()`` then returns."""
+    from wenart.ingest import size_tag_stacks as S
+    monkeypatch.setattr(S, "_block", lambda: dict(S.BUILTIN, **kw))
+
+
+def test_the_binding_reads_its_reach_and_width_tolerance_from_the_one_accessor(monkeypatch):
+    texts = _stack(120, 150, 2.0, -1.0, "P2")                         # 1.0 m off the wall: beyond the 0.8 m reach
+    near = _building([_win("w1", "w_s", (2.0, 0.0), 1.2)])
+    TBN.bind(near, {"L0": texts})
+    assert near["openings"][0].get("size_from_tag") is None
+    _patched(monkeypatch, bind_reach_m=1.4)
+    wide = _building([_win("w1", "w_s", (2.0, 0.0), 1.2)])
+    TBN.bind(wide, {"L0": texts})
+    assert wide["openings"][0]["size_from_tag"]["height"] == pytest.approx(1.5)
+    # the width tolerance: a 1.20 tag on a 1.30 gap keeps the gap's width; with 0.25 the tag sets it
+    _patched(monkeypatch, conflict_tol_m=0.05)
+    a = _building([_win("w1", "w_s", (2.0, 0.0), 1.3)])
+    TBN.bind(a, {"L0": _stack(120, 150, 2.0, -0.45, "P2")})
+    _patched(monkeypatch, conflict_tol_m=0.25)
+    c = _building([_win("w1", "w_s", (2.0, 0.0), 1.3)])
+    TBN.bind(c, {"L0": _stack(120, 150, 2.0, -0.45, "P2")})
+    assert a["openings"][0]["width"] == pytest.approx(1.3) and c["openings"][0]["width"] == pytest.approx(1.2)
+
+
+def test_the_readers_check_reads_the_same_accessor(monkeypatch):
+    import inspect
+    from wenart.reading_agent import verify as V
+    src = inspect.getsource(V.v_tag_binding)
+    assert "tag_bind_reach_m" not in src and 'sp["bind_reach_m"]' in src and 'sp["conflict_tol_m"]' in src and 'sp["conflict_ratio"]' in src
+    from wenart.ingest import tag_binding as T
+    assert not hasattr(T, "BIND_REACH_M") and not hasattr(T, "WIDTH_AGREE_M")
