@@ -1651,6 +1651,28 @@ def check_blocks(rec, where: str = "blocks") -> list:
     lc = rec.get("levels_count")
     if lc is not None and not (isinstance(lc, int) and not isinstance(lc, bool) and 1 <= lc <= 60):
         out.append(f"{where}: levels_count {lc!r} is not a storey count")
+    pb = rec.get("project_blocks")
+    if pb is not None:                      # round S15 (17 Dec 2026): the project's block table (``blocks.project_blocks``)
+        w = f"{where}/project_blocks"
+        if not (isinstance(pb, dict) and pb.get("rule") == "project_blocks" and pb.get("label") == "inferred" and pb.get("built") == rec.get("built")
+                and isinstance(pb.get("blocks"), list) and isinstance(pb.get("site_plans"), list) and isinstance(pb.get("unidentified"), list)):
+            out.append(f"{w}: needs rule project_blocks, label inferred, the block built, the blocks, the site plans and the unidentified plans")
+        else:
+            if [b.get("tag") for b in pb["blocks"] if isinstance(b, dict)] != list(tags):
+                out.append(f"{w}: holds one entry per block tag")
+            for i, b in enumerate(pb["blocks"]):
+                pl = b.get("placement") if isinstance(b, dict) else None
+                if not (isinstance(b, dict) and isinstance(b.get("plans"), list) and isinstance(b.get("storeys"), list)
+                        and isinstance(b.get("built"), bool) and b["built"] == (b.get("tag") == rec.get("built"))
+                        and isinstance(pl, dict) and pl.get("state") in ("not_read", "read") and _text(pl.get("reason"))
+                        and (b["built"] or _text(b.get("listed")))):
+                    out.append(f"{w}/blocks/{i}: needs plans, storeys, built (true for the one built block), a placement "
+                               f"(state and reason) and, for a block not built, the reason it is listed")
+    for i, x in enumerate(plans):
+        ot = x.get("outline_table") if isinstance(x, dict) else None
+        if ot is not None and not (isinstance(ot, dict) and ot.get("block") in tags and ot.get("role") in ("ground", "typical")
+                                   and _num(ot.get("table_m2")) and _num(ot.get("off"))):
+            out.append(f"{where}/plans/{i}/outline_table: needs a block, a role (ground or typical), the table area and the share off")
     return out
 
 
