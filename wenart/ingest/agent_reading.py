@@ -53,7 +53,8 @@ OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
 RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01,
           "reach_min_m": 1.0, "top_of_stair_above_share": 0.2, "elevation_pin_floors_min": 2,
-          "elevation_ground_confidence": 0.7, "elevation_line_tol_m": 0.15}   # fallback: defaults.yaml reading_agent: apply_*
+          "elevation_ground_confidence": 0.7, "elevation_line_tol_m": 0.15,
+          "carry_to_copies": True}   # fallback: defaults.yaml reading_agent: apply_*
 
 
 def params() -> dict:
@@ -205,14 +206,20 @@ def outcome(dec: dict, what: str, message: str, changed: Optional[dict] = None) 
 
 def adjusted(dec: dict, rule: str, changed: dict) -> dict:
     """The ``adjusted_by_ai`` record of a thing the agent changed (contract ``check_adjusted``)."""
-    return {"by": "agent", "rule": rule, "model": dec.get("model"), "round": dec.get("round"), "decision": dec.get("id"),
-            "reason": str(dec.get("reason") or dec.get("message") or "the reasoning reader's decision")[:300], "changed": changed}
+    out = {"by": "agent", "rule": rule, "model": dec.get("model"), "round": dec.get("round"), "decision": dec.get("id"),
+           "reason": str(dec.get("reason") or dec.get("message") or "the reasoning reader's decision")[:300], "changed": changed}
+    if dec.get("carried_from"):          # round S19: the decision was made on the level this one copies (``agent_carry``)
+        out["carried_from"] = dec["carried_from"]
+    return out
 
 
 def evidence(dec: dict, rule: str) -> dict:
-    return {"file": "wenart.reading_agent", "method": "inferred" if dec.get("label") == "inferred" else "derived",
-            "confidence": float(dec.get("confidence") or 0.5), "rule": rule, "model": dec.get("model"), "round": dec.get("round"),
-            "note": str(dec.get("message") or dec.get("reason") or "")[:300]}
+    out = {"file": "wenart.reading_agent", "method": "inferred" if dec.get("label") == "inferred" else "derived",
+           "confidence": float(dec.get("confidence") or 0.5), "rule": rule, "model": dec.get("model"), "round": dec.get("round"),
+           "note": str(dec.get("message") or dec.get("reason") or "")[:300]}
+    if dec.get("carried_from"):
+        out["carried_from"] = dec["carried_from"]
+    return out
 
 
 # ------------------------------------------------------------------------------------------------------ the sheets stage
@@ -1315,10 +1322,15 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
     from wenart.reading_agent import order as OD
 
     hulls = []             # round S6 (review 3): (decision, index of its outcome): the hull is applied once more after the rest of the file
-    for dec in sorted(pins.get("decisions") or [], key=lambda d: OD.tier_of_effect(d.get("effect") or {})):
+    from wenart.ingest import agent_carry as AC       # round S19: a decision on a drawn level reaches the levels that copy it
+
+    every = list(pins.get("decisions") or [])
+    took: dict = {}        # hull: index of the outcome -> the clones that took its first pass
+    for dec in sorted(every, key=lambda d: OD.tier_of_effect(d.get("effect") or {})):
         op = (dec.get("effect") or {}).get("op")
         if dec["id"] in seen:
             continue
+        n_before = len(outs)
         try:
             if op == "opening_type":
                 outs.append(retype_opening(building, dec, p))
@@ -1362,19 +1374,52 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(outcome(dec, "failed", f"unknown op {op!r}"))
         except Exception as exc:  # noqa: BLE001 - one decision that cannot be applied never stops the reading
             outs.append(outcome(dec, "failed", f"{type(exc).__name__}: {str(exc)[:160]}"))
+        if len(outs) > n_before and op in AC.CARRY_OPS and outs[-1]["outcome"] == "applied":
+            try:       # round S19: the same change on every level that copies this one (a completion other than the hull is carried below)
+                t = AC.carry(building, dec, outs[-1], every, p, decisions, shifts)
+            except Exception as exc:  # noqa: BLE001 - a copy that cannot take it never undoes the source
+                t = []
+                outs[-1]["carried_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+            if t and op == "completion":
+                took[len(outs) - 1] = t
     for dec, k in hulls:
         # a room a ``room_add`` of the file built is a room behind a line the first pass found none behind (``agent_hull.merge_passes``; verify does the same)
         try:
             from wenart.ingest import agent_hull as AH
             from wenart.ingest import agent_build as AB
 
+            carried = {x: outs[k][x] for x in ("reached", "carried", "carried_detail") if x in outs[k]}
             outs[k] = AH.merge_passes(outs[k], AH.apply_hull(building, dec, AB._p(), decisions))
+            outs[k].update(carried)
+            for clone, entry, first in took.get(k, []):        # the copies take the second pass too, as the source did
+                merged = AH.merge_passes(first, AH.apply_hull(building, clone, AB._p(), decisions))
+                entry.update(outcome=merged["outcome"], message=merged["message"], **({"changed": merged["changed"]} if merged.get("changed") else {}))
+            if took.get(k):
+                AC.retally(outs[k])
+            elif outs[k]["outcome"] == "applied" and "reached" not in outs[k]:       # built only by the second pass: carried once, after the rooms
+                AC.carry(building, dec, outs[k], every, p, decisions, shifts)
         except Exception as exc:  # noqa: BLE001 - the second pass never undoes the first
             outs[k]["message"] += f" (the second pass after the rooms failed: {type(exc).__name__}: {str(exc)[:120]})"
+    first_comp = len(outs)
     outs += keep_completions(building, comp)
+    for dec, row in zip(comp, outs[first_comp:]):
+        if row["outcome"] == "applied":
+            try:
+                AC.carry(building, dec, row, every, p, decisions, shifts)
+            except Exception as exc:  # noqa: BLE001
+                row["carried_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
     marked = mark_levels(building, pins)
+    from wenart.schema import contracts as CT
+
+    for problem in CT.check_agent_reading_outcomes(outs):       # the carried record crosses to apply's report, the gate and verify: a malformed one is said, never silent
+        if warn:
+            warn(f"reasoning reader outcome: {problem}")
+    counts = {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES}
+    carried = sum(int(o.get("carried") or 0) for o in outs)
+    if carried:
+        counts["carried"] = carried       # round S19: the edits that reached a copy of the level a decision acts on (not outcomes of decisions)
     building["agent_reading"] = {"version": 1, "model": pins.get("model"), "round": pins.get("round"), "source": pins.get("_path"),
-                                 "decided_by": "agent", "levels_marked_low": marked, "counts": {k: sum(1 for o in outs if o["outcome"] == k) for k in OUTCOMES},
+                                 "decided_by": "agent", "levels_marked_low": marked, "counts": counts,
                                  "decisions": outs}
     for o in outs:
         if warn and o["outcome"] in ("applied", "failed", "not_found", "recorded"):
@@ -1383,6 +1428,8 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
 
 
 def summary_md(outs: list) -> str:
-    lines = ["| decision | op | outcome | what |", "|---|---|---|---|"]
-    lines += [f"| {o['id']} | {o['op']} | {o['outcome']} | {str(o['message'])[:140].replace('|', '/')} |" for o in outs]
+    from wenart.ingest import agent_carry as AC
+
+    lines = ["| decision | op | outcome | what | levels reached |", "|---|---|---|---|---|"]
+    lines += [f"| {o['id']} | {o['op']} | {o['outcome']} | {str(o['message'])[:140].replace('|', '/')} | {AC.reached_text(o).replace('|', '/')} |" for o in outs]
     return "\n".join(lines) + "\n"

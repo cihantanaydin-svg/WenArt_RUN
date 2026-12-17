@@ -832,6 +832,7 @@ reading_agent:
   apply_pin_box_tol: 0.01         # apply: a pinned region matches when its box is within this share of its size (and its title is the same)
   apply_place_tol_m: 0.35         # apply: a built opening is found at the proposal's place within this when its id differs
   apply_reach_min_m: 1.0          # apply: the least reach (metres) a stair or opening is searched for round the proposal's place (the larger of this and apply_place_tol_m)
+  apply_carry_to_copies: true     # round S19 (coordinator decision pending the user's OK): a decision that changed a drawn level is carried out on every level that copies it (typical_of, the same region), labelled carried_from; false: the drawn level only
   line_wall_pad_m: 0.05           # build line_role / room_add: a built wall is on a drawn pair when it lies within half its thickness plus this
   line_wall_confirm_pad_m: 0.03   # ... the same pad when the wall of a wall decision is looked for (confirmed)
   line_wall_thickness_min_m: 0.1  # ... the least thickness taken for a wall in that match
