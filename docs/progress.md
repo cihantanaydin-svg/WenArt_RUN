@@ -16024,11 +16024,26 @@ known only to the reader's `region_class` check. Sections (real13 r1, body wider
 balcony width, set-back and the south ramp and retaining wall are `shape_deltas` and `shape_gaps` only (no builder). Ground is one
 z per side, not the sloping `profile_z`. RC19 was not rerun on a bare Blender build after apply. A1: a glass railing panel is only a
 doubt on a drawn count of 0 (minor, with the panel lines named): the reader reads no vertical lines, so a window sill line looks the
-same. The apply checks the marks against the walls' bounding box of all levels, the terrain against the build's outline, so a side
-can pass the first and still be kept by the second (as real13's west). The level reading is unchanged (UL863). UL868 is this round's
+same. Apply and the terrain used to measure a side against its marks in two frames (as real13's west); pass 2 R2 below measures once. The level reading is unchanged (UL863). UL868 is this round's
 lesson (renumbered from UL867).
 
 **Gates after review pass 1 (struct-S13).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7); replay real13
 and real19 ok (22 steps each, no crash); `regress real13` ok (ready, 8 levels). Tests: the two S13 files, S8 roof, reading_check
 and wiring, M10-M13 and S7 contracts, synthetic, completion (F1), S7 rounds, lessons, site and terrain files: 881 passed, 21 xfailed,
 1 failed (`tests/test_lessons.py` UL330, known on the base); reading-agent R1-R10 group with R26A-C (25 files): 660 passed.
+
+**Review pass 2 (struct-S13).** R1: a ground conflict is now a reader question `elevation_ground_conflict`, like the roof one. Both
+candidates are ids (the elevation's ground line, the plan's mark entities, which the conflict rows now carry); the default is
+`keep_marks`; the answer is `prefer: elevation|marks`, text only. Verify measures it, apply writes the side's ground only when the
+reader decided (labelled with model, round and reason), and the terrain takes it; undecided, the marks stay and the conflict row and
+major gap stay. R2 (UL747): one measurement, `site.measure_ground_side`, in `site.ground_frame_rect` (the walls of the largest level
+at or below the highest drawn ground); apply stores it as `marks_check` and the terrain reads it back whatever outline it is built
+around, so the two cannot disagree (test with a basement wider than the ground floor). M1 to M4: the picture pads and the strip width
+are `elevation_picture_pad_m`, `elevation_strip_width_m`; the view pad is `elevation_view_pad_m` (0.1 m, divided by the view's
+metres per unit); pins move the value and see the verdict move; the ground rule reads its numbers through
+`site.ground_from_elevation_params` (yaml on CPU, copy in Blender). Not measured on a pod: no pod was run.
+
+**Gates after review pass 2.** The fuzz `--gate` (`--seed 20261207 --count 100`) holds against 850329063b84: 100 projects in 568 s,
+mean 94.74, 34 failing, no project over 90 s. Replay real13 and real19 ok (22 steps, no crash). Tests: the S13 files, S8 roof,
+M10-M13 contracts, reading_check and wiring, R1-R10 reading-agent files, R26 and merge files: 328 passed; the site, terrain and S8
+files: 178 passed. `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7, no project falls). No `--update` was run.
