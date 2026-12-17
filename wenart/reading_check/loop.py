@@ -123,7 +123,7 @@ JUDGE_RULE_CAUSE = {
     "angled_wall_straight": "wall_missing", "unread_walls": "wall_missing", "scale_misread": "wall_missing",
     "wall_across_passage": "wall_extra", "wall_in_wall": "wall_extra", "wall_mass": "wall_extra",
     "stair_edge_wall": "wall_extra", "double_leaf_walls": "wall_extra", "frame_walls_and_paper_rooms": "wall_extra",
-    "inferred_wall_off_facade": "wall_extra",
+    "inferred_wall_off_facade": "wall_extra", "column_in_the_way": "wall_extra",
     "door_without_opening": "opening_missing", "no_windows": "opening_missing", "room_without_window": "opening_missing",
     "no_entrance": "opening_missing", "unnamed_exit": "opening_missing", "light_air": "opening_missing",
     "window_on_interior": "opening_extra", "party_wall_openings": "opening_extra", "openings_overlap": "opening_extra",

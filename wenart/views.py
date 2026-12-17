@@ -1003,6 +1003,8 @@ def variant_building(building: dict, variant: str = BASE_VARIANT) -> dict:
         warnings.append(f"variant {variant}: level(s) {', '.join(missing)} not in the building")
     for key in ("walls", "openings", "rooms", "furniture", "decor"):
         out[key] = [e for e in building.get(key) or [] if e.get("level_id") in keep]
+    if "columns" in building:                      # structure round S12: the drawn columns of the variant's levels
+        out["columns"] = [e for e in building.get("columns") or [] if e.get("level_id") in keep]
     if "slabs" in building:
         # docs/milestone10.md §1.6b row 8: a slab that differs for an alternative is written again as
         # sl_<above>__<variant id> with variants [<variant id>]; it replaces sl_<above> in that variant.

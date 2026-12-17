@@ -65,6 +65,30 @@ COVER_M = 0.25                  # a footprint edge this close to a kept parallel
 JAMB_M = 0.10                   # a moved window keeps this much wall beside it (R20-04)
 PIT_WIDTH_M = 0.30              # a piece of the footprint past the slab above wider than this ... (R20-02)
 PIT_MIN_M2 = 0.5                # ... and larger than this: the slab above covers it
+# S12 (review pass 1, A3): the ``ground_cut:`` block of defaults.yaml over this copy, read at run time by ``params()``
+CUT_BUILTIN = {
+    "band_furniture_share": 0.5,     # a piece with less than this share of its footprint inside the footprint is of the removed band
+    "band_room_m2": 0.05,            # a room left with more than this outside the footprint is a survivor of the removed band
+}
+BAND_FURNITURE_SHARE = CUT_BUILTIN["band_furniture_share"]
+BAND_ROOM_M2 = CUT_BUILTIN["band_room_m2"]
+
+
+def params() -> dict:
+    """``CUT_BUILTIN`` over the ``ground_cut:`` block of ``defaults.yaml`` (where PyYAML and the file are there): the cut's
+    S12 thresholds are read here at run time, so a change of the yaml changes the cut."""
+    out = dict(CUT_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("ground_cut") or {}
+        for k, v in block.items():
+            if k in CUT_BUILTIN:
+                out[k] = float(v)
+    except (ImportError, OSError, ValueError, TypeError):
+        pass
+    return out
 LOBBY_LABEL = "Bina Giriş Holü"
 LOBBY_WIDTH_M = 1.50            # the entrance hall's passages (R43: at least 1.5 m wide where the walls allow)
 NO_LOBBY_TYPES = ("bathroom", "wc", "shower", "toilet", "shaft", "stair", "balcony", "terrace", "garage", "technical")
@@ -185,12 +209,14 @@ def _clip_wall(w: dict, area) -> Optional[tuple]:
     return [round(x0, 4), round(y0, 4)], [round(x1, 4), round(y1, 4)]
 
 
-def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
+def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None, texts: Optional[list] = None) -> dict:
     """The cut of the module docstring (2); the record."""
+    prm = params()
+    share = prm["band_furniture_share"]
     poly = foot["polygon"]
     rec = {"rooms_dropped": [], "rooms_cut": [], "walls_removed": [], "walls_cut": [], "walls_added": [],
-           "openings_removed": [], "windows_moved": [], "doors_to_windows": [], "furniture_removed": [],
-           "spaces_left_off": []}
+           "openings_removed": [], "windows_moved": [], "openings_dropped": [], "doors_to_windows": [],
+           "furniture_removed": [], "spaces_left_off": []}
     level0 = CP.Level(b, lid)
     rooms_before = {r["id"]: level0.polys[r["id"]] for r in level0.rooms}
     walls = [w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
@@ -198,6 +224,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
     t_ext = round(statistics.median(outer), 3) if outer else 0.20
     height = next((w.get("height") for w in walls if w.get("exterior") and w.get("height")), None)
     draws_windows = any(o.get("type") == "window" and not o.get("inferred") for o in level0.openings)
+    old_axes = {w["id"]: (list(w["start"][:2]), list(w["end"][:2]), w.get("thickness")) for w in walls}     # before the cut moves them
     # walls
     gone_walls, kept = set(), []
     edges = [LineString([p, q]) for p, q in zip(list(poly.exterior.coords), list(poly.exterior.coords)[1:])]
@@ -316,20 +343,37 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
         rec["openings_removed"].append(o["id"])
         if o.get("type") == "window" and draws_windows and o.get("center"):
             moved.append(o)
+            continue
+        if o.get("type") == "window":
+            why_not = ("the plan draws no windows: the windows of the cut facade come from the opening rule that infers "
+                       "them for every facade")
+        elif not o.get("center"):
+            why_not = "the opening has no centre"
+        else:
+            why_not = (f"a {o.get('type')} of the removed band: the ground storey's doors and its entrance come from the "
+                       f"entrance rule (R43), none is moved")
+        rec["openings_dropped"].append(_dropped(o, why_not))
     b["openings"] = keep_ops
     level = CP.Level(b, lid)
+    # 15 Dec 2026 (structure round S12, rule 2): the drawn columns of the plan stand at the footprint (a window keeps away)
+    avoid = _column_polygons(b, lid, poly, drawn, texts)
     for o in moved:
-        new = _move_window(build, b, level, o, new_walls, rooms_before, why, foot)
+        new, reason = _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axes, avoid)
         if new is not None:
             b["openings"].append(new)
             level.openings.append(new)
-            rec["windows_moved"].append({"from": o["id"], "to": new["id"]})
+            rec["windows_moved"].append({"from": o["id"], "to": new["id"], "wall_id": new["wall_id"],
+                                         "room_id": new["inference"]["room_id"],
+                                         "moved_m": new["inference"]["moved_m"]})
+        else:
+            rec["openings_dropped"].append(_dropped(o, reason))
     # furniture of the rooms that went or past the footprint
     keep_f = []
     for f in b.get("furniture") or []:
         fp = f.get("footprint") or {}
         if f.get("level_id") == lid and (f.get("room_id") in gone_rooms or (fp.get("center") and not
-                                         keep_area.buffer(0.05).contains(Point(fp["center"][:2])))):
+                                         keep_area.buffer(0.05).contains(Point(fp["center"][:2])))
+                                         or _mostly_outside(fp, keep_area, share)):
             rec["furniture_removed"].append(f["id"])
             continue
         keep_f.append(f)
@@ -396,6 +440,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str) -> dict:
     ops = {o["id"]: o for o in b.get("openings") or []}
     if isinstance(site, dict) and site.get("entrances"):
         site["entrances"] = [e for e in site["entrances"] if (ops.get(e.get("door_id")) or {}).get("type") == "door"]
+    _clear_band(b, lid, poly, keep_area, gone_rooms, rec, prm)
     return rec
 
 
@@ -476,50 +521,202 @@ def _repoint_same_as(b: dict, changed: set) -> None:
             r["same_as"] = model["id"]
 
 
-def _move_window(build, b, level, o, new_walls, rooms_before, why, foot) -> Optional[dict]:
-    """A window of a removed facade stretch moved onto the new facade wall in front of its room, at its place along
-    the wall (inferred), or None."""
+def _mostly_outside(fp: dict, keep_area, share: float) -> bool:
+    """A piece whose footprint has less than ``share`` (``band_furniture_share``) of its area inside ``keep_area`` (pure)."""
+    try:
+        from wenart.blender import columns as BC
+
+        box = Polygon(BC.footprint_polygon({"footprint": fp}))
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+    return box.area > 1e-9 and box.intersection(keep_area.buffer(0.05)).area < share * box.area
+
+
+def _clear_band(b: dict, lid: str, poly, keep_area, gone_rooms: set, rec: dict, prm: Optional[dict] = None) -> None:
+    """S12, rule 3 of the round: nothing of the band the cut removed survives on the ground storey, and every id that went is
+    recorded (``rec["removed_band"]``). The symbols (room tags, marks) of a room that went or standing past the footprint go
+    too (they would label a room that no longer exists); the survivors the cut itself cannot remove are listed under
+    ``survivors`` (a room left with more than ``band_room_m2`` outside the footprint, a door or opening whose centre is
+    outside it) so a review sees them: the record is the check, empty on a clean cut."""
+    prm = prm or params()
+    keep, symbols = [], []
+    for s in b.get("symbols") or []:
+        c = (s.get("footprint") or {}).get("center") if isinstance(s, dict) else None
+        if isinstance(s, dict) and s.get("level_id") == lid and (s.get("room_id") in gone_rooms or (
+                c and not keep_area.buffer(0.05).contains(Point(c[:2])))):
+            symbols.append(s.get("id"))
+            continue
+        keep.append(s)
+    if symbols:
+        b["symbols"] = keep
+    survivors = {"rooms": [], "openings": [], "furniture": []}
+    for r in b.get("rooms") or []:
+        if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3:
+            out = Polygon(r["polygon"]).buffer(0).difference(poly.buffer(0.05)).area
+            if out > prm["band_room_m2"]:
+                survivors["rooms"].append({"id": r["id"], "outside_m2": round(out, 2)})
+    for o in b.get("openings") or []:
+        if o.get("level_id") == lid and not o.get("virtual") and o.get("center") and \
+                not poly.buffer(0.3).contains(Point(o["center"][:2])):
+            survivors["openings"].append(o["id"])
+    for f in b.get("furniture") or []:
+        fp = f.get("footprint") or {}
+        if f.get("level_id") == lid and (f.get("room_id") in gone_rooms or (
+                fp.get("center") and not keep_area.buffer(0.05).contains(Point(fp["center"][:2])))):
+            survivors["furniture"].append(f["id"])
+    rec["removed_band"] = {"rooms": list(rec["rooms_dropped"]), "walls": list(rec["walls_removed"]),
+                           "openings": list(rec["openings_removed"]), "furniture": list(rec["furniture_removed"]),
+                           "symbols": symbols, "balconies": list(rec["spaces_left_off"]),
+                           "survivors": {k: v for k, v in survivors.items() if v}}
+
+
+def _dropped(o: dict, reason: str) -> dict:
+    """The record of an opening of the removed band that is not moved (listed in the report with its reason)."""
+    return {"id": o.get("id"), "type": o.get("type"), "wall_id": o.get("wall_id"),
+            "center": [round(v, 3) for v in (o.get("center") or [])[:2]] or None, "width": o.get("width"), "reason": reason}
+
+
+def _column_polygons(b: dict, lid: str, poly, drawn, texts: Optional[list] = None) -> list:
+    """The drawn columns of the plan that stand at the footprint (the squares ``ingest.columns`` reads as columns of this
+    storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``columns.column_opening_clear_m``: the
+    places a moved window keeps away from (pure; none without strokes)."""
+    if drawn is None:
+        return []
+    try:
+        from wenart.ingest import columns as COL
+
+        th = COL.thresholds()
+        got = COL.read(b, lid, drawn, th, texts=texts)       # the column stage's own reader, with its texts: one answer
+        zone = poly.buffer(th["column_corner_m"])
+        return [c["square"]["polygon"].buffer(th["column_opening_clear_m"], join_style=2) for c in got["columns"]
+                if zone.contains(Point(c["square"]["center"]))]
+    except Exception:  # noqa: BLE001 - a page whose strokes the column rule cannot read has no columns to keep away from
+        return []
+
+
+def _outward(room_poly, c, u) -> tuple:
+    """The unit normal of a wall (direction ``u``) pointing from ``room_poly`` out through the point ``c``."""
+    n = (-u[1], u[0])
+    rc = room_poly.centroid
+    return n if (c[0] - rc.x) * n[0] + (c[1] - rc.y) * n[1] >= 0 else (-n[0], -n[1])
+
+
+def _free_centres(parts: list, forbidden: list) -> list:
+    """The centre intervals ``[(lo, hi)]`` left after the forbidden ones are taken out (pure)."""
+    free = [list(p) for p in parts]
+    for f0, f1 in sorted(forbidden):
+        out = []
+        for lo, hi in free:
+            if f1 <= lo or f0 >= hi:
+                out.append([lo, hi])
+                continue
+            if f0 > lo:
+                out.append([lo, f0])
+            if f1 < hi:
+                out.append([f1, hi])
+        free = out
+    return [(lo, hi) for lo, hi in free if hi - lo >= -1e-9]
+
+
+def _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axes=None, avoid=()):
+    """A window of a removed facade stretch moved onto the new facade wall in front of its room (S12, rule 2 of the round):
+    ``(opening, None)`` or ``(None, reason)``.
+
+    The new wall is the one of the same side (parallel to the wall the window stood on, its outward normal the same way);
+    the window keeps its width, height and sill and its place along the facade where the room has a stretch of the new wall
+    for it (a jamb from each end, ``columns.column_opening_clear_m`` from a drawn column), else it slides to the nearest free place
+    in the room's stretch. It is the drawn window, moved: ``adjusted_by_ai`` (by code) with ``drawn_footprint`` of the
+    original, its evidence kept and one entry added. None when no room lies behind it, no new wall of its side stands in
+    front of the room, or the stretch is shorter than the window and what it must keep away from."""
     c = o["center"][:2]
-    room = next((rid for rid, p in rooms_before.items() if p.distance(Point(c)) <= 0.5
-                 and any(r["id"] == rid for r in level.rooms)), None)
-    if room is None:
-        return None
+    near = sorted(((p.distance(Point(c)), rid) for rid, p in rooms_before.items() if p.distance(Point(c)) <= 0.5))
+    if not near:
+        return None, "no room of the typical floor lies behind it (none within 0.5 m)"
+    alive = [rid for _d, rid in near if any(r["id"] == rid for r in level.rooms)]
+    if not alive:
+        return None, (f"its room {near[0][1]} is cut away: no room of the ground storey lies behind it")
+    room = alive[0]
     rp = level.polys.get(room)
+    if rp is None:
+        return None, f"its room {room} has no outline on the ground storey"
+    old = (old_axes or {}).get(o.get("wall_id"))
+    n_old = None
+    if old:
+        ol = math.dist(old[0], old[1])
+        if ol > 1e-9:
+            ou = ((old[1][0] - old[0][0]) / ol, (old[1][1] - old[0][1]) / ol)
+            n_old = (ou, _outward(rooms_before.get(room, rp), c, ou))
+    half = float(o.get("width") or 0.9) / 2.0
+    best = None                                        # (distance moved, wall, t)
+    side_walls = 0
     for w in new_walls:
         a, u, length = CP._axis(w)
-        t = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
-        half = float(o.get("width") or 0.9) / 2.0
         reach = float(w.get("thickness") or 0.2) / 2.0 + 0.2
-        if rp is None:
-            continue
-        # 20 Nov 2026 (pre-pod review R20-04: a drawn 1.40 m bedroom window missed the new wall's end by 5.7 cm and
-        # was dropped): the window slides along the wall into the room's stretch, a jamb from each end; dropped only
-        # when the stretch is shorter than the window
+        if n_old is not None:
+            ou, no = n_old
+            mid = ((w["start"][0] + w["end"][0]) / 2.0, (w["start"][1] + w["end"][1]) / 2.0)
+            nw = (-u[1], u[0])
+            fc = foot["polygon"].centroid
+            if (mid[0] - fc.x) * nw[0] + (mid[1] - fc.y) * nw[1] < 0:
+                nw = (-nw[0], -nw[1])
+            if abs(ou[0] * u[1] - ou[1] * u[0]) > 0.35 or nw[0] * no[0] + nw[1] * no[1] < 0.5:
+                continue                                # another side of the building
+        side_walls += 1
+        t = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1]
+        # 20 Nov 2026 (pre-pod review R20-04: a drawn 1.40 m bedroom window missed the new wall's end by 5.7 cm and was
+        # dropped): the window slides along the wall into the room's stretch, a jamb from each end; dropped only when the
+        # stretch is shorter than the window
         stretch = LineString([a, (a[0] + u[0] * length, a[1] + u[1] * length)]).intersection(rp.buffer(reach))
-        parts = [g for g in getattr(stretch, "geoms", [stretch]) if g.geom_type == "LineString" and g.length > 0]
-        best = None
-        for g in parts:
+        parts = []
+        for g in getattr(stretch, "geoms", [stretch]):
+            if g.geom_type != "LineString" or g.length <= 0:
+                continue
             ts = sorted((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1] for p in (g.coords[0], g.coords[-1]))
             lo = max(ts[0], 0.0) + half + JAMB_M
             hi = min(ts[1], length) - half - JAMB_M
-            if lo > hi:
+            if lo <= hi:
+                parts.append((lo, hi))
+        forbidden = []
+        for p in avoid or ():
+            if p.distance(LineString([a, (a[0] + u[0] * length, a[1] + u[1] * length)])) > reach + half:
                 continue
+            ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in p.exterior.coords]
+            forbidden.append((min(ts) - half, max(ts) + half))
+        for lo, hi in _free_centres(parts, forbidden):
             t2 = min(max(t, lo), hi)
-            if best is None or abs(t2 - t) < abs(best - t):
-                best = t2
-        if best is None:
-            continue
-        q = (a[0] + u[0] * best, a[1] + u[1] * best)
-        if rp.distance(Point(q)) > reach:
-            continue
-        shift = f", moved {abs(best - t):.2f} m along {w['id']} to stay on the wall" if abs(best - t) > 0.005 else ""
-        text = why + f": the window {o['id']} of {room} moved with the facade onto {w['id']}{shift} (inferred)"
-        return {"id": build.ids.next("window", level.lid), "type": "window", "level_id": level.lid, "wall_id": w["id"],
-                "center": [round(q[0], 4), round(q[1], 4)], "width": o.get("width"), "height": o.get("height"),
-                "sill_height": o.get("sill_height"), "swing_side": None, "status": "unverified", "inferred": True,
-                "inference": {"rule": "ground_window_moved", "room_id": room, "from": o["id"], "reason": text},
-                "evidence": [_ev(b, level.lid, "ground_window_moved", text, foot)]}
-    return None
+            q = (a[0] + u[0] * t2, a[1] + u[1] * t2)
+            if rp.distance(Point(q)) > reach:
+                continue
+            if best is None or abs(t2 - t) < best[0]:
+                best = (abs(t2 - t), w, t2)
+    if best is None:
+        if not side_walls:
+            return None, f"no new facade wall of its side stands in front of {room}"
+        return None, (f"the stretch of the new facade in front of {room} is shorter than the window "
+                      f"({2 * half:.2f} m) with its jambs" + (" and the clearance from the drawn columns"
+                                                              if avoid else ""))
+    shift, w, t2 = best
+    a, u, _length = CP._axis(w)
+    q = (a[0] + u[0] * t2, a[1] + u[1] * t2)
+    moved = ""
+    if shift > 0.005:
+        moved = f", moved {shift:.2f} m along {w['id']} to stay on the wall" + (" and clear of the drawn columns"
+                                                                              if avoid else "")
+    text = why + f": the window {o['id']} of {room} moved with the facade onto {w['id']}{moved} (adjusted_by_ai)"
+    ev = [dict(e) for e in o.get("evidence") or [] if isinstance(e, dict)]
+    ev.append(_ev(b, level.lid, "ground_window_moved", text, foot))
+    angle = math.degrees(math.atan2(u[1], u[0]))
+    return {"id": build.ids.next("window", level.lid), "type": "window", "level_id": level.lid, "wall_id": w["id"],
+            "center": [round(q[0], 4), round(q[1], 4)], "width": o.get("width"), "height": o.get("height"),
+            "sill_height": o.get("sill_height"), "swing_side": None, "status": "unverified",
+            "adjusted_by_ai": {"by": "code", "rule": "ground_window_moved", "reason": text,
+                               "changed": {"wall_id": o.get("wall_id"), "center": list(o["center"][:2])}},
+            "drawn_footprint": {"center": [round(v, 4) for v in c], "size": [float(o.get("width") or 0.9), float((old or (None, None, None))[2] or w.get("thickness") or 0.2)],
+                                "rotation_deg": round(angle, 2), "wall_id": o.get("wall_id"),
+                                "sill_height": o.get("sill_height"), "from": o["id"]},
+            "inference": {"rule": "ground_window_moved", "room_id": room, "from": o["id"], "reason": text,
+                          "moved_m": round(shift, 3)},
+            "evidence": ev}, None
 
 
 # ------------------------------------------------------------------------------------------------ 3. entrance hall
@@ -594,12 +791,14 @@ def _adjacent(level: "CP.Level", rooms: dict) -> dict:
     return out
 
 
-def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str) -> dict:
+def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str, drawn=None,
+                  texts: Optional[list] = None) -> dict:
     """The entrance hall of the module docstring (3); the record (``open`` with the question when nothing is made)."""
     from wenart.ingest import core_rules as CR
 
     rec = {"rooms": [], "openings": [], "door": None, "street": None, "open": None, "flat_rooms_left": []}
     level = CP.Level(b, lid)
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn, texts) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     core = CR.core_rooms(b, level)
     if not core or level.outline is None:
         rec["open"] = "no common core is read on the ground floor: no entrance hall is inferred"
@@ -671,6 +870,7 @@ def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], wh
     b["furniture"] = [f for f in b.get("furniture") or [] if f.get("room_id") not in set(hall_rooms)]
     # the passages: core -> hall -> hall ..., where no door or opening joins them yet
     level = CP.Level(b, lid)
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn, texts) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     links = CR._links(level)
     for ra, rb in zip(path, path[1:]):
         if any({ra, rb} == {x, y} for x, y, _o in links):
@@ -781,21 +981,29 @@ def apply(build, ground: dict, rec: dict, texts: Optional[list], drawn, side: Op
         out["footprint"] = {"area_m2": foot["area_m2"], "entities": foot["entities"], "layer": foot["layer"],
                             "linetype": foot["linetype"],
                             "polygon": [[round(x, 3), round(y, 3)] for x, y in list(foot["polygon"].exterior.coords)[:-1]]}
-        out["cut"] = cut(build, b, lid, foot, why)
+        out["cut"] = cut(build, b, lid, foot, why, drawn, texts)
         c = out["cut"]
         build.warn(f"{lid}: {why}: {len(c['rooms_cut'])} room(s) cut, {len(c['rooms_dropped'])} left out, "
                    f"{len(c['walls_removed'])} wall(s) gone, {len(c['walls_added'])} new facade wall(s) (inferred)")
+        if c["openings_removed"]:
+            build.warn(f"{lid}: cut facade: {len(c['windows_moved'])} of {len(c['openings_removed'])} opening(s) of the "
+                       f"removed band moved onto the new facade (adjusted_by_ai), {len(c['openings_dropped'])} dropped"
+                       + (f" ({c['openings_dropped'][0]['reason']})" if c["openings_dropped"] else ""))
+        left = (c.get("removed_band") or {}).get("survivors")
+        if left:
+            build.warn(f"{lid}: survivors of the removed band after the cut: {left}")
         out["questions"].append({
             "element": "ground_floor", "keep": "keep the inferred ground floor",
             "found": why + f"; {len(c['rooms_cut'])} room(s) cut, {len(c['rooms_dropped'])} left out, balconies left off "
-                           f"({', '.join(c['spaces_left_off']) or 'none'}); its interior is the typical floor's "
-                           f"(inferred)",
+                           f"({', '.join(c['spaces_left_off']) or 'none'}); {len(c['windows_moved'])} window(s) moved onto "
+                           f"the new facade, {len(c['openings_dropped'])} opening(s) dropped; its interior is the typical "
+                           f"floor's (inferred)",
             "ask": "The ground floor is not drawn. Is it the typical floor cut to the footprint? A drawn ground floor "
                    "plan replaces the inference"})
         b.setdefault("needs_review", []).append({"id": f"ground_floor:{lid}", "kind": "ground_floor_inferred",
                                                  "reason": why, "crop": None, "room_id": None, "level_id": lid})
     why = "the ground floor is not drawn (read from the typical plan)"
-    hall = entrance_hall(build, b, lid, side or [], foot, why)
+    hall = entrance_hall(build, b, lid, side or [], foot, why, drawn, texts)
     out["entrance_hall"] = hall
     if hall["rooms"] or hall["open"]:
         found = (f"the entrance hall from the street ({hall['street']}) into the core: {', '.join(hall['rooms'])} "

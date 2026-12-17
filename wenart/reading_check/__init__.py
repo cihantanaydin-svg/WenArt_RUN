@@ -1502,6 +1502,60 @@ def _note_conventions(conv: dict, lid: str, page, anchors: dict, sheets: dict, p
                                                                        "audit_abstained") if k in sr}
 
 
+def column_lines(cols: dict) -> list:
+    """15 Dec 2026 (structure round S12): the drawn columns the reading built (``ingest.columns``): per level how many, every
+    ``inferred`` one with its rule and reason (a square that could be a pier or a shaft), the squares it left out with the
+    reason, the sets of squares no structure ties (``candidates``, not built), the columns that overlap a drawn stair or
+    fixed equipment (``conflicts``, not built) and the drawn pieces moved clear of a column or left in one. Every key is read
+    with ``.get`` (contract ``check_columns_record`` names them; a row that lacks one shows ``-``; pure)."""
+    if not isinstance(cols, dict) or not any(cols.get(k) for k in ("items", "skipped", "candidates", "conflicts",
+                                                                   "moved_pieces", "piece_overlaps")):
+        return []
+
+    def cell(row, key):
+        v = row.get(key) if isinstance(row, dict) else None
+        return "-" if v is None else str(v).replace("|", "/")
+
+    levels = cols.get("levels") if isinstance(cols.get("levels"), dict) else {}
+    lines = ["", "### Drawn columns (built as solids; a column drawn on a structure layer is from the documents)", "",
+             "| level | columns built | squares seen |", "|---|---|---|"]
+    for lid in sorted(levels, key=lambda k: (len(str(k)), str(k))):
+        lv = levels[lid] if isinstance(levels[lid], dict) else {}
+        lines.append(f"| {lid} | {len(lv.get('columns') or [])} | {lv.get('squares', '-')} |")
+    inferred = [c for c in cols.get("inferred") or [] if isinstance(c, dict)]
+    if inferred:
+        lines += ["", "Inferred columns (to review: the layer says nothing, the typing is a guess):", "",
+                  "| column | level | rule | reason |", "|---|---|---|---|"]
+        for c in inferred:
+            lines.append(f"| {cell(c, 'id')} | {cell(c, 'level_id')} | {cell(c, 'rule')} | {cell(c, 'reason')[:240]} |")
+    for key, title, head in (
+            ("candidates", "Squares of a possible column set with no structural tie (not built; to review)",
+             "| level | entity | layer | reason |"),
+            ("conflicts", "Squares that overlap a drawn stair or fixed equipment (not built: the drawing's own stair wins)",
+             "| level | entity | layer | reason |"),
+            ("skipped", "Squares left out", "| level | entity | layer | reason |")):
+        rows = [r for r in cols.get(key) or [] if isinstance(r, dict)]
+        if rows:
+            lines += ["", f"{title} ({len(rows)}):", "", head, "|---|---|---|---|"]
+            for r in rows[:12]:
+                lines.append(f"| {cell(r, 'level_id')} | {cell(r, 'entity')} | {cell(r, 'layer')} | {cell(r, 'reason')[:300]} |")
+    moved = [r for r in cols.get("moved_pieces") or [] if isinstance(r, dict)]
+    if moved:
+        lines += ["", f"Drawn pieces moved clear of a column (adjusted_by_ai, at most 0.5 m) ({len(moved)}):", "",
+                  "| piece | type | level | columns | moved m |", "|---|---|---|---|---|"]
+        for r in moved[:12]:
+            lines.append(f"| {cell(r, 'piece')} | {cell(r, 'type')} | {cell(r, 'level_id')} | "
+                         f"{', '.join(map(str, r.get('columns') or [])) or '-'} | {cell(r, 'moved_m')} |")
+    left = [r for r in cols.get("piece_overlaps") or [] if isinstance(r, dict)]
+    if left:
+        lines += ["", f"Drawn pieces still standing in a column ({len(left)}; RC17 names them):", "",
+                  "| piece | type | level | columns | reason |", "|---|---|---|---|---|"]
+        for r in left[:12]:
+            lines.append(f"| {cell(r, 'piece')} | {cell(r, 'type')} | {cell(r, 'level_id')} | "
+                         f"{', '.join(map(str, r.get('columns') or [])) or '-'} | {cell(r, 'reason')[:200]} |")
+    return lines
+
+
 def inferred_lines(inf: dict) -> list:
     """The report's section on what the reading inferred where the documents are silent (6 Nov 2026, real21): the
     inferred storeys with the evidence ladder and the count's rule (a guess said so), the ground floor's changes, the
@@ -1510,7 +1564,9 @@ def inferred_lines(inf: dict) -> list:
     ops = inf.get("openings") or {}
     wells = inf.get("light_wells") or {}
     names = inf.get("storey_labels") or {}
-    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names and not st.get("blocks"):
+    cols = inf.get("columns") or {}
+    if not st.get("inferred") and not ops and not wells and not inf.get("core_rules") and not names and not st.get("blocks") \
+            and not any(cols.get(k) for k in ("items", "skipped", "candidates", "conflicts")):
         return []
     lines = ["", "## What the reading inferred (the documents are silent)", ""]
     if st.get("inferred"):
@@ -1528,6 +1584,23 @@ def inferred_lines(inf: dict) -> list:
         if gf.get("dropped"):
             lines.append(f"\nGround floor: cantilevered balconies left out ({', '.join(d['id'] for d in gf['dropped'])}):"
                          f" {gf['dropped'][0]['reason']}.")
+        cut = gf.get("cut") or {}
+        if cut:
+            lines.append(f"\nGround floor cut to the drawn footprint: {len(cut.get('rooms_cut') or [])} room(s) cut, "
+                         f"{len(cut.get('rooms_dropped') or [])} left out, {len(cut.get('windows_moved') or [])} window(s) "
+                         f"moved onto the new facade (adjusted_by_ai), {len(cut.get('openings_dropped') or [])} opening(s) "
+                         f"of the removed band dropped.")
+            if cut.get("openings_dropped"):
+                lines += ["", "| dropped opening | type | wall | reason |", "|---|---|---|---|"]
+                for d in [x for x in cut["openings_dropped"] if isinstance(x, dict)][:12]:
+                    lines.append(f"| {d.get('id')} | {d.get('type')} | {d.get('wall_id')} | "
+                                 f"{str(d.get('reason')).replace('|', '/')} |")
+            band = cut.get("removed_band") if isinstance(cut.get("removed_band"), dict) else {}
+            if band:
+                lines.append("\nRemoved with the band: " + "; ".join(
+                    f"{k} {', '.join(map(str, v[:8]))}{' ...' if len(v) > 8 else ''}" for k, v in band.items()
+                    if k != "survivors" and isinstance(v, list) and v) + (
+                    f"; **survivors: {band['survivors']}**" if band.get("survivors") else "") + ".")
         if gf.get("entrance"):
             lines.append(f"\nEntrance: {gf['entrance']['reason']}.")
         if st.get("roof"):
@@ -1538,6 +1611,7 @@ def inferred_lines(inf: dict) -> list:
                          f"choices {op['options']} (brief `storeys: N`).")
     from wenart.sheets import blocks as BK
     lines += BK.report_lines(st.get("blocks"), "### Blocks (the plans of different blocks are never stacked)")
+    lines += column_lines(cols)
     if ops:
         lines += ["", f"Windows and doors inferred (the plans draw none; sizes: {inf.get('window_sizes') or '-'}):", "",
                   "| level | windows | doors | party walls (no window) |", "|---|---|---|---|"]

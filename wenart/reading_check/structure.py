@@ -54,6 +54,8 @@ RULES = {
     # 21 Nov 2026 (the RC18 reader fix round)
     "opening_off_wall": "a door or window standing off its wall's band",
     "inferred_wall_off_facade": "an inferred wall beside the drawn facade line it continues, not on it",
+    # 15 Dec 2026 (structure round S12)
+    "column_in_the_way": "a drawn column standing in a door, in a stair or on fixed equipment",
 }
 WALL_T_M = (0.03, 1.0)        # scale_misread: the median wall thickness of a level outside this range ...
 EXTENT_M = (2.0, 1000.0)      # ... or its walls' extent outside this range
@@ -408,7 +410,7 @@ def findings(building: dict) -> list:
     shapes = outlines(building)
     return doors_into_air(building, shapes) + slabs_beyond_walls(building, shapes) + outdoor_labels_lost(building) \
         + scales_misread(building) + openings_off_wall(building) + inferred_walls_off_facade(building) \
-        + core_spaces_unbuilt(building) + stairs_blocked(building)
+        + core_spaces_unbuilt(building) + stairs_blocked(building) + columns_in_the_way(building)
 
 
 def stairs_blocked(building: dict) -> list:
@@ -439,6 +441,64 @@ def stairs_blocked(building: dict) -> list:
                 out.append(_finding("stair_headroom", "major", sl.get("above_level_id"),
                                     f"stair {o.get('furniture_id')}: {o.get('reason')}",
                                     element_ids=[o.get("furniture_id")] + list(o.get("clipped_rooms") or [])))
+    return out
+
+
+COLUMN_DOOR_DEPTH_M = 0.30    # column_in_the_way: a door's gap is probed this deep to each side of its wall's axis ...
+COLUMN_HIT_M2 = 0.01          # ... and a column over a door, stair or fixed piece by this much is in the way
+
+
+def columns_in_the_way(building: dict) -> list:
+    """15 Dec 2026 (structure round S12) RC17 ``column_in_the_way`` (major, pure): a drawn column (``building.columns``) that
+    stands in the gap of a door or opening of its storey, or in a piece of furniture (17 Dec 2026, review R2: any piece but
+    a rug or a hung or ceiling piece, ``columns.COLUMN_PASS_TYPES``; the reading moves a drawn piece clear by at most 0.5 m
+    first, and a column over a drawn stair or fixed equipment is not built at all, a recorded conflict). The
+    walk of ``stair_access`` already goes round every column; this names the ones a door or a fixed piece cannot be used
+    past: a column read or placed wrong, or a door read through a pier."""
+    from shapely.geometry import Polygon
+
+    from wenart.blender import columns as BC
+    from wenart.blender import stair_access as SA
+
+    out = []
+    walls = {w.get("id"): w for w in building.get("walls") or [] if isinstance(w, dict)}
+    from wenart.ingest import columns as COL
+
+    pass_over = COL.COLUMN_PASS_TYPES            # rugs, hung and ceiling pieces stand over or past a column
+    for c in building.get("columns") or []:
+        try:
+            cp = Polygon(BC.footprint_polygon(c))
+        except (KeyError, TypeError, ValueError):
+            continue
+        lid = c.get("level_id")
+        for o in building.get("openings") or []:
+            w = walls.get(o.get("wall_id"))
+            if not isinstance(o, dict) or o.get("level_id") != lid or o.get("type") not in ("door", "opening") or not w \
+                    or not o.get("center") or not o.get("width") or o.get("virtual"):
+                continue
+            ax = _wall_axis(w)
+            if ax is None:
+                continue
+            (x0, y0), (ux, uy), _length = ax
+            half, d = float(o["width"]) / 2.0, max(COLUMN_DOOR_DEPTH_M, float(w.get("thickness") or 0.1) / 2.0)
+            cx, cy = o["center"][:2]
+            gap = Polygon([(cx - ux * half - uy * d, cy - uy * half + ux * d), (cx + ux * half - uy * d, cy + uy * half + ux * d),
+                           (cx + ux * half + uy * d, cy + uy * half - ux * d), (cx - ux * half + uy * d, cy - uy * half - ux * d)])
+            if cp.intersection(gap).area >= COLUMN_HIT_M2:
+                out.append(_finding("column_in_the_way", "major", lid,
+                                    f"level {lid}: the column {c.get('id')} stands in the gap of {o.get('type')} {o.get('id')} "
+                                    f"({cp.intersection(gap).area:.2f} m2): one of them is read wrong",
+                                    place=c["footprint"]["center"], element_ids=[c.get("id"), o.get("id")]))
+        for f in building.get("furniture") or []:
+            if not isinstance(f, dict) or f.get("level_id") != lid or f.get("type") in pass_over or f.get("build") is False \
+                    or f.get("type") == "column":
+                continue
+            fp = SA._rect_of(f.get("footprint") or {})
+            if fp is not None and cp.intersection(fp).area >= COLUMN_HIT_M2:
+                out.append(_finding("column_in_the_way", "major", lid,
+                                    f"level {lid}: the column {c.get('id')} stands in the {f.get('type')} {f.get('id')} "
+                                    f"({cp.intersection(fp).area:.2f} m2)", place=c["footprint"]["center"],
+                                    element_ids=[c.get("id"), f.get("id")]))
     return out
 
 

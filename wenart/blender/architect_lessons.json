@@ -9022,6 +9022,82 @@
    "request": "Looks round L9 (17 Dec 2026): pod run 20261217-061333-full: real19 lost ext_1 (left/front, 21 % sunlit under the one project sun) and ext_3 as mostly in shade and rendered 3 views (exterior_views_short), real13 lost ext_1; round L7 then found an hour with the sun behind the camera for every surviving view.",
    "lesson": "The exterior view planner judges a candidate slot with the hour search of round L7, never with one project sun that no view is rendered with: per candidate the hours of the day are ranked as L7 ranks them (sun behind the camera within a named angle, inside the elevation band, the climate's latitude, one sun-path turn for the project where no north is drawn) and measured in turn on the model; the first hour that reaches the sunlit share is the view's, stored on the plan (sun_hour, with the view's share under the project sun for the before/after) and used for its sun record. A slot is dropped for shade only when no hour of the range reaches the share, and then its record, the finding and the build log name the best hour tried and its share. The ring and the neighbour relax measure with the slot's own sun. The daylight stage takes the planner's hour as its first try (no second search; the ranking runs on only when its check or the meters refuse it) on the planner's turn; where the set's own views name another turn and a view has no sun behind it, the set is planned once more at that turn and kept only if better. Switched off with daylight.enabled or exterior_sun.hour_search (the old one-sun test); a drawn north keeps round L5's sun (retime_north_drawn). Thresholds exterior_sun.hour_search and hour_search_max_hours in defaults.yaml and exterior.BUILTIN; contracts check_sun_hour and check_exterior_sun.daylight.",
    "question": null
+  },
+  {
+   "id": "UL870",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_four_corner_squares_of_a_structure_layer_are_four_columns_from_the_documents",
+    "test:tests/test_structure_s12_20261215.py::test_a_square_whose_layer_says_nothing_is_a_column_only_at_a_footprint_corner_and_is_inferred",
+    "test:tests/test_structure_s12_20261215.py::test_the_solid_runs_to_the_slab_above_and_the_stair_walk_and_rc17_treat_it_as_an_obstacle"
+   ],
+   "request": "Structure round S12 (case: real19, the upper storeys overhang the ground storey and four 0.5 m columns stand at its corners): a drawn column must be built.",
+   "lesson": "A small closed square or rectangle (column_side_m 0.2-0.8) on a structure layer is a `column` item from the documents; on a silent layer only at a drawn footprint corner or as a set of equal free squares, then `inferred` with rule and reason and listed in the reading check. It has level, footprint, height = storey height and the entity as evidence (contract check_column), replaces the reader's wall stub of the same square, is built as a solid with the facade's material family through every storey it is drawn on, and is an obstacle for the stair walk and RC17. Shafts, furniture, walls' own stubs and squares with no tie to a structure are skipped with the reason. No layer, block or language word in the code: roles come from the shared label table.",
+   "question": null
+  },
+  {
+   "id": "UL871",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_the_windows_of_the_removed_band_stand_on_the_new_facade_and_one_with_no_room_behind_is_dropped",
+    "test:tests/test_structure_s12_20261215.py::test_a_door_of_the_removed_band_is_dropped_with_its_reason_not_moved"
+   ],
+   "request": "Structure round S12: the facade a ground cut makes needs its openings.",
+   "lesson": "The windows of the band the ground cut removes are projected onto the new facade of the same side where a room still lies behind: width and sill kept, snapped between jambs, a named clearance from the columns, `adjusted_by_ai` (by code, rule ground_window_moved) with `drawn_footprint` of the original; an opening that finds no wall (no room behind, a door, a plan with no drawn windows) is logged in cut.openings_dropped with the reason and listed in the report.",
+   "question": null
+  },
+  {
+   "id": "UL872",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_nothing_of_the_removed_band_survives_and_every_removed_id_is_logged",
+    "test:tests/test_structure_s12_20261215.py::test_the_cut_storey_keeps_its_drawn_labels_and_types"
+   ],
+   "request": "Structure round S12: the ground storey must keep nothing of the removed band.",
+   "lesson": "After the ground cut no room, door, opening, furniture piece or room symbol of the removed band survives; every removed id is logged in cut.removed_band and what the cut cannot remove is listed under survivors (warned and shown in the reading check). Drawn labels and types of the kept rooms stay untouched (no type change in this round).",
+   "question": null
+  },
+  {
+   "id": "UL873",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built",
+    "test:tests/test_structure_s12_20261215.py::test_R2a_a_column_over_a_drawn_stair_is_a_conflict_the_stair_wins_and_rc17_stays_quiet",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_a_drawn_piece_in_a_column_is_moved_clear_by_at_most_half_a_metre_and_labelled",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_the_furniture_solver_reads_columns_as_obstacles_of_the_room",
+    "test:tests/test_structure_s12_20261215.py::test_M2_each_kind_of_column_has_a_switch_in_rule_guards",
+    "test:tests/test_structure_s12_20261215.py::test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives_a_missing_key",
+    "test:tests/test_structure_s12_20261215.py::test_M4_a_door_or_window_the_rules_infer_keeps_clear_of_a_drawn_column"
+   ],
+   "request": "Structure round S12, review pass 1 (the reviewer, 17 Dec 2026): a rule that builds new solids must be measured on every project, and must not make a new defect where the drawings differ from its case.",
+   "lesson": "The column rule changed real26 (21 columns, 4 in drawn stairs, 3 wardrobes through columns) and real13 (3 inferred columns from hatch boundaries) unmeasured. General rules: (1) a set of equal silent squares is a column grid only with a structural tie (aligned on an axis line and filled or touching a wall), else it is listed as a candidate; (2) a column over a drawn stair or fixed equipment is a conflict, the drawing's own stair wins; (3) a drawn piece a column stands in is moved clear by at most 0.5 m or listed, and the furniture placer reads the room's columns as obstacles; (4) every kind of the rule has a switch in rule_guards; (5) the records that cross stages have contracts; (6) inferred doors and windows keep clear of columns; (7) every round that adds a rule measures it on every real project before it ships (columns, conflicts, findings before and after).",
+   "question": null
+  },
+  {
+   "id": "UL874",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_pass2_R1_a_square_that_holds_a_text_or_lies_outside_the_building_is_a_candidate_never_a_column",
+    "test:tests/test_structure_s12_20261215.py::test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_R2_a_piece_moved_clear_of_a_column_passes_the_placement_checks_door_swings_included",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M1_a_conflict_square_drawn_twice_is_one_conflict",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M2_a_structure_square_mostly_over_a_stair_is_a_conflict_not_a_skip",
+    "test:tests/test_structure_s12_20261215.py::test_A3_the_ground_cut_block_is_read_at_run_time",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M4_the_move_and_the_conflict_have_switches_and_a_move_keeps_an_earlier_adjustment"
+   ],
+   "request": "Structure round S12, review pass 2 (the reviewer, 17 Dec 2026): a rule that builds from a drawn shape must read the drawing's own texts and the ground the shape stands on, and every move of a drawn piece passes the code checks.",
+   "lesson": "real03's 52 inferred columns were air-conditioning units (each square holds the text 'klima', four inserts of one block, on balconies outside the facade). General rules: (1) a silent square that holds or touches a drawn text, or lies mostly outside every room and wall of the storey, is a candidate, never a column; a text that names furniture is said so; (2) touching a wall ties nothing: a set is tied by filled squares or by aligned DISTINCT places (the inserts of one block are one place); (3) a drawn piece moved clear of a column runs placer.check_all (doors, windows, clearances, walkways, wall contact): a move that breaks a check is refused and the piece stays with its reason; (4) one conflict per drawn place, and a structure square over a stair is a conflict; (5) every threshold of a rule is a key of defaults.yaml and its BUILTIN; (6) the furniture move and the conflict have switches, and a move appends to an earlier adjusted_by_ai.",
+   "question": null
   }
  ]
 }
