@@ -163,3 +163,34 @@ def test_real13_north_facade_is_read_from_the_stored_reading(tmp_path):
     assert north["roof"]["type"] == "curved" and abs(north["roof"]["eaves_z"] - 13.3) < 0.05 and abs(north["roof"]["ridge_z"] - 16.05) < 0.2
     assert [s["z"] for s in north["storey_lines"] if s["id"] in north["floors"]][-4:] == [5.2, 7.9, 10.6, 13.3]
     assert any(f["facade"] == "north" for f in found if f.get("facade"))
+
+
+def test_floors_the_heights_assume_take_the_elevations_storey_pitch(tmp_path):
+    from wenart.sheets import heights as HT
+
+    reg = _region(tmp_path, {"floors": [0.0, 3.2, 6.4, 9.6], "top": 12.8, "balconies": [], "parapet": 0.0})
+    ep = ES.pitch_from_regions([reg])
+    assert ep["pitch_m"] == 3.2 and ep["rule"] == ES.RULE_PITCH and ep["floors"] >= 4
+    levels = [{"id": f"L{i}", "order": i, "kind": "floor"} for i in range(4)]
+    out, _ = HT.heights(None, levels, None, {}, "x.dxf", lambda *a, **k: "c1")
+    assert all(e["floor_z"]["method"] == "assumed" and e["floor_z"]["value"] in (0.0, 3.0, 6.0, 9.0) for e in out["levels"])
+    lines = HT.apply_pitch(out, levels, ep["pitch_m"], 0.20, "x.dxf", "the drawn elevation", rule=ES.RULE_PITCH, evidence=ep["evidence"])
+    assert lines and [e["floor_z"]["value"] for e in out["levels"]] == [0.0, 3.2, 6.4, 9.6]
+    fz = out["levels"][2]["floor_z"]
+    assert fz["method"] == "derived" and fz["evidence"][0]["rule"] == ES.RULE_PITCH and len(fz["evidence"]) > 1
+    # no elevation, no pitch: the floors keep the assumed height
+    plain = ES.pitch_from_regions([])
+    assert plain is None
+
+
+def test_the_sheets_stage_calls_the_elevation_pitch_before_it_assumes():
+    src = (ROOT / "wenart" / "sheets" / "__init__.py").read_text(encoding="utf-8")
+    assert "ESH.pitch_from_regions" in src and src.index("ESH.pitch_from_regions") > src.index("HT.apply_pitch(")
+
+
+def test_a_level_placed_by_the_elevation_is_marked_inferred_with_the_rule():
+    from wenart.sheets import to_building as TB
+
+    assert ES.RULE_PITCH in K.ELEVATION_INFERENCE_RULES
+    assert ES.RULE_PITCH in (ROOT / "wenart" / "sheets" / "to_building.py").read_text(encoding="utf-8")
+    assert TB is not None

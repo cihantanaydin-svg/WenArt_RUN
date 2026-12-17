@@ -56,8 +56,6 @@ BUILTIN = {
     "wall_parapet_min_m": 0.2,        # a built wall on the top level lower than this is no parapet
     "ground_tol_m": 0.5,              # a storey whose floor is this far under the ground line or more is below ground
     "openings_may_be_major": False,   # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
-    "pitch_min_floors": 3,            # floors the drawn elevation must give for a storey pitch
-    "pitch_spread_m": 0.15,           # ... whose steps differ by at most this from their median
 }
 
 
@@ -498,23 +496,7 @@ def findings(out_dir, building: dict, sheets: dict, notes: Optional[list] = None
 
 
 # --------------------------------------------------------------------------------- what the drawn elevation gives the model
-def storey_pitch(records: list, p: Optional[dict] = None) -> Optional[dict]:
-    """The storey pitch the drawn floors give: the median step of the floors of the longest chain over the views (at least
-    ``pitch_min_floors`` floors above the lowest, steps within ``pitch_spread_m`` of the median), with the evidence; None otherwise."""
-    p = p or params()
-    best = None
-    for rec in records:
-        zs = sorted(s["z"] for s in rec.get("storey_lines") or [] if s["id"] in (rec.get("floors") or []))
-        if len(zs) < p["pitch_min_floors"]:
-            continue
-        steps = [b - a for a, b in zip(zs, zs[1:])]
-        med = sorted(steps)[len(steps) // 2]
-        if max(abs(s - med) for s in steps) > p["pitch_spread_m"]:
-            continue
-        if best is None or len(zs) > best["floors"]:
-            best = {"pitch_m": round(med, 3), "floors": len(zs), "view": rec["id"], "region": rec["region"],
-                    "evidence": [e for s in rec["storey_lines"] if s["id"] in rec["floors"] for e in s.get("evidence") or []][:8]}
-    return best
+storey_pitch = ES.storey_pitch                  # the drawn floors' median pitch (``sheets.elevation_shape``): the heights take it where no section gives them
 
 
 def shape_deltas(found: list) -> list:

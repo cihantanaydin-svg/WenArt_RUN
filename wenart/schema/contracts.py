@@ -1768,7 +1768,7 @@ def check_street_storey(building) -> list:
 
 
 ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
-ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks")
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines")   # S13: the drawn elevation's storey lines
 
 
 def check_elevation_inference(building) -> list:

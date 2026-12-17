@@ -73,6 +73,8 @@ BUILTIN = {
     "classify_room_labels_max": 0,    # ... and at most this many room labels is an elevation (or a section)
     "classify_edge_share": 0.25,      # a level mark counts when it stands in this share of the width at the left or right edge
     "classify_confidence": 0.7,
+    "pitch_min_floors": 3,            # floors a drawn elevation must give for a storey pitch ...
+    "pitch_spread_m": 0.15,           # ... whose steps differ by at most this from their median
     "levels_tol_m": 0.15,             # a drawn storey line this close to a built floor is that floor
     "datum_votes_min": 2,             # printed marks of the drawing matching built floors needed to find the datum
 }
@@ -683,3 +685,35 @@ def region_from_dxf(path, file_rel: str, region_id: str = "r1", box=None, mpu: O
     gb = M.box_union(boxes) or (0.0, 0.0, 1.0, 1.0)
     return M.Region(id=region_id, file=file_rel, sheet=plain_sheet(file_rel), box=tuple(box) if box else gb, geometry_box=gb, ents=ents, texts=texts,
                     cls=cls, metres_per_unit=mpu if mpu else gp.units_to_m, features=dict(features or {}))
+
+
+RULE_PITCH = "elevation_storey_lines"
+
+
+def storey_pitch(records: list, p: Optional[dict] = None) -> Optional[dict]:
+    """The storey pitch the drawn floors give: the median step of the floors of the view with the most floors (at least
+    ``pitch_min_floors`` floors, every step within ``pitch_spread_m`` of the median), with the evidence; None otherwise."""
+    p = p or params()
+    best = None
+    for rec in records:
+        zs = sorted(s["z"] for s in rec.get("storey_lines") or [] if s["id"] in (rec.get("floors") or []))
+        if len(zs) < p["pitch_min_floors"]:
+            continue
+        steps = [b - a for a, b in zip(zs, zs[1:])]
+        med = sorted(steps)[len(steps) // 2]
+        if max(abs(s - med) for s in steps) > p["pitch_spread_m"]:
+            continue
+        if best is None or len(zs) > best["floors"]:
+            best = {"pitch_m": round(med, 3), "floors": len(zs), "view": rec["id"], "region": rec["region"], "rule": RULE_PITCH,
+                    "evidence": [e for s in rec["storey_lines"] if s["id"] in rec["floors"] for e in s.get("evidence") or []][:8]}
+    return best
+
+
+def pitch_from_regions(regions, p: Optional[dict] = None) -> Optional[dict]:
+    """``storey_pitch`` over the elevation regions (``sheets.model.Region``) of a project (read here, each in a few seconds)."""
+    p = p or params()
+    recs = []
+    for r in regions:
+        if r.cls == "elevation":
+            recs += read_region(r, p)
+    return storey_pitch(recs, p)
