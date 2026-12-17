@@ -15972,7 +15972,8 @@ two numbers (both ends at the tag); a stroke with both ends at the tag is now no
 
 **Gates:** S14 file 46 passed; 1032 passed in the reading-agent, tag, openings, contract, audit, sheets and synthetic files, 2
 failed, both known on the base (UL330 in `test_lessons`; real17's corner balconies in `test_audit_round5a`); `regress --projects
-real13` ok. The score, fuzz and replay gates of the branch tip are listed at the end of this section when run.
+real13` ok. At the branch tip: `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7), `fuzz --gate` holds against
+850329063b84 (mean 94.74, 34 failing), replay real13 and real19 ok.
 
 **Decisions of the code (thresholds):** every size-tag threshold has one home, `size_tags:` in `wenart/defaults.yaml` read through
 `size_tag_stacks.params()` (`bind_reach_m` 0.8, `reader_tag_reach_m` 1.6, `margin_low_m` 0.3, `conflict_tol_m` 0.15,
