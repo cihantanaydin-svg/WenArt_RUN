@@ -402,8 +402,12 @@ def check_ground_cut(cut, where: str = "level_inference/storeys/ground_floor/cut
             out.append(f"{where}.windows_moved is {type(moved).__name__}, not a list")
         else:
             for i, m in enumerate(moved):
-                if not (isinstance(m, dict) and _text(m.get("from")) and _text(m.get("to")) and _num(m.get("moved_m"))):
-                    out.append(f"{where}.windows_moved/{i}: needs from, to (ids) and moved_m (number)")
+                if not (isinstance(m, dict) and _text(m.get("from")) and _text(m.get("to"))):
+                    out.append(f"{where}.windows_moved/{i}: needs from, to (ids)")
+                elif "moved_m" in m and not _num(m.get("moved_m")):
+                    # S12 writes moved_m (wall_id, room_id too); a reading stored before S12 (results/readings/, round P2)
+                    # has none: the row is accepted, a present value must be a number
+                    out.append(f"{where}.windows_moved/{i}: moved_m is {m.get('moved_m')!r}, not a number")
     return out
 
 
