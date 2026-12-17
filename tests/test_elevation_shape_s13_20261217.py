@@ -194,3 +194,40 @@ def test_a_level_placed_by_the_elevation_is_marked_inferred_with_the_rule():
     assert ES.RULE_PITCH in K.ELEVATION_INFERENCE_RULES
     assert ES.RULE_PITCH in (ROOT / "wenart" / "sheets" / "to_building.py").read_text(encoding="utf-8")
     assert TB is not None
+
+
+# ------------------------------------------------------------------------------------------------ review D20 (R6, R1 site sheets)
+def test_a_site_sheet_is_no_elevation(tmp_path):
+    """real19's two ``other`` regions are a block-area diagram and a cadastral map: the table's words decide, the untitled-region classifier
+    never takes them for an elevation even when they carry long lines; a facade title with level marks stays an elevation."""
+    from wenart.sheets import titles as T
+
+    class X:
+        def __init__(self, t):
+            self.text = t
+    texts = [X("A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2"), X("B BLOK 19582 OTURUM 206 M2 NORMAL 289 M2")]
+    assert T.site_area_sheet(texts)
+    assert T.site_area_sheet([X("KUZEY CEPHESI"), X("+3.00 KOTU")]) is None
+    reg = _region(tmp_path, {"title_text": False})
+    c = ES.classify_region(reg.ents, reg.texts, reg.metres_per_unit, 0)
+    assert c and c["class"] == "elevation"                         # the untitled elevation stays one ...
+    import copy
+    texts2 = copy.deepcopy(list(reg.texts))
+    for t, new in zip(texts2, ("A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2", "B BLOK 19582 OTURUM 206 M2 NORMAL 289 M2")):
+        t.text = new
+    c2 = ES.classify_region(reg.ents, texts2, reg.metres_per_unit, 0)
+    assert c2 and c2["class"] == "site_plan"                       # ... and the block-area table beats the same lines
+    reg.texts, reg.cls = texts2, "other"
+    assert ES.read_region(reg) == []                               # an ``other`` region that is a site sheet reads no view
+
+
+def test_the_cornice_band_is_read_from_the_drawing(tmp_path):
+    """review D20 R6 (real13: a band about 1 m tall over the top storey, 0.6 m beyond the walls, bounded by a level mark): the band is read
+    with its two heights and its projection; the comparison names it where the model has none."""
+    rec = ES.read_region(ES.region_from_dxf(SE.draw_elevation(tmp_path / "b.dxf", dict(SPEC, parapet=0.0, cornice=(0.6, 1.0))), "b.dxf"))[0]
+    assert rec["bands"], rec["silhouette"]
+    b = rec["bands"][0]
+    assert abs(b["z1"] - b["z0"] - 1.0) < 0.15 and max(b["left_m"], b["right_m"]) >= 0.5
+    assert K.check_drawn_elevation(rec) == []
+    found, _ = EL.findings(tmp_path, _building(parapet=False), {}, records=[rec])
+    assert any(f["kind"] == "band" and f["severity"] == "major" for f in found), [f["message"] for f in found]

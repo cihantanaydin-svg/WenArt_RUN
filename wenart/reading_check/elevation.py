@@ -54,6 +54,7 @@ BUILTIN = {
     "openings_major_min": 2,          # ... and by at least this many
     "parapet_major_m": 0.60,          # a drawn parapet this high that the model lacks: major
     "wall_parapet_min_m": 0.2,        # a built wall on the top level lower than this is no parapet
+    "band_major_m": 0.60,             # a drawn cornice band this high that the model lacks: major
     "ground_tol_m": 0.5,              # a storey whose floor is this far under the ground line or more is below ground
     "openings_may_be_major": False,   # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
 }
@@ -107,7 +108,8 @@ def built_model(out_dir, building: dict) -> tuple:
 
 
 # -------------------------------------------------------------------------------------------------- the drawn records
-def drawn_records(out_dir, building: dict, sheets: dict, notes: Optional[list] = None, p: Optional[dict] = None) -> list:
+def drawn_records(out_dir, building: dict, sheets: dict, notes: Optional[list] = None, p: Optional[dict] = None, dxf_of=None,
+                  regions_out: Optional[dict] = None) -> list:
     """The ``drawn_elevation`` records of a pipeline output: every region of class section or elevation (not ignored), and every
     region of class ``other`` that ``classify_region`` takes for a view; each read from the converted DXF of its document."""
     from wenart import reading_check as RC
@@ -127,7 +129,7 @@ def drawn_records(out_dir, building: dict, sheets: dict, notes: Optional[list] =
         ttl = (r.get("title") or {}).get("text") if isinstance(r.get("title"), dict) else None
         if ES.is_detail(ttl):
             continue
-        dxf = RC.source_dxf(Path(out_dir), r.get("file"))
+        dxf = dxf_of(r.get("file")) if dxf_of is not None else RC.source_dxf(Path(out_dir), r.get("file"))
         if dxf is None:
             notes.append(f"elevation shape: region {r['id']} ({cls}) not read: no DXF of {r.get('file')} in the output")
             continue
@@ -140,6 +142,8 @@ def drawn_records(out_dir, building: dict, sheets: dict, notes: Optional[list] =
                            metres_per_unit=r["metres_per_unit"], features=dict(r.get("features") or {}) if isinstance(r.get("features"), dict) else {},
                            title=r.get("title") if isinstance(r.get("title"), dict) else None)
             recs = ES.read_region(reg, p)
+            if regions_out is not None:
+                regions_out[r["id"]] = reg
         except Exception as exc:  # noqa: BLE001 - an advisory check never stops the reading check
             notes.append(f"elevation shape: region {r['id']} not read: {type(exc).__name__}: {str(exc)[:160]}")
             continue
@@ -376,6 +380,15 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
             out.append(_finding("parapet", sev, None, f"{where}: a parapet {par['height_m']:.2f} m high is drawn on the roof, the model has "
                                 + (f"one {bp:.2f} m high" if bp else "none"), drawn=par["height_m"], built=round(bp, 3),
                                 delta=round(par["height_m"] - bp, 3), evidence=_ev_ids([par]), **base))
+    # cornice band (round S13, review D20 R6): the model draws no band of its own (a wall's parapet flag is no band)
+    for bd in rec.get("bands") or []:
+        h = bd["z1"] - bd["z0"]
+        sev = "major" if h >= p["band_major_m"] else ("minor" if h >= p["minor_m"] else None)
+        if sev and not built.get("band"):
+            out.append(_finding("band", sev, None, f"{where}: a cornice band {h:.2f} m high (z {bd['z0']:.2f} to {bd['z1']:.2f} m, "
+                                f"{max(bd['left_m'], bd['right_m']):.2f} m beyond the walls) is drawn, the model has none", drawn=round(h, 3),
+                                built=0.0, delta=round(h, 3), z0=round(bd["z0"] - datum, 3), z1=round(bd["z1"] - datum, 3),
+                                evidence=_ev_ids([bd]), **base))
     # body width: when it differs, x is not compared
     walls_u = [(r["u0"], r["u1"]) for r in rows if r["floor"] >= (built.get("plinth_top") or -1e9) - 0.5]
     aligned = False
@@ -502,7 +515,17 @@ storey_pitch = ES.storey_pitch                  # the drawn floors' median pitch
 def shape_deltas(found: list) -> list:
     """The findings the build cannot yet make good, as ``shape_deltas`` rows for the next round (a parapet, balconies, a set-back, an
     overhang the drawn elevation gives and the model lacks)."""
-    keep = ("parapet", "balcony", "setback", "overhang", "openings", "roof")
+    keep = ("parapet", "balcony", "setback", "overhang", "openings", "roof", "ground", "band")
     return [{"kind": f["kind"], "facade": f.get("facade"), "level": f.get("level_id"), "drawn": f.get("drawn"), "built": f.get("built"),
              "delta": f.get("delta"), "view": f.get("view"), "region": f.get("region"), "message": f["message"], "evidence": f.get("evidence") or []}
             for f in found if f.get("kind") in keep and f["severity"] in ("major", "minor")]
+
+
+def agent_gaps(building: dict) -> list:
+    """The ``shape_gap`` findings of the drawn features the reasoning reader's accepted ``elevation_feature`` decisions recorded and the build
+    cannot make yet (``building["shape_gaps"]``, written by ``ingest.agent_reading.apply_elevation``): one info finding per feature."""
+    out = []
+    for g in (building or {}).get("shape_gaps") or []:
+        out.append(_finding("shape_gap", "minor", None, str(g.get("message") or ""), facade=g.get("facade"), feature=g.get("feature"),
+                            decision=g.get("decision"), decided_by="agent"))
+    return out

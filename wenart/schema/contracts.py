@@ -399,8 +399,10 @@ REPLAY_READING_ENV = "WENART_REPLAY_READING"     # set to 1 by ``wenart.replay``
 ELEVATION_ROOF_TYPES = ("none", "flat", "pitched", "curved")
 ELEVATION_CLASSES = ("section", "elevation")
 SHAPE_KINDS = ("total_height", "storey_height", "roof", "parapet", "balcony", "setback", "overhang", "openings", "ground", "body_width",
-               "elevation_missing", "elevation_view", "datum", "elevation_error")
-SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof")
+               "band", "shape_gap", "elevation_missing", "elevation_view", "datum", "elevation_error")
+SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof", "ground", "band")
+# the features of a drawn elevation the reading agent's ``elevation_feature`` proposals name (round S13; ``reading_agent.schemas``)
+ELEVATION_FEATURES = ("storey_line", "ground_line", "roof_line", "parapet", "balcony", "setback", "band")
 
 
 def check_drawn_elevation(rec, where: str = "drawn_elevation") -> list:
@@ -477,6 +479,10 @@ def check_drawn_elevation(rec, where: str = "drawn_elevation") -> list:
     par = rec.get("parapet")
     if par is not None:
         item(par, "parapet", ("top_z",), ev_needed=False)
+    for r in rec.get("bands") or []:
+        item(r, "bands", ("z0", "z1", "left_m", "right_m"))
+        if isinstance(r, dict) and _num(r.get("z0")) and _num(r.get("z1")) and r["z0"] >= r["z1"]:
+            out.append(f"{name}/bands {r.get('id')}: z0 is not under z1")
     if rec.get("method") not in ("rule_reader", "agent"):
         out.append(f"{name}: method {rec.get('method')!r} is rule_reader or agent")
     return out
@@ -506,6 +512,32 @@ def check_shape_findings(found, where: str = "shape findings") -> list:
                 out.append(f"{w}: a measured finding carries drawn, built and delta")
             if not _text(f.get("facade")) or not _text(f.get("region")):
                 out.append(f"{w}: a measured finding names its facade and region")
+    return out
+
+
+def check_elevation_effect(e, where: str = "elevation_feature") -> list:
+    """The ``effect`` of an accepted ``elevation_feature`` decision (round S13; ``reading_agent.verify.v_elevation_feature`` writes it,
+    ``ingest.agent_reading`` (``elevation_pitch``, ``apply_elevation``) reads it): ``op`` ``elevation_feature``, a ``feature`` of
+    ``ELEVATION_FEATURES``, the ``view`` and ``region`` ids (texts), ``z_building`` a number or None, a storey line carries its level's
+    ``order`` and ``was`` (the reading's floor) numbers, ``evidence`` a list."""
+    if not isinstance(e, dict):
+        return [f"{where}: an effect is {type(e).__name__}, not a record"]
+    out = []
+    if e.get("op") != "elevation_feature":
+        out.append(f"{where}: op is {e.get('op')!r}, not elevation_feature")
+    if e.get("feature") not in ELEVATION_FEATURES:
+        out.append(f"{where}: feature {e.get('feature')!r} is none of {', '.join(ELEVATION_FEATURES)}")
+    for k in ("view", "region"):
+        if not _text(e.get(k)):
+            out.append(f"{where}: {k} is {e.get(k)!r}, not a text")
+    if e.get("z_building") is not None and not _num(e["z_building"]):
+        out.append(f"{where}: z_building is {e['z_building']!r}, not a number or None")
+    if e.get("feature") == "storey_line":
+        for k in ("order", "was"):
+            if not _num(e.get(k)):
+                out.append(f"{where}: a storey line carries {k} (a number), it is {e.get(k)!r}")
+    if not isinstance(e.get("evidence"), list):
+        out.append(f"{where}: evidence is not a list")
     return out
 
 
@@ -1768,7 +1800,7 @@ def check_street_storey(building) -> list:
 
 
 ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
-ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines")   # S13: the drawn elevation's storey lines
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines", "elevation_storey_lines_agent")   # S13: the drawn elevation's storey lines
 
 
 def check_elevation_inference(building) -> list:

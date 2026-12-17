@@ -30,6 +30,7 @@ from typing import Optional
 from wenart.sheets import titles as T
 from wenart.sheets import units_check as UC
 
+ELEVATION_CLASSES = ("section", "elevation")
 RULE = "elevation_shape_reader"
 RECORD_VERSION = 1
 
@@ -73,10 +74,15 @@ BUILTIN = {
     "classify_room_labels_max": 0,    # ... and at most this many room labels is an elevation (or a section)
     "classify_edge_share": 0.25,      # a level mark counts when it stands in this share of the width at the left or right edge
     "classify_confidence": 0.7,
+    "site_area_classes_min": 2,       # a sheet whose texts hold this many word classes of the block-area table ...
+    "site_area_texts_min": 2,         # ... and this many area texts is a site sheet (round S13, review D20: real19 r1, r2)
     "pitch_min_floors": 3,            # floors a drawn elevation must give for a storey pitch ...
     "pitch_spread_m": 0.15,           # ... whose steps differ by at most this from their median
     "levels_tol_m": 0.15,             # a drawn storey line this close to a built floor is that floor
     "datum_votes_min": 2,             # printed marks of the drawing matching built floors needed to find the datum
+    "band_height_m": [0.30, 1.60],    # a cornice band (or string course): its two edges are this far apart (round S13, R6)
+    "band_projection_min_m": 0.30,    # ... a line of the lower edge this far outside the body at one side makes it a projecting band
+    "band_zone_m": 1.00,              # ... and its lower edge is within this under the top storey line or above it
 }
 
 
@@ -469,7 +475,8 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
                 if min(z(a[1]), z(b[1])) <= zb + 0.02 and max(z(a[1]), z(b[1])) >= za - 0.02:
                     xs += [a[0], b[0]]
         if xs:
-            sil.append({"z0": za, "z1": zb, "x0": round((min(xs) - bx0) * mpu, 3), "x1": round((max(xs) - bx0) * mpu, 3)})
+            sil.append({"id": f"es_{vid}_sil_{len(sil) + 1:03d}", "z0": za, "z1": zb, "x0": round((min(xs) - bx0) * mpu, 3),
+                        "x1": round((max(xs) - bx0) * mpu, 3)})
     # parapet: a flat roof's top over the last storey line
     parapet = None
     if roof["type"] == "flat" and chain:
@@ -482,6 +489,8 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
                        "height_m": round(m["value"] - chain[-1], 3) if chain else None,
                        "evidence": [{"entity": m["id"], "method": "vector", "rule": "parapet_mark", "region_id": region_id, "text": m["text"]}]}
     balconies = balcony_bands(lines, chain, bx0, bx1, mpu, offset, vid, region_id, p, ev)
+    roof["id"] = f"es_{vid}_roof_001"
+    bands = band_rows(lines, marks, chain, roof, bx0, bx1, mpu, offset, vid, region_id, p, ev)
     openings = []
     if facade_fn is not None:
         zm = zmap or {"y_ref": 0.0, "z_ref": offset, "method": "vector", "evidence": []}
@@ -493,11 +502,51 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
            "mpu": mpu, "frame": {"offset": round(offset, 4), "marks": len(frame["marks"]), "method": "mark_frame"},
            "body": {"x0_units": round(bx0, 3), "x1_units": round(bx1, 3), "width_m": round(width, 3)},
            "ground": ground, "storey_lines": storey_lines, "floors": [s["id"] for s in floors], "silhouette": sil,
-           "roof": roof, "top_z": top_z, "parapet": parapet, "balconies": balconies, "openings": openings,
+           "roof": roof, "top_z": top_z, "parapet": parapet, "balconies": balconies, "bands": bands, "openings": openings,
            "marks": [{k: m[k] for k in ("id", "text", "value", "kind", "word")} for m in marks],
            "method": "rule_reader", "evidence": [{"entity": s["evidence"][0]["entity"], "rule": RULE, "region_id": region_id}
                                                   for s in storey_lines[:1] if s["evidence"]]}
     return rec
+
+
+def band_rows(lines, marks, chain, roof, bx0, bx1, mpu, offset, vid, region_id, p, ev) -> list:
+    """The projecting bands at the top of the body (round S13, review D20 R6: real13's cornice, +13.30 to +14.20, 0.6 m beyond the walls):
+    a horizontal line at the foot of the top zone (within ``band_zone_m`` of the last storey line or above it, under the roof's ridge)
+    that stands ``band_projection_min_m`` or more outside the body at a side, and the next drawn height above it (another line or a level
+    mark) ``band_height_m`` higher. ``{id, kind: cornice, z0, z1, left_m, right_m, evidence}`` (projection per side)."""
+    if not chain or roof.get("ridge_z") is None:
+        return []
+    top = chain[-1]
+    z = lambda y: y * mpu + offset
+    width = (bx1 - bx0) * mpu
+    above = sorted({round(z(ln["y"]), 3) for ln in lines if (ln["x1"] - ln["x0"]) * mpu >= p["storey_line_share"] * width}
+                   | {round(m["value"], 3) for m in marks})
+    out = []
+    for ln in sorted(lines, key=lambda l: l["y"]):
+        z0 = z(ln["y"])
+        left, right = (bx0 - ln["x0"]) * mpu, (ln["x1"] - bx1) * mpu
+        if z0 < top - p["band_zone_m"] or z0 > top + p["line_z_cluster_m"] or max(left, right) < p["band_projection_min_m"]:
+            continue
+        if (ln["x1"] - ln["x0"]) * mpu < p["storey_line_share"] * width:
+            continue
+        nxt = [v for v in above if p["band_height_m"][0] <= v - z0 <= p["band_height_m"][1]]
+        if not nxt:
+            continue
+        if out and abs(out[-1]["z0"] - z0) <= p["line_z_cluster_m"]:
+            continue
+        out.append({"id": f"es_{vid}_band_{len(out) + 1:03d}", "kind": "cornice", "z0": round(z0, 3), "z1": nxt[0],
+                    "left_m": round(max(left, 0.0), 3), "right_m": round(max(right, 0.0), 3), "evidence": ev(ln["ids"])})
+    merged = []
+    for b in out:                    # bands that touch (the lines of one cornice's mouldings) are one band
+        if merged and abs(merged[-1]["z1"] - b["z0"]) <= p["line_z_cluster_m"]:
+            m = merged[-1]
+            m.update(z1=b["z1"], left_m=max(m["left_m"], b["left_m"]), right_m=max(m["right_m"], b["right_m"]),
+                     evidence=(m["evidence"] + b["evidence"])[:6])
+        else:
+            merged.append(b)
+    for i, b in enumerate(merged):
+        b["id"] = f"es_{vid}_band_{i + 1:03d}"
+    return merged
 
 
 def balcony_bands(lines, chain, bx0, bx1, mpu, offset, vid, region_id, p, ev) -> list:
@@ -562,6 +611,10 @@ def classify_region(ents, texts, mpu: float, room_labels: int = 0, p: Optional[d
     strokes = [st for e in ents for st in e.strokes]
     if not strokes or not mpu:
         return None
+    site = T.site_area_sheet(texts, p["site_area_classes_min"], p["site_area_texts_min"])
+    if site:                          # round S13 (review D20): a zoning sheet's block-area table is a site sheet, whatever its lines look like
+        return {"class": "site_plan", "confidence": p["classify_confidence"],
+                "reasons": [f"block-area table words {', '.join(site['classes'])} and {site['areas']} area texts"], "evidence": []}
     nt = _norm_texts(texts)
     frame = frame_of(strokes, nt, mpu)
     if frame is None or room_labels > p["classify_room_labels_max"]:
@@ -604,7 +657,7 @@ def read_region(region, p: Optional[dict] = None, north_deg: Optional[float] = N
     cls = region.cls
     if not titles and cls not in ("section", "elevation"):
         c = classify_region(region.ents, region.texts, mpu, int(region.features.get("room_labels") or 0), p)
-        if c is None:
+        if c is None or c["class"] not in ELEVATION_CLASSES:
             return []
         cls = c["class"]
     views = split_views(region.ents, region.texts, titles, mpu, p)

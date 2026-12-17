@@ -1094,6 +1094,11 @@ elevation:
   classify_confidence: 0.7                    
   levels_tol_m: 0.15                          # a drawn storey line this close to a built floor is that floor
   datum_votes_min: 2                          # printed marks of the drawing matching built floors needed to find the datum
+  site_area_classes_min: 2                    # a sheet whose texts hold this many word classes of the block-area table ...
+  site_area_texts_min: 2                      # ... and this many area texts is a site sheet, no elevation (round S13, review D20: real19 r1, r2)
+  band_height_m: [0.3, 1.6]                   # a cornice band (or string course): its two edges are this far apart (round S13, R6)
+  band_projection_min_m: 0.3                  # ... a line of the lower edge this far outside the body at one side makes it a projecting band
+  band_zone_m: 1.0                            # ... and its lower edge is within this under the top storey line or at it
   minor_m: 0.15                               # a height differs from the drawn one by this much: minor
   major_m: 0.50                               # ... by this much: major
   shape_minor_m: 0.30                         # a width, a set-back, a balcony's width: minor from this
@@ -1107,6 +1112,7 @@ elevation:
   openings_major_min: 2                       # ... and by at least this many
   parapet_major_m: 0.60                       # a drawn parapet this high that the model lacks: major
   wall_parapet_min_m: 0.2                     # a built wall on the top level lower than this is no parapet
+  band_major_m: 0.6                           # a drawn cornice band this high that the model lacks: major
   ground_tol_m: 0.5                           # a storey whose floor is this far under the ground line or more is below ground
   openings_may_be_major: false                # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
   pitch_min_floors: 3                         # floors the drawn elevation must give for a storey pitch

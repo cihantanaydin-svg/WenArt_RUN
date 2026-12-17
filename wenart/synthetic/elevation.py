@@ -9,7 +9,9 @@ balconies (a railing line over a floor line), and window rectangles. ``spec`` ke
 levels, ``[0.0, 3.0, 6.0, 9.0]``), ``top`` (the printed level of the flat roof's slab or the eaves, 12.0), ``parapet``
 (height of a parapet over the top, metres, 0 = none), ``roof`` (``"flat"`` or ``"pitched"``), ``ridge`` (the printed ridge level of a
 pitched roof), ``balconies`` (``[(storey index, x from the body's left, width)]``), ``windows`` (per storey, ``[(x from the body's
-left, width)]``), ``marks`` (False: no level marks, the frame then is unreadable), ``title_text`` (False: no title).
+left, width)]``), ``marks`` (False: no level marks, the frame then is unreadable), ``title_text`` (False: no title), ``cornice``
+(``(projection, height)``: a band over the top level, its two edge lines ``projection`` metres wider than the body at each side and a level
+mark at its upper edge).
 The expected values are the spec's: the tests compare what the reader finds with them.
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ from pathlib import Path
 
 DEFAULT = {"title": "GÜNEY CEPHESİ", "x0": 6.0, "width": 12.0, "floors": [0.0, 3.0, 6.0, 9.0], "top": 12.0, "parapet": 0.0,
            "roof": "flat", "ridge": None, "balconies": [], "windows": None, "marks": True, "title_text": True,
-           "slab_overhang": 0.0, "ground": -0.0}
+           "slab_overhang": 0.0, "ground": -0.0, "cornice": None}
 
 
 def draw_elevation(path, spec: dict | None = None) -> Path:
@@ -51,6 +53,10 @@ def draw_elevation(path, spec: dict | None = None) -> Path:
     for k, bx, bw in s["balconies"]:
         f = floors[k]
         msp.add_line((x0 + bx, f + 1.05), (x0 + bx + bw, f + 1.05))               # the railing's top rail, 1.05 m over the floor
+    corn = s["cornice"]
+    if corn:
+        for dz in (0.0, float(corn[1])):
+            msp.add_line((x0 - float(corn[0]), top + dz), (x1 + float(corn[0]), top + dz))
     wins = s["windows"]
     if wins is None:
         wins = [[(1.5, 1.2), (5.0, 1.2), (8.5, 1.2)] for _ in floors]
@@ -65,7 +71,7 @@ def draw_elevation(path, spec: dict | None = None) -> Path:
     if s["marks"]:
         h = 0.25
         for col, xm in (("l", x0 - 3.0), ("r", x1 + 3.0)):
-            for f in floors + [top]:
+            for f in floors + [top] + ([top + float(corn[1])] if corn else []):
                 msp.add_line((xm, f), (xm - 0.3, f + 0.3))                         # the mark's triangle: two sloped strokes meeting at the point
                 msp.add_line((xm, f), (xm + 0.3, f + 0.3))
                 msp.add_line((xm - 0.5, f + 0.3), (xm + 0.5, f + 0.3))
