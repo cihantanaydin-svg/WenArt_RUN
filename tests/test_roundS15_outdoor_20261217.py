@@ -169,7 +169,7 @@ def test_the_drawn_rectangle_contract_names_what_a_consumer_reads():
 
 
 # ------------------------------------------------------------------------------------------------ the pins
-S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_finish_max", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
+S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
             "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 
@@ -178,7 +178,8 @@ def test_the_thresholds_are_one_value_in_the_defaults_the_builtin_and_the_module
     for k in S15_KEYS:
         assert data[k] == LR.BUILTIN_PARAMS[k], k
         assert k in LR.READING_TIME_KEYS, k
-        want = {a: tuple(v) for a, v in LR.BUILTIN_PARAMS[k].items()} if k == "rect_unstated_m2" else LR.BUILTIN_PARAMS[k]
+        want = {a: tuple(v) for a, v in LR.BUILTIN_PARAMS[k].items()} if k == "rect_unstated_m2" else (
+            tuple(LR.BUILTIN_PARAMS[k]) if k == "rect_object_unstated_kinds" else LR.BUILTIN_PARAMS[k])
         assert OD.SPACE[k] == want, k
     assert OD.SPACE["outdoor_area_tol"] == 0.10 and OD.SPACE["rect_unstated_m2"]["balcony"] == tuple(
         yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]["strip_area_m2"]["balcony"]), "one source for the balcony range"
@@ -197,12 +198,18 @@ def test_an_annotation_layer_draws_no_edge_and_an_object_layer_may_lean_a_rectan
 
 
 # ------------------------------------------------------------------------------------------------ object layers and wall pairs
-def test_a_line_on_an_object_layer_closes_a_rectangle_only_with_a_printed_area_or_for_a_canopy():
+def test_a_line_on_an_object_layer_closes_a_rectangle_only_with_a_printed_area_or_where_a_switch_names_its_kind():
     facade, lines = west_wing_balcony(with_pipe=False)
     furn = [dict(s, layer="FURNITURE") if s["id"] != "top" else s for s in lines]
     assert OD.drawn_rectangle((2.0, -0.7), furn, facade, 5.7, (), "balcony") is not None, "a printed area verifies the rectangle"
     assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "balcony") is None, "no printed area: a furniture line is no edge"
-    assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "canopy") is not None, "a canopy is drawn on a furnishing layer"
+    assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "canopy") is None, "no kind is exempt by default (rect_object_unstated_kinds)"
+    OD.SPACE["rect_object_unstated_kinds"] = ("canopy",)
+    try:
+        assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "canopy") is not None, "the switch names a kind"
+        assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "balcony") is None
+    finally:
+        OD.SPACE["rect_object_unstated_kinds"] = ()
     assert OD.layer_object("A-GLAZ") and OD.layer_object("A-FURN") and OD.layer_object("SITE-FENCE") and not OD.layer_object("MERDIVEN")
 
 

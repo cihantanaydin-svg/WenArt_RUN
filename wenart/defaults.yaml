@@ -206,6 +206,7 @@ levels:
   rect_sides_min: 4                # ... and at least this many of its four sides are drawn
   rect_sides_min_stated: 3         # ... three when a printed area within `outdoor_area_tol` verifies the rectangle (a side that is a door, a stair or a missing line)
   rect_stroke_sides_min: 2         # ... of which at least this many are drawn by strokes (the building's outline gives the others)
+  rect_object_unstated_kinds: []   # OPEN DECISION: kinds whose rectangle may lean on lines of object layers (doors, windows, furniture) with no printed area; none until data shows one (real13's canopy lies on a room-name layer)
   rect_finish_max: 400             # at most this many candidate rectangles (smallest area error first) are tried against the building's outline
   rect_short_lines_max: 5          # of the lines too short to be a side by themselves only this many nearest ones are candidate lines (the open side's stub)
   rect_snap_m: 0.03                # a stroke lies on a side when within this of its line

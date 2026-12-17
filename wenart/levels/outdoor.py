@@ -157,7 +157,7 @@ SPACE = {
     "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
     # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``drawn_rectangle``) and its printed-area check (levels.rules.BUILTIN_PARAMS = defaults.yaml levels:)
     "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_sides_min": _R["rect_sides_min"],
-    "rect_sides_min_stated": _R["rect_sides_min_stated"], "rect_stroke_sides_min": _R["rect_stroke_sides_min"], "rect_finish_max": _R["rect_finish_max"], "rect_short_lines_max": _R["rect_short_lines_max"],
+    "rect_sides_min_stated": _R["rect_sides_min_stated"], "rect_stroke_sides_min": _R["rect_stroke_sides_min"], "rect_finish_max": _R["rect_finish_max"], "rect_object_unstated_kinds": tuple(_R["rect_object_unstated_kinds"]), "rect_short_lines_max": _R["rect_short_lines_max"],
     "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
     "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
     "rect_lean_m": _R["rect_lean_m"], "outline_candidate_band": _R["outline_candidate_band"],
@@ -541,7 +541,7 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
         pts = [tuple(p) for p in s.get("pts") or []]
         if len(pts) < 2 or (sid, len(pts)) in seen or layer_annotation(s.get("layer")):
             continue
-        if layer_object(s.get("layer")) and not (stated or kind == "canopy"):
+        if layer_object(s.get("layer")) and not (stated or kind in SPACE["rect_object_unstated_kinds"]):
             continue
         seen.add((sid, len(pts)))
         ring = pts + [pts[0]] if s.get("closed") and pts[0] != pts[-1] else pts
