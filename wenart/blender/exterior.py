@@ -111,6 +111,20 @@ free. The thresholds are ``BUILTIN`` (a copy of the ``exterior_sun:`` block of w
 candidate with its offset, sunlit share and why it was kept or not. Why: real19 and real13 of pod 9cptbj0ife95m0 had ext_3
 4-5 degrees off the sun and ext_4, ext_5 and one more view mostly in shade (3.2-3.5 stops under the sunlit face), at a 26 mm
 lens 14-20 m from the near corner. Without ``sun`` the set is chosen as before (the corner lens apart).
+
+Looks round L9 (17 Dec 2026): the shade test is made with the hour search of round L7 (``daylight.py``). Why: L2 judged every
+candidate slot with ONE project sun, before L7 chose an hour per view; today's real19 lost ext_1 (21 % sunlit under its azimuth
+135) and ext_3 that way and rendered 3 views (``exterior_views_short``), real13 lost ext_1, and L7 then found an hour with the sun
+behind the camera for every surviving view. What: ``plan_exterior(daylight=...)`` (``build.daylight_plan_input``; None where
+``daylight.enabled`` is false, an agent or a mood keeps the sun, or a drawn north keeps round L5's sun) gives each candidate view
+its own best hour: ``daylight.hour_candidates`` ranks the hours of the day (sun behind the camera within
+``sun_behind_camera_max_deg``, elevation inside the band, the climate's latitude, one sun-path turn for the project:
+``daylight.best_turn`` over the fixed views and the default corner views), the sunlit share is measured with the first hour of
+the ranking and the next ones (``sun_hour_search``, at most ``HOUR_SEARCH_MAX_HOURS``), and the first that reaches
+``SUNLIT_MIN_SHARE`` is the view's hour. A slot is dropped for shade only when no hour of the range reaches it. The hour is
+stored on the plan (``plan["sun_hour"]``, ``plan["sun"]`` is measured with it) and ``build.apply_daylight`` takes it as its first
+try (``daylight.choose_hour(first_hour=...)``: no second search). The log's ``daylight`` block lists, per slot, the hour and the
+sunlit share before (project sun) and after; a dropped slot names the best hour tried and its share.
 """
 from __future__ import annotations
 
@@ -163,6 +177,7 @@ BUILTIN = {
     "corner_lens_mm": 35.0, "corner_lens_range_mm": [32.0, 40.0], "corner_angles_deg": [30.0, 15.0],
     "shadow_skip": ["tree", "plot_wall", "neighbour_fence", "hedge", "ground"], "normal_eps_m": 0.05,
     "sun_to_main_facade_deg": 45.0,
+    "hour_search": True, "hour_search_max_hours": 17,
 }
 # Merge round M2 (13 Dec 2026, finding 8 of the combined review): three sun angles serve three purposes. ``sun_to_main_facade_deg`` (45)
 # AIMS the sun at the main facade where no north arrow is drawn. ``min_offset_deg`` (45) REFUSES a view of the choice that looks
@@ -180,6 +195,8 @@ CORNER_ANGLES_DEG = tuple(BUILTIN["corner_angles_deg"])    # the angles off a fa
 SHADOW_SKIP = tuple(BUILTIN["shadow_skip"])               # labels that cast no shadow
 SUN_TO_MAIN_FACADE_DEG = BUILTIN["sun_to_main_facade_deg"]   # no north arrow: the sun this far off the main facade's normal
 NORMAL_EPS_M = BUILTIN["normal_eps_m"]                    # a shadow ray starts this far off the face
+HOUR_SEARCH = BUILTIN["hour_search"]                      # looks round L9: the planner's shade test is made with the daylight hour search
+HOUR_SEARCH_MAX_HOURS = BUILTIN["hour_search_max_hours"]  # ... at most this many hours (of the day's ranked list) measured per candidate view
 EYE_LENS_MM = 26.0                                      # 24-28 mm (frontal, elevation, entrance views and the 3/4 fallback)
 EYE_LENS_RANGE_MM = (24.0, 28.0)                        # fix round after P6a: E14's range (outside a long, low one); looks round L2: or CORNER_LENS_RANGE_MM
 
@@ -2003,17 +2020,136 @@ def sun_outcome_text(status: str, rec: Optional[dict]) -> str:
     """The reason a view of ``status`` is not sunlit, in one line (pure; the manifest's candidate log)."""
     if rec is None:
         return "no sun record"
+    at = f" at {rec['clock']} solar time" if rec.get("clock") else ""       # looks round L9: the hour the view was measured at
     if status == "into_sun":
-        return f"looks {rec['offset_deg']:g} degrees off the sun's azimuth (at most {SUN_MIN_OFFSET_DEG:g} is into the sun)"
+        return f"looks {rec['offset_deg']:g} degrees off the sun's azimuth{at} (at most {SUN_MIN_OFFSET_DEG:g} is into the sun)"
     if status == "shaded":
+        if rec.get("clock"):
+            return (f"mostly in shade at every hour tried (the best, {rec['clock']}, lights {rec['sunlit_share']:.0%} of its building; at "
+                    f"least {SUNLIT_MIN_SHARE:.0%} is a sunlit view)")
         return (f"mostly in shade: {rec['sunlit_share']:.0%} of its building is sunlit (at least "
                 f"{SUNLIT_MIN_SHARE:.0%} is a sunlit view)")
-    return f"sunlit: {rec['sunlit_share']:.0%} of its building, {rec['offset_deg']:g} degrees off the sun's azimuth"
+    return f"sunlit{at}: {rec['sunlit_share']:.0%} of its building, {rec['offset_deg']:g} degrees off the sun's azimuth"
+
+
+def hour_search_params(cfg: Optional[dict] = None) -> dict:
+    """Looks round L9 (pure): ``{"enabled", "max_hours"}`` of the planner's hour search, from ``BUILTIN`` (the ``exterior_sun:`` block of
+    wenart/defaults.yaml) with the keys of ``cfg`` over it."""
+    c = dict(BUILTIN, **(cfg or {}))
+    return {"enabled": bool(c["hour_search"]), "max_hours": max(1, int(c["hour_search_max_hours"]))}
+
+
+def sun_hour_search(model: "ExteriorModel", plan: dict, path: Sequence[dict], frame_offset_deg: float, dl_cfg: Optional[dict] = None,
+                    max_hours: Optional[int] = None, project_sun: Optional[dict] = None, turn_deg: float = 0.0) -> tuple[dict, dict]:
+    """``(sun record, hour record)`` of a view under the hours of the day (looks round L9; needs the model). The hours are the
+    ranking of ``daylight.hour_candidates`` (the sun behind the camera within ``sun_behind_camera_max_deg`` and inside the elevation
+    band first, by the modelled share of the facades the view shows, then the others nearest behind the camera); each is measured
+    in turn (``sun_view_record``; an hour whose sun is within ``SUN_MIN_OFFSET_DEG`` of the view's direction is not cast) until one
+    is ``sunlit`` (at least ``SUNLIT_MIN_SHARE`` of the building in the sun), at most ``max_hours``. The first sunlit hour is the
+    view's; where none is, the hour with the largest sunlit share (``status`` ``shaded``) is the best tried. The sun record is
+    ``sun_view_record``'s under that hour's sun plus ``hour``, ``clock``, ``compass_azimuth_deg``, ``behind_deg``, ``feasible``;
+    the hour record (``plan["sun_hour"]``) adds the rows tried, the frame (``frame_offset_deg``, ``north_turn_deg``) and, with
+    ``project_sun``, the view's share under that one sun (the share before round L9)."""
+    from wenart.blender import daylight as DL
+    from wenart.blender import sunny as SU
+
+    limit = int(HOUR_SEARCH_MAX_HOURS if max_hours is None else max_hours)
+    ranked = DL.hour_candidates(SU.view_direction_az(plan), SU.view_facades(model, plan), path, frame_offset_deg, dl_cfg)
+    tried, chosen, best = [], None, None
+    for cand in ranked[:max(1, limit)]:
+        hsun = {"azimuth_deg": cand["azimuth_deg"], "elevation_deg": cand["elevation_deg"]}
+        offset = sun_offset_deg(plan["position"], plan["target"], sun_vector(hsun))
+        if offset is not None and offset <= SUN_MIN_OFFSET_DEG + 1e-9:
+            tried.append({"hour": cand["hour"], "clock": cand["clock"], "sunlit_share": None, "status": "into_sun",
+                          "offset_deg": offset, "behind_deg": cand["behind_deg"], "feasible": cand["feasible"]})
+            continue
+        rec = sun_view_record(model, plan, hsun)
+        tried.append({"hour": cand["hour"], "clock": cand["clock"], "sunlit_share": rec["sunlit_share"], "status": rec["status"],
+                      "offset_deg": rec["offset_deg"], "behind_deg": cand["behind_deg"], "feasible": cand["feasible"]})
+        if best is None or rec["sunlit_share"] > best[1]["sunlit_share"] + 1e-9:
+            best = (cand, rec)
+        if rec["status"] == "sunlit":
+            chosen = (cand, rec)
+            break
+    if chosen is None:
+        if best is None:                    # every hour looks into the sun: the first of the ranking, measured
+            cand = ranked[0]
+            best = (cand, sun_view_record(model, plan, {"azimuth_deg": cand["azimuth_deg"], "elevation_deg": cand["elevation_deg"]}))
+        chosen = best
+    cand, rec = chosen
+    rec = dict(rec, hour=cand["hour"], clock=cand["clock"], compass_azimuth_deg=cand["compass_azimuth_deg"],
+               behind_deg=cand["behind_deg"], feasible=cand["feasible"])
+    before = None
+    if project_sun is not None:
+        pr = sun_view_record(model, plan, project_sun)
+        before = {k: pr[k] for k in ("azimuth_deg", "elevation_deg", "offset_deg", "sunlit_share", "status")}
+    lit = rec["status"] == "sunlit"
+    row = {"hour": cand["hour"], "clock": cand["clock"], "azimuth_deg": cand["azimuth_deg"], "elevation_deg": cand["elevation_deg"],
+           "compass_azimuth_deg": cand["compass_azimuth_deg"], "behind_deg": cand["behind_deg"], "feasible": cand["feasible"],
+           "sunlit_share": rec["sunlit_share"], "status": rec["status"], "searched": len(tried), "available": len(ranked),
+           "tried": tried, "frame_offset_deg": round(float(frame_offset_deg), 3), "north_turn_deg": round(float(turn_deg), 3),
+           "project_sun": before, "decided_by": "code", "inferred": True,
+           "rule": (f"{cand['clock']} solar time: {rec['sunlit_share']:.0%} of the building sunlit, the sun {cand['behind_deg']:g} degrees off "
+                    f"straight behind the camera, {cand['elevation_deg']:g} degrees up" if lit else
+                    f"no hour of the day reaches {SUNLIT_MIN_SHARE:.0%} sunlit ({len(tried)} of {len(ranked)} measured): the best, "
+                    f"{cand['clock']}, gives {rec['sunlit_share']:.0%}")}
+    return rec, row
 
 
 def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], plot: Sequence = (),
                   variant: Optional[str] = None, sun: Optional[dict] = None, main: Optional[dict] = None,
-                  log: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
+                  log: Optional[dict] = None, daylight: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
+    """``(plans, dropped)`` of the exterior cameras of a variant (``_plan_exterior`` below holds the rules and the docstring).
+
+    Looks round L9, the project's one sun-path turn: the first pass decides it from the fixed views and the four default corner
+    views (``ensure_turn``), the set that comes out may hold other views (a slot moved round the corner, a replaced corner). Where
+    a view of that set has no hour with the sun behind the camera at that turn and ``daylight.best_turn`` on the set's own views
+    names another turn, the set is planned once more at that turn (``daylight["turn_deg"]``); the second pass is kept only when it
+    keeps no fewer views and more of them have the sun behind the camera. The log's ``daylight.passes`` says both."""
+    dl_in = daylight if (daylight and daylight.get("applied") and sun is not None and hour_search_params()["enabled"]) else None
+    first_log: dict = {} if log is not None else None
+    plans, dropped = _plan_exterior(model, building, levels, plot, variant, sun, main, first_log, daylight)
+    if dl_in is None or dl_in.get("turn_deg") is not None:
+        if log is not None:
+            log.update(first_log or {})
+        return plans, dropped
+
+    def tally(ps):
+        hs_ = [p["sun_hour"] for p in ps if p.get("sun_hour")]
+        return {"views": len([p for p in ps if not p.get("site_view")]), "with_hour": len(hs_),
+                "feasible": sum(1 for h in hs_ if h["feasible"]), "turn_deg": hs_[0]["north_turn_deg"] if hs_ else 0.0}
+
+    one = tally(plans)
+    passes = [one]
+    chosen, which = (plans, dropped, first_log), 0
+    if one["with_hour"] and one["feasible"] < one["with_hour"] and not dl_in.get("north_drawn"):
+        from wenart.blender import daylight as DL
+        from wenart.blender import sunny as SU
+
+        cfg = DL.cfg_of(dl_in.get("cfg"))
+        path = DL.sun_path(float(dl_in["latitude_deg"]), cfg)
+        views_ = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)}
+                  for p in plans if p.get("sun_hour")}
+        turn2, _off2 = DL.best_turn(views_, float(dl_in.get("north_deg", 0.0)), False, path, cfg)
+        if abs(turn2 - one["turn_deg"]) > 1e-6:
+            second_log: dict = {} if log is not None else None
+            plans2, dropped2 = _plan_exterior(model, building, levels, plot, variant, sun, main, second_log,
+                                              dict(dl_in, turn_deg=turn2))
+            two = tally(plans2)
+            passes.append(two)
+            if (two["views"], two["feasible"]) > (one["views"], one["feasible"]):
+                chosen, which = (plans2, dropped2, second_log), 1
+    plans, dropped, chosen_log = chosen
+    if log is not None:
+        log.update(chosen_log or {})
+        if log.get("daylight"):
+            log["daylight"]["passes"] = [dict(x, kept=(i == which)) for i, x in enumerate(passes)]
+    return plans, dropped
+
+
+def _plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], plot: Sequence = (),
+                   variant: Optional[str] = None, sun: Optional[dict] = None, main: Optional[dict] = None,
+                   log: Optional[dict] = None, daylight: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
     """``(plans, dropped)`` of the exterior cameras of a variant (pure; module docstring). Every record has
     the scene manifest's camera fields (§1.6b row 11): ``kind`` exterior, ``room_id`` / ``level_id`` null,
     ``index``, ``variant``, ``view`` (corner / aerial / elevation), ``sides`` (the ``$defs/side`` names of the
@@ -2026,7 +2162,13 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     is found here. ``log`` (a dict, filled): the sun, the thresholds, every candidate view with its offset, sunlit share,
     status and why it was kept or not, and what each kept view replaced. ``main`` is the one main-facade decision of the build (``prep["main_facade"]``, ``site.main_facade``;
     13 Dec 2026, looks round L3): the street and the sun use it too; decided here from the model's outline only when not
-    given (tests)."""
+    given (tests).
+
+    Looks round L9 (module docstring): ``daylight`` (``build.daylight_plan_input``: ``{"applied", "cfg" (the ``daylight:`` block),
+    "latitude_deg", "north_deg", "north_drawn", ...}``) with ``sun`` makes every shade test of the set with the hour search
+    (``sun_hour_search``); ``sun`` then only names the project sun the shares "before" are measured under. Without ``daylight``
+    (or ``applied`` false, or ``hour_search`` off) the one-sun test stays. Each plan has ``sun_hour`` (the hour record) and its
+    ``sun`` is measured with that hour's sun; the log gets a ``daylight`` block."""
     if len(model.outline) < 3:
         return [], [{"name": "ext_*", "kind": KIND, "view": None, "room_id": None, "level_id": None, "sides": [],
                      "region_id": None, "variant": variant, "dropped": True, "dropped_reason": "no building outline"}]
@@ -2041,6 +2183,17 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     plans, dropped = [], []
     sun_dir = sun_vector(sun)
     started = time.perf_counter()
+    hs = hour_search_params()
+    dl = None                      # looks round L9: the hour search's state (None: the one-sun test of round L2)
+    if sun_dir is not None and daylight and daylight.get("applied") and hs["enabled"]:
+        from wenart.blender import daylight as DL
+        from wenart.blender import sunny as SU
+
+        dl_cfg = DL.cfg_of(daylight.get("cfg"))
+        dl = {"cfg": dl_cfg, "path": DL.sun_path(float(daylight["latitude_deg"]), dl_cfg), "turn": None, "offset": None,
+              "latitude_deg": float(daylight["latitude_deg"]), "force_turn": daylight.get("turn_deg"),
+              "north": float(daylight.get("north_deg", north)), "drawn": bool(daylight.get("north_drawn", north_known)),
+              "searched": 0, "measures": 0}
 
     def keep(plan):
         (dropped if plan.get("dropped") else plans).append(plan)
@@ -2048,10 +2201,41 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     def sides_at(corner):
         return [S.side_of(v, north, north_known) for v in _corner_axes(corner, rect)]
 
+    def ensure_turn():
+        """The project's one sun-path turn (looks round L9), decided on the first need from the fixed views and the four default
+        corner views (geometry only: ``daylight.best_turn`` as round L7 chooses it), kept for every candidate of the set."""
+        if dl["offset"] is not None:
+            return
+        refs = [p for p in elevation_plans + ([frontal_plan] if frontal_plan else []) if not p.get("dropped")]
+        refs += [p for p in (corner_geom(k, "A", a0) for k in range(4)) if not p.get("dropped")]
+        views_ = {p["name"]: {"facades": SU.view_facades(model, p), "view_az": SU.view_direction_az(p)} for p in refs}
+        if dl["force_turn"] is not None:         # the second pass of ``plan_exterior``: the turn of the first pass's own set
+            turn_, offset_ = float(dl["force_turn"]), (-dl["north"] + float(dl["force_turn"])) % 360.0
+        elif views_:
+            turn_, offset_ = DL.best_turn(views_, dl["north"], dl["drawn"], dl["path"], dl["cfg"])
+        else:
+            turn_, offset_ = 0.0, (-dl["north"]) % 360.0
+        dl["turn"], dl["offset"] = turn_, offset_
+        dl["turn_views"] = sorted(views_)
+
+    def sun_rec_of(plan_like):
+        """The sun record of a view (a plan, or a place with ``position``, ``target``, ``lens_mm``, ``shift_y``): the one-sun
+        ``sun_view_record``, or with the hour search (round L9) the best hour's record (``sun_hour_search``)."""
+        if dl is None:
+            return sun_view_record(model, plan_like, sun), None
+        ensure_turn()
+        rec, hour = sun_hour_search(model, plan_like, dl["path"], dl["offset"], dl["cfg"], hs["max_hours"], sun, dl["turn"])
+        dl["searched"] += 1
+        dl["measures"] += hour["searched"]
+        return rec, hour
+
     def with_sun(plan):
-        """The plan with its sun record (a view that was not dropped, when there is a sun)."""
+        """The plan with its sun record (a view that was not dropped, when there is a sun); with the hour search its best
+        hour (``plan["sun_hour"]``) too."""
         if sun_dir is not None and not plan.get("dropped"):
-            plan["sun"] = sun_view_record(model, plan, sun)
+            plan["sun"], hour = sun_rec_of(plan)
+            if hour is not None:
+                plan["sun_hour"] = hour
         return plan
 
     terrain = model.terrain or {"kind": "flat", "z": {a: model.z_range[0] for a in S.AXES}}
@@ -2091,10 +2275,10 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             p = (face[0] + u[0] * dist, face[1] + u[1] * dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {side} facade"))
         fixed_axis[name] = S.nearest_axis(u)
-        elevation_plans.append(with_sun(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
-                                             extra={"side": side, "sides": [side], "region_id": ev["region_id"],
-                                                    "variant": variant}, keep_best_share=True,
-                                             lens_min=S.INFERRED_STREET["elevation_lens_min_mm"])))
+        elevation_plans.append(_try(model, building, levels, name, "elevation", cands, (face[0], face[1], zmid),
+                                    extra={"side": side, "sides": [side], "region_id": ev["region_id"],
+                                           "variant": variant}, keep_best_share=True,
+                                    lens_min=S.INFERRED_STREET["elevation_lens_min_mm"]))
 
     # Milestone 11 E14: one frontal view of the entrance facade, unless a drawn elevation already looks at it.
     main_side = S.side_of(md, north, north_known)
@@ -2114,28 +2298,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             p = (face[0] + md[0] * dist, face[1] + md[1] * dist)
             cands.append(((p[0], p[1], _eye(model, *p)), f"{dist:.1f} m in front of the {main_side} (entrance) facade"
                                                          f"{eye_note if close else ''}"))
-        frontal_plan = with_sun(_try(model, building, levels, f"ext_{6 + len(views)}", "frontal", cands, aim,
-                                     lens_mm=EYE_LENS_MM,
-                                     extra={"side": main_side, "sides": [main_side], "variant": variant,
-                                            "main_facade": main["axis"], "main_facade_source": main["source"],
-                                            **eye_extra}, keep_best_share=True))
-    fixed_views = [p for p in elevation_plans + ([frontal_plan] if frontal_plan else []) if not p.get("dropped")]
-    shaded_used = sum(1 for p in fixed_views if (p.get("sun") or {}).get("status") in ("shaded", "into_sun"))
-    for p in fixed_views:
-        if p.get("sun") and p["sun"]["status"] != "sunlit":
-            p["sun"]["decision"] = (f"kept although {sun_outcome_text(p['sun']['status'], p['sun'])}: it shows the "
-                                    f"{p.get('side') or 'entrance'} facade ({'entrance' if p.get('view') == 'frontal' else 'drawn elevation'}), "
-                                    f"never dropped for its light")
-            sun_log["kept"][p["name"]] = p["sun"]["decision"]
-        elif p.get("sun"):
-            p["sun"]["decision"] = sun_outcome_text("sunlit", p["sun"])
-            sun_log["kept"][p["name"]] = p["sun"]["decision"]
-    if sun_dir is not None and shaded_used > SHADED_VIEWS_MAX:
-        sun_log["notes"].append(
-            f"{shaded_used} fixed view(s) (drawn elevations or the entrance view) are shaded or into the sun, more than the "
-            f"{SHADED_VIEWS_MAX} shaded view(s) a set may have: they are never dropped for their light, so no corner view "
-            f"is shaded")
-
+        frontal_plan = _try(model, building, levels, f"ext_{6 + len(views)}", "frontal", cands, aim,
+                            lens_mm=EYE_LENS_MM,
+                            extra={"side": main_side, "sides": [main_side], "variant": variant,
+                                   "main_facade": main["axis"], "main_facade_source": main["source"],
+                                   **eye_extra}, keep_best_share=True)
     # ---- the four eye-level corner views
     lens_order = [CORNER_LENS_MM] + ([EYE_LENS_MM] if abs(CORNER_LENS_MM - EYE_LENS_MM) > 1e-6 else [])
     cache: dict = {}
@@ -2179,11 +2346,21 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         return _try(model, building, levels, f"ext_{k + 1}", "corner", cands, aim, lens_mm=lens, extra=extra, moves=False)
 
     def corner_plan(k, ori, ang_deg):
-        """Corner ``k``'s view with ``ori`` (A: as before, B: the other facade) ``ang_deg`` off its facade, at
-        ``CORNER_LENS_MM``; the Milestone 11 lens only where every place at the longer lens is refused (recorded in
-        ``lens_rule``); with its sun record."""
+        """Corner ``k``'s view as ``corner_geom`` plans it, with its sun record (looks round L9: the geometry is planned once;
+        the sun record, with the hour search, is made on first use)."""
         if (k, ori, ang_deg) in cache:
             return cache[(k, ori, ang_deg)]
+        cache[(k, ori, ang_deg)] = with_sun(corner_geom(k, ori, ang_deg))
+        return cache[(k, ori, ang_deg)]
+
+    geom_cache: dict = {}
+
+    def corner_geom(k, ori, ang_deg):
+        """Corner ``k``'s view with ``ori`` (A: as before, B: the other facade) ``ang_deg`` off its facade, at
+        ``CORNER_LENS_MM``; the Milestone 11 lens only where every place at the longer lens is refused (recorded in
+        ``lens_rule``); no sun record yet (looks round L9: the sun-path turn is decided from the geometry of the default views)."""
+        if (k, ori, ang_deg) in geom_cache:
+            return geom_cache[(k, ori, ang_deg)]
         refused = []
         comp_refused: list = []
         blocked_nb: set = set()
@@ -2207,8 +2384,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                 plan["composition_refused"] = comp_refused
             if blocked_nb:
                 plan["neighbour_blocked"] = sorted(blocked_nb, key=str)
-        cache[(k, ori, ang_deg)] = with_sun(plan)
-        return cache[(k, ori, ang_deg)]
+        geom_cache[(k, ori, ang_deg)] = plan
+        return plan
 
     def axis_of(p):
         """The facade direction (``"+x"`` ...) a plan of any kind looks at (corner: its ``faces`` facade, by its
@@ -2234,6 +2411,13 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
         """How squarely the facade the view of corner ``k`` is turned to faces the sun (the dot of its normal with the
         horizontal direction to the sun; a candidate with a value <= 0 is not planned)."""
         n1 = corner_normals(k, ori)[0]
+        if dl is not None:               # looks round L9: the hour search lights it when ANY hour of the day's path faces it
+            ensure_turn()
+            best_ = -1.0
+            for h_ in dl["path"]:
+                az_ = math.radians((float(h_["azimuth_deg"]) + dl["offset"]) % 360.0)
+                best_ = max(best_, n1[0] * math.sin(az_) + n1[1] * math.cos(az_))
+            return best_
         h = math.hypot(float(sun_dir[0]), float(sun_dir[1]))
         return (n1[0] * float(sun_dir[0]) + n1[1] * float(sun_dir[1])) / h if h > 1e-9 else 1.0
 
@@ -2250,8 +2434,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             for r in (p.get("composition_refused") or [])[:int(COMPOSITION["refused_probe_max"])]:
                 if not apart({"position": r["position"], "target": r["target"]}, kept_views):
                     continue
-                rec = sun_view_record(model, {"position": r["position"], "target": r["target"], "lens_mm": r["lens_mm"],
-                                              "shift_y": r["shift_y"]}, sun)
+                rec, _hour = sun_rec_of({"position": r["position"], "target": r["target"], "lens_mm": r["lens_mm"],
+                                         "shift_y": r["shift_y"]})
                 if rec["status"] != "sunlit":
                     continue
                 near = min(range(4), key=lambda k: (math.hypot(corners[k][0] - r["position"][0],
@@ -2307,7 +2491,8 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     pos = (q[0], q[1], _eye(model, q[0], q[1]))
                     how = (f"{dist:.1f} m from the building corner, {off:+g} degrees round the corner from the "
                            f"{a0:g} degrees off the {facing} facade view (the slot's own ring)")
-                    if sun_dir is not None:               # no cast for a place that looks into the sun
+                    if sun_dir is not None and dl is None:    # no cast for a place that looks into the sun (round L9: with the hour
+                        # search the place's own hour is searched below, the project sun does not judge it)
                         off_sun = sun_offset_deg(pos, aim, sun_dir)
                         if off_sun is not None and off_sun <= SUN_MIN_OFFSET_DEG + 1e-9:
                             return None, "into_sun"
@@ -2377,10 +2562,31 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                                 break
         return None
 
+    # looks round L9: the fixed views' sun records come here, after the corner closures: the hour search needs the project's one
+    # sun-path turn, which is decided from the fixed views and the default corner views (``ensure_turn``)
+    a0 = CORNER_ANGLES_DEG[0]
+    for fp in elevation_plans + ([frontal_plan] if frontal_plan else []):
+        with_sun(fp)
+    fixed_views = [p for p in elevation_plans + ([frontal_plan] if frontal_plan else []) if not p.get("dropped")]
+    shaded_used = sum(1 for p in fixed_views if (p.get("sun") or {}).get("status") in ("shaded", "into_sun"))
+    for p in fixed_views:
+        if p.get("sun") and p["sun"]["status"] != "sunlit":
+            p["sun"]["decision"] = (f"kept although {sun_outcome_text(p['sun']['status'], p['sun'])}: it shows the "
+                                    f"{p.get('side') or 'entrance'} facade ({'entrance' if p.get('view') == 'frontal' else 'drawn elevation'}), "
+                                    f"never dropped for its light")
+            sun_log["kept"][p["name"]] = p["sun"]["decision"]
+        elif p.get("sun"):
+            p["sun"]["decision"] = sun_outcome_text("sunlit", p["sun"])
+            sun_log["kept"][p["name"]] = p["sun"]["decision"]
+    if sun_dir is not None and shaded_used > SHADED_VIEWS_MAX:
+        sun_log["notes"].append(
+            f"{shaded_used} fixed view(s) (drawn elevations or the entrance view) are shaded or into the sun, more than the "
+            f"{SHADED_VIEWS_MAX} shaded view(s) a set may have: they are never dropped for their light, so no corner view "
+            f"is shaded")
+
     chosen: dict = {}
     why_default = {}
     not_tried: dict = {}
-    a0 = CORNER_ANGLES_DEG[0]
     for k in range(4):
         p = corner_plan(k, "A", a0)
         if sun_dir is None or (sunlit(p) and apart(p, [c[0] for c in chosen.values()] + fixed_views)):
@@ -2468,11 +2674,23 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
             lost = {"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
                     "index": k + 1, "dropped": True, "dropped_reason": reason, "corner": k + 1,
                     "sides": sides_at(corners[k]), "region_id": None, "variant": variant}
+            if dl is not None:        # looks round L9: the best hour the hour search tried for this slot's own corner, and its share
+                own_ = [(p_["sun"]["sunlit_share"], f"corner {j_ + 1} {o_} {a_:g} degrees", p_) for (j_, o_, a_), p_ in sorted(cache.items())
+                        if j_ == k and usable(p_) and p_.get("sun_hour")]
+                if own_:
+                    share_, name_, pb = max(own_, key=lambda t: t[0])
+                    h_ = pb["sun_hour"]
+                    lost["best_hour_tried"] = {"candidate": name_, "hour": h_["hour"], "clock": h_["clock"], "sunlit_share": share_,
+                                               "status": pb["sun"]["status"], "behind_deg": h_["behind_deg"],
+                                               "hours_measured": h_["searched"], "project_sun_share":
+                                               (h_.get("project_sun") or {}).get("sunlit_share")}
+                    lost["dropped_reason"] += (f"; best hour tried {h_['clock']} solar time: {share_:.0%} of its building sunlit "
+                                               f"({name_}; {h_['searched']} hour(s) measured, none reaches {SUNLIT_MIN_SHARE:.0%})")
             mine = refused_sunlit.get(k) or []
             if mine:                  # review 1 of round L6: the composition rule lost it, not the sun
                 lost["dropped_reason"] = (f"no sunlit view clean of the neighbours: {len(mine)} sunlit place(s) of any "
                                           f"corner nearest to this one, refused by the composition rule (first: "
-                                          f"{mine[0]['why']}); " + reason)
+                                          f"{mine[0]['why']}); " + reason + lost["dropped_reason"][len(reason):])
                 lost["composition_refused"] = mine[:int(COMPOSITION["refused_log_max"])]
             if k in ring_places:      # looks round L8: what the slot's ring measured before it was given up (both passes, review pass 1: F8)
                 lost["composition_places_tried"] = sum(x[0] for x in ring_places[k])
@@ -2522,6 +2740,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                 s = p["sun"]
                 entry.update(position=p["position"], offset_deg=s["offset_deg"], sunlit_share=s["sunlit_share"],
                              status=s["status"])
+                if p.get("sun_hour"):         # looks round L9: the hour the share was measured at, and the share under the project sun
+                    entry.update(hour=p["sun_hour"]["hour"], clock=p["sun_hour"]["clock"],
+                                 project_sun_share=(p["sun_hour"].get("project_sun") or {}).get("sunlit_share"))
                 if (j, o, a) in used_keys:
                     entry["outcome"] = f"kept as ext_{used_keys[(j, o, a)] + 1}"
                 elif s["status"] != "sunlit":
@@ -2597,6 +2818,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                     plan["sun"] = dict(s, apart_deg=round(gap, 1))
                     entry.update(position=plan["position"], offset_deg=s["offset_deg"], sunlit_share=s["sunlit_share"],
                                  status=s["status"], apart_deg=round(gap, 1))
+                    if plan.get("sun_hour"):
+                        entry.update(hour=plan["sun_hour"]["hour"], clock=plan["sun_hour"]["clock"],
+                                     project_sun_share=(plan["sun_hour"].get("project_sun") or {}).get("sunlit_share"))
                 tried.append((plan, entry))
             if sun_dir is None:
                 aerial = plan
@@ -2687,9 +2911,11 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                             "direction": [round(float(c), 4) for c in sun_dir]},
                     "thresholds": {"min_offset_deg": SUN_MIN_OFFSET_DEG, "sunlit_min_share": SUNLIT_MIN_SHARE,
                                    "shaded_views_max": SHADED_VIEWS_MAX, "view_apart_deg": VIEW_APART_DEG,
-                                   "corner_lens_mm": CORNER_LENS_MM},
+                                   "corner_lens_mm": CORNER_LENS_MM, "hour_search": bool(dl is not None),
+                                   "hour_search_max_hours": hs["max_hours"]},
                     "main_facade": {"axis": main["axis"], "source": main.get("source")},
                     "shaded_views": shaded_used, "elapsed_s": round(time.perf_counter() - started, 1),
+                    **({"daylight": daylight_log(dl, plans, dropped, hs)} if dl is not None else {}),
                     "candidates_planned": len(cache) + len([c for c in sun_log["candidates"]
                                                             if str(c.get("candidate", "")).startswith("aerial")]),
                     **sun_log})
@@ -2728,6 +2954,28 @@ def remeasure_after_relax(model: "ExteriorModel", plans: Sequence[dict], aim) ->
     return rows
 
 
+def daylight_log(dl: dict, plans: Sequence[dict], dropped: Sequence[dict], hs: dict) -> dict:
+    """The ``daylight`` block of the exterior-sun log (looks round L9; pure): the project's sun path (latitude, one turn, the frame),
+    the number of views and hours measured, and per view of the set (``kept``) the hour, the sunlit share at that hour and the
+    share under the project sun (the one-sun test before round L9); per slot lost for its light (``dropped``) the best hour
+    tried and its share."""
+    kept = {}
+    for p in plans:
+        h = p.get("sun_hour")
+        if not h:
+            continue
+        ps = h.get("project_sun") or {}
+        kept[p["name"]] = {"hour": h["hour"], "clock": h["clock"], "sunlit_share": h["sunlit_share"], "status": h["status"],
+                           "behind_deg": h["behind_deg"], "feasible": h["feasible"], "hours_measured": h["searched"],
+                           "project_sun_share": ps.get("sunlit_share"), "project_sun_status": ps.get("status")}
+    lost = {d["name"]: d["best_hour_tried"] for d in dropped if d.get("best_hour_tried")}
+    return {"rule": "looks round L9: the shade test is made with the hour search of round L7", "applied": True,
+            "latitude_deg": dl["latitude_deg"], "north_turn_deg": float(dl["turn"] or 0.0),
+            "frame_offset_deg": round(float(dl["offset"] if dl["offset"] is not None else (-dl["north"]) % 360.0), 3), "north_drawn": dl["drawn"],
+            "views_searched": dl["searched"], "hours_measured": dl["measures"], "max_hours": hs["max_hours"],
+            "turn_decided_on": dl.get("turn_views") or [], "kept": kept, "lost": lost}
+
+
 def exterior_views_finding(plans: Sequence[dict], dropped: Sequence[dict], cfg: Optional[dict] = None) -> Optional[dict]:
     """The finding of a scene whose exterior views fell under ``exterior_views_min`` (pure; looks round L8, 15 Dec 2026: real13
     kept 4 of its 6 views and nothing said why): ``{"kind": "exterior_views_short", "views", "min", "dropped": [{name, view,
@@ -2739,9 +2987,14 @@ def exterior_views_finding(plans: Sequence[dict], dropped: Sequence[dict], cfg: 
         return None
     rows = [{"name": d.get("name"), "view": d.get("view"), "corner": d.get("corner"), "sides": d.get("sides"),
              "why": d.get("dropped_reason") or "no reason recorded", "places_tried": d.get("composition_places_tried"),
-             "neighbour_tries": len(d.get("neighbour_tries") or [])} for d in dropped]
+             "neighbour_tries": len(d.get("neighbour_tries") or []), "best_hour_tried": d.get("best_hour_tried")} for d in dropped]
+    def hour_text(r):         # looks round L9: the best hour tried and its share, named for every slot the sun refused
+        b = r.get("best_hour_tried")
+        return (f" [best hour tried {b['clock']}, {b['sunlit_share']:.0%} sunlit]" if b and b.get("clock") not in (None, "")
+                and f"best hour tried {b['clock']}" not in r["why"] else "")
+
     named = "; ".join(f"{r['name']} ({r['view']}{', corner ' + str(r['corner']) if r['corner'] else ''}"
-                      f"{', facing ' + '/'.join(map(str, r['sides'])) if r['sides'] else ''}): {r['why']}"
+                      f"{', facing ' + '/'.join(map(str, r['sides'])) if r['sides'] else ''}): {r['why']}{hour_text(r)}"
                       for r in rows) or "no view was refused: the building gave fewer"
     return {"kind": "exterior_views_short", "views": n, "min": int(c["exterior_views_min"]), "dropped": rows,
             "reason": f"{n} exterior view(s), under the {int(c['exterior_views_min'])} a project gets: {named}"}

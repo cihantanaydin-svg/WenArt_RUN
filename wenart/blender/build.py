@@ -2929,10 +2929,14 @@ def main(argv: list[str]) -> int:
                 ext_sun_log: dict = {}
                 ext_plans, dropped = E.plan_exterior(model, building, levels, (prep["site"] or {}).get("plot") or [],
                                                      variant=prep["variant"], sun=ext_sun,
-                                                     main=main_facade_of(prep), log=ext_sun_log)
+                                                     main=main_facade_of(prep), log=ext_sun_log,
+                                                     daylight=daylight_plan_input(style, building, sun_applied))
                 if ext_sun_log:
                     from wenart.schema import contracts as K
                     K.enforce(K.check_exterior_sun(ext_sun_log), "exterior_sun")
+                    for p in ext_plans:         # looks round L9: the hour the planner chose is read by apply_daylight
+                        if p.get("sun_hour"):
+                            K.enforce(K.check_sun_hour(p["sun_hour"], f"{p['name']} sun_hour"), "exterior view sun_hour")
                     whole_info["exterior_sun"] = ext_sun_log
                     for name, text in ext_sun_log["kept"].items():
                         if text.startswith(("replaces", "kept")):
@@ -2943,6 +2947,8 @@ def main(argv: list[str]) -> int:
                           f"{len(ext_sun_log['replaced'])} replaced, {ext_sun_log['shaded_views']} shaded; "
                           f"{ext_sun_log['candidates_planned']} candidate(s) planned in {ext_sun_log['elapsed_s']:g} s",
                           flush=True)
+                    for line in exterior_hour_lines(ext_sun_log.get("daylight")):
+                        print(line, flush=True)
                 if ext_replayed:
                     for p in ext_plans:
                         p["name"] = p["name"] + EXTRA_CAMERA_SUFFIX
@@ -4051,7 +4057,7 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
         new_sun = {"azimuth_deg": candidate_az, "elevation_deg": elevation}
         checks = {n: E.sun_view_record(model, plan_of[n], new_sun) for n in views}
         worse = [n for n, r in checks.items() if (plan_of[n].get("sun") or {}).get("status") == "sunlit"
-                 and r["status"] != "sunlit"]
+                 and not plan_of[n].get("sun_hour") and r["status"] != "sunlit"]      # round L9: a view with its own hour is not lit by the project sun
         if worse:
             return f"{', '.join(worse)} would no longer be sunlit"
         checks_of[round(candidate_az, 3)] = checks
@@ -4065,7 +4071,7 @@ def apply_sun_modelling(model, plans: list[dict], style: dict, building: dict,
     if accepted:
         checks = checks_of[round(final_az, 3)]
         for p in plans:
-            if p["name"] in checks:
+            if p["name"] in checks and not p.get("sun_hour"):           # round L9: a planned hour's record stays as measured
                 p["sun"] = dict(p.get("sun") or {}, **{k: checks[p["name"]][k] for k in
                                                       ("azimuth_deg", "offset_deg", "sunlit_share", "status")})
         style = dict(style, lighting=dict(light, sun_azimuth_deg=round((final_az + north) % 360.0, 3)))
@@ -4136,6 +4142,52 @@ def daylight_unapplied_reason(style: dict, sun_applied: Optional[dict]) -> Optio
     return None
 
 
+def daylight_plan_input(style: dict, building: dict, sun_applied: Optional[dict], cfg: Optional[dict] = None) -> dict:
+    """Looks round L9 (pure): what ``exterior.plan_exterior(daylight=...)`` needs to make its shade test with the hour search of
+    round L7: ``{"applied", "reason", "cfg" (the ``daylight:`` block), "latitude_deg", "latitude_source", "climate", "north_deg",
+    "north_drawn"}``. ``applied`` is False (the one-sun test of round L2 stays; ``reason`` says why) where round L7 does not time the
+    build (``daylight_unapplied_reason``: the switch is off, an agent or a mood keeps the sun, no sun), where a drawn north keeps
+    round L5's sun (``daylight.retime_north_drawn`` off; review L7 R1) or where ``exterior_sun.hour_search`` is off."""
+    from wenart.blender import daylight as DL
+    from wenart.blender import exterior as E
+    from wenart.blender import site as S
+
+    c = DL.cfg_of(cfg)
+    north, source = S.north_deg(building)
+    drawn = not source.startswith("assumed")
+    climate = (S.climate_of(building) or {}).get("climate")
+    lat, lat_src = DL.latitude_of(climate, c)
+    base = {"applied": False, "cfg": c, "latitude_deg": lat, "latitude_source": lat_src, "climate": climate, "north_deg": float(north),
+            "north_drawn": drawn}
+    why = daylight_unapplied_reason(style, sun_applied)
+    if why:
+        return dict(base, reason=why)
+    if drawn and not c["retime_north_drawn"]:
+        return dict(base, reason="the north is drawn: round L5 keeps its sun (daylight.retime_north_drawn is off), so the views are "
+                                 "judged under that one sun")
+    if not E.hour_search_params()["enabled"]:
+        return dict(base, reason="exterior_sun.hour_search is off: the views are judged under the one project sun")
+    return dict(base, applied=True, reason=f"the views are judged at their own best hour of the day (latitude {lat:g}, {lat_src})")
+
+
+def exterior_hour_lines(rec: Optional[dict]) -> list[str]:
+    """The build log lines of the planner's hour search (pure; looks round L9): one summary, one per view kept and one per slot
+    lost, each with the hour and the sunlit share (before: under the project sun)."""
+    if not rec or not rec.get("applied"):
+        return []
+    out = [f"EXTERIOR_SUN_HOURS latitude {rec['latitude_deg']:g}, sun path turned {rec['north_turn_deg']:g} degrees "
+           f"({'north drawn' if rec['north_drawn'] else 'no north drawn'}): {rec['views_searched']} view(s) searched, "
+           f"{rec['hours_measured']} hour(s) measured"]
+    for n, v in sorted(rec["kept"].items()):
+        before = v.get("project_sun_share")
+        out.append(f"EXTERIOR_SUN_HOURS {n}: {v['clock']} solar time, {v['sunlit_share']:.0%} sunlit"
+                   + (f" (under the project sun {before:.0%})" if before is not None else ""))
+    for n, v in sorted(rec["lost"].items()):
+        out.append(f"EXTERIOR_SUN_HOURS {n}: dropped, best hour tried {v['clock']}, {v['sunlit_share']:.0%} sunlit"
+                   + (f" (under the project sun {v['project_sun_share']:.0%})" if v.get("project_sun_share") is not None else ""))
+    return out
+
+
 def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_applied: Optional[dict],
                    sunny_rec: dict, cfg: Optional[dict] = None) -> dict:
     """Looks round L7 (``daylight.py``): the hour of day of every exterior view (needs the exterior model for the sunlit check).
@@ -4182,10 +4234,21 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
         summary = (f"a drawn north keeps round L5's sun for {len(held_views)} view(s) (no hour chosen: daylight.retime_north_drawn "
                    f"is off); sun path of latitude {lat:g} ({lat_src}) not used")
     else:
-        res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun)
+        # round L9: the hours the exterior planner chose (with the sunlit share of the model) are the first try, on the planner's one
+        # sun-path turn: no second search; a view without one (site view, an agent's camera) is searched as before
+        planned = {n: by_name[n]["sun_hour"] for n in views if (by_name[n].get("sun_hour") or {}).get("hour") is not None}
+        from wenart.schema import contracts as K
+        for n, h in planned.items():
+            K.enforce(K.check_sun_hour(h, f"{n} sun_hour"), "exterior view sun_hour")
+        turns = {h.get("north_turn_deg") for h in planned.values() if h.get("north_turn_deg") is not None}
+        res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun,
+                                turn_deg=(sorted(turns)[0] if turns else None),
+                                first_hours={n: h["hour"] for n, h in planned.items()})
         held = res.get("held_views") or []
+        took = [n for n, h in res["views"].items() if h.get("planned")]
         summary = (f"{len(res['feasible_views'])} of {len(views)} view(s) have an hour with the sun behind the "
                    f"camera" + (f"; {len(held)} kept round L5's sun (every hour tried was refused by the sunlit check)" if held else "")
+                   + (f"; {len(took)} took the hour the exterior view planner chose (round L9)" if took else "")
                    + f"; sun path of latitude {lat:g} ({lat_src}), design day declination {res['declination_deg']:g}")
     out_views = {}
     for n, h in res["views"].items():
