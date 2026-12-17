@@ -16027,3 +16027,60 @@ views with no sun behind them (real13 ext_3), and the time of the planner on the
 (`test_looks_L7_daylight` meter tests on today's previews, `test_real19_set_before_and_after` and `test_real19_sun_and_cameras_agree`
 that expect the 13 Dec run's sun, `test_m11_exterior` example build) fail the same on 058261d1. The turn of the sun path is chosen
 for the project, not for the best number of sunlit slots: real19 ext_3 might have an hour at another turn (follow-up).
+
+## Structure round S18 (17 Dec 2026): a stair's rise comes from the drawing before the storey height; a flight of steps is not a storey stair
+
+**Cause (real26, review D21 row 26-3, R3, R6).** The two street entrances of real26 are short exterior flights (7 numbered treads from the street
+grade -0.55 to the ground floor +0.60, 1.15 to 1.20 m, risers 0.164 to 0.171 m). The reading took them for storey stairs to L1: 7 risers of 0.452 to
+0.489 m, built 3.17 m tall into the L1 slab; RC16 major, RC17 `stair_blocked` critical, preflight "fix before a pod run". The riser count and the rise
+came from the storey height, never from what the drawing shows.
+
+**What changed (one cause per commit).**
+
+| commit | change |
+|---|---|
+| e866b961 | `wenart/levels/stair_rise.py`: a stair's rise is read from level marks at its foot and head (marks of its own level only), then numbered treads x a plausible riser (0.14-0.20), then the storey height (labelled `inferred`). A flight in the open whose evidence rise is under `steps_share` (0.6) of the storey, or that arrives on its own floor from below under `arrival_share` (0.85), is `kind: steps` (`stair.rise`: `rise_source`, ends, evidence ids), labelled `adjusted_by_ai` (code, rule `s18_stair_rise`); its slab opening, `stairs_not_stacked` rows and `stair_blocked` are retired. |
+| ea30dba4 | Build: a flight of steps is built at its own rise from the street grade (`base_offset_m`), never to the storey above. |
+| b1b5784c | Checks: stair walk (row status `steps`), RC16 (own rise, riser band 0.10-0.22), RC17, L5 (drawn steps: minor "as drawn"), preflight (`stairs_steps`), contracts (`check_stair_rise`, `STAIR_STATUSES`). |
+| fc18b028 | A drawn flight whose head meets an outside door along its axis is that entrance's steps (drawn, built once by the site). |
+| e3abfde5 | Reader extra case (real26 `stair_route` of the basement stair: "3.10 m over 8 risers is 0.388 m each"): when this plan's numbers stop at its cut, the stair the plan above draws over the same place gives the riser count (16 -> 0.194 m), named in the check with the reason; otherwise the veto stands. |
+| db21ff19 | Reader case real03 p004/p005: a stair note's rise (20 x 16 cm = 3.20 m) corrects an INFERRED storey elevation (basement -4.00 -> -3.20, labelled inferred / `adjusted_by_ai`, ceiling follows); the check refuses only when both elevations are drawn. |
+| fb498e8a | Reader case real03 p014/p015: on the top storey the upper copy of a stair is its arrival (inferred) when the lower stair is one storey below, both stand in one place and no roof-plan region draws a stair going up; a middle storey without rooms above stays refused. |
+
+**Before / after (real26, stored reading + CPU pre-flight `python -m wenart.preflight run --projects real26`).**
+
+| item | before (17b99983) | after |
+|---|---|---|
+| f_L0_007 (entrance d_L0_004) | storey stair, 7 risers x 0.452 m, 3.17 m tall | `steps`, 1.20 m, 7 x 0.171 m (marks), adopted as the entrance's steps (landing z 0.0) |
+| f_L0_008 | storey stair, 7 risers x 0.452 m | `steps`, 1.15 m, 7 x 0.164 m, built from the grade (base offset -1.15) |
+| stair walk | 2 open | 0 open, 1 `steps`, 2 fixed, 3 ok |
+| RC16 risers findings on the two flights | major | none (minor wall-touch rows only) |
+| RC17 `stair_blocked` | critical | none |
+| slab sl_L1 | 2 stair voids, 6.9 m2, not stacked f_L0_007/8 | 2 stair voids, 6.8 m2, no stacking row |
+| pre-flight verdict | fix before a pod run (stairs open 2) | **ready** (critical 0, major 15, stairs open 0, 2273 s) |
+| f_L-1_001 route (reader case) | refused: 8 risers, 0.388 m | accepted with 16 risers (plan above), 0.194 m |
+
+real02: its eight stair pieces carry no marks and no numbered treads in the stored reading, so all stay storey stairs with the storey height as
+`inferred` rise (3.0 / 3.15 m): unchanged. real13, real19: unchanged (stair lines of `reading_check regress` identical; the REGRESSED rows of real26
+and real19 in that regress are the stale baseline, identical at 17b99983, not from this round). All 128 stored readings were run through
+`infer_levels`: only the two real26 flights change kind.
+
+**Tests.** `tests/test_structure_s18_*` (stair_rise 18, steps_build, stair_checks, reader_riser_count 3, reader_elevation 5, reader_toparrival 4): the
+wrong cases (7 treads -0.55 to +0.60 = steps 0.164 m; no marks and 17 treads = storey stair inferred; marks at both ends matching a storey =
+storey stair from_documents; a whole-storey flight in the open that ends on its floor is no steps; both elevations drawn still refuse a note; a middle
+storey without rooms above still refuses `top_of`) and one pin test per named value (yaml == BUILTIN and a monkeypatched `DEFAULTS_PATH` proves the
+code reads it). The round R3 cover-branch tests run with `top_of_top_storey_arrival` off (they measure the refusals the new rule replaces).
+
+**Open user decisions (defaults changed or added, all built, none yet approved).** `stair_rise:` block of `defaults.yaml` (`steps_share` 0.6,
+`arrival_share` 0.85, `riser_min_m` 0.14, `riser_max_m` 0.20, `riser_default_m` 0.17, `door_reach_m` 0.6, `door_axis_dot` 0.9, `mark_reach_m` 1.5,
+`mark_tol_m` 0.05, `storey_tol_m` 0.15, `mark_kinds`); `reading_agent.tread_upper_share` 0.5; `note_sets_elevation` true and
+`elevation_inferred_sources` (a stair note moves an inferred storey elevation: it changes the elevation of a basement the reading inferred, e.g.
+real03 L-1 -4.00 -> -3.20); `top_of_top_storey_arrival` true (a top-storey stair copy is accepted as `inferred` where it was refused: the stair hall
+that goes on up is told apart only by a roof-plan region). The L5 check now lists a drawn flight's numbers outside the riser range as minor.
+
+**Not verified.** No pod, no Blender render of the steps (the build runs in the preflight; the look of the entrance steps is not seen); R6's "riser
+count from the rise" for stairs with neither marks nor drawn numbers (real02) is NOT implemented (the storey height stays the labelled fallback);
+f_L0_008 has no door at its head in the reading (the shop door is not read), so it is built by the stair builder, not adopted as an entrance; the
+reader's three cases are verified on stored readings and unit tests, not in a new reader round (the real03 elevation move was not applied on a full
+real03 run); real03's `top_of` accepts both L12 core stairs on the stored reading. Known base failures unchanged: UL330, sheets_real04 x2,
+audit_round5a real17, m11 exterior x2, L7 meter x2, L2/L2b real19, top_stair_m10, g3_fix1 stair type. Gates: see the commit message of the progress commit.
