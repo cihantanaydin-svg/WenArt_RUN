@@ -336,6 +336,8 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
             "regions": region_rows(src), "levels": level_rows(src), "level_marks": level_mark_rows(src),
             "storeys": {k: storeys.get(k) for k in ("count", "rule", "drawn", "note", "inferred") if storeys.get(k) not in (None, [])},
             "storey_splits": src.sheets.get("storey_splits") or [], "conflicts": conflict_rows(src),
+            **({"blocks": {k: src.sheets["blocks"].get(k) for k in ("tags", "built", "blocks", "project_blocks")}}
+               if isinstance(src.sheets.get("blocks"), dict) else {}),          # round S15 (R4): the block table the packet shows
             "per_level": levels, "stairs": stair_rows(src),
             "self_check": {"verdict": check.get("verdict"), "counts": check.get("counts"), "error": check.get("error"),
                            "findings": check_r},

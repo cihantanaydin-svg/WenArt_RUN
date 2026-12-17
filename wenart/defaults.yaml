@@ -207,6 +207,8 @@ levels:
   rect_snap_m: 0.03                # a stroke lies on a side when within this of its line
   rect_axis_tol: 0.02              # a stroke is parallel to an axis of the rectangle's frame when its slope is within this
   rect_facade_overlap_max: 0.05    # a drawn rectangle may lie inside the building's outline by at most this share of its area (it is outdoors)
+  outline_candidate_band: 0.35     # the drawn rectangles within this share of a printed area are the candidates the reasoning reader chooses from (the same share as outer_line_area_max_off)
+  outline_candidates_max: 4        # ... at most this many per space, nearest the printed area first
   rect_coords_max: 30              # the search takes at most this many stroke lines per axis (the nearest to the label)
   rect_unstated_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0], canopy: [1.0, 30.0]}   # a drawn rectangle with no printed area is accepted only for these kinds, within their typical area (m2; balcony and porch = reading_agent strip_area_m2)
   rect_min_side_m: 0.6             # a drawn rectangle's sides are at least this long ...
@@ -938,6 +940,9 @@ reading_agent:
   strip_depth_max_m: 3.5           # round R7 (review pass 1): a strip of the facade (balcony, porch) reaches at most this far out of the facade; a deeper closed space is a terrace or a yard
   strip_area_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0]}   # ... the area (m2) of such a strip: the named range of each outdoor type of the strip closer (not the indoor types' table)
   strip_touch_tol_m: 0.01          # ... a drawn ring touches the facade within this (m)
+  outdoor_outline_tol: 0.10        # round S15 (R5): a candidate outline of an outdoor space within this share of its printed area is the outline, from the documents (the same value as levels outdoor_area_tol: a test keeps them equal)
+  outdoor_outline_off_max: 0.35    # ... within this share it is the outline and a finding (inferred); beyond it the proposal is refused (= levels outline_candidate_band)
+  region_block_tol: 0.02           # round S15 (R4): a plan's outline area within this share of an entry of the block's table confirms its block (= block_reading outline_match)
   frame_touch_tol_m: 0.001         # round R7 (cause 2): a wall pair's overlap with a frame line is measured within this much more than their distance (m)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only

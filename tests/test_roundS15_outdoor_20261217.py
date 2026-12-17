@@ -195,3 +195,22 @@ def test_an_annotation_layer_draws_no_edge_and_an_object_layer_may_lean_a_rectan
     for layer in ("TEFRIS", "MOBILYA", "KAPI", "WINDOW"):
         assert OD.layer_skipped(layer) and not OD.layer_annotation(layer), layer
     assert set(OD.ANNOTATION_LAYER_WORDS) <= set(OD.SKIP_LAYER_WORDS)
+
+
+# ------------------------------------------------------------------------------------------------ object layers and wall pairs
+def test_a_line_on_an_object_layer_closes_a_rectangle_only_with_a_printed_area_or_for_a_canopy():
+    facade, lines = west_wing_balcony(with_pipe=False)
+    furn = [dict(s, layer="FURNITURE") if s["id"] != "top" else s for s in lines]
+    assert OD.drawn_rectangle((2.0, -0.7), furn, facade, 5.7, (), "balcony") is not None, "a printed area verifies the rectangle"
+    assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "balcony") is None, "no printed area: a furniture line is no edge"
+    assert OD.drawn_rectangle((2.0, -0.7), furn, facade, None, (), "canopy") is not None, "a canopy is drawn on a furnishing layer"
+    assert OD.layer_object("A-GLAZ") and OD.layer_object("A-FURN") and OD.layer_object("SITE-FENCE") and not OD.layer_object("MERDIVEN")
+
+
+def test_two_parallel_wall_lines_make_a_wall_not_a_railing_when_no_area_is_printed_but_a_double_railing_stays_one():
+    facade, lines = west_wing_balcony(with_pipe=False)
+    wall_pair = lines + [seg("r2", (4.2, -1.5), (4.2, -0.3), "WALL"), seg("l2", (0.0, 0.0), (0.0, -1.5), "WALL")]
+    wall_pair = [dict(s, layer="WALL") for s in wall_pair]
+    assert OD.drawn_rectangle((2.0, -0.7), wall_pair, facade, None, (), "balcony") is None
+    rail_pair = lines + [seg("r2", (4.2, -1.5), (4.2, -0.3), "RAIL"), seg("l2", (0.0, 0.0), (0.0, -1.5), "RAIL")]
+    assert OD.drawn_rectangle((2.0, -0.7), rail_pair, facade, 5.7, (), "balcony") is not None

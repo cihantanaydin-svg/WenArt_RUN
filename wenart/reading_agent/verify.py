@@ -2813,13 +2813,14 @@ def face_note(info: Optional[dict]) -> str:
                                         f"{len(jogs)} jog bridge(s) of {', '.join(format(j['length_m'], 'g') for j in jogs[:4])} m close the face (a free end joined to the nearest line)" if jogs else "") if x)
 
 
-def strip_strokes(cx: Ctx, t: Thing, at) -> list:
+def strip_strokes(cx: Ctx, t: Thing, at, any_layer: bool = False) -> list:
     """The drawn lines near a box that close a strip of the facade (round R7, cause 3): every LINE, LWPOLYLINE or POLYLINE of the box's file within
     ``strip_reach_m`` of its centre, on a layer that is a wall, railing, outline or unknown building layer and no dimension, hatch, text, door, window, furniture or site layer (``agent_build.strip_layer_ok``), one
     stroke per straight segment (``{"id": <entity id>, "pts", "layer"}``, building metres)."""
     from shapely.geometry import LineString, Point
 
     from wenart.ingest import agent_build as AB
+    from wenart.levels import outdoor as OUT
 
     src, p = cx.src, cx.p
     if not (t.file and t.box and t.level):
@@ -2830,7 +2831,7 @@ def strip_strokes(cx: Ctx, t: Thing, at) -> list:
     out = []
     for e in src.entities_in(t.file, box):
         layer = str(getattr(e.dxf, "layer", "") or "")
-        if not AB.strip_layer_ok(layer):
+        if not (AB.strip_layer_ok(layer) or (any_layer and not OUT.layer_annotation(layer) and not OUT.layer_object(layer))):
             continue
         handle = str(getattr(e.dxf, "handle", "") or "")
         for a, b in src.segments_of(e, t.level):
@@ -2882,6 +2883,17 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
         slo, shi = (p["strip_area_m2"].get(rtype) or (lo, hi))[:2]               # the strip has its own named range: the indoor one is no bound on it
         ring, area, why2 = AB.strip_face(src.building, t.level, at, slo, shi, p, strip_strokes(cx, t, at), info=strip)
         if ring is None:
+            # round S15: no closed face of the drawn lines and the facade: the rectangle the drawing draws round the box (four sides drawn
+            # on any layer that is no annotation, the printed area of the box within the tolerance), the facade the building's outline
+            _ids, _areas = drawn_dimension_texts(cx, t)
+            strip = {}
+            ring, area, why3 = AB.rectangle_face(src.building, t.level, at, _areas[0] if _areas else None, rtype,
+                                                 strip_strokes(cx, t, at, any_layer=True), info=strip, p=p)
+            if ring is not None:
+                why2 = None
+            else:
+                why2 = f"{why2}; {why3}"
+        if ring is None:
             why = f"{why}; {why2}"
         else:
             why = None
@@ -2912,6 +2924,8 @@ def v_room_add_box(cx: Ctx, rec: dict, t: Thing):
     if strip:
         return INFERRED, (f"{ref}: no label is drawn; {len(strip['strokes'])} drawn line(s) and the facade wall of {t.level} close an open strip of "
                           f"{area:.1f} m2 round the box ({rtype}: {lo:.0f} to {hi:.0f} m2, {strip['facade_m']} m along the facade)"
+                          + (f"; the rectangle the drawing draws, four sides drawn on any non-annotation layer (round S15: {strip['reason']})"
+                             if strip.get("rectangle") else "")
                           + (f"; dimension texts in the box: {', '.join(ids[:3])}" if ids else "") + "; the name is inferred"), checks, effect, True
     return INFERRED, (f"{ref}: no label is drawn; the built walls of {t.level}" + (f" and {len(drawn)} drawn wall lines" if drawn else "")
                       + f" close a face of {area:.1f} m2 round it ({rtype}: {lo:.0f} to {hi:.0f} m2)"
@@ -3470,10 +3484,108 @@ def v_standing_veto(cx: Ctx, rec: dict):
                                               "round": it["round"], "kind": it["kind"]}, True
 
 
+# ------------------------------------------------------------------------------------------------------ outdoor_outline (round S15, R5)
+def v_outdoor_outline(cx: Ctx, rec: dict):
+    """Round S15 (17 Dec 2026): the reader chooses, for an outdoor space whose built outline and printed area disagree, one of the
+    rectangles the drawing draws round its label (``outline_candidates`` of the space: four sides drawn on any layer that is no annotation,
+    leaning on the facade, code's own candidates; the reader never types a coordinate). Code measures the candidate against the printed area:
+    within ``outdoor_outline_tol`` it is the outline from the documents; within ``outdoor_outline_off_max`` it is the outline, inferred, with
+    the disagreement as a finding (a drawn outline is never scaled to a number); beyond it, or with no printed area, the proposal is refused.
+    ``keep`` says the built outline is right (recorded). Applied: ``ingest.agent_outdoor.apply``."""
+    p = cx.p
+    ref, cand = rec["points_at"][0], rec["answer"]["candidate"]
+    t = cx.thing(ref, "outdoor_space")
+    sp = t.data or {}
+    effect = {"op": "outdoor_outline", "space": sp.get("id") or ref, "level": t.level, "candidate": cand}
+    stated = sp.get("stated_area_m2")
+    checks = [chk("space_has_a_printed_area", isinstance(stated, (int, float)) and stated > 0, stated)]
+    if cand == "keep":
+        return INFERRED, f"{ref}: the built outline ({sp.get('method')}, {sp.get('area_m2')} m2) stays", checks, {"op": "keep", "target": ref}, False
+    rows = {c.get("candidate_id"): c for c in sp.get("outline_candidates") or [] if isinstance(c, dict)}
+    checks.append(chk("candidate_is_listed", cand in rows, cand, sorted(rows)))
+    if cand not in rows:
+        return REJECTED, f"{ref} lists no candidate {cand!r} (candidates: {', '.join(sorted(rows)) or 'none'})", checks, effect, True
+    c = rows[cand]
+    dr = c.get("drawn_rectangle") or {}
+    if not (isinstance(stated, (int, float)) and stated > 0):
+        return REJECTED, f"{ref}: the plan prints no area for it; a candidate is chosen against a printed area", checks, effect, True
+    off = abs(float(c["area_m2"]) - float(stated)) / float(stated)
+    tol, wide = float(p["outdoor_outline_tol"]), float(p["outdoor_outline_off_max"])
+    checks += [chk("four_sides_drawn", len(dr.get("sides") or []) == 4 and min(dr.get("sides") or [0]) > 0, dr.get("sides")),
+               chk("leans_on_the_facade", float(dr.get("facade_m") or 0.0) > 0, dr.get("facade_m")),
+               chk("area_against_the_printed_area", off <= wide, r3(off), wide, f"printed {stated:g} m2, candidate {c['area_m2']} m2")]
+    effect.update(area_id=sp.get("area_id"), polygon=c["polygon"], area_m2=c["area_m2"], stated_m2=float(stated), off=r3(off),
+                  edge_ids=list(dr.get("edge_ids") or [])[:40], layers=list(c.get("layers") or []), facade_m=dr.get("facade_m"),
+                  was={"area_m2": sp.get("area_m2"), "method": sp.get("method")}, within_tol=off <= tol)
+    if off > wide:
+        return REJECTED, (f"{ref}: candidate {cand} is {c['area_m2']:.2f} m2, {off:.0%} off the printed {stated:g} m2 (more than {wide:.0%}): "
+                          f"not the outline this label means"), checks, effect, True
+    same = abs(float(sp.get("area_m2") or 0.0) - float(c["area_m2"])) <= 0.01 and sp.get("method") == "strokes"
+    msg = (f"{ref}: candidate {cand}, the rectangle of {len(effect['edge_ids'])} drawn stroke(s) round the label, {c['area_m2']:.2f} m2 against the "
+           f"printed {stated:g} m2 ({off:.1%} off)")
+    if same:
+        return FROM_DOCUMENTS if off <= tol else INFERRED, msg + " (the built outline is this one already)", checks, effect, False
+    if off <= tol:
+        return FROM_DOCUMENTS, msg + f"; within {tol:.0%}: the drawn outline replaces the built one ({sp.get('method')}, {sp.get('area_m2')} m2)", checks, effect, True
+    return INFERRED, (msg + f"; beyond {tol:.0%} but within {wide:.0%}: the drawn outline replaces the built one and the disagreement is a finding "
+                      f"(the drawn outline is never scaled to the number)"), checks, effect, True
+
+
+# ------------------------------------------------------------------------------------------------------ region_block (round S15, R4)
+def v_region_block(cx: Ctx, rec: dict):
+    """Round S15 (17 Dec 2026): the reader names the block (a tag of the project's block table, ``sheets.json`` ``blocks``) a plan region belongs
+    to. Code measures the region's outline area against the block's table entries (``region_block_tol``) and the titles the block reading
+    found: an area within the tolerance, or a title that names that block, confirms it (from the documents); a block the table does not hold,
+    or a plan whose area and title both name another block, is refused. Applied by the sheets stage: ``blocks.resolve(decisions=...)``
+    decides a plan the code left undecided; a plan of another block than the one built is listed, never stacked."""
+    p = cx.p
+    rid, tag = rec["points_at"][0], str(rec["answer"]["block"]).strip()
+    region = cx.region(rid)
+    blocks = (cx.src.sheets or {}).get("blocks")
+    effect = {"op": "region_block", "region": rid, "block": tag, "pin": region_pin(cx, rid)}
+    checks = [chk("project_has_a_block_table", isinstance(blocks, dict), None)]
+    if not isinstance(blocks, dict):
+        return REJECTED, "the drawing names fewer than two blocks: this project has no block table", checks, effect, True
+    tags = list(blocks.get("tags") or [])
+    checks.append(chk("block_is_in_the_table", tag in tags, tag, tags))
+    if tag not in tags:
+        return REJECTED, f"block {tag!r} is none of the project's blocks ({', '.join(tags)})", checks, effect, True
+    row = next((x for x in blocks.get("plans") or [] if x.get("region") == rid), None)
+    checks.append(chk("region_is_a_plan_of_the_block_reading", row is not None, rid))
+    if row is None:
+        return REJECTED, f"{rid} is no plan the block reading saw (class {region.get('class')}, use {region.get('use')})", checks, effect, True
+    tab = next((b.get("table") for b in blocks.get("blocks") or [] if b.get("tag") == tag), None) or {}
+    gross = row.get("gross_m2")
+    tol = float(p["region_block_tol"])
+    hits = [(k, v, abs(gross - v) / v) for k, v in tab.items() if isinstance(v, (int, float)) and v and gross and abs(gross - v) / v <= tol + 1e-9]
+    titled = row.get("decided_by") == "title" and row.get("block") == tag
+    checks += [chk("outline_area_is_a_table_entry", bool(hits), gross, tab, f"within {tol:.0%}"), chk("title_names_the_block", titled, row.get("block"))]
+    effect.update(gross_m2=gross, table=tab, was=row.get("block"), decided_by_was=row.get("decided_by"))
+    if hits:
+        k, v, o = min(hits, key=lambda h: h[2])
+        effect.update(role=k, table_m2=v, off=r3(o), margin=r3(1.0 - o / tol) if tol else 1.0)
+    elif titled:
+        effect.update(margin=1.0)
+    other = row.get("outline_table") or {}
+    if not hits and not titled:
+        why = (f"{rid}: outline area {gross} m2 is none of block {tag}'s table entries ({tab})" if gross else f"{rid} has no measured outline area")
+        if other.get("block") and other["block"] != tag:
+            why += f"; it is block {other['block']}'s {other.get('role')} area {other.get('table_m2')} m2"
+        return REJECTED, why, checks, effect, True
+    if hits and row.get("decided_by") == "title" and row.get("block") not in (None, tag):
+        return REJECTED, (f"{rid}: its title names block {row['block']} and its outline area is block {tag}'s table entry: the title and the area "
+                          f"disagree; the title stands (a finding of the block reading)"), checks, effect, True
+    changes = row.get("block") != tag
+    msg = (f"{rid} belongs to block {tag}: its outline area {gross} m2 is the table's {effect.get('role')} area {effect.get('table_m2')} m2 "
+           f"({effect.get('off', 0):.1%} off)" if hits else f"{rid} belongs to block {tag}: its title names it")
+    return FROM_DOCUMENTS, msg + ("" if changes else " (the block reading says the same)"), checks, effect, changes
+
+
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
-            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto}
+            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto,
+            "outdoor_outline": v_outdoor_outline, "region_block": v_region_block}
 
 
 # ------------------------------------------------------------------------------------------------------ the run

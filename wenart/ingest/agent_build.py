@@ -1255,6 +1255,37 @@ def strip_face(building: dict, lid: str, point, lo: float, hi: float, p: dict, s
     return ring, round(poly.area, 3), None
 
 
+def rectangle_face(building: dict, lid: str, point, stated, rtype: str, strokes: list, info: Optional[dict] = None, p: Optional[dict] = None) -> tuple:
+    """``(ring, area, why)`` (round S15, 17 Dec 2026; real13's balcony boxes the reader pointed at were refused: "no closed face of the drawn
+    lines and the facade holds the box"): the rectangle the drawing draws round ``point`` (``levels.outdoor.drawn_rectangle``: strokes of every
+    layer that is no annotation, ``strokes`` in building metres, and the outline of the level's built walls) when no closed face of
+    ``strip_face`` holds it. With a printed area (``stated``) the rectangle is within ``outdoor_area_tol`` of it; without, a typical size of the
+    kind. ``info`` receives the ``strip_face`` record (``strokes``, ``layers``, ``facade_m``, ``bridges``) plus ``rectangle: True``. Pure."""
+    from shapely.geometry import Polygon
+
+    from wenart.levels import outdoor as OUT
+
+    facade = level_facade(building, lid)
+    if facade is None or facade.is_empty:
+        return None, None, f"{lid} has no wall to lean a drawn rectangle on"
+    if not strokes:
+        return None, None, "no drawn line lies near the box"
+    rec = OUT.drawn_rectangle(tuple(point[:2]), strokes, facade, stated, (), rtype)
+    if rec is None:
+        return None, None, ("no rectangle of drawn lines (four sides drawn, leaning on the facade" + (f", within {OUT.SPACE['outdoor_area_tol']:.0%} of the "
+                            f"printed {stated:g} m2" if stated else ", of a typical size") + ") holds the box")
+    if p is not None:                       # the same bound as a strip: a balcony or porch reaches at most ``strip_depth_max_m`` out of the facade
+        depth = strip_depth(Polygon(rec["polygon"]), facade)
+        if depth > float(p["strip_depth_max_m"]):
+            return None, None, (f"the rectangle round the box reaches {depth:.1f} m out of the facade, more than {float(p['strip_depth_max_m']):g} m: "
+                                f"it is no balcony or porch")
+    dr = rec["drawn_rectangle"]
+    if info is not None:
+        info.update(strokes=list(dr["edge_ids"]), layers=list(rec["layers"]), facade_m=max(float(dr["facade_m"]), 0.001), bridges=0, rectangle=True,
+                    reason=rec["reason"])
+    return rec["polygon"], rec["area_m2"], None
+
+
 def strip_evidence(strip: Optional[dict]) -> str:
     """The evidence text of a strip face (round R7, cause 3), empty when the room has none."""
     if not strip:

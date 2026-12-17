@@ -328,7 +328,10 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 13 Dec 2026 (structure round S1, real19: the plans of two blocks were stacked into one house): every plan is matched to its
     # block by the drawing's own evidence; the plans of different blocks are never stacked (wenart/sheets/blocks.py)
     from wenart.sheets import blocks as BK
-    blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir, needs_review=needs_review)
+    blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir, needs_review=needs_review,
+                             decisions=AGR.block_decisions(pins, regions) if pins else None)
+    if pins:
+        agent_outcomes += AGR.block_outcomes(pins, blocks_json, warnings, regions)
     from wenart.schema import contracts as CT
     CT.enforce(CT.check_blocks(blocks_json), "sheets: the block record")
     CT.enforce([x for r in regions for x in CT.check_carried_texts(getattr(r, "carried_texts", None), f"{r.id}/carried_texts")],

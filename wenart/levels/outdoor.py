@@ -163,7 +163,8 @@ SPACE = {
     "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_sides_min": _R["rect_sides_min"],
     "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
     "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
-    "rect_lean_m": _R["rect_lean_m"],
+    "rect_lean_m": _R["rect_lean_m"], "outline_candidate_band": _R["outline_candidate_band"],
+    "outline_candidates_max": _R["outline_candidates_max"],
     "rect_unstated_m2": {k: tuple(v) for k, v in _R["rect_unstated_m2"].items()},
     "slab_box_tol_m": _R["slab_box_tol_m"],                # an inner-corner rectangle is cut to the oriented bounding box of the outline widened by this
     # round S7 (13 Dec 2026): a canopy is a roof over its door (``canopy_space``); levels.rules.BUILTIN_PARAMS = defaults.yaml levels:
@@ -246,6 +247,17 @@ def _hit(key: str, words: list[str]) -> bool:
 def layer_skipped(layer) -> bool:
     words = _words(layer)
     return any(_hit(k, words) for k in SKIP_LAYER_WORDS)
+
+
+OBJECT_ROLES = ("door", "window", "furniture", "sanitary", "site")
+
+
+def layer_object(layer) -> bool:
+    """Round S15: a layer that draws OBJECTS (doors, windows, furniture, sanitary ware, site and plants), not annotation: its lines are an edge of an
+    outdoor space only where a printed area verifies the rectangle (or the kind is a canopy, drawn on a furnishing layer in real13). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return (layer_skipped(layer) and not layer_annotation(layer)) or LN.name_role(layer) in OBJECT_ROLES
 
 
 def layer_annotation(layer) -> bool:
@@ -467,7 +479,8 @@ def _cover(spans: list, lo: float, hi: float) -> tuple:
 
 
 def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
-                    outer: Sequence[dict] = (), kind: Optional[str] = None, reach: Optional[float] = None) -> Optional[dict]:
+                    outer: Sequence[dict] = (), kind: Optional[str] = None, reach: Optional[float] = None,
+                   band: Optional[float] = None, limit: int = 1):
     """Round S15 (17 Dec 2026; real13's west balconies and entrance canopy, real19's corner balcony; pure, shapely): the rectangle the
     drawing draws round an outdoor label. Strokes of every layer that is no annotation (``layer_annotation``), the strokes the wall mask
     consumed (``outer``: a railing drawn on a wall layer) and the building's outline are laid in the frame of the outline's longest
@@ -478,14 +491,17 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
     rectangles: the printed area names the one the plan means); with none, only a kind that has a typical size (``rect_unstated_m2``:
     a balcony, a porch, a canopy) is read, the smallest candidate within it, and it must lean on the building (its ring runs along
     the outline within ``rect_lean_m`` for ``railing_facade_min_m``). The part inside the building is cut off.
-    Returns the ``close_region`` record (pass ``drawn_rectangle``, key ``drawn_rectangle``) or None."""
+    Returns the ``close_region`` record (pass ``drawn_rectangle``, key ``drawn_rectangle``) or None. With ``band`` (a share) the printed-area
+    window is that wide instead of ``outdoor_area_tol`` and the result is a LIST of up to ``limit`` records, nearest to the printed area
+    first (the candidates the reasoning reader chooses from when the drawn outline and the printed area disagree)."""
     from shapely.geometry import Point, Polygon
 
     tol, snap, ax_tol = SPACE["outdoor_area_tol"], SPACE["rect_snap_m"], SPACE["rect_axis_tol"]
     lo_side, hi_side = SPACE["rect_min_side_m"], SPACE["rect_max_side_m"]
     typical = SPACE["rect_unstated_m2"].get(kind or "")
     if stated:
-        a_lo, a_hi = stated * (1.0 - tol), stated * (1.0 + tol)
+        w_tol = tol if band is None else band
+        a_lo, a_hi = stated * (1.0 - w_tol), stated * (1.0 + w_tol)
     elif typical:
         a_lo, a_hi = typical
     else:
@@ -525,6 +541,8 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
         pts = [tuple(p) for p in s.get("pts") or []]
         if len(pts) < 2 or (sid, len(pts)) in seen or layer_annotation(s.get("layer")):
             continue
+        if layer_object(s.get("layer")) and not (stated or kind == "canopy"):
+            continue
         seen.add((sid, len(pts)))
         ring = pts + [pts[0]] if s.get("closed") and pts[0] != pts[-1] else pts
         uv = [to_uv(p) for p in ring]
@@ -544,8 +562,18 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
     v_pos = sorted((h for h in hs if h[0] > 0.05), key=lambda h: h[0])[:n]
     u_neg = sorted((v for v in vs if v[0] < -0.05), key=lambda v: -v[0])[:n]
     u_pos = sorted((v for v in vs if v[0] > 0.05), key=lambda v: v[0])[:n]
-    best = None
+    found = []
     need, cover_min = SPACE["rect_sides_min"], SPACE["rect_side_cover"]
+
+    def _has_pair(lines, pos, lo, hi):
+        """True when another line within ``rect_lean_m`` of ``pos`` covers the side's span too and is drawn on a wall layer (a wall's two faces;
+        a canopy or railing drawn as a double line on another layer is no wall)."""
+        from wenart.ingest.generic import layer_names as LN
+
+        return any(0.03 < abs(q - pos) <= SPACE["rect_lean_m"] and sp and _cover(sp, lo, hi)[0] >= cover_min
+                   and all(LN.name_role(str(l)) in LN.WALL_ROLES for _a, _b, i, l in sp if i != "facade")
+                   and not any(i == "facade" for _a, _b, i, _l in sp) for q, sp in lines)
+
     for u0, us0 in u_neg:
         for u1, us1 in u_pos:
             w = u1 - u0
@@ -559,59 +587,86 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
                     cov = [_cover(hs0, u0, u1), _cover(hs1, u0, u1), _cover(us0, v0, v1), _cover(us1, v0, v1)]
                     if sum(1 for x in cov if x[0] >= cover_min) < need:
                         continue
+                    if not stated and (_has_pair(hs, v0, u0, u1) or _has_pair(hs, v1, u0, u1)
+                                       or _has_pair(vs, u0, v0, v1) or _has_pair(vs, u1, v0, v1)):
+                        continue            # no printed area to tell them apart: two parallel lines a wall thick are a wall, no railing
                     area = w * h
                     off = abs(area - stated) / stated if stated else None
                     key = (off if off is not None else area, -sum(x[0] for x in cov))
-                    if best is None or key < best[0]:
-                        best = (key, (u0, u1, v0, v1), cov, area, off, (us0, us1, hs0, hs1))
-    if best is None:
-        return None
-    _key, (u0, u1, v0, v1), cov, area, off, lines = best
+                    found.append((key, (u0, u1, v0, v1), cov, area, off, (us0, us1, hs0, hs1)))
+    found.sort(key=lambda f: f[0])
 
     def from_uv(u, v):
         return (ax + u * c - v * sn, ay + u * sn + v * c)
 
-    poly = Polygon([from_uv(u0, v0), from_uv(u1, v0), from_uv(u1, v1), from_uv(u0, v1)])
-    along = 0.0
-    if solid is not None:
-        inside = poly.intersection(solid).area
-        if inside > SPACE["rect_facade_overlap_max"] * poly.area:
-            return None
-        along = poly.exterior.intersection(solid.buffer(SPACE["rect_lean_m"])).length
-        if along < SPACE["railing_facade_min_m"]:
-            return None
-        if inside > 1e-6:
-            piece = poly.difference(solid)
-            parts = [g for g in getattr(piece, "geoms", [piece]) if g.geom_type == "Polygon" and g.area > 0.05]
-            if not parts:
+    def finish(item):
+        _key, (u0, u1, v0, v1), cov, area, off, lines = item
+        poly = Polygon([from_uv(u0, v0), from_uv(u1, v0), from_uv(u1, v1), from_uv(u0, v1)])
+        along = 0.0
+        if solid is not None:
+            inside = poly.intersection(solid).area
+            if inside > SPACE["rect_facade_overlap_max"] * poly.area:
                 return None
-            poly = next((g for g in parts if g.buffer(0.01).contains(Point(ax, ay))), max(parts, key=lambda g: g.area))
-    else:
-        return None
-    ids = sorted({i for x in cov for i in x[1] if i != "facade"})
-    layers = sorted({str(l) for spans in lines for _a, _b, i, l in spans if i in ids})
-    poly = poly.simplify(0.005)
-    coords = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
-    area_m2 = round(poly.area, 3)
-    x0, y0, x1, y1 = poly.bounds
-    margin = 1.0
-    sides = [round(x[0], 3) for x in cov]
-    said = (f"{off * 100:.1f} % off the printed {stated:.2f} m² (within {tol * 100:.0f} %)" if stated else
-            f"no printed area: a typical {kind} size (inferred), {typical[0]:g} to {typical[1]:g} m²")
-    reason = (f"the rectangle the drawing draws round the label: {u1 - u0:.2f} x {v1 - v0:.2f} m, "
-              f"{sum(1 for x in sides if x >= cover_min)} of 4 sides drawn (cover {', '.join(f'{x:.2f}' for x in sides)}) by "
-              f"{len(ids)} stroke(s) on layer(s) {', '.join(repr(l) for l in layers[:3])}"
-              + (" and the building's outline" if any("facade" in x[1] for x in cov) else "") + f": {area_m2:.2f} m², {said}")
-    rec = {"polygon": coords, "area_m2": area_m2, "stated_m2": stated, "off": None if off is None else round(off, 4),
-           "layers": layers, "entities": ids[:40], "bridges": [], "pass": "drawn_rectangle", "method": "strokes", "reason": reason,
-           "drawn_rectangle": {"edge_ids": ids[:40], "sides": sides, "area_check": "confirmed" if stated else "no_written_area",
-                               "stated_m2": stated, "area_m2": area_m2, "off": None if off is None else round(off, 4),
-                               "facade_m": round(float(along), 3),
-                               "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],
-                               "inferred": True, "reason": reason}}
-    from wenart.schema import contracts as CT
-    CT.enforce(CT.check_drawn_rectangle(rec["drawn_rectangle"], "drawn_rectangle"), "the drawn-rectangle record of an outdoor space")
-    return rec
+            along = poly.exterior.intersection(solid.buffer(SPACE["rect_lean_m"])).length
+            if along < SPACE["railing_facade_min_m"]:
+                return None
+            if inside > 1e-6:
+                piece = poly.difference(solid)
+                parts = [g for g in getattr(piece, "geoms", [piece]) if g.geom_type == "Polygon" and g.area > 0.05]
+                if not parts:
+                    return None
+                poly = next((g for g in parts if g.buffer(0.01).contains(Point(ax, ay))), max(parts, key=lambda g: g.area))
+        else:
+            return None
+        ids = sorted({i for x in cov for i in x[1] if i != "facade"})
+        layers = sorted({str(l) for spans in lines for _a, _b, i, l in spans if i in ids})
+        poly = poly.simplify(0.005)
+        coords = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
+        area_m2 = round(poly.area, 3)
+        x0, y0, x1, y1 = poly.bounds
+        margin = 1.0
+        sides = [round(x[0], 3) for x in cov]
+        said = (f"{off * 100:.1f} % off the printed {stated:.2f} m² (window {w_tol * 100:.0f} %)" if stated else
+                f"no printed area: a typical {kind} size (inferred), {typical[0]:g} to {typical[1]:g} m²")
+        reason = (f"the rectangle the drawing draws round the label: {u1 - u0:.2f} x {v1 - v0:.2f} m, "
+                  f"{sum(1 for x in sides if x >= cover_min)} of 4 sides drawn (cover {', '.join(f'{x:.2f}' for x in sides)}) by "
+                  f"{len(ids)} stroke(s) on layer(s) {', '.join(repr(l) for l in layers[:3])}"
+                  + (" and the building's outline" if any("facade" in x[1] for x in cov) else "") + f": {area_m2:.2f} m², {said}")
+        rec = {"polygon": coords, "area_m2": area_m2, "stated_m2": stated, "off": None if off is None else round(off, 4),
+               "layers": layers, "entities": ids[:40], "bridges": [], "pass": "drawn_rectangle", "method": "strokes", "reason": reason,
+               "drawn_rectangle": {"edge_ids": ids[:40], "sides": sides, "area_check": (("confirmed" if off <= tol + 1e-9 else "differs") if stated else "no_written_area"),
+                                   "stated_m2": stated, "area_m2": area_m2, "off": None if off is None else round(off, 4),
+                                   "facade_m": round(float(along), 3),
+                                   "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],
+                                   "inferred": True, "reason": reason}}
+        from wenart.schema import contracts as CT
+        CT.enforce(CT.check_drawn_rectangle(rec["drawn_rectangle"], "drawn_rectangle"), "the drawn-rectangle record of an outdoor space")
+        return rec
+
+    out = []
+    for item in found[:max(1, limit) * 4]:
+        rec = finish(item)
+        if rec is not None:
+            out.append(rec)
+            if len(out) >= max(1, limit):
+                break
+    if band is not None:
+        return out
+    return out[0] if out else None
+
+
+def drawn_candidates(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
+                     outer: Sequence[dict] = (), kind: Optional[str] = None) -> list:
+    """Round S15: the rectangles the drawing draws round a label with a printed area, within ``outline_candidate_band`` of it, nearest first
+    (at most ``outline_candidates_max``; ``candidate_id`` ``oc_1``...): what the reasoning reader chooses from where the closed outline and
+    the printed area disagree. Pure; ``[]`` for a label with no printed area."""
+    if not stated:
+        return []
+    recs = drawn_rectangle(anchor, strokes, facade, stated, outer, kind, None, band=SPACE["outline_candidate_band"],
+                           limit=SPACE["outline_candidates_max"]) or []
+    for k, r in enumerate(recs, 1):
+        r["candidate_id"] = f"oc_{k}"
+    return recs
 
 
 def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
@@ -894,6 +949,13 @@ def read_outline(area: dict, strokes: Sequence[dict], facade=None, outer: Sequen
         return None
     st = stated_area(area)
     rec = close_region(area["anchor"], strokes, facade, st["m2"] if st else None, outer=outer, kind=space_kind(label)["kind"])
+    area.pop("outline_candidates", None)
+    if st and (rec is None or rec.get("off") is None or rec["off"] > SPACE["outdoor_area_tol"]):
+        # round S15: the closed outline and the printed area disagree (or nothing closed): the drawn rectangles near the printed area are the
+        # candidates the reasoning reader chooses from (``outdoor_outline``); the rule reader's own pick stays what it is
+        cands = drawn_candidates(area["anchor"], strokes, facade, st["m2"], outer, space_kind(label)["kind"])
+        if cands:
+            area["outline_candidates"] = cands
     if rec is None:
         return None
     steps = drawn_steps(rec["polygon"], [s for s in strokes if not layer_skipped(s.get("layer"))
@@ -2038,7 +2100,8 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                "stated_area_m2": st["m2"] if st else None, "stated_text": st["text"] if st else None,
                "method": method, "z": z, "z_source": z_src, "ground": g, "elevated": elevated,
                "doors": [d["id"] for d in on], "steps": None, "columns": [], "roof": None, "inferred": True,
-               "evidence": ev, **({"outline": extra} if extra else {})}
+               "evidence": ev, **({"outline": extra} if extra else {}),
+               **({"outline_candidates": a["outline_candidates"]} if a.get("outline_candidates") else {})}
         drawn = (a.get("outline_inferred") or {}).get("steps") if method == "strokes" else None
         if drawn and not elevated:
             rec["steps"] = dict(drawn, source="drawn")

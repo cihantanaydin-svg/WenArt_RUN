@@ -23,7 +23,8 @@ from typing import Optional
 from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto",
+         "outdoor_outline", "region_block")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
@@ -121,6 +122,8 @@ SPEC = {
     "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
+    "outdoor_outline": ((1, 1), {"candidate": _idv}),           # round S15 (R5): a drawn candidate ``oc_<n>`` of an outdoor space, or ``keep``
+    "region_block": ((1, 1), {"block": _txt}),                # round S15 (R4): the block (tag) a plan region belongs to, as the block table names it
     "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
 }
 OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
@@ -158,6 +161,12 @@ EXAMPLES = {
                  "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
     "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
                     "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
+    "outdoor_outline": {"id": "p015", "kind": "outdoor_outline", "points_at": ["os_L1_balkon_1"], "answer": {"candidate": "oc_1"},
+                        "reason": "the drawn railing and the facade close a rectangle round the label and the printed area is its area; the built outline is a smaller rectangle",
+                        "confidence": 0.8},
+    "region_block": {"id": "p016", "kind": "region_block", "points_at": ["r5"], "answer": {"block": "B"},
+                     "reason": "the plan's outline is the polygon the site diagram draws for block B and its title says B; the brief stacks it with block A",
+                     "confidence": 0.8},
     "standing_veto": {"id": "p014", "kind": "standing_veto", "points_at": ["st007"], "answer": {"because": "the stair it joins is a different core on this plan"},
                       "reason": "the published decision pairs two stairs that the packet's crops show are two different cores", "confidence": 0.7},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
@@ -419,6 +428,11 @@ def _answer_cell(kind: str) -> str:
                        'opening of the wall that hosts the line, the tag as evidence)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
+        "outdoor_outline": '`{"candidate": "oc_1"}` (one of the candidate ids the packet lists for the outdoor space: a rectangle the drawing draws round the label, '
+                           'four sides drawn, leaning on the facade; code checks its area against the printed area: within the tolerance it is the outline, '
+                           'within the wide band it is the outline and a finding, beyond it is refused; the candidate is never scaled to a number) or `{"candidate": "keep"}` (the built outline is right)',
+        "region_block": '`{"block": "A"}` (the tag of a block of the packet\'s block table; code checks the plan region\'s outline area against that block\'s '
+                        'table entry and applies it where the evidence allows; a plan of another block than the one built is listed, never stacked)',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
                          'every standing decision you do not veto and do not answer again stays, code measures it again)',
     }[kind]
@@ -448,6 +462,10 @@ POINTS_CELL = {
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge); "
                    "or a line-set id on a door or window layer whose size tag stands beside it with no opening",
     "question_answer": "the question's own ids",
+    "outdoor_outline": "the id of the outdoor space (`os_...`) whose built outline and printed area disagree (the packet's question lists its candidates and shows "
+                       "a crop with the outline and the area text), or the id of the text that holds its area",
+    "region_block": "the plan region's id (`r<n>`) whose outline area matches an entry of the block table (the packet's block table lists the blocks, their "
+                    "plans and areas)",
     "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }
 

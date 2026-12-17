@@ -382,6 +382,8 @@ def _shift_site(site: dict, sh: _Shift) -> None:
             a["polygon"] = sh.pts(a["polygon"])
         if a.get("anchor"):
             a["anchor"] = list(sh.p(a["anchor"]))
+        for cand in a.get("outline_candidates") or []:        # round S15: the reasoning reader's candidates move with the page
+            cand["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(cand["polygon"])]
         rec = a.get("outline_inferred")
         if isinstance(rec, dict) and rec.get("polygon"):
             rec["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(rec["polygon"])]

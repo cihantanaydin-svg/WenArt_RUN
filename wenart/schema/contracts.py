@@ -663,7 +663,8 @@ def check_page_records(building) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "keep")
+                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "keep",
+                "outdoor_outline", "region_block")
 
 
 def check_accepted(doc) -> list:
@@ -729,7 +730,9 @@ def check_accepted(doc) -> list:
                 "finding_verdict": ("finding", "verdict", "because", "evidence"), "room_add": ("target", "level", "label", "size", "at"),
                 "opening_add": ("target", "level", "type", "place"),
                 "opening_merge": ("target", "targets", "level", "type", "width"),
-                "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
+                "stacking_anchor": ("levels",), "keep": (),
+                "outdoor_outline": ("space", "candidate", "polygon", "area_m2", "stated_m2"),
+                "region_block": ("region", "block")}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
@@ -812,7 +815,7 @@ def check_outer_line(rec, where: str) -> list:
     return out
 
 
-DRAWN_RECTANGLE_CHECKS = ("confirmed", "no_written_area")
+DRAWN_RECTANGLE_CHECKS = ("confirmed", "differs", "no_written_area")
 
 
 def check_drawn_rectangle(rec, where: str) -> list:
@@ -820,7 +823,7 @@ def check_drawn_rectangle(rec, where: str) -> list:
     ``levels.outdoor.drawn_rectangle`` writes it into the reading's ``outline_inferred`` of a site area, ``levels.outdoor.outdoor_spaces``
     copies it into the space's ``outline`` record, the reports and the reading agent's question read it): ``edge_ids`` (the ids of the drawn
     strokes on its sides, at least one), ``sides`` (four numbers from 0 to 1: how much of each side is drawn), ``area_check`` (``confirmed``
-    within ``outdoor_area_tol`` of the printed area, or ``no_written_area``), ``stated_m2`` and ``off`` numbers when confirmed, ``area_m2``
+    within ``outdoor_area_tol`` of the printed area, ``differs`` for a candidate further off, or ``no_written_area``), ``stated_m2`` and ``off`` numbers when confirmed, ``area_m2``
     above 0, ``facade_m`` (0 or more), ``crop_box_m`` (``[x0, y0, x1, y1]``, x1 > x0 and y1 > y0), ``inferred`` true and a ``reason``."""
     if not isinstance(rec, dict):
         return [f"{where}: is not a record"]
@@ -834,8 +837,8 @@ def check_drawn_rectangle(rec, where: str) -> list:
     chk = rec.get("area_check")
     if chk not in DRAWN_RECTANGLE_CHECKS:
         out.append(f"{where}: area_check is {chk!r}, not one of {DRAWN_RECTANGLE_CHECKS}")
-    elif chk == "confirmed" and not (_num(rec.get("stated_m2")) and _num(rec.get("off"))):
-        out.append(f"{where}: area_check confirmed needs stated_m2 and off as numbers")
+    elif chk in ("confirmed", "differs") and not (_num(rec.get("stated_m2")) and _num(rec.get("off"))):
+        out.append(f"{where}: area_check {chk} needs stated_m2 and off as numbers")
     if not (_num(rec.get("area_m2")) and rec["area_m2"] > 0):
         out.append(f"{where}: area_m2 is {rec.get('area_m2')!r}, not the drawn area above 0")
     fm = rec.get("facade_m")

@@ -269,6 +269,14 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
     for r in draft["regions"]:
         lines.append(f"| {r['id']} | {r.get('class')} ({r.get('class_method')}) | {r.get('level') or '-'} | "
                      f"{(r.get('title') or '')[:60]} | {('images/' + regions[r['id']] + '.jpg') if r['id'] in regions else '-'} |")
+    bl = draft.get("blocks")
+    if isinstance(bl, dict) and bl.get("blocks"):
+        lines += ["", "## Blocks of the project (a region matches a block by its outline area against this table)", "",
+                  "| block | table (ground / typical m2) | plans | built |", "|---|---|---|---|"]
+        for b in bl["blocks"]:
+            tb = b.get("table") or {}
+            lines.append(f"| {b['tag']} | {tb.get('ground')} / {tb.get('typical')} | {', '.join(b.get('plans') or [])} | "
+                         f"{'yes' if b['tag'] == bl.get('built') else 'no (listed)'} |")
     lines += ["", "## Levels of the draft", "", "| id | label | elevation (source) | region | confidence |", "|---|---|---|---|---|"]
     for lv in draft["levels"]:
         lines.append(f"| {lv['id']} | {lv.get('label')} | {lv.get('elevation')} ({lv.get('elevation_source')}) | "
