@@ -169,7 +169,7 @@ def test_the_drawn_rectangle_contract_names_what_a_consumer_reads():
 
 
 # ------------------------------------------------------------------------------------------------ the pins
-S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
+S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
             "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 
@@ -214,3 +214,21 @@ def test_two_parallel_wall_lines_make_a_wall_not_a_railing_when_no_area_is_print
     assert OD.drawn_rectangle((2.0, -0.7), wall_pair, facade, None, (), "balcony") is None
     rail_pair = lines + [seg("r2", (4.2, -1.5), (4.2, -0.3), "RAIL"), seg("l2", (0.0, 0.0), (0.0, -1.5), "RAIL")]
     assert OD.drawn_rectangle((2.0, -0.7), rail_pair, facade, 5.7, (), "balcony") is not None
+
+
+def test_three_sides_drawn_hold_when_the_printed_area_verifies_the_fourth_and_two_of_them_are_strokes():
+    """Round S15 (real13's balconies of two storeys: the east side is drawn nowhere): with a printed area within the tolerance, three sides of the
+    four are enough when two are drawn by strokes; without a printed area four are needed; the building's outline is no drawn side."""
+    facade, lines = west_wing_balcony(with_pipe=False)
+    three = [s for s in lines if s["id"] != "r"] + [seg("stub", (4.0, -0.2), (4.0, 0.0), "WALL")]     # the east railing is not drawn: a stub of line only
+    rec = OD.read_outline(label(), three, facade)
+    assert rec is not None and rec["pass"] == "drawn_rectangle" and rec["off"] < 0.10
+    assert min(rec["drawn_rectangle"]["sides"]) < 0.75, "one side is not drawn"
+    assert OD.drawn_rectangle((2.0, -0.7), three, facade, None, (), "balcony") is None, "no printed area: four sides"
+    assert OD.drawn_rectangle((2.0, -0.7), [s for s in lines if s["id"] in ("b",)], facade, 5.7, (), "balcony") is None, "one stroke side only"
+
+
+def test_the_off_of_a_drawn_rectangle_is_measured_on_the_outline_that_is_built():
+    facade, lines = west_wing_balcony(with_pipe=False)
+    rec = OD.read_outline(label(), lines, facade)
+    assert rec["off"] == pytest.approx(abs(rec["area_m2"] - 5.7) / 5.7, abs=0.001)
