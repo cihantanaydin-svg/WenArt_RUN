@@ -9008,7 +9008,7 @@
    "question": null
   },
   {
-   "id": "UL867",
+   "id": "UL868",
    "date": "2026-12-17",
    "area": "reading",
    "status": "built",
@@ -9017,10 +9017,15 @@
     "test:tests/test_elevation_agent_s13_20261217.py::test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it",
     "test:tests/test_elevation_agent_s13_20261217.py::test_a_roof_spring_mark_at_a_drawn_line_is_accepted_and_becomes_the_eaves",
     "test:tests/test_elevation_shape_s13_20261217.py::test_a_site_sheet_is_no_elevation",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_ground_line_that_the_building_contradicts_is_rejected_with_the_distance",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_the_terrain_keeps_the_marks_of_a_side_the_drawn_ground_contradicts",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_roof_spring_that_contradicts_the_drawn_eaves_is_a_conflict_and_the_build_is_unchanged",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_the_records_the_round_writes_have_contracts_and_a_broken_one_is_refused",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_an_elevation_with_a_block_word_and_typical_floor_labels_stays_an_elevation",
     "test:tests/test_elevation_shape_s13_20261217.py::test_the_cornice_band_is_read_from_the_drawing"
    ],
    "request": "Build the shape from the drawn elevations through the reasoning reader (user, 17 Dec 2026: focus on structure shape, general fixes, use of AI models).",
-   "lesson": "A drawn elevation or section is a source of the building's shape. The rule reader splits a sheet by its titles (one record per facade), reads storey lines, ground line, roof silhouette, parapet, balconies, set-backs and cornice bands, and RC19 compares each with the built model. The agent proposes features (kind elevation_feature) by pointing at drawn ids, level mark texts or image boxes, never with numbers; code measures every proposal against the drawing and the level marks: a line at a built floor is from_documents, one at an assumed floor is inferred, one that contradicts a measured floor or the roof profile is rejected with the measurement. Accepted storey lines pin the pitch of assumed floors, ground lines set the ground per side (winning over isolated ramp marks), a roof spring mark sets the eaves; bands, balconies, set-backs and parapets become shape deltas and gaps until the build can make them. A sheet with a block-area table is a site plan, never an elevation. The level reading is not changed by this (UL863).",
+   "lesson": "A drawn elevation or section is a source of the building's shape. The rule reader splits a sheet by its titles (one record per facade), reads storey lines, ground line, roof silhouette, parapet, balconies, set-backs and cornice bands, and RC19 compares each with the built model. The agent proposes features (kind elevation_feature) by pointing at drawn ids, level mark texts or image boxes, never with numbers; code measures every proposal against the drawing and the level marks: a line at a built floor is from_documents, one at an assumed floor is inferred, one that contradicts a measured floor or the roof profile is rejected with the measurement. Accepted storey lines pin the pitch of assumed floors, ground lines set the ground per side (winning over isolated ramp marks), a roof spring mark sets the eaves; bands, balconies, set-backs and parapets become shape deltas and gaps until the build can make them. A sheet with a block-area table is a site plan, never an elevation. Two drawn values that disagree (a ground line against the level marks, a spring mark against the section's eaves) never override each other silently: the drawn mark or section stays, a conflict finding lists both values and ids, and the reader may decide for the elevation. The level reading is not changed by this (UL863).",
    "question": null
   }
  ]
