@@ -16000,10 +16000,14 @@ the commits after the first six.
 proposals written by the builder, not by the open-weight agent). Floors L0-L4, the four ground lines (east -2.70, west -3.20,
 south -2.47, north -3.15 against the plinth -3.00), four bands, two roof lines and one balcony are accepted `from_documents`; a
 "flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: 2 applied (east and west ground
-levels), 16 recorded. At the build the drawn grounds do NOT replace the terrain: the plan's level marks on three sides disagree
-(west marks -3.86 and -4.25 against -3.20: 1.05 m; south marks -3.86 and -4.25 against -2.47: 1.78 m; north a 0.0 mark against
--3.15: 3.15 m), so one agreeing side is left and the 2 needed are missing; the TIN stays (`+x -2.61, -x -3.77, +y -3.15, -y -3.30`),
-three conflict rows (`ground_conflicts`) are listed. Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
+levels), 16 recorded. At the build (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
+measurement, review pass 3) two sides replace the TIN of the plan's level marks: east -2.70 (one mark, -2.50, 0.20 m off) and west -3.20
+(no mark on the side within reach, so nothing contradicts it); the TIN `+x -2.62, -x -3.81, +y -3.23, -y -3.41` becomes `+x -2.70, -x
+-3.20, +y -3.23, -y -3.41` (the north and south sides keep the marks). The other two drawn grounds conflict with their marks and stay
+undecided: south -2.47 against the marks -3.86 and -4.25 (`ATTRIB:9C55CF`, `ATTRIB:9C59D6`: 1.78 m) and north -3.15 against a 0.0 mark
+(`ATTRIB:9A3724`: 3.15 m); two `ground_conflicts` rows are listed (they are the reader question `elevation_ground_conflict`, default
+keep the marks) and the terrain record lists them with the apply's rows. (Pass 2 text said west was 1.05 m off its marks: that was the
+two-frame state, the two corner marks at (1.21, -3.09) and (1.21, -2.92) lie on the south side in the one frame.) Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
 (10.80, `ARC:9A5318`, `TEXT:9B1467`) by 0.90 m: two `roof_conflicts`, the build is unchanged (eaves 10.80, ridge 13.45); decided for
 the elevation (`prefer: elevation`), the vault builds eaves 11.70 and keeps the ridge 13.45. Whether the +14.20 mark is the vault's
 spring or only the cornice top is the open question (`elevation_roof_conflict`), not decided by code. The earlier terrain figures of
