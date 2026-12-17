@@ -546,7 +546,8 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             others = [dd for dd, _w, oo in cand_of.get(i, []) if oo != oid] if i is not None else []
             margin = round(min(others) - d, 3) if others else None
             by = "leader" if leader_of.get(i) == oid else "agent" if pinned_of.get(i) == oid else "nearest"
-            doubtful = bool(t.get("stack")) and by == "nearest" and margin is not None and margin < float(sp["margin_low_m"])
+            doubtful = bool(t.get("stack")) and margin is not None and (
+                margin < float(sp["margin_low_m"]) if by == "nearest" else margin < 0.0 if by == "leader" else False)
             if doubtful:
                 # review R7: two openings stand about as near; the size waits for the reader's decision (a question), it is
                 # not applied at the confidence of a clear binding
@@ -719,14 +720,15 @@ def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callabl
 
 def _doubtful(o: dict, tg: TG.SizeTag, t: dict, d: float, margin: Optional[float]) -> dict:
     """A stacked tag the distance alone binds to ``o`` while another opening stands about as near (the margin under
-    ``margin_low_m``): nothing is applied; ``size_from_tag`` records the size it would give, ``doubtful: true``, until the reader
+    ``margin_low_m``), or a leader line takes past a nearer opening (a negative margin): nothing is applied; ``size_from_tag`` records the size it would give, ``doubtful: true``, until the reader
     decides (``agent_tag_bindings``). Review R7."""
     o["size_tag"] = dict(tg.as_dict(), entity=t.get("entity"), distance=round(float(d), 3))
     o["size_from_tag"] = {"width": round(tg.w, 3), "height": round(tg.h, 3), "sill": None, "text": tg.text,
                           "entities": list(t.get("entities") or [t.get("entity")]), "mark": (t.get("mark") or {}).get("text"),
                           "distance": round(float(d), 3), "margin": margin, "stack": True, "rule": "size_tag_stack", "applied": [],
                           "width_from": "gap", "doubtful": True}
-    finding = (f"{o['id']}: the size tag '{tg.text}' stands {d:.2f} m from it and only {margin:.2f} m nearer than another opening: "
+    finding = (f"{o['id']}: the size tag '{tg.text}' stands {d:.2f} m from it and "
+               f"{'only %.2f m nearer than' % margin if margin >= 0 else 'a leader line takes it past'} another opening: "
                f"doubtful, its size is not applied until the reader decides")
     return {"opening": o["id"], "tag": tg.text, "set": [], "finding": finding, "doubtful": True}
 

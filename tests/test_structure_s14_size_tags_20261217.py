@@ -154,6 +154,8 @@ def test_a_leader_wins_over_the_nearest_opening_and_a_stroke_on_a_drawing_layer_
     TBN.bind(b, {"L0": texts}, drawn_by_level={"L0": SimpleNamespace(segments=lambda poly: [seg])})
     row = b["level_inference"]["size_tag_bindings"][0]
     assert row["opening"] == "c" and row["by"] == "leader" and len(row["candidates"]) == 2 and row["margin"] is not None
+    # review pass 2, M4: the leader takes the tag past the nearer opening (negative margin): doubtful, nothing applied, asked
+    assert row["margin"] < 0 and row["status"] == "doubtful" and b["openings"][1]["height"] == 1.2 and b["openings"][1]["size_from_tag"]["doubtful"]
     other = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2)])
     wall_line = dict(seg, layer="duvar")                         # a stroke on a wall layer
     TBN.bind(other, {"L0": texts}, drawn_by_level={"L0": SimpleNamespace(segments=lambda poly: [wall_line])})
@@ -615,6 +617,17 @@ def test_the_cap_keeps_the_drawn_sill_makes_up_none_and_names_the_source_of_the_
     d["walls"][0]["height"] = 2.5
     TBN.cap_to_wall(d, d["openings"][0], None, "size tag")
     assert d["openings"][0]["sill_height"] == 0.0 and d["openings"][0]["height"] == pytest.approx(2.1)      # a door's size reaches the floor
+
+
+def test_a_doubtful_tag_gives_nothing_so_the_elevation_may_size_the_window_and_the_door_keeps_its_width():
+    b = _facade_building()
+    b["openings"][0]["size_from_tag"] = {"width": 1.2, "height": 1.5, "doubtful": True}
+    b["openings"][0]["size_tag"] = {"w": 0.55}
+    ES.match(b, _Ids().next)
+    assert b["openings"][0]["size_from_elevation"]["entity"] == "R1"
+    from wenart.reading_agent import fit as F
+    assert F.door_width(b["openings"][0]) == pytest.approx(1.2)
+    assert F.door_width({"width": 0.9, "size_tag": {"w": 0.8}}) == pytest.approx(0.8)
 
 
 def test_a_bay_over_its_wall_is_capped_and_a_bay_shorter_than_its_tag_is_a_conflict_row():
