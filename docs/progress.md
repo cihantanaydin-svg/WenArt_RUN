@@ -16069,7 +16069,7 @@ and real19 in that regress are the stale baseline, identical at 17b99983, not fr
 wrong cases (7 treads -0.55 to +0.60 = steps 0.164 m; no marks and 17 treads = storey stair inferred; marks at both ends matching a storey =
 storey stair from_documents; a whole-storey flight in the open that ends on its floor is no steps; both elevations drawn still refuse a note; a middle
 storey without rooms above still refuses `top_of`) and one pin test per named value (yaml == BUILTIN and a monkeypatched `DEFAULTS_PATH` proves the
-code reads it). The round R3 cover-branch tests run with `top_of_top_storey_arrival` off (they measure the refusals the new rule replaces).
+code reads it). The round R3 cover-branch tests keep their off-path assertions (`top_of_top_storey_arrival` off) and each case now also asserts the default path (rule on: the arrival, `inferred`, `top_storey_arrival`), plus the wrong case with the rule on (no roof cover and a roof-plan region stair: still refused); the cover branches are no longer the default path.
 
 **Open user decisions (defaults changed or added, all built, none yet approved).** `stair_rise:` block of `defaults.yaml` (`steps_share` 0.6,
 `arrival_share` 0.85, `riser_min_m` 0.14, `riser_max_m` 0.20, `riser_default_m` 0.17, `door_reach_m` 0.6, `door_axis_dot` 0.9, `mark_reach_m` 1.5,
@@ -16084,3 +16084,14 @@ f_L0_008 has no door at its head in the reading (the shop door is not read), so 
 reader's three cases are verified on stored readings and unit tests, not in a new reader round (the real03 elevation move was not applied on a full
 real03 run); real03's `top_of` accepts both L12 core stairs on the stored reading. Known base failures unchanged: UL330, sheets_real04 x2,
 audit_round5a real17, m11 exterior x2, L7 meter x2, L2/L2b real19, top_stair_m10, g3_fix1 stair type. Gates: `score --gate` holds against 381016c0d787 (synthetic gated overall 98.5); fuzz gate (seed 20261207, 100 projects) holds against 850329063b84; replay real26/real02/real13/real19 all ok (22 ok, 2 warning each); stair, S7, contract, lessons, reading-agent R2/R3/R5 test files pass (111 + 289 + 84 tests; only UL330 fails); `reading_check regress` real02 and real13 ok, real26 and real19 REGRESSED on walls/rooms against a stale baseline, the same lines as at 17b99983 (run there too); the only real26 change in it is the stairs (the two flights now steps, `stairs blocked` gone). The preflight gate over all projects (`preflight gate`) was not run: only real26 was run, once.
+
+**Review pass 1 (17 Dec 2026), fixes.** R1: steps need NUMBERED treads (`steps_drawn`), never the flights' drawn lines, and a flight is never steps (but with a
+mark at each end) when the plan above draws a stair over the same place (`stair_rise.above_share` 0.5); the record names `numbered_treads`, `drawn_lines`,
+`stair_above`. R2: the plan above gives the reader's riser count only when no stair goes on up from it (a stacked core's next flight is another stair).
+R3 and M5: a stair note's elevation move keeps the lower level's ceiling true (storey height less slab, logged where it changed), keeps the earlier
+`elevation_inference` as `previous` and sets `elevation_source` `stair_note`. M6: the riser band is measured on the note's rise. M2: the steps' riser limits come
+from `levels.rules` `riser_min_outdoor` and `stair_rise.steps_riser_max_m` (0.22). M3: `door_back_m`, `tread_agree_tol_m`, `riser_slack_m` are named values.
+M4: an earlier `adjusted_by_ai` is kept (the earlier record in `previous`), the steps change is added with the previous kind and the slab openings,
+not-stacked rows and `stair_blocked` that went. M7: a drawn flight whose rise differs from its door's rise by more than `storey_tol_m` is a conflict row.
+New open decisions: `above_share` 0.5, `steps_riser_max_m` 0.22, `door_back_m` 0.2, `tread_agree_tol_m` 0.05, `riser_slack_m` 0.03 (the last three carry the
+values that were literals). The real26 CPU pre-flight took 2273 s (38 min) on the shared machine.

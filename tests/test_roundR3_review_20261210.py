@@ -88,9 +88,11 @@ def test_b2_a_door_wider_than_the_levels_door_class_is_an_entrance_even_into_a_s
 
 
 # ---- B3: what ends a stair on the top storey is measured: the roof covers the footprint, the rooms are drawn rooms of a flat
-def _top3(rooms=(), completions=(), roof=None, extra_stairs=(), regions=None):
+def _top3(rooms=(), completions=(), roof=None, extra_stairs=(), regions=None, arrival=False):
     cx = R3._topmost(rooms=rooms, completions=completions, roof=roof)
-    cx.p = dict(cx.p, top_of_top_storey_arrival=False)       # round S18: the arrival rule is off here, these tests measure the cover branches (tests/test_structure_s18_reader_elevation_20261217.py has the rule)
+    # round S18: the arrival rule (default ON) is switched off for the cover-branch assertions; each case also has its default-path assertion
+    # (``arrival=True``: what the rule accepts and why). The rule's own fixtures are in tests/test_structure_s18_reader_toparrival_20261217.py
+    cx.p = dict(cx.p, top_of_top_storey_arrival=bool(arrival))
     for f in extra_stairs:
         cx.src.stairs[f["id"]] = f
         cx.src.levels.setdefault(f["level_id"], {"id": f["level_id"], "order": -1, "elevation": -3.0})
@@ -115,6 +117,14 @@ def test_b3_the_roof_branch_measures_that_the_roof_covers_the_stair_and_no_roof_
     assert verdict == VF.REJECTED and "roof-plan region draws the stair f_R_001" in msg, msg
     verdict, msg, *_ = _top3(completions=[_ROOF], roof=R3._sq(0, 0, 10, 10), extra_stairs=[roofstair], regions={"r_roof": {"id": "r_roof", "class": "floor_plan"}})
     assert verdict == VF.FROM_DOCUMENTS, "a stair of another floor plan is no roof stair"
+    # rule on (the default): a roof that lies elsewhere covers nothing, so the arrival rule accepts the stair as the top flight, inferred
+    verdict, msg, checks, effect, _ = _top3(completions=[_ROOF], roof=R3._sq(20, 20, 30, 30), arrival=True)
+    assert verdict == VF.INFERRED and effect["top_of_measured"]["top_storey_arrival"] and "arrival flight" in msg, msg
+    # ... but a roof-plan region that draws a stair over it says the stair goes on up: still refused with the rule on
+    verdict, msg, *_ = _top3(completions=[_ROOF], roof=R3._sq(20, 20, 30, 30), extra_stairs=[roofstair], regions={"r_roof": {"id": "r_roof", "class": "roof_plan"}}, arrival=True)
+    assert verdict == VF.REJECTED and "roof-plan region draws the stair f_R_001" in msg, msg
+    verdict, msg, *_ = _top3(roof=None, extra_stairs=[roofstair], regions={"r_roof": {"id": "r_roof", "class": "roof_plan"}}, arrival=True)
+    assert verdict == VF.REJECTED, "no roof cover and a roof-plan stair: the stair goes on up"
 
 
 def test_b3_the_duplex_branch_counts_only_rooms_a_drawn_label_types():
@@ -131,6 +141,8 @@ def test_b3_the_duplex_branch_counts_only_rooms_a_drawn_label_types():
                          ("a room with no label", {"label": ""})):
         verdict, msg, *_ = _top3(rooms=[dict(ok, **change)])
         assert verdict == VF.REJECTED, what
+        verdict, msg, effect, *_ = (lambda r: (r[0], r[1], r[3]))(_top3(rooms=[dict(ok, **change)], arrival=True))
+        assert verdict == VF.INFERRED and effect["top_of_measured"]["top_storey_arrival"] and "arrival flight" in msg, what     # rule on: the arrival
 
 
 def test_b3_the_common_stair_core_that_runs_through_the_storeys_is_no_duplex_floor():
@@ -142,6 +154,8 @@ def test_b3_the_common_stair_core_that_runs_through_the_storeys_is_no_duplex_flo
     s2 = dict(s0, id="f_B_x", level_id="LB")
     verdict, msg, *_ = _top3(rooms=[ok], extra_stairs=[s2])               # f_L0_001 is already one storey below: with LB that is two
     assert verdict == VF.REJECTED, msg
+    verdict, msg, checks, effect, _ = _top3(rooms=[ok], extra_stairs=[s2], arrival=True)            # rule on: a core through the storeys ends on the top storey
+    assert verdict == VF.INFERRED and effect["top_of_measured"]["top_storey_arrival"] and "arrival flight" in msg, msg
 
 
 # ---- B4: a proposals file is tied to the packet the reader looked at
@@ -637,6 +651,8 @@ def test_pass2_a_roof_with_no_outline_in_the_reading_is_not_measured_and_the_pla
 
     verdict, msg, *_ = _top3(completions=[_ROOF], roof=None)             # the planner's flat roof: its outline is derived at the build
     assert verdict == VF.REJECTED and "not measured" in msg, msg
+    verdict, msg, checks, effect, _ = _top3(completions=[_ROOF], roof=None, arrival=True)     # rule on: nothing is measured, nothing above can cover it: the arrival
+    assert verdict == VF.INFERRED and effect["top_of_measured"]["top_storey_arrival"], msg
     carried = dict(_ROOF, measured={"outline": R3._sq(0, 0, 10, 10)})     # a completion that carries its polygon is measured
     verdict, msg, checks, effect, _ = _top3(completions=[carried], roof=None)
     assert verdict == VF.FROM_DOCUMENTS and effect["top_of_measured"]["top_storey"]["roof_share"] >= 0.99, msg
