@@ -1066,6 +1066,7 @@ columns:
   column_stub_inside_m: 0.03          # a wall piece inside the square (its band within this of it) is its stub
   column_inferred_confidence: 0.5     # the confidence of an inferred column
   column_drawn_confidence: 0.8        # ... of a column on a structure layer
+  column_nested_share: 0.9            # a square under this share of the area of another that holds it is that one's inner frame
   column_tol_m: 1.0e-6                # float tolerance at the bounds of column_side_m (a 0.2 m side measures 0.19999999999999973)
   column_grid_tol_m: 0.05             # two squares share an axis line when their centres differ by at most this on that axis
   column_touch_m: 0.03                # a square within this of a wall's band touches the wall

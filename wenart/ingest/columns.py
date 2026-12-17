@@ -71,6 +71,7 @@ BUILTIN = {
     "column_stub_inside_m": 0.03,          # a wall piece inside the square (its band within this of it) is its stub
     "column_inferred_confidence": 0.5,     # the confidence of an inferred column
     "column_drawn_confidence": 0.8,        # ... of a column on a structure layer
+    "column_nested_share": 0.9,            # a square under this share of the area of another that holds it is that one's inner frame
     "column_tol_m": 1e-6,                  # float tolerance at the bounds of column_side_m (a 0.2 m side measures 0.19999999999999973)
     "column_grid_tol_m": 0.05,             # two squares share an axis line when their centres differ by at most this on that axis
     "column_touch_m": 0.03,                # a square within this of a wall's band touches the wall
@@ -286,6 +287,15 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
                         "center": [round(r["center"][0], 3), round(r["center"][1], 3)], "reason": r["reason"]})
     if not sqs:
         return {"columns": [], "skipped": skipped, "candidates": [], "conflicts": []}
+    # one symbol, two outlines: a square lying wholly inside a larger one is its inner frame, not a second column
+    nested = {id(a) for a in sqs for o in sqs if o is not a and a["polygon"].area < th["column_nested_share"] * o["polygon"].area
+              and o["polygon"].buffer(th["column_tol_m"]).contains(a["polygon"])}
+    for a in sqs:
+        if id(a) in nested:
+            skipped.append({"entity": a["id"], "layer": a["layer"], "level_id": lid,
+                            "center": [round(a["center"][0], 3), round(a["center"][1], 3)],
+                            "reason": "lies wholly inside a larger square: the inner outline of one symbol, not a column"})
+    sqs = [a for a in sqs if id(a) not in nested]
     outlines = _outlines(drawn, th)
     walls = [w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     rooms = [(r, Polygon(r["polygon"])) for r in b.get("rooms") or [] if r.get("level_id") == lid

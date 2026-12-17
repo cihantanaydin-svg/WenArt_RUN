@@ -547,3 +547,18 @@ def test_A3_the_ground_cut_block_is_read_at_run_time(monkeypatch, tmp_path):
     assert p["window_column_clear_m"] == 0.4 and p["band_room_m2"] == 9.0 and p["band_furniture_share"] == 0.5
     b, d, build = cut_building(layer="KOLON")
     assert GF._column_polygons(b, "L0", Polygon([(0, 0), (12, 0), (12, 8.5), (0, 8.5)]), d)[0].bounds[2] - 0.75 > 0.39
+
+
+def test_review_two_squares_one_inside_the_other_are_one_symbol_and_only_the_outer_is_a_column():
+    b, d, build = cut_building(layer="KOLON")
+    inner = square(6.0, 3.0, side=0.35, depth=0.2, layer="KOLON", sid="LWPOLYLINE:IN")
+    outer = square(6.0, 3.0, side=0.55, depth=0.28, layer="KOLON", sid="LWPOLYLINE:OUT")
+    twin = square(8.0, 3.0, side=0.55, depth=0.28, layer="KOLON", sid="LWPOLYLINE:TWIN")       # same size, not inside: both stay
+    twin2 = square(8.0, 3.0, side=0.55, depth=0.28, layer="KOLON", sid="LWPOLYLINE:TWIN2")
+    got = COL.read(b, "L0", with_squares(d, inner, outer))
+    built = {c["square"]["id"] for c in got["columns"]}
+    assert "LWPOLYLINE:OUT" in built and "LWPOLYLINE:IN" not in built
+    assert "inner outline" in {s["entity"]: s["reason"] for s in got["skipped"]}["LWPOLYLINE:IN"]
+    b2, d2, _ = cut_building(layer="KOLON")
+    got2 = COL.read(b2, "L0", with_squares(d2, twin, twin2))
+    assert {"LWPOLYLINE:TWIN", "LWPOLYLINE:TWIN2"} <= {c["square"]["id"] for c in got2["columns"]}
