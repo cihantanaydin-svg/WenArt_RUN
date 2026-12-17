@@ -240,3 +240,71 @@ def test_a_broken_stair_rise_record_is_named(real26_levels):
     for needle in ("risers (an integer of 1 or more)", "rise_source 'guess'", "no_such_mark", "does not take this flight",
                    "a storey stair has no risers", "inferred, not from documents"):
         assert needle in problems, needle
+
+
+# --------------------------------------------------------------------------------------------------------- review pass 1, R1
+def _rec_with(piece, marks, rooms, stairs):
+    levels = _levels()
+    return SR.rise_record(piece, levels[0], levels, list(marks), list(rooms), stairs)
+
+
+def test_r1_a_flight_with_tread_lines_and_no_numbers_is_no_steps_by_its_lines_alone():
+    f = _piece(lines=8)
+    f["stair"].pop("steps_drawn")                                   # eight lines to the plan's cut, no numbered tread
+    rec = _rec(f, [], [])                                           # no room around it
+    assert rec["kind"] == "storey" and rec["numbered_treads"] is None and rec["drawn_lines"] == 8
+    assert _rec(_piece(lines=8), [], [])["kind"] == "steps"         # the same flight with its 8 treads numbered (the old rule's case)
+
+
+def test_r1_a_flight_is_never_steps_when_the_plan_above_draws_a_stair_over_it_except_with_a_mark_at_each_end():
+    f = _piece(lines=8)
+    up = _piece(pid="f_L1_001", level="L1", lines=17)
+    assert _rec_with(f, [], [], [f, up])["kind"] == "storey"
+    assert _rec_with(f, [], [], [f, up])["stair_above"] == "f_L1_001"
+    far = _piece(pid="f_L1_002", level="L1", x=30.0, lines=17)       # a stair of the plan above elsewhere: no bearing
+    assert _rec_with(f, [], [], [f, far])["kind"] == "steps"
+    marks = [_mark("g", 9.2, 11.0, -1.15, "ground_finished"), _mark("f", 8.9, 13.7, 0.0)]
+    assert _rec_with(_piece(), marks, [], [_piece(), up])["kind"] == "steps"      # both ends drawn: the marks say so
+
+
+def test_r1_annotate_keeps_the_slab_void_of_a_stair_the_plan_above_draws():
+    b = {"furniture": [_piece(lines=8), _piece(pid="f_L1_001", level="L1", lines=17)], "rooms": [], "slabs": [
+        {"id": "sl_L1", "above_level_id": "L1", "openings": [{"furniture_id": "f_L0_007"}], "stairs_not_stacked": []}]}
+    from wenart.levels import stair_rise as S
+
+    assert S.annotate(b, _levels() + [], []) == []
+    assert b["slabs"][0]["openings"] == [{"furniture_id": "f_L0_007"}]
+
+
+def test_r1_the_share_is_a_named_value_read_by_the_code(tmp_path, monkeypatch):
+    import yaml
+    from wenart import brief
+
+    f, up = _piece(lines=8), _piece(pid="f_L1_001", level="L1", lines=17)
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    assert data["stair_rise"]["above_share"] == SR.PARAMS_BUILTIN["above_share"]
+    data["stair_rise"]["above_share"] = 1.5                          # no footprint shares that much
+    path = tmp_path / "defaults.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", path)
+    assert _rec_with(f, [], [], [f, up])["kind"] == "steps"
+
+
+def test_m3_the_door_and_tread_tolerances_are_named_values_the_code_reads(tmp_path, monkeypatch):
+    import yaml
+    from wenart import brief
+
+    data = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))
+    for k in ("door_back_m", "tread_agree_tol_m", "riser_slack_m"):
+        assert data["stair_rise"][k] == SR.PARAMS_BUILTIN[k]
+    b = {"furniture": [_piece()]}
+    b["furniture"][0]["stair"]["rise"] = {"kind": "steps"}
+    # the flight's upper end (y 12.98) lies 0.1 m behind a door face at y 13.08 (outward +y): inside door_back_m 0.2, 0.3 m behind one at 13.28: outside
+    assert SR.flight_at_door(b, "L0", (9.18, 13.08), (0.0, 1.0), SR.params()) is not None
+    assert SR.flight_at_door(b, "L0", (9.18, 13.28), (0.0, 1.0), SR.params()) is None
+    data["stair_rise"]["door_back_m"] = 0.0
+    path = tmp_path / "defaults.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", path)
+    assert SR.params()["door_back_m"] == 0.0
+    assert SR.flight_at_door(b, "L0", (9.18, 13.08), (0.0, 1.0)) is None               # the code reads the value

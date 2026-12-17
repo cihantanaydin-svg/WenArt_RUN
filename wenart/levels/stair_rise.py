@@ -43,6 +43,10 @@ PARAMS_BUILTIN = {
     "arrival_share": 0.85,      # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
     "door_reach_m": 0.6,        # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
     "door_axis_dot": 0.9,       # ... and its direction is this close to the door's outward axis
+    "above_share": 0.5,         # a flight is never steps (but with a mark at each end) when a stair of the plan above stands over this share of the smaller footprint: it is that stair's lower part
+    "door_back_m": 0.2,         # a flight of steps may end this far behind an outside door's face (a flight outside the wall)
+    "tread_agree_tol_m": 0.05,  # the numbered treads agree with the storey height when it lies within this of their reach
+    "riser_slack_m": 0.03,      # a riser may lie this far outside the plausible range and still be the drawn count's riser
     "mark_reach_m": 1.5,        # a level mark within this of a flight's end belongs to that end
     "mark_tol_m": 0.05,         # two heights within this are the same height
     "storey_tol_m": 0.15,       # a rise within this of the storey height is that storey
@@ -140,6 +144,47 @@ def stair_steps(piece: dict) -> int:
         return 0
 
 
+def numbered_treads(piece: dict) -> int:
+    """The treads the drawing NUMBERS (``steps_drawn``; 0 when none are read). A flight's drawn lines are not numbers: a stair drawn to the
+    plan's cut has lines and no complete count (pure)."""
+    try:
+        return int(stair_data(piece).get("steps_drawn") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def stair_above(piece: dict, up_id, stairs: list, params_: Optional[dict] = None) -> Optional[str]:
+    """The id of a stair of the level ``up_id`` that stands over ``above_share`` of the smaller of the two footprints (pure): the plan above
+    draws this flight as part of its own stair, so it is the lower part of a storey stair and no flight of steps. None otherwise."""
+    p = params_ or params()
+    mine = _poly(piece)
+    if mine is None or up_id is None:
+        return None
+    for g in stairs or []:
+        if g is piece or g.get("level_id") != up_id:
+            continue
+        other = _poly(g)
+        if other is None:
+            continue
+        small = min(mine.area, other.area)
+        if small > 0 and mine.intersection(other).area / small >= float(p["above_share"]):
+            return g.get("id")
+    return None
+
+
+def _poly(piece: dict):
+    from shapely.affinity import rotate
+    from shapely.geometry import box
+
+    fp = piece.get("footprint") or {}
+    c, size = fp.get("center"), fp.get("size")
+    if not (isinstance(c, (list, tuple)) and isinstance(size, (list, tuple)) and len(c) >= 2 and len(size) >= 2):
+        return None
+    g = rotate(box(c[0] - size[0] / 2.0, c[1] - size[1] / 2.0, c[0] + size[0] / 2.0, c[1] + size[1] / 2.0), float(fp.get("rotation_deg") or 0.0),
+               origin=(c[0], c[1]))
+    return g if g.area > 0 else None
+
+
 # --------------------------------------------------------------------------------------------------------------- the evidence
 def _ends(piece: dict) -> Optional[tuple]:
     """The flight's two ends: the start of its first drawn flight and the end of its last (None without drawn flights)."""
@@ -199,14 +244,16 @@ def _in_the_open(piece: dict, rooms: list, level_id) -> bool:
     return True
 
 
-def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list) -> dict:
+def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list, stairs: Optional[list] = None) -> dict:
     """The ``stair["rise"]`` record of one stair piece on ``level`` (the module docstring; pure). ``levels`` are the base levels,
-    ``marks`` the building's ``level_marks``, ``rooms`` its rooms."""
+    ``marks`` the building's ``level_marks``, ``rooms`` its rooms, ``stairs`` its stair pieces (the plan above's stair over this one)."""
     p = params()
     floor_z = float(level.get("elevation") or 0.0)
     storey, up_id = _storey(levels, level)
     storey_ref = storey if storey is not None else float(p["storey_default_m"])
-    n = stair_steps(piece)
+    n = numbered_treads(piece)                 # numbered treads only: the drawn lines of a flight cut by the plan are no count
+    lines_n = stair_steps(piece)
+    above = stair_above(piece, up_id, stairs or [], p)
     try:
         short = int(stair_data(piece).get("short_steps") or 0)
     except (TypeError, ValueError):
@@ -245,8 +292,9 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
         source = "marks"
         ev = [x["mark"] for x in (lo, hi) if x.get("mark")]
         arrives_on_floor = abs(hi["z"] - floor_z) <= tol and lo["z"] < floor_z - tol
-        if short > 0 or (rise / storey_ref < float(p["steps_share"]) and (open_air or marked == 2)) \
-                or (open_air and arrives_on_floor and rise / storey_ref < float(p["arrival_share"])):
+        if marked == 2 and rise / storey_ref < float(p["steps_share"]) \
+                or above is None and (short > 0 or (rise / storey_ref < float(p["steps_share"]) and open_air)
+                                      or (open_air and arrives_on_floor and rise / storey_ref < float(p["arrival_share"]))):
             kind = "steps"
             reason = (f"its level marks give {rise:.2f} m, from {lo['z']:+.2f} to {hi['z']:+.2f} (the storey above is "
                       f"{storey_ref:.2f} m): a flight of steps to the floor it stands on, never to the storey above")
@@ -255,11 +303,11 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
         else:
             reason = (f"its level marks give {rise:.2f} m and the storey above is {storey_ref:.2f} m: kept as the storey's "
                       f"stair (not a flight in the open, its marks are not both ends)")
-    elif short > 0:
+    elif short > 0 and above is None:
         kind, source = "steps", "treads"
         rise = round(short * float(p["riser_default_m"]), 4)
         reason = f"a short run of {short} risers: {rise:.2f} m at {float(p['riser_default_m']):.2f} m a riser"
-    elif open_air and reach is not None and reach[1] < float(p["steps_share"]) * storey_ref:
+    elif open_air and above is None and reach is not None and reach[1] < float(p["steps_share"]) * storey_ref:
         kind, source = "steps", "treads"
         rise = round(n * float(p["riser_default_m"]), 4)
         reason = (f"{n} numbered treads in the open climb {reach[0]:.2f}-{reach[1]:.2f} m at {rmin:.2f}-{rmax:.2f} m a riser, "
@@ -267,7 +315,7 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
                   f"{float(p['riser_default_m']):.2f} m a riser")
     else:
         rise = round(storey_ref, 4)
-        agree = bool(reach and reach[0] - 0.05 <= storey_ref <= reach[1] + 0.05)
+        agree = bool(reach and reach[0] - float(p["tread_agree_tol_m"]) <= storey_ref <= reach[1] + float(p["tread_agree_tol_m"]))
         reason = ("no level mark at the ends of the flight: the storey height " + f"{storey_ref:.2f} m"
                   + ("" if storey is not None else " (assumed, no level above)")
                   + (f"; its {n} numbered treads {'agree' if agree else 'do not agree'} ({reach[0]:.2f}-{reach[1]:.2f} m at "
@@ -276,7 +324,7 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
     if kind == "steps":
         if short > 0:
             risers = short
-        elif n and rmin - 0.03 <= rise / n <= rmax + 0.03:
+        elif n and rmin - float(p["riser_slack_m"]) <= rise / n <= rmax + float(p["riser_slack_m"]):
             risers = n
         else:
             risers = max(1, int(round(rise / float(p["riser_default_m"]))))
@@ -288,7 +336,7 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
     inferred = source != "marks" or marked != 2
     return {"kind": kind, "rule": RULE, "rise_m": rise, "risers": risers, "riser_m": riser, "rise_source": source,
             "low": lo, "high": hi, "floor_z": round(floor_z, 4), "storey_m": storey, "level_above": up_id,
-            "in_the_open": bool(open_air), "numbered_treads": n or None, "inferred": bool(inferred),
+            "in_the_open": bool(open_air), "numbered_treads": n or None, "drawn_lines": lines_n or None, "stair_above": above, "inferred": bool(inferred),
             "method": "vector" if not inferred else "inferred", "reason": reason, "evidence": ev}
 
 
@@ -300,6 +348,7 @@ def annotate(b: dict, levels: list, marks: list) -> list:
 
     by_id = {lv.get("id"): lv for lv in levels}
     out = []
+    stairs = [g for g in b.get("furniture") or [] if ST.is_stair(g)]
     for f in b.get("furniture") or []:
         if not ST.is_stair(f) or f.get("level_id") not in by_id:
             continue
@@ -308,7 +357,7 @@ def annotate(b: dict, levels: list, marks: list) -> list:
             continue
         was_steps = bool((data.get("rise") or {}).get("kind") == "steps") or int(data.get("short_steps") or 0) > 0
         data.pop("rise", None)
-        rec = rise_record(f, by_id[f["level_id"]], levels, marks, b.get("rooms") or [])
+        rec = rise_record(f, by_id[f["level_id"]], levels, marks, b.get("rooms") or [], stairs)
         data["rise"] = rec
         if rec["kind"] != "steps":
             continue
@@ -370,7 +419,7 @@ def flight_at_door(b: dict, level_id, face, outward, p: Optional[dict] = None) -
             continue
         end = min(ends, key=lambda e: abs((e[0] - face[0]) * outward[0] + (e[1] - face[1]) * outward[1]))
         t = (end[0] - face[0]) * outward[0] + (end[1] - face[1]) * outward[1]
-        if not -0.2 <= t <= float(p["door_reach_m"]):
+        if not -float(p["door_back_m"]) <= t <= float(p["door_reach_m"]):
             continue
         if best is None or abs(t) < best[0]:
             best = (abs(t), f)
