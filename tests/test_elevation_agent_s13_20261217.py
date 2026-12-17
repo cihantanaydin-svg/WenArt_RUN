@@ -526,3 +526,15 @@ def test_an_elevation_with_a_block_word_and_typical_floor_labels_stays_an_elevat
     assert ok["verdict"] != V.REJECTED, ok["message"]
     bad = V.verdict_of(cx, {"id": "p2", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "site_plan"}, "reason": "t", "confidence": 0.9})
     assert bad["verdict"] != V.FROM_DOCUMENTS                                  # the table does not confirm a site sheet
+
+
+def test_a_decided_vault_eaves_squeeze_the_profile_toward_its_apex_and_keep_its_order():
+    """Review S13 pass 1 R3 (real13, measured: the decided +14.20 spring moves the vault's eaves from 10.80 to 11.70 and keeps the apex at 13.45)."""
+    from wenart.blender import roof as R
+
+    prof = [(0.0, 10.8), (2.0, 12.4), (4.0, 13.2), (6.0, 13.45), (8.0, 13.2), (10.0, 12.4), (12.0, 10.8)]
+    new, text = R.vault_profile_eaves(prof, 11.7)
+    zs = [z for _u, z in new]
+    assert abs(min(zs) - 11.7) < 1e-9 and abs(max(zs) - 13.45) < 1e-9 and zs[:4] == sorted(zs[:4]) and "apex" in text
+    same, note = R.vault_profile_eaves(prof, 13.4)               # at the apex: not built
+    assert same == prof and "not built" in note

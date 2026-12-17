@@ -1965,14 +1965,16 @@ def vault_planes(profile: Sequence[Sequence[float]], axis: tuple[float, float], 
 
 
 def vault_profile_eaves(prof: list, eaves: float) -> tuple:
-    """``(profile, text)``: the vault's drawn profile with its end points (those within ``EAVES_ELEVATION_TOL_M`` of its lowest) set to the eaves height
-    the reader decided for (pure; review S13 pass 1 R3). An eaves at or above the apex less the tolerance is not built (the text says so)."""
+    """``(profile, text)``: the vault's drawn profile with its lowest points at the eaves height the reader decided for and its apex kept (pure;
+    review S13 pass 1 R3). An eaves at or above the apex less the tolerance is not built (the text says so)."""
     lo = min(z for _u, z in prof)
     hi = max(z for _u, z in prof)
     if eaves >= hi - EAVES_ELEVATION_TOL_M:
         return prof, (f"the elevations' eaves {eaves:.3f} m stand at the vault's apex {hi:.3f} m: not built, the drawn profile is kept")
-    out = [(u, eaves if z <= lo + EAVES_ELEVATION_TOL_M else z) for u, z in prof]
-    return out, (f"the vault's eaves are {eaves:.3f} m (the reader decided for the elevations' mark over the drawn {lo:.3f} m); the apex stays at {hi:.3f} m")
+    k = (hi - eaves) / (hi - lo)                       # the profile is squeezed toward its apex: the lowest points land on the eaves, the order of the heights holds
+    out = [(u, hi - (hi - z) * k) for u, z in prof]
+    return out, (f"the vault's eaves are {eaves:.3f} m (the reader decided for the elevations' mark over the drawn {lo:.3f} m); the profile is squeezed "
+                 f"toward its apex, which stays at {hi:.3f} m")
 
 
 def _derive_vault(roof: dict, building: dict) -> dict:
