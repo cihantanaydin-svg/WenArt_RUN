@@ -264,7 +264,8 @@ def test_r1_a_flight_is_never_steps_when_the_plan_above_draws_a_stair_over_it_ex
     far = _piece(pid="f_L1_002", level="L1", x=30.0, lines=17)       # a stair of the plan above elsewhere: no bearing
     assert _rec_with(f, [], [], [f, far])["kind"] == "steps"
     marks = [_mark("g", 9.2, 11.0, -1.15, "ground_finished"), _mark("f", 8.9, 13.7, 0.0)]
-    assert _rec_with(_piece(), marks, [], [_piece(), up])["kind"] == "steps"      # both ends drawn: the marks say so
+    assert _rec_with(_piece(), marks, [], [_piece(), up])["kind"] == "storey"      # review pass 2: two marks make steps only when no stair stands above
+    assert _rec_with(_piece(), marks, [], [_piece()])["kind"] == "steps"            # both ends drawn and nothing above: the marks say so
 
 
 def test_r1_annotate_keeps_the_slab_void_of_a_stair_the_plan_above_draws():
@@ -326,3 +327,15 @@ def test_m4_an_existing_label_is_kept_and_the_steps_change_is_added_with_the_pre
     assert label["rule"] == "other_rule" and label["changed"]["size"] == [1, 2]
     assert label["changed"]["stair_rise"]["kind"] == ["storey", "steps"] and label["changed"]["stair_rise"]["retired"]["openings"] == ["sl_L1"]
     assert label["previous"][0]["reason"] == "an earlier change" and warnings
+
+
+def test_pass2_r1_a_stairwell_flight_with_a_half_landing_mark_and_the_stair_above_keeps_its_void():
+    s = _piece(lines=9, y0=2.0, y1=4.4, room="r")
+    up = _piece("f_L1_007", "L1", y0=2.0, y1=4.4, lines=10)
+    marks = [_mark("a", 9.2, 1.8, 0.0), _mark("b", 9.2, 4.6, 1.71)]                # the foot at 0.00, a half-landing at +1.71
+    b = {"furniture": [s, up], "rooms": [_room()], "slabs": [{"id": "sl", "openings": [{"id": "v", "furniture_id": s["id"]}]}]}
+    SR.annotate(b, _levels(), marks)
+    assert SR.rise_of(s)["kind"] == "storey" and b["slabs"][0]["openings"]
+    b2 = {"furniture": [_piece(lines=9, y0=2.0, y1=4.4, room="r")], "rooms": [_room()], "slabs": []}
+    SR.annotate(b2, _levels(), marks)
+    assert SR.rise_of(b2["furniture"][0])["kind"] == "steps"                        # nothing above: the two marks still say steps

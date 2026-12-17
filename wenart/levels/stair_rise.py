@@ -43,7 +43,7 @@ PARAMS_BUILTIN = {
     "arrival_share": 0.85,      # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
     "door_reach_m": 0.6,        # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
     "door_axis_dot": 0.9,       # ... and its direction is this close to the door's outward axis
-    "above_share": 0.5,         # a flight is never steps (but with a mark at each end) when a stair of the plan above stands over this share of the smaller footprint: it is that stair's lower part
+    "above_share": 0.5,         # a flight is never steps when a stair of the plan above stands over this share of the smaller footprint: it is that stair's lower part
     "steps_riser_max_m": 0.22,  # the highest riser a drawn flight of steps may have (its lowest is the outdoor riser of levels.rules, ``riser_min_outdoor``)
     "door_back_m": 0.2,         # a flight of steps may end this far behind an outside door's face (a flight outside the wall)
     "tread_agree_tol_m": 0.05,  # the numbered treads agree with the storey height when it lies within this of their reach
@@ -300,9 +300,9 @@ def rise_record(piece: dict, level: dict, levels: list, marks: list, rooms: list
         source = "marks"
         ev = [x["mark"] for x in (lo, hi) if x.get("mark")]
         arrives_on_floor = abs(hi["z"] - floor_z) <= tol and lo["z"] < floor_z - tol
-        if marked == 2 and rise / storey_ref < float(p["steps_share"]) \
-                or above is None and (short > 0 or (rise / storey_ref < float(p["steps_share"]) and open_air)
-                                      or (open_air and arrives_on_floor and rise / storey_ref < float(p["arrival_share"]))):
+        if above is None and (short > 0 or (marked == 2 and rise / storey_ref < float(p["steps_share"]))
+                              or (rise / storey_ref < float(p["steps_share"]) and open_air)
+                              or (open_air and arrives_on_floor and rise / storey_ref < float(p["arrival_share"]))):
             kind = "steps"
             reason = (f"its level marks give {rise:.2f} m, from {lo['z']:+.2f} to {hi['z']:+.2f} (the storey above is "
                       f"{storey_ref:.2f} m): a flight of steps to the floor it stands on, never to the storey above")
