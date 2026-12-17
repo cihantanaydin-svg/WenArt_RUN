@@ -189,6 +189,32 @@ def digest(pins: Optional[dict]) -> Optional[str]:
     return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
+def tag_bindings(pins: Optional[dict]) -> dict:
+    """Round S14: the reader's verdicts on the doubtful size-tag bindings, ``{"<level>:<tag entity>": <opening id> | "notation"}`` (the key
+    ``tag_binding.bind`` looks a tag up by); read in the completion stage, before the bind (pure)."""
+    out = {}
+    for d in decisions(pins, "tag_binding"):
+        e = d.get("effect") or {}
+        if e.get("level") and e.get("entity"):
+            out[f"{e['level']}:{e['entity']}"] = e.get("opening") if e.get("binds") == "opening" and e.get("opening") else "notation"
+    return out
+
+
+def tag_outcome(building: dict, dec: dict) -> dict:
+    """The outcome of a ``tag_binding`` decision at the ingest's end: ``applied`` when ``size_tag_bindings`` has a row of the tag that
+    ``by: agent`` decided (the opening it names, or none for a notation), ``not_found`` when no row stands for the tag in this reading."""
+    e = dec.get("effect") or {}
+    rows = [r for r in (building.get("level_inference") or {}).get("size_tag_bindings") or []
+            if r.get("level_id") == e.get("level") and r.get("entity") == e.get("entity")]
+    if not rows:
+        return outcome(dec, "not_found", f"no size tag '{e.get('text')}' with entity {e.get('entity')} on {e.get('level')} in this reading")
+    r = rows[0]
+    if r.get("by") == "agent":
+        return outcome(dec, "applied", f"the size tag '{r.get('text')}' " + (f"labels {r['opening']}" if r.get("opening") else "is a notation") + " by the reader's verdict")
+    return outcome(dec, "confirmed" if r.get("opening") == e.get("opening") else "failed",
+                   f"the size tag '{r.get('text')}' stays bound to {r.get('opening')} (the verdict names {e.get('opening')}): the binding could not take it")
+
+
 def decisions(pins: Optional[dict], *ops) -> list:
     return [d for d in (pins or {}).get("decisions") or [] if (d.get("effect") or {}).get("op") in ops]
 
@@ -1089,6 +1115,8 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(AB.add_opening(building, dec, p, shifts))
             elif op == "finding_verdict":
                 outs.append(refute_finding(building, dec))
+            elif op == "tag_binding":
+                outs.append(tag_outcome(building, dec))
             elif op in RECORDED_OPS:
                 what = {"stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
                         "keep": "the draft's answer stands"}[op]

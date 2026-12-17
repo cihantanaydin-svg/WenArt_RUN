@@ -242,6 +242,79 @@ def test_a_region_with_several_titled_views_is_cut_into_one_region_per_view():
 
 
 # ------------------------------------------------------------------------------- the reading agent's tag binding (C3)
+def _agent_ctx(b):
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import source as SR
+    from wenart.reading_agent import verify as VF
+    for lv in b["levels"]:
+        lv.setdefault("label", lv["id"])
+    src = SR.Source("p", b, {"regions": [], "levels": []})
+    return VF.Ctx(src, {"regions": [], "completions": []}, [], RAP()), VF, src
+
+
+def _doubtful_building():
+    b = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2), _win("far", "w_s", (9.0, 0.0), 1.2)])
+    TBN.bind(b, {"L0": _stack(120, 150, 2.75, -0.45, "P2")})
+    return b
+
+
+def test_a_doubtful_binding_becomes_a_question_with_its_candidates_and_a_proposal_kind():
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import questions as QS
+    from wenart.reading_agent import schemas as SC
+    b = _doubtful_building()
+    ctx, _vf, src = _agent_ctx(b)
+    rows = QS.size_tag_rows(src, RAP())
+    assert len(rows) == 1 and rows[0]["status"] == "doubtful"
+    assert "tag_binding" in SC.KINDS and QS.ANSWER_KINDS["size_tag"] == "tag_binding" and "size_tag" in QS.PRIORITY
+
+
+def test_a_tag_binding_is_verified_by_the_reach_of_the_tag_to_the_opening():
+    b = _doubtful_building()
+    ctx, VF, src = _agent_ctx(b)
+    row = b["level_inference"]["size_tag_bindings"][0]
+    good = {"id": "p1", "kind": "tag_binding", "points_at": [row["id"], "c"], "answer": {"binds": "opening"}}
+    verdict, msg, checks, effect, _ = VF.v_tag_binding(ctx, good)
+    assert verdict in (VF.INFERRED, VF.FROM_DOCUMENTS) and effect["op"] == "tag_binding" and effect["opening"] == "c"
+    far = dict(good, points_at=[row["id"], "far"])
+    verdict, msg, *_ = VF.v_tag_binding(ctx, far)
+    assert verdict == VF.REJECTED and "within_reach_m" in msg
+
+
+def test_a_notation_is_refused_while_an_opening_of_the_tags_width_stands_beside_it():
+    b = _doubtful_building()
+    ctx, VF, src = _agent_ctx(b)
+    row = b["level_inference"]["size_tag_bindings"][0]
+    verdict, *_ = VF.v_tag_binding(ctx, {"id": "p2", "kind": "tag_binding", "points_at": [row["id"]], "answer": {"binds": "notation"}})
+    assert verdict == VF.REJECTED
+
+
+def test_the_readers_verdict_decides_the_binding_in_the_next_reading_and_a_notation_binds_nothing():
+    b = _doubtful_building()
+    row = b["level_inference"]["size_tag_bindings"][0]
+    texts = _stack(120, 150, 2.75, -0.45, "P2")
+    for pin, want in ((("c"), "c"), ("a", "a"), ("notation", None)):
+        b2 = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2)])
+        b2["level_inference"] = {"agent_tag_bindings": {f"L0:{row['entity']}": pin}}
+        TBN.bind(b2, {"L0": texts})
+        r = b2["level_inference"]["size_tag_bindings"][0]
+        assert r["opening"] == want and r["by"] == "agent"
+        assert [o["id"] for o in b2["openings"] if o["height"] == pytest.approx(1.5)] == ([want] if want else [])
+    from wenart.ingest import agent_reading as AGR
+    pins = {"decisions": [{"id": "d1", "effect": {"op": "tag_binding", "level": "L0", "entity": row["entity"], "binds": "opening", "opening": "c"}}]}
+    assert AGR.tag_bindings(pins) == {f"L0:{row['entity']}": "c"}
+
+
+def test_the_agent_thresholds_match_defaults_yaml_and_the_contract_knows_the_op():
+    import yaml
+    from wenart import reading_agent as RA
+    from wenart.brief import DEFAULTS_PATH
+    block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["reading_agent"]
+    for k in ("size_tag_questions_max", "tag_bind_reach_m", "tag_width_ratio", "tag_notation_width_tol_m"):
+        assert block[k] == RA.BUILTIN[k]
+    assert "tag_binding" in K.ACCEPTED_OPS
+
+
 # ----------------------------------------------------------------------------------------------- the glazed bay (C4)
 def test_the_elevation_rows_and_sizes_pass_their_contract_and_a_broken_row_does_not():
     eb = _facade_building()

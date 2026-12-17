@@ -70,6 +70,8 @@ BUILTIN = {
     "build_wall_thickness_m": 0.2, "build_wall_height_m": 2.8, "build_opening_width_min_m": 0.6, "build_opening_margin_m": 0.2,
     "candidate_rotation_tol_deg": 0.5, "region_mpu_default": 0.01,
     "agent_storey_confidence": 0.55,
+    # round S14: the size tags' bindings the reader decides
+    "size_tag_questions_max": 40, "tag_bind_reach_m": 0.8, "tag_width_ratio": [0.5, 2.0], "tag_notation_width_tol_m": 0.15,
     # completion (review of 9 Dec 2026)
     "slab_stair_overlap_m2": 0.25, "slab_well_room_share": 0.3,
     # round R2, item 1: stacking anchors act on the registration

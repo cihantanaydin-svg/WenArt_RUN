@@ -766,6 +766,10 @@ reading_agent:
   unassigned_texts_max: 3000        # round R4 (cause 7): texts read in a region that is no level's plan when looking for a plan title
   plan_title_height_ratio: 2.0     # ... a title with a name and a level mark but no sheet word counts when its letters are this many times the region's median text height
   draft_findings_max: 300          # self-check and loop findings listed in draft.json
+  size_tag_questions_max: 40       # round S14: size tags asked at most (doubtful, conflicting or bound to nothing), the smallest margin first
+  tag_bind_reach_m: 0.8            # verify tag_binding: the tag lies within this of the opening's span along its wall (= size_tags.bind_reach_m)
+  tag_width_ratio: [0.5, 2.0]      # verify tag_binding: the tag's width over the opening's drawn width lies within this
+  tag_notation_width_tol_m: 0.15   # verify tag_binding notation: an opening within reach whose drawn width agrees with the tag's within this is its opening, not a notation
   reach_m: 0.6                     # measure: texts, layers and things at a place are looked for this far around it
   line_reach_m: 0.35               # measure: a line set or a wall is at a place when within this
   texts_max: 60                    # measure: at most this many texts are listed

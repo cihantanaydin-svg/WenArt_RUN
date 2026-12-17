@@ -1033,6 +1033,15 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     # 27 Nov 2026 (audit fix round 5a, R09): every size tag binds to one opening and sets its width, height and type
     # (one window split at its mullion is one opening; floor-level glass; a tag saying door), before the core rules
     from wenart.ingest import tag_binding as TBN
+    # round S14: the reasoning reader's verdicts on the doubtful bindings (an opening id, or ``notation``), keyed by level and tag entity
+    from wenart.ingest import agent_reading as AGR
+    try:
+        verdicts = AGR.tag_bindings(AGR.load(b.get("project"), getattr(build, "out_dir", None), getattr(build, "agent_pins", None), b, None))
+    except Exception as exc:  # noqa: BLE001 - the reader's file never stops the reading: the binding runs on the rules alone
+        build.warn(f"the reasoning reader's tag verdicts were not read ({type(exc).__name__}: {str(exc)[:120]})")
+        verdicts = {}
+    if verdicts:
+        b["level_inference"]["agent_tag_bindings"] = verdicts
     bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level)
     if bound:
         b["level_inference"]["size_tags_bound"] = bound

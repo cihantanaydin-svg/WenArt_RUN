@@ -13,6 +13,7 @@ answer and the proposal kind that answers it:
 | ``level_low`` | a level built with ``reading_confidence: low`` | ``storey``, ``stacking_anchor``, ``repeat_of`` |
 | ``stair`` | a stair with an assumed direction or turn, a finding or a completion | ``stair_route`` |
 | ``completion`` | a completion the build would make (F1) | ``completion`` |
+| ``size_tag`` | a size tag whose binding margin is low, whose width and its opening's drawn gap disagree, or that binds to nothing (round S14) | ``tag_binding`` |
 | ``region`` | a region class no title and no geometry rule decided | ``region_class`` |
 | ``region_split`` | a region that holds two drawings (two different title texts, apart: a plan and a roof plan in one box) | none: recorded only (round R2) |
 
@@ -41,9 +42,9 @@ from typing import Optional
 from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
-                "region": "region_class", "level_low": "storey"}
+                "region": "region_class", "level_low": "storey", "size_tag": "tag_binding"}
 PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "region_split", "self_check_major", "loop_finding",
-            "line_set", "gap", "region", "self_check_other")
+            "line_set", "gap", "size_tag", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
 
@@ -215,6 +216,17 @@ def _loop_pick(rows: list, limit: int) -> list:
     return out
 
 
+def size_tag_rows(src: Source, p: dict) -> list:
+    """The size-tag binding rows to ask about (round S14; ``level_inference.size_tag_bindings`` of the reading): a verdict ``doubtful`` (the
+    margin to the next candidate under ``tag_margin_low_m``), ``width_conflict`` or ``kept_gap`` (its width and the drawn gap's disagree), or
+    ``no_opening`` with candidate openings (a tag that stands near openings of the wrong kind); at most ``size_tag_questions_max``, the
+    smallest margin first."""
+    rows = [r for r in src.tag_rows.values() if r.get("level_id") in src.levels
+            and (r.get("status") in ("doubtful", "width_conflict", "kept_gap") or (r.get("status") == "no_opening" and r.get("candidates")))]
+    rows.sort(key=lambda r: (r.get("margin") if r.get("margin") is not None else 9.0, r["id"]))
+    return rows[:int(p["size_tag_questions_max"])]
+
+
 def build(src: Source, draft: dict, p: dict) -> list:
     qs: list = []
 
@@ -276,6 +288,18 @@ def build(src: Source, draft: dict, p: dict) -> list:
                  "layer": d.get("layer")},
                 f"the line set {d['id']} ({d.get('rule')}: {d.get('role')}) has margin {d.get('margin')}, rule confidence "
                 f"{d.get('rule_confidence')}", options=["wall", "notation", "frame", "stair_edge", "furniture"])
+    # round S14: size tags whose binding is doubtful, whose numbers conflict or that bind to nothing
+    for row in size_tag_rows(src, p):
+        cands = [c["opening"] for c in row.get("candidates") or []]
+        add("size_tag", row["level_id"], [row["id"]] + cands[:4], row.get("at"),
+            {"tag": row.get("text"), "status": row.get("status"), "opening": row.get("opening"), "margin": row.get("margin"),
+             "by": row.get("by")},
+            f"the size tag '{row.get('text')}' ({row.get('status')}): "
+            + (f"bound to {row['opening']}" if row.get("opening") else "bound to no opening")
+            + (f", margin {row['margin']} m to the next candidate" if row.get("margin") is not None else "")
+            + (f"; {row['conflict']['description']}" if row.get("conflict") else "")
+            + f"; candidates: {', '.join(cands) or 'none'}",
+            options=cands + ["notation"], tag=row["id"])
     # low levels
     for lv in draft["levels"]:
         low = lv.get("reading_confidence") == "low"
