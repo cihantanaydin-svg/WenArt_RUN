@@ -184,8 +184,9 @@ def _keep(o: dict, field: str) -> None:
 
 def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict, b: Optional[dict] = None, conflict=None) -> Optional[dict]:
     """The elevation opening ``q``'s size on plan opening ``o`` (module docstring, 2), or None when it does not apply."""
-    if o.get("type") not in ("window", "opening") or o.get("size_from_tag") or o.get("size_from_elevation"):
-        return None
+    if (o.get("type") not in ("window", "opening") or o.get("size_from_elevation")
+            or (o.get("size_from_tag") and not (o["size_from_tag"].get("doubtful") if isinstance(o["size_from_tag"], dict) else False))):
+        return None                                   # a size tag gave it (a doubtful tag gave nothing: the elevation may)
     listed = [x for x in (o.get("assumed") or [])] if isinstance(o.get("assumed"), (list, tuple)) else []
     if o.get("height") is not None and "height" not in listed:
         return None                                   # the drawing gave the height
