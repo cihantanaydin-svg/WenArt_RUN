@@ -290,6 +290,23 @@ def test_a_set_back_facade_carries_the_opening_the_view_sees_there():
     assert next(o for o in b["openings"] if o["id"] == miss[0]["built"])["wall_id"] == "s2"
 
 
+def test_a_size_from_an_elevation_on_a_guessed_side_is_labelled_inferred_with_the_orientation():
+    sure = _facade_building()
+    ES.match(sure, _Ids().next)
+    ev = next(e for e in sure["openings"][0]["evidence"] if e.get("rule") == ES.RULE_SIZE)
+    assert ev["method"] == "vector" and ev["orientation"]["guessed"] is False and sure["openings"][0]["size_from_elevation"]["side_guessed"] is False
+    b = _facade_building()
+    e = b["facade"]["elevations"][0]
+    e["plan_check"], e["view_bearing_deg"] = None, None                           # no north arrow: the hypothesis places the side
+    rows = ES.match(b, _Ids().next)
+    assert rows[0]["orientation"]["guessed"] is True and rows[0]["matched"] and rows[0]["matched"][0]["applied"]
+    o = b["openings"][0]
+    ev = next(x for x in o["evidence"] if x.get("rule") == ES.RULE_SIZE)
+    assert ev["method"] == "inferred" and ev["orientation"]["decided_by"] == "code" and "side guessed" in ev["note"]
+    sfe = o["size_from_elevation"]
+    assert sfe["side_guessed"] is True and sfe["orientation"]["rule"] == "north_hypothesis" and "side guessed" in o["height_source"]
+
+
 def test_nothing_is_built_on_a_side_the_north_hypothesis_placed():
     b = _facade_building()
     e = b["facade"]["elevations"][0]

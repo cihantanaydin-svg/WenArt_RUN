@@ -209,14 +209,25 @@ def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict, b: O
     o["assumed"] = [x for x in listed if x not in ("height", "sill_height")]
     src = f"elevation {e.get('region_id')} ({e.get('side')})"
     o["height_source"] = o["sill_height_source"] = src
+    orient = dict(e.get("orientation") or {})
+    guessed = bool(orient.get("guessed"))
     ev = {"file": next((x.get("file") for x in o.get("evidence") or [] if isinstance(x, dict) and x.get("file")), "") or "elevation",
-          "method": "vector", "confidence": float(p["confidence_size"]), "rule": RULE_SIZE, "entity": q.get("entity"), "region_id": e.get("region_id"), "view": e.get("view"),
-          "note": f"the elevation draws an opening {wq:.2f} x {hq:.2f} m ({dist:.2f} m from it along the facade), trim {trim:.2f} m each side"}
+          "method": "inferred" if guessed else "vector", "confidence": float(p["confidence_size"]), "rule": RULE_SIZE, "entity": q.get("entity"),
+          "region_id": e.get("region_id"), "view": e.get("view"),
+          "note": f"the elevation draws an opening {wq:.2f} x {hq:.2f} m ({dist:.2f} m from it along the facade), trim {trim:.2f} m each side"
+                  + ("; the side of this view was placed by the north hypothesis (side guessed)" if guessed else "")}
+    if orient:
+        ev["orientation"] = orient
     o.setdefault("evidence", []).append(ev)
     o["size_from_elevation"] = {"region_id": e.get("region_id"), "side": e.get("side"), "entity": q.get("entity"), "x": q.get("x"),
                                 "elevation_width": round(wq, 3), "elevation_sill_z": q.get("sill"), "elevation_head_z": q.get("head"),
                                 "trim_m": round(trim, 3), "height": o["height"], "sill": o["sill_height"], "distance": round(dist, 3),
                                 "rule": RULE_SIZE, "before": before, "evidence": list(q.get("evidence") or [])[:2]}
+    if orient:
+        o["size_from_elevation"]["orientation"] = orient
+        o["size_from_elevation"]["side_guessed"] = guessed
+        if guessed:
+            o["height_source"] = o["sill_height_source"] = src + " (side guessed)"
     if b is not None:
         from wenart.ingest import tag_binding as TBN
 
