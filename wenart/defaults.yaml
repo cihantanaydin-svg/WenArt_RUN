@@ -305,6 +305,13 @@ roof:
   roof_view_spacing_max_m: 5.0     # ... and at most this
   roof_block_scale_marks: 3        # level marks needed to give a view's scale (metres per unit)
   roof_slope_join_heights: 6.0     # a slope word and the number text next to it are one slope text when their boxes lie within this many text heights
+  roof_top_slant_lines_min: 2      # round S17 (17 Dec 2026): a section's top is a sloped roof when it draws at least this many slanted lines over its top slab band ...
+  roof_top_run_min_m: 3.0          # ... that form a run of one pitch spanning at least this far along the section (a stair flight in a tower is shorter) ...
+  roof_top_run_pitch_tol_deg: 2.0  # ... (pieces of the profile whose pitch differs by at most this are one run) ...
+  roof_top_ridge_over_run_m: 0.75  # ... and a ridge mark (repeated, no line at it) stands at least this far over the run's highest point (a section cuts the roof under its ridge): a changed default is an open decision
+  roof_top_eaves_snap_m: 0.50      # round S17: the run's low end sits at the printed mark within this (else at its own height)
+  roof_top_marks_min: 4            # round S17: the level marks needed to fit printed values against drawing height
+  roof_storey_min_rise_m: 1.5       # round S17: the roof storey's floor mark stands at least this far over the top drawn storey's floor (else a lone mark, no storey): a changed default is an open decision
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline
   vault_covering: standing_seam   # a vault's covering when no drawing names one (a vocabulary slug of style/finishes.py, inferred)
   attic_tol_m: 0.30                # review 1 (S3): an attic word counts when it stands under the roof's line and at most this far under its lowest end
