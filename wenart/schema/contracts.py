@@ -1811,6 +1811,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_wall_decisions(building)
     out += check_size_tag_bindings(building)
     out += check_elevation_openings(building)
+    out += check_elevation_views(building)
     return out
 
 
@@ -1996,6 +1997,42 @@ def check_elevation_openings(building) -> list:
         sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
         if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):
             out.append(f"openings/{i} {_id(o)}/size_from_elevation: needs height and sill (numbers)")
+    return out
+
+
+def check_elevation_views(building) -> list:
+    """``facade.elevations`` (round S14, review R8; producer ``to_building.facade_block``): ``region_id`` is the drawn region's id of
+    ``sheets.json`` (never ``<region>.<side>``), ``view`` the side word of one titled view of that region (None for a region of one
+    view), ``view_box`` None or four numbers; entries of one region each name their ``view``; ``orientation`` (set by
+    ``elevation_sizes``) None or ``{decided_by, guessed (bool)}`` with ``margin`` None or a number."""
+    out = []
+    elevs = ((building.get("facade") or {}) if isinstance(building, dict) else {}).get("elevations")
+    if not isinstance(elevs, list):
+        return out
+    count: dict = {}
+    for e in elevs:
+        if isinstance(e, dict):
+            count[e.get("region_id")] = count.get(e.get("region_id"), 0) + 1
+    for i, e in enumerate(elevs):
+        w = f"facade/elevations/{i}"
+        if not isinstance(e, dict):
+            out.append(f"{w}: an entry is {type(e).__name__}")
+            continue
+        if not _text(e.get("region_id")):
+            out.append(f"{w}: region_id must be non-empty text")
+        if e.get("view") is not None and not _text(e.get("view")):
+            out.append(f"{w}: view is neither None nor text")
+        elif _text(e.get("view")) and str(e.get("region_id")).endswith("." + str(e["view"])):
+            out.append(f"{w}: region_id {e.get('region_id')} is a view's id, not the drawn region's")
+        if count.get(e.get("region_id"), 0) > 1 and not _text(e.get("view")):
+            out.append(f"{w}: region {e.get('region_id')} holds several views: each entry names its view")
+        vb = e.get("view_box")
+        if vb is not None and not (isinstance(vb, (list, tuple)) and len(vb) == 4 and all(_num(v) for v in vb)):
+            out.append(f"{w}: view_box is not four numbers")
+        o = e.get("orientation")
+        if o is not None and not (isinstance(o, dict) and _text(o.get("decided_by")) and isinstance(o.get("guessed"), bool)
+                                  and (o.get("margin") is None or _num(o.get("margin")))):
+            out.append(f"{w}: orientation needs decided_by, a bool guessed and a margin that is None or a number")
     return out
 
 

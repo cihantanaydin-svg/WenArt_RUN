@@ -109,6 +109,27 @@ def split_views(region, p: Optional[dict] = None) -> list:
     return out or [region]
 
 
+def to_parent(rec, view_id: str, parent_id: str, view: Optional[str]):
+    """Write the drawn region's id, not the view's, into a record read from view ``view_id`` of region ``parent_id`` (in place; review R8): a
+    later stage looks regions up by their ``sheets.json`` id, so a view is a ``view`` field (its side word) beside the region id. Every
+    ``region`` / ``region_id`` equal to ``view_id`` becomes ``parent_id``; a dict that held it gains ``view``. Returns ``rec``."""
+    if view_id == parent_id:
+        return rec
+    if isinstance(rec, dict):
+        hit = False
+        for k in ("region", "region_id"):
+            if rec.get(k) == view_id:
+                rec[k], hit = parent_id, True
+        if hit:
+            rec["view"] = view
+        for v in rec.values():
+            to_parent(v, view_id, parent_id, view)
+    elif isinstance(rec, list):
+        for v in rec:
+            to_parent(v, view_id, parent_id, view)
+    return rec
+
+
 # ------------------------------------------------------------------------------------------------------------- the match
 def _along(bearing_deg: float) -> tuple:
     """The viewer's right along the facade: the viewer looks along ``bearing_deg`` (towards the building), so the right hand is

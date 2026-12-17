@@ -1036,7 +1036,9 @@ def elevation_regions(sheets: Optional[dict], building: Optional[dict] = None) -
         elevs, _src = drawn_elevations(source, sheets)
         for e in elevs:
             rid, side, bearing = e.get("region_id"), e.get("side"), e.get("view_bearing_deg")
-            cur = known.setdefault(rid, {"side": None, "view_bearing_deg": None})
+            cur = known.setdefault(rid, {"side": None, "view_bearing_deg": None, "views": []})
+            if e.get("view") and side not in (None, "all"):
+                cur["views"].append({"view": e["view"], "side": side})      # round S14 (review R8): a region of several titled views
             if cur["side"] is None and side not in (None, "all"):
                 cur["side"] = side
             if cur["view_bearing_deg"] is None and isinstance(bearing, (int, float)):
@@ -1048,7 +1050,8 @@ def elevation_regions(sheets: Optional[dict], building: Optional[dict] = None) -
         e = known.get(r.get("id"), {})
         out.append({"region_id": r.get("id"), "class": r.get("class"), "file": r.get("file"), "page": r.get("page"),
                     "box": r.get("box"), "metres_per_unit": r.get("metres_per_unit"), "title": r.get("title"),
-                    "side": e.get("side"), "view_bearing_deg": e.get("view_bearing_deg")})
+                    "side": None if len({v["side"] for v in e.get("views") or []}) > 1 else e.get("side"),
+                    "view_bearing_deg": None if len(e.get("views") or []) > 1 else e.get("view_bearing_deg"), "views": e.get("views") or []})
     return out
 
 

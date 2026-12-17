@@ -2049,8 +2049,8 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
     out["roof"] = attic_over_roof(out["roof"], section, warnings)
     from wenart.sheets import elevation_sizes as ESZ
     # round S14: a region that holds several titled views (four elevations side by side) is read one view at a time
-    views = [v for r in elevations for v in ESZ.split_views(r)]
-    for r in views:
+    views = [(parent, v) for parent in elevations for v in ESZ.split_views(parent)]
+    for parent, r in views:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):
             warnings.append(zmap["warning"])
@@ -2063,6 +2063,12 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
         except Exception as exc:  # noqa: BLE001 - listed: the elevation keeps its openings
             warnings.append(f"elevation {r.id}: level marks not read ({type(exc).__name__}: {exc})")
         ED.with_evidence(seen, r)
+        # review R8: the record keeps the drawn region's id; the view is its own field (``view``: the side word, ``view_box``: its page box)
+        view = None if r.id == parent.id else r.id[len(parent.id) + 1:]
+        for rec in (seen, entries):
+            ESZ.to_parent(rec, r.id, parent.id, view)
+        if view is not None:
+            seen["view"], seen["view_box"] = view, [round(float(v), 3) for v in r.geometry_box]
         out["facade"].extend(entries)
         out["openings_seen"].append(seen)
     return out

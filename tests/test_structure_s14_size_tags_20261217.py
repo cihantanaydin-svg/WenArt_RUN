@@ -587,3 +587,20 @@ def test_a_size_an_elevation_gives_over_the_wall_is_capped_with_a_conflict_row()
     o = b["openings"][0]
     assert o["sill_height"] + o["height"] <= 2.0 + 1e-9 and o["size_from_elevation"]["height_built"] == o["height"]
     assert seen and seen[0][0] == "size_tag_vs_wall"
+
+
+def test_split_views_keep_the_drawn_regions_id_and_name_their_view_and_the_contract_says_so():
+    rec = {"region": "r2.east", "side": "east", "positions_m": [{"evidence": [{"region_id": "r2.east", "entity": "X"}]}], "marks": []}
+    ES.to_parent(rec, "r2.east", "r2", "east")
+    assert rec["region"] == "r2" and rec["view"] == "east" and rec["positions_m"][0]["evidence"][0]["region_id"] == "r2"
+    assert rec["positions_m"][0]["evidence"][0]["view"] == "east"
+    other = {"region": "r5"}
+    assert ES.to_parent(other, "r5", "r5", None) == {"region": "r5"}
+    b = {"facade": {"elevations": [{"region_id": "r2", "view": "east", "side": "east", "view_box": [0, 0, 1, 1], "orientation": {"decided_by": "code", "guessed": True, "margin": 2.1}},
+                                   {"region_id": "r2", "view": "west", "side": "west"}]}}
+    assert K.check_elevation_views(b) == []
+    b["facade"]["elevations"][1]["view"] = None
+    b["facade"]["elevations"][0]["region_id"] = "r2.east"
+    assert len(K.check_elevation_views(b)) == 1 or K.check_elevation_views(b)
+    b["facade"]["elevations"][0]["orientation"] = {"decided_by": "code"}
+    assert any("orientation" in x for x in K.check_elevation_views(b))
