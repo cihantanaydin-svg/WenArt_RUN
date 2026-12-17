@@ -486,6 +486,50 @@ def _inside_footprint(b: dict, lid: str, got: dict, th: dict) -> dict:
     return dict(got, columns=keep, skipped=skipped)
 
 
+def _placement_gate(b: dict, lid: str, f: dict):
+    """``gate(dx, dy)`` -> None when moving the drawn piece ``f`` by ``(dx, dy)`` passes the code checks every placement
+    passes (``furniture.placer``: ``check_all`` on the room's pieces with its doors, windows, walls, columns and walkways), else
+    the failed check as text. A move may break no check that held before (a drawn layout's own failures stay); a piece against
+    a wall keeps its contact. None (no gate) when the room's checks cannot be built (review pass 2 R2)."""
+    from wenart.furniture import placer as PLC
+
+    room = next((r for r in b.get("rooms") or [] if r.get("id") == f.get("room_id") and r.get("level_id") == lid), None)
+    if room is None:
+        return None
+    try:
+        ctx = PLC.room_context(b, room)
+        items = [g for g in b.get("furniture") or [] if g.get("level_id") == lid and g.get("room_id") == room["id"]
+                 and g.get("build") is not False and str(g.get("type")) != "column"
+                 and (g.get("footprint") or {}).get("center") and (g.get("footprint") or {}).get("size")]
+        plist = [PLC.drawn_piece(g, i) for i, g in enumerate(items)]
+        k = next(i for i, g in enumerate(items) if g is f)
+        for i, pc in enumerate(plist):
+            pc.index = i
+        before = {(i, c) for i, chk in enumerate(PLC.check_all(plist, ctx)) for c in PLC.failed_checks(chk)}
+    except Exception:  # noqa: BLE001 - a room whose checks cannot be built has no gate: the move is refused by the caller
+        return None
+    touch = ctx.ring.distance(plist[k].polygon()) <= PLC.WALL_TOUCH_M
+
+    def gate(dx: float, dy: float) -> Optional[str]:
+        import copy as _copy
+
+        moved = _copy.copy(plist[k])
+        moved.center = (moved.center[0] + dx, moved.center[1] + dy)
+        if moved.planned_center is not None:
+            moved.planned_center = (moved.planned_center[0] + dx, moved.planned_center[1] + dy)
+        trial = list(plist)
+        trial[k] = moved
+        new = {(i, c) for i, chk in enumerate(PLC.check_all(trial, ctx)) for c in PLC.failed_checks(chk)} - before
+        if new:
+            i, c = sorted(new)[0]
+            return f"{c} fails for {items[i].get('id')}"
+        if touch and ctx.ring.distance(moved.polygon()) > PLC.WALL_TOUCH_M:
+            return "the piece would leave the wall it stands against"
+        return None
+
+    return gate
+
+
 def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
     """Review S12 (R2 b): a drawn piece of furniture a column stands in is moved clear, by at most
     ``column_piece_move_max_m`` along its own axes (the smallest move that ends ``column_piece_margin_m`` from the column),
@@ -523,7 +567,9 @@ def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
         axes = [(math.cos(ang), math.sin(ang)), (-math.sin(ang), math.cos(ang))]
         room = rooms.get(f.get("room_id"))
         others = [p for g, p in pieces if g is not f and str(g.get("type")) not in COLUMN_PASS_TYPES]
+        gate = _placement_gate(b, lid, f)
         best = None
+        refused = None
         for ex, ey in axes:
             for sgn in (1.0, -1.0):
                 step = 0.01
@@ -533,16 +579,23 @@ def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
                     if all(moved_poly.intersection(cp.buffer(th["column_piece_margin_m"])).area < 1e-9 for _c, cp in cps):
                         ok = (room is None or room.buffer(0.01).contains(moved_poly)) and \
                             all(moved_poly.intersection(o).area < th["column_piece_overlap_m2"] for o in others)
-                        if ok and (best is None or t < best[0]):
-                            best = (t, sgn * ex * t, sgn * ey * t)
-                        break
+                        if ok:
+                            # the code checks every placement passes (inside the room, no collision, clearances, door swings
+                            # and windows free, walkways): a clear move that breaks one is no move, the next step is tried
+                            why = gate(sgn * ex * t, sgn * ey * t) if gate else "the room's checks cannot be run"
+                            if why is None:
+                                if best is None or t < best[0]:
+                                    best = (t, sgn * ex * t, sgn * ey * t)
+                                break
+                            refused = refused or why
                     t = round(t + step, 4)
         names = ", ".join(c["id"] for c, _ in hit)
         if best is None:
             left.append({"piece": f["id"], "type": f.get("type"), "level_id": lid, "columns": [c["id"] for c, _ in hit],
                          "overlap_m2": round(sum(poly.intersection(cp).area for _c, cp in hit), 3),
                          "reason": f"no move of at most {th['column_piece_move_max_m']:g} m along its axes clears the "
-                                   f"column(s) {names} inside its room and clear of the other pieces"})
+                                   f"column(s) {names} inside its room, clear of the other pieces and passing the placement "
+                                   f"checks{' (' + refused + ')' if refused else ''}: the piece stays where it is drawn"})
             continue
         t, dx, dy = best
         before = {"footprint": {"center": list(fp["center"][:2]), "size": list(fp["size"][:2]),

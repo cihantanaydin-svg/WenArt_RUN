@@ -589,3 +589,34 @@ def test_review_two_squares_one_inside_the_other_are_one_symbol_and_only_the_out
     b2, d2, _ = cut_building(layer="KOLON")
     got2 = COL.read(b2, "L0", with_squares(d2, twin, twin2))
     assert {"LWPOLYLINE:TWIN", "LWPOLYLINE:TWIN2"} <= {c["square"]["id"] for c in got2["columns"]}
+
+
+def _dresser_case():
+    b, d, build = cut_building(layer="KOLON", extra=(square(3.65, 3.3, layer="KOLON", sid="LWPOLYLINE:IN_ROOM"),))
+    b["furniture"].append({"id": "f_dresser", "level_id": "L0", "room_id": "r_L0_west", "type": "dresser", "source": "from_documents",
+                           "footprint": {"center": [3.25, 3.3], "size": [1.2, 0.2], "rotation_deg": 0.0},
+                           "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8}]})
+    return b, d, build
+
+
+def test_pass2_R2_a_piece_moved_clear_of_a_column_passes_the_placement_checks_door_swings_included():
+    from wenart.furniture import placer as PLC
+
+    b, d, build = _dresser_case()
+    rec = COL.apply(build, {"L0": d})
+    f = next(x for x in b["furniture"] if x["id"] == "f_dresser")
+    assert len(rec["moved_pieces"]) == 1 and f["adjusted_by_ai"]["rule"] == "column_clearance"
+    assert f["drawn_footprint"]["center"] == [3.25, 3.3] and f["footprint"]["center"][1] < 3.3       # the swing side (+y) is refused
+    room = next(r for r in b["rooms"] if r["id"] == "r_L0_west")
+    pc = PLC.Piece(type="dresser", center=tuple(f["footprint"]["center"]), rotation_deg=0.0, size=(1.2, 0.2), against_wall=False)
+    assert all(PLC.check_piece(pc, [], PLC.room_context(b, room)).values())
+
+
+def test_pass2_R2_a_move_that_fails_a_placement_check_is_refused_and_the_piece_stays_with_its_reason(monkeypatch):
+    b, d, build = _dresser_case()
+    monkeypatch.setattr(COL, "_placement_gate", lambda *a: (lambda dx, dy: "doors_free fails for f_dresser"))
+    rec = COL.apply(build, {"L0": d})
+    f = next(x for x in b["furniture"] if x["id"] == "f_dresser")
+    assert not rec["moved_pieces"] and f["footprint"]["center"] == [3.25, 3.3] and "adjusted_by_ai" not in f
+    left = next(x for x in rec["piece_overlaps"] if x["piece"] == "f_dresser")
+    assert "doors_free fails" in left["reason"] and "stays where it is drawn" in left["reason"]
