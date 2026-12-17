@@ -62,6 +62,13 @@ def _ev(file_rel: str, region_id, entity, rule: str, text: Optional[str] = None,
     return ev
 
 
+def _floor_z_of(heights: Optional[dict], level_id: str) -> Optional[float]:
+    for h in (heights or {}).get("levels") or []:
+        if h.get("level_id") == level_id and isinstance(h.get("floor_z"), dict) and h["floor_z"].get("value") is not None:
+            return float(h["floor_z"]["value"])
+    return None
+
+
 def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, levels: list, plans: list,
          file_rel: Optional[str] = None, params_: Optional[dict] = None) -> Optional[dict]:
     """The module docstring. ``detail``: what ``levels.storey_elevations`` recorded for the roof storey (None: no section names
@@ -78,8 +85,8 @@ def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, level
     base_levels = [lv for lv in levels or [] if not lv.get("base_level_id")]
     drawn_attic = [r for r in plans or [] if (getattr(r, "level", None) or {}).get("kind") in ("attic", "roof_terrace")]
     nums = {o: float(e) for o, e in storey_el.items() if o != "top"}
-    top_order = max((lv["order"] for lv in base_levels if lv.get("order") is not None and lv.get("kind") != "attic"
-                     and lv["order"] in nums), default=None)
+    # the storey under it is the top plan level of the stack (a drawn terrace level counts), never only a level a section names
+    top_order = max((lv["order"] for lv in base_levels if lv.get("order") is not None and lv.get("kind") != "attic"), default=None)
     ev_name = _ev(file_rel, top["region_id"], top["entity"], "roof_storey_name", text=top["text"])
     rec = {"kind": "roof_storey", "status": None, "level_id": None, "order": None, "label": None,
            "below_level_id": None, "floor_mark": round(mark, 3), "floor_z": None, "rise_m": None,
@@ -100,14 +107,21 @@ def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, level
     if top_order is None:
         rec.update(status="rejected", reason="no plan storey of the section's frame stands under the roof storey's mark")
         return rec
-    rise = mark - nums[top_order]
+    base = nums[0] if 0 in nums else (min(nums.values()) if nums else 0.0)
     below = next(lv for lv in base_levels if lv["order"] == top_order)
+    below_z = _floor_z_of(heights, below["id"])
+    if below_z is None and top_order in nums:
+        below_z = nums[top_order] - base
+    if below_z is None:
+        rec.update(status="rejected", reason=f"the floor of {below['id']}, the storey under the roof storey's mark, has no height in the "
+                                             f"section's frame")
+        return rec
+    rise = (mark - base) - below_z
     rec.update(below_level_id=below["id"], rise_m=round(rise, 3))
     if rise < float(p["roof_storey_min_rise_m"]):
         rec.update(status="rejected", reason=f"the mark {mark:+.2f} stands {rise:.2f} m over the floor of {below['id']} (a storey "
                                              f"needs at least {float(p['roof_storey_min_rise_m']):.2f} m)")
         return rec
-    base = nums[0] if 0 in nums else (min(nums.values()) if nums else 0.0)
     rec["floor_z"] = round(mark - base, 3) + 0.0
     if drawn_attic:
         r = drawn_attic[0]
