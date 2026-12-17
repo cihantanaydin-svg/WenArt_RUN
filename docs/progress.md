@@ -15960,14 +15960,24 @@ named mood keeps the sun, no sun; or a drawn north keeps round L5's sun, `retime
   frame, the view's share under the project sun) and its `sun` is measured with that hour's sun.
 - One sun-path turn per project (`daylight.best_turn`, factored out of `choose_project`): decided from the fixed views and the four
   default corner views (geometry), then, where a view of the chosen set has no hour with the sun behind it and the set's own
-  views name another turn, the set is planned once more at that turn and kept only if it keeps no fewer views and more of them
-  have the sun behind the camera (`log.daylight.passes`).
+  views name another turn, the set is planned once more at that turn and kept only if it keeps no fewer views AND strictly more of
+  them have the sun behind the camera (`exterior.second_pass_wins`, hand-written cases in the tests). Review R1: the street the
+  first pass left (houses, `relax_log`, `relax_original`) is saved and put back when the first pass is kept, and the `relax_tries`
+  rows of the pass not kept are marked `undone`.
 - A slot is dropped for shade only when no hour of the range reaches `sunlit_min_share`; its record, the `exterior_views_short`
-  finding and the build log name the best hour tried and its share (`best_hour_tried`).
+  finding and the build log name the best hour tried and its share (`best_hour_tried`). Review R4: the reason first gives the
+  slot's default view (corner k, A, 30 degrees) and its best hour, then "the best of the slot's N candidate place(s)" with the
+  place, the hour and the share: two different figures (real19 ext_3: 09:00 26 % at the default view, 17:00 42 % at corner 3 B 15
+  degrees).
 - The L8 neighbour relax and the slot's ring measure with the slot's own sun (`with_sun`); a ring place is no longer refused for
   looking within 45 degrees of the PROJECT sun. A facade is "not tried" only when no hour of the day's path faces it.
 - `build.apply_daylight` takes the planner's hour as its first try (`daylight.choose_hour(first_hour=...)`, `choose_project(turn_deg=,
-  first_hours=)`; record `planned: true`): no second search, the ranking runs on only when the sunlit check or the meters refuse it;
+  first_hours=)`; record `planned: true`): a sunlit planned hour is not searched for again, the ranking runs on only when the sunlit
+  check or the meters refuse it. Review R5: a planned hour that is refused, or missing from the ranking, gives `hour.planned_note`
+  (also in `note`, so `daylight_warnings` and the build log report it): the plan's hour and the rendered hour never disagree
+  silently. A view the planner kept although no hour is sunlit (a fixed view kept in shade, `sun_hour.status` shaded) is NOT
+  claimed to need no search: its best-share hour is taken as the planner measured it (`first_as_measured`: the check is not asked,
+  the ranking is not searched, round L5's sun is not used) with a `planned_note`;
   views with no planned hour (site view, an agent's camera) are searched as before on the planner's turn. Round L5's turn of the
   project sun no longer rewrites or guards a view that has its own hour.
 - Thresholds `exterior_sun.hour_search` (true) and `hour_search_max_hours` (17) in `wenart/defaults.yaml` and `exterior.BUILTIN`
@@ -15981,7 +15991,7 @@ named mood keeps the sun, no sun; or a drawn north keeps round L5's sun, `retime
 |---|---|---|---|
 | real19 | ext_1 corner left/front | dropped, 21 % | kept, 14:00, 82 % |
 | real19 | ext_2 corner right/front | kept, 84 % | kept, 09:00, 83 % |
-| real19 | ext_3 corner right/back | dropped, 26 % | dropped, best 17:00 41 % (09:00 26 % at its default view) |
+| real19 | ext_3 corner right/back | dropped, 26 % | dropped, best place 17:00 42 % (its default view's best hour is 09:00 at 26 %) |
 | real19 | ext_4 corner left/back | dropped, into the sun | kept, 15:00, 52 % |
 | real19 | ext_5 aerial | kept, 95 % (corner 2) | kept, 15:00, 59 % (corner 4: the corner with the most openings is now free of the eye-level views) |
 | real19 | ext_6 frontal | kept, 73 % | kept, 09:00, 70 % |
@@ -15995,13 +16005,21 @@ named mood keeps the sun, no sun; or a drawn north keeps round L5's sun, `retime
 real19 goes from 3 to 5 views (no finding `exterior_views_short`), real13 from 5 to 6. Planner time 35 s -> 87-95 s (real19), 92 -> 63-94 s
 (real13) on the shared 4-core machine (19 views searched, 127 hours measured on real19, most views need one).
 
-**Tests** (`tests/test_looksL9_hour_planner_20261217.py`, 20): a corner slot that the project sun leaves in shade or looking into
+**Tests** (`tests/test_looksL9_hour_planner_20261217.py`, 30 with the review round): a corner slot that the project sun leaves in shade or looking into
 the sun is kept at the hour that lights it (8 project suns on the L2 box, each loses one or two slots before); the hours are L7's
 (feasible ones first, one turn per project, the first sunlit hour is the view's); a slot no hour lights (one noon hour in the day)
 is dropped with the best hour and share named in its record, reason and the finding; daylight off, the planner's own switch, an
 agent's sun, a named mood, a drawn north: the old one-sun test, byte-equal sun records; `choose_hour(first_hour=)` takes the hour
 as its first try and runs on when refused; `apply_daylight` measures the planner's hour first, once, and keeps its turn; the second
 pass at another turn; contracts; real19 and real13 replans on today's run.
+
+**Log changes on the old path (review M2).** The camera records (`plans`, `dropped`) of the old one-sun path are byte-equal to
+058261d1. The exterior-sun log's `thresholds` gains `hour_search` (false) and `hour_search_max_hours`, and every
+`exterior_views_finding` row gains `best_hour_tried: null`; nothing else changes there.
+
+**Open user decisions.** `exterior_sun.hour_search` true (the planner judges each view at its own hour of the day: it changes the
+exterior view set and its corners, e.g. real19 3 -> 5 views, its aerial from corner 2 to corner 4, real13 gets ext_1 back) and
+`exterior_sun.hour_search_max_hours` 17. They are built as defaults on a coordinator decision, not a user OK; the keys stay as built.
 
 **Not verified.** No pod render: whether the re-timed ext_1 views render well, the aerial now from another corner, the L7 notes for
 views with no sun behind them (real13 ext_3), and the time of the planner on the pod. The 6 failures of the wider test selection
