@@ -1782,6 +1782,47 @@ def stair_over(cx: Ctx, piece: dict, level: Optional[str], poly=None) -> Optiona
     return None
 
 
+def tread_numbers_at(cx: Ctx, t: Thing) -> dict:
+    """The numbered treads the drawing shows around a stair: ``{number: (x, y)}`` in the building's metres of its level (the number texts within
+    ``tread_text_pad_m`` of the footprint, positions through the level's frame; a number drawn twice keeps the first). Empty without a drawing."""
+    out: dict = {}
+    if not (t.file and t.box and t.mpu and t.level):
+        return out
+    pad = cx.p["tread_text_pad_m"] / t.mpu
+    for x in cx.src.texts_in(t.file, (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad), limit=400):
+        m = TREAD_NUMBER_RE.match(x["text"])
+        if not m or not 1 <= int(m.group(1)) <= cx.p["tread_numbers_max"] or int(m.group(1)) in out:
+            continue
+        at = cx.src.to_building(t.level, x["at"])
+        if at is not None:
+            out[int(m.group(1))] = (float(at[0]), float(at[1]))
+    return out
+
+
+def same_stair_numbers(cx: Ctx, t: Thing, up: Thing, above: str, own: int) -> bool:
+    """Round S18 (review pass 3): whether the stair ``up`` the plan above draws is THIS stair, decided by where the tread numbers sit (pure
+    measure, no riser height: one count can fit two storeys). Both read in the building's metres, the upper laid in this level's frame by the
+    file's pins: it is the same stair when its numbers 1..``own`` lie where ours do (a restart at 1: the plan above draws the stair whole; each
+    number within ``tread_text_pad_m`` of ours, at least ``tread_numbers_share`` of them), or when it numbers only beyond our cut (its lowest
+    number is over ``own`` and its number ``own`` + 1 follows within ``tread_text_pad_m`` of our last). Otherwise it is another stair's flight."""
+    p = cx.p
+    mine, theirs = tread_numbers_at(cx, t), tread_numbers_at(cx, up)
+    if not mine or not theirs or own <= 0:
+        return False
+    move = pin_map(cx, above, t.level)
+    theirs = {k: tuple(move(v)) for k, v in theirs.items()}
+    pad = float(p["tread_text_pad_m"])
+
+    def near(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1]) <= pad
+
+    shared = [k for k in range(1, own + 1) if k in mine and k in theirs]
+    if shared and len(shared) / own >= p["tread_numbers_share"] and sum(near(mine[k], theirs[k]) for k in shared) / len(shared) >= p["tread_numbers_share"]:
+        return True
+    last = max(mine)
+    return min(theirs) > own and (last + 1) in theirs and near(mine[last], theirs[last + 1])
+
+
 def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Optional[dict]:
     """Round S18 (17 Dec 2026, the reader round on real26: ``stair_route`` of a basement stair refused with "3.10 m over 8 risers ... 0.388 m
     each" while the ground plan draws the same stair whole with 16 numbered treads): a plan draws a stair only up to its cut; the part above
@@ -1809,11 +1850,8 @@ def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Opti
             continue
         if stair_over(cx, g, cx.src.next_level(above), poly):
             continue                      # review R2: a stair goes on up from it, so it is the flight that leaves a stacked core, not ours drawn whole
-        top = cx.src.next_level(above)
-        e_a, e_t = (cx.src.levels.get(above) or {}).get("elevation"), (cx.src.levels.get(top) or {}).get("elevation") if top else None
-        if e_a is not None and e_t is not None and float(e_t) > float(e_a) and \
-                p["riser_min_m"] <= (float(e_t) - float(e_a)) / n <= p["tread_own_storey_max_m"]:
-            continue                      # pass 2 M1: its count fits its OWN storey (the level above it), whatever that level draws: it is the flight that leaves
+        if not same_stair_numbers(cx, t, cx.src.resolve(g["id"]), above, own):
+            continue                      # pass 3: the numbers decide, not the riser height (one count can fit both storeys)
         poly = pin_geom(cx, poly, above, t.level)
         share = mine.intersection(poly).area / min(mine.area, poly.area)
         if share >= p["tread_upper_share"] and (best is None or share > best[0]):

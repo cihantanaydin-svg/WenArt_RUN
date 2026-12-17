@@ -839,7 +839,6 @@ reading_agent:
   tread_numbers_max: 40           # verify stair_route: a tread number is at most this
   tread_numbers_share: 0.75       # verify stair_route: at least this share of 1..N must be read for a run of N numbers
   tread_upper_share: 0.5          # verify stair_route (round S18): the stair the plan above draws over the same place (footprints share this much of the smaller) gives the riser count when this plan's numbers stop at its cut
-  tread_own_storey_max_m: 0.20     # verify stair_route (round S18, review pass 2): the plan above's count that gives a riser of at most this over ITS OWN storey (the level above it) is the flight that leaves that storey, not this stair drawn whole
   note_sets_elevation: true       # verify stair_route (round S18): a stair note's rise corrects an INFERRED storey elevation (drawn marks are never moved); false = the old refusal
   elevation_inferred_sources: [assumed, assumed_default, default]   # a level elevation from one of these sources is inferred (with elevation_inference / storey_inference / reading_confidence low)
   top_of_top_storey_arrival: true # verify top_of (round S18): on the top storey the upper copy of a stair is its arrival when nothing above can draw rooms and no roof-plan region draws a stair going on up

@@ -16095,3 +16095,7 @@ M4: an earlier `adjusted_by_ai` is kept (the earlier record in `previous`), the 
 not-stacked rows and `stair_blocked` that went. M7: a drawn flight whose rise differs from its door's rise by more than `storey_tol_m` is a conflict row.
 New open decisions: `above_share` 0.5, `steps_riser_max_m` 0.22, `door_back_m` 0.2, `tread_agree_tol_m` 0.05, `riser_slack_m` 0.03 (the last three carry the
 values that were literals). The real26 CPU pre-flight took 2273 s (38 min) on the shared machine.
+
+**Review passes 2 and 3.** Two marks make steps only when no stair stands over the flight on the plan above. Whether the plan above draws THIS stair is decided
+by where the tread numbers sit (`verify.same_stair_numbers`: its numbers 1..own over ours, within `tread_text_pad_m`, or its numbers beyond our cut that follow
+our last), never by a riser height; `tread_own_storey_max_m` (pass 2) is removed again. A count with no number texts to compare keeps the refusal.
