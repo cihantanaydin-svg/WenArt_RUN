@@ -306,10 +306,17 @@ def test_the_object_layers_are_the_shared_tables_roles_in_every_language():
     assert OD.drawn_rectangle((2.0, -0.7), moebel, facade, None, (), "balcony") is None
 
 
-def test_the_reader_s_rectangle_fallback_uses_the_same_layer_classes():
-    import inspect
-
+def test_the_reader_s_strip_never_closes_on_annotation_layers():
+    """Round S15 review R1b: the reader's open strip (``strip_strokes``) takes the same layer classes as the drawn rectangle: a line no plotter prints
+    (Defpoints) or a dimension or hatch line of any language is no edge of a balcony; a drawn railing layer is."""
+    from tests.test_roundR7_reader_causes_20261212 import _strip_cx, _strip_rec
     from wenart.reading_agent import verify as VF
 
-    src = inspect.getsource(VF.strip_strokes)
-    assert "OUT.layer_annotation" in src and "OUT.layer_object" in src
+    def verdict(layer):
+        cx, t, _b = _strip_cx(layer=layer, box=(1.2, -1.0, 3.8, -0.2))
+        return VF.v_room_add_box(cx, _strip_rec(t, "balcony"), t)[0]
+
+    for layer in ("Defpoints", "BEMASSUNG", "SCHRAFFUR", "COTAS", "ACHSEN"):
+        assert verdict(layer) == "rejected", layer
+    for layer in ("A-RAIL", "KORKULUK", "0"):
+        assert verdict(layer) == "accepted_inferred", layer

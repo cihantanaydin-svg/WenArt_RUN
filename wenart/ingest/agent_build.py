@@ -1201,11 +1201,12 @@ def strip_depth(poly, facade) -> float:
 
 def strip_layer_ok(layer) -> bool:
     """A drawn line may close a strip of the facade when its layer is a wall, railing, outline or unknown building layer: not one whose name says
-    dimension, hatch, text, door, window, furniture, site or any other role of its own (round R7, review pass 1, finding 7). Pure."""
+    dimension, hatch, text, door, window, furniture, site or any other role of its own (round R7, review pass 1, finding 7), and no layer that only
+    annotates (level mark, axis, section, or one no plotter prints, Defpoints; the shared layer table, round S15 review R1b). Pure."""
     from wenart.ingest.generic import layer_names as LN
     from wenart.levels import outdoor as OUT
 
-    if OUT.layer_skipped(layer):
+    if OUT.layer_skipped(layer) or OUT.layer_annotation(layer):
         return False
     role = LN.name_role(layer)
     return role is None or role in LN.WALL_ROLES
