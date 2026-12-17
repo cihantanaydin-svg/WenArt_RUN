@@ -9,8 +9,9 @@ id, and a manifest entry with the evidence and the label (``from_documents`` or 
 reader made of the same drawn square (``wall.replaced_by_column``) is not built (``shell.build_walls`` leaves it out), so
 the square is one solid.
 
-Why: a drawn column free of the walls, or at the corner of a set-back facade, was not in the scene (real19's four corner
-columns under the 1.5 m overhang); one that walls end on stood as a part-thickness stub.
+Why: a drawn column the walls do not end on was not in the scene, and one that walls end on stood as a part-thickness wall
+stub with no record of its own (real19's four 0.5 m corner squares under the 1.5 m overhang were already built as such stubs,
+24 of them in the four storeys: the column replaces them and adds no solid there that was missing).
 
 How: ``geom2d.box`` and ``common.new_mesh_object``; no boolean, no AI. ``footprint_polygon`` and ``top_height`` are pure.
 """

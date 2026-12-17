@@ -507,6 +507,7 @@ class RoomContext:
     doors: list[DoorZone]
     windows: list[WindowZone]
     baseline_pairs: list[tuple] = field(default_factory=list)          # walkway pairs that exist when empty
+    columns: list = field(default_factory=list)   # S12 review R2 (b): the drawn columns standing in the room (polygons)
 
     @property
     def ring(self) -> LineString:
@@ -624,8 +625,15 @@ def room_context(building: dict, room: dict, walkways: bool = True) -> RoomConte
         sill = op.get("sill_height")
         windows.append(WindowZone(op["id"], inner, band, float(sill) if sill is not None else DEFAULT_SILL_M,
                                   sill is None, width, float(op["height"]) if op.get("height") else None))
-    ctx = RoomContext(room=room, polygon=polygon, shrunk=polygon.buffer(-ROOM_SHRINK_M, join_style="mitre"),
-                      segments=segments, doors=doors, windows=windows)
+    shrunk = polygon.buffer(-ROOM_SHRINK_M, join_style="mitre")
+    # 17 Dec 2026 (structure round S12, review R2 b): a drawn column in the room is no floor: it is cut out of the usable
+    # area (``shrunk``, which every containment check and the group solver's masks read) and out of the walkable region, so
+    # no added piece stands in a column and the walkways go round it
+    cols = room_columns(building, room, polygon)
+    if cols:
+        shrunk = shrunk.difference(unary_union(cols))
+    ctx = RoomContext(room=room, polygon=polygon, shrunk=shrunk, segments=segments, doors=doors, windows=windows,
+                      columns=cols)
     if walkways:
         ctx.baseline_pairs = [pair for pair in _all_pairs(ctx) if _pair_ok(pair, walkable_region([], ctx), [], ctx)]
     return ctx
@@ -635,9 +643,28 @@ def room_context(building: dict, room: dict, walkways: bool = True) -> RoomConte
 # Walkways
 # --------------------------------------------------------------------------
 
+def room_columns(building: dict, room: dict, polygon) -> list:
+    """The footprints of the drawn columns of the room's level that stand in the room (``building.columns``; pure)."""
+    out = []
+    for c in building.get("columns") or []:
+        if not isinstance(c, dict) or c.get("level_id") != room.get("level_id"):
+            continue
+        try:
+            from wenart.blender import columns as BC
+
+            p = Polygon(BC.footprint_polygon(c))
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+        if p.is_valid and p.intersection(polygon).area > 1e-4:
+            out.append(p)
+    return out
+
+
 def walkable_region(pieces: list[Piece], ctx: RoomContext):
     """The free floor eroded by 0.45 m: where the centre of a 0.9 m wide walkway can be."""
     free = ctx.polygon
+    if ctx.columns:
+        free = free.difference(unary_union(ctx.columns))
     if pieces:
         free = free.difference(unary_union([p.polygon() for p in pieces]))
     return free.buffer(-ERODE_M, join_style="mitre")

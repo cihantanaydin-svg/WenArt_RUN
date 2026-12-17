@@ -26,19 +26,30 @@ item replaces it (the wall stays in the building JSON with ``replaced_by_column`
 whole square). A square that the other walls' bands (stubs of the square itself not counted) cover to
 ``column_wall_covered_max`` or more is modelled whole by walls and gets no item (listed under ``skipped``).
 
-Why: a column drawn free of the walls, or at the corner of a set-back facade, was not in the model at all (real19: the
-four 0.5 m squares at the corners of the dashed 172 m2 footprint carry the 1.5 m overhang of the three typical storeys);
-one a wall ends on stood as a part-thickness wall stub.
+Why: a column the walls do not end on (free in a room, at a set-back facade) was not in the model at all, and one a wall
+ends on stood as a part-thickness wall stub with no record of its own. Case real19: the four 0.5 m squares at the corners of
+the dashed 172 m2 footprint carry the 1.5 m overhang of the three typical storeys; the reader had already built them as
+wall stubs (24 of them in the four storeys), so the round gives them a typed, evidenced item and replaces the stubs; it
+adds no solid there that was missing.
+
+Review S12 (pass 1) additions: a set of silent squares is a column grid only with a structural tie (aligned on an axis line
+and filled / hatched or touching a wall: ``column_set``; else it is listed under ``candidates``, not built); a column over a
+drawn stair or fixed equipment is a ``conflict`` (the drawing's own stair wins: not built, listed with both evidences); a drawn
+piece of furniture a column stands in is moved clear by at most ``column_piece_move_max_m`` (``adjusted_by_ai``) or the
+overlap is listed; every kind of column has a switch in ``rule_guards`` (``drawn_column``, ``footprint_corner``,
+``column_set``); a rectangle whose sides are in range but whose aspect says pier is listed under ``skipped``.
 
 The columns' records go to ``level_inference.columns`` (counts, the items, what was skipped and why); the reading check
 lists every ``inferred`` column. Pure on the building JSON and the page's strokes; shapely; no AI.
 """
 from __future__ import annotations
 
+import copy
 import math
 import re
 from typing import Optional
 
+from shapely import affinity
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
@@ -60,6 +71,13 @@ BUILTIN = {
     "column_stub_inside_m": 0.03,          # a wall piece inside the square (its band within this of it) is its stub
     "column_inferred_confidence": 0.5,     # the confidence of an inferred column
     "column_drawn_confidence": 0.8,        # ... of a column on a structure layer
+    "column_tol_m": 1e-6,                  # float tolerance at the bounds of column_side_m (a 0.2 m side measures 0.19999999999999973)
+    "column_grid_tol_m": 0.05,             # two squares share an axis line when their centres differ by at most this on that axis
+    "column_touch_m": 0.03,                # a square within this of a wall's band touches the wall
+    "column_stair_overlap_m2": 0.01,       # a column over a drawn stair or fixed equipment by this much is a conflict (the stair wins)
+    "column_piece_overlap_m2": 0.01,       # a drawn piece of furniture a column stands in by this much is moved clear
+    "column_piece_move_max_m": 0.5,        # ... by at most this (CLAUDE.md: a move of at most 0.5 m)
+    "column_piece_margin_m": 0.01,         # ... and ends this far from the column
 }
 
 RULE = "drawn_column"
@@ -67,6 +85,11 @@ RULE = "drawn_column"
 OTHER_ROLES = ("wall", "plaster", "door", "window", "glass", "finish", "furniture", "dimension", "axis", "stair",
                "section", "text", "hatch", "site", "sanitary", "sill")
 SHAFT_TYPES = ("shaft", "lift", "elevator", "stair", "stairs", "chimney", "flue", "duct")
+
+
+COLUMN_PASS_TYPES = ("rug", "wall_cabinet", "curtain", "mirror", "picture", "painting", "lamp_ceiling", "pendant",
+                     "ceiling_light", "light_fixture", "plant", "decor")
+
 
 
 def thresholds() -> dict:
@@ -96,11 +119,20 @@ def _roles(layer, block) -> set:
     return roles
 
 
-def squares(drawn, th: Optional[dict] = None) -> list:
-    """The closed right-angled four-cornered strokes of a page whose sides are in ``column_side_m`` and whose aspect is at
-    most ``column_aspect_max``: ``[{id, layer, block, polygon, center, size, rotation_deg}]`` (building metres; pure)."""
+def _filled(st) -> bool:
+    """A stroke that is the boundary of a hatch or a filled path (a drawn solid fill: how a column is often shown)."""
+    return getattr(st, "fill", None) is not None or str(getattr(st, "id", "")).startswith("HATCH:") \
+        or "#" in str(getattr(st, "id", ""))
+
+
+def squares(drawn, th: Optional[dict] = None, rejected: Optional[list] = None) -> list:
+    """The closed right-angled four-cornered strokes of a page whose sides are in ``column_side_m`` (``column_tol_m`` at both
+    ends: a 0.20 m side measures 0.19999999999999973 after the transform) and whose aspect is at most ``column_aspect_max``:
+    ``[{id, layer, block, polygon, center, size, rotation_deg, filled}]`` (building metres; pure). A rectangle whose sides are
+    in range but whose aspect says pier is appended to ``rejected`` (when given) with the reason."""
     th = th or thresholds()
     lo, hi = th["column_side_m"]
+    tol = float(th["column_tol_m"])
     out = []
     for st in getattr(drawn, "strokes", None) or []:
         if getattr(st, "arc", None) or len(getattr(st, "pts", None) or []) < 4:
@@ -126,12 +158,20 @@ def squares(drawn, th: Optional[dict] = None) -> list:
         if not ok or abs(sides[0] - sides[2]) > 0.05 * max(sides) or abs(sides[1] - sides[3]) > 0.05 * max(sides):
             continue
         w, d = (sides[0] + sides[2]) / 2.0, (sides[1] + sides[3]) / 2.0
-        if not (lo <= min(w, d) and max(w, d) <= hi) or max(w, d) > th["column_aspect_max"] * min(w, d):
+        if not (lo - tol <= min(w, d) and max(w, d) <= hi + tol):
             continue
         cx, cy = sum(p[0] for p in pts) / 4.0, sum(p[1] for p in pts) / 4.0
+        if max(w, d) > th["column_aspect_max"] * min(w, d) + tol:
+            if rejected is not None:
+                rejected.append({"id": st.id, "layer": getattr(st, "layer", None), "block": getattr(st, "block", None),
+                                 "center": (cx, cy),
+                                 "reason": f"a {max(w, d):.2f} x {min(w, d):.2f} m rectangle, aspect {max(w, d) / min(w, d):.1f} "
+                                           f"(over {th['column_aspect_max']:g}): a pier or a wall piece, left to the wall reader"})
+            continue
         rot = math.degrees(math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0])) % 180.0
         out.append({"id": st.id, "layer": getattr(st, "layer", None), "block": getattr(st, "block", None),
-                    "polygon": Polygon(pts), "center": (cx, cy), "size": (w, d), "rotation_deg": rot})
+                    "polygon": Polygon(pts), "center": (cx, cy), "size": (w, d), "rotation_deg": rot,
+                    "filled": _filled(st)})
     return out
 
 
@@ -188,13 +228,64 @@ def _ev(b: dict, lid: str, sq: dict, method: str, confidence: float, text: str) 
     return ev
 
 
-def read(b: dict, lid: str, drawn, th: Optional[dict] = None) -> dict:
-    """``{"columns": [...], "skipped": [...]}`` for one level (pure: the building is not changed). A column record is
-    ``{square, label, rule, reason, ...}`` before ``apply`` turns it into an item."""
+RULE_KEYS = {"structure_layer": "drawn_column", "footprint_corner": "footprint_corner", "column_set": "column_set"}
+
+
+def _fixed_types() -> tuple:
+    """Stairs and fixed equipment (the drawn pieces a column never stands in): ``furniture.schemas.FIXED_TYPES``."""
+    try:
+        from wenart.furniture import schemas as SC
+
+        return tuple(SC.FIXED_TYPES)
+    except Exception:  # noqa: BLE001 - the table is optional here
+        return ("stair", "kitchen_counter", "kitchen_island", "sink_kitchen", "stove", "fridge", "washing_machine",
+                "toilet", "washbasin", "shower", "bathtub")
+
+
+def _switched_off(key: str, b: dict, log: bool, item: dict) -> Optional[str]:
+    """Why the column rule ``key`` may not build this one (``rule_guards``: ``WENART_RULES_OFF``, the brief's ``rules_off``);
+    ``log`` writes it to ``level_inference.guarded`` (``apply`` does; the pure ``read`` of the ground cut does not)."""
+    from wenart.ingest import rule_guards as RG
+
+    if not log:
+        return RG.switched_off(key, b)
+    if key == "drawn_column":
+        return RG.blocked("drawn_column", b, item)
+    if key == "footprint_corner":
+        return RG.blocked("footprint_corner", b, item)
+    return RG.blocked("column_set", b, item)
+
+
+def _shares_axis(sq: dict, others: list, tol: float) -> bool:
+    """Whether another square's centre lies on an axis line of ``sq`` (its own frame) within ``tol``."""
+    a = math.radians(sq["rotation_deg"])
+    ca, sa = math.cos(a), math.sin(a)
+    for d in others:
+        dx, dy = d["center"][0] - sq["center"][0], d["center"][1] - sq["center"][1]
+        u, v = dx * ca + dy * sa, -dx * sa + dy * ca
+        if abs(u) <= tol or abs(v) <= tol:
+            return True
+    return False
+
+
+def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False) -> dict:
+    """``{"columns", "skipped", "candidates", "conflicts"}`` for one level (pure: the building is not changed, but with
+    ``log`` a switched-off rule is written to ``level_inference.guarded``). A column record is ``{square, label, rule,
+    reason, ...}`` before ``apply`` turns it into an item. ``candidates``: squares of a would-be set that nothing ties to a
+    structure (not built; listed for review). ``conflicts``: a column over a drawn stair or fixed equipment (the drawing's own
+    stair wins: not built)."""
     th = th or thresholds()
-    sqs = squares(drawn, th)
+    rej: list = []
+    sqs = squares(drawn, th, rej)
+    skipped, candidates, conflicts = [], [], []
+    for r in rej:
+        roles = _roles(r["layer"], r["block"])
+        if roles & set(OTHER_ROLES) and "structure" not in roles:
+            continue
+        skipped.append({"entity": r["id"], "layer": r["layer"], "level_id": lid,
+                        "center": [round(r["center"][0], 3), round(r["center"][1], 3)], "reason": r["reason"]})
     if not sqs:
-        return {"columns": [], "skipped": []}
+        return {"columns": [], "skipped": skipped, "candidates": [], "conflicts": []}
     outlines = _outlines(drawn, th)
     walls = [w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")]
     rooms = [(r, Polygon(r["polygon"])) for r in b.get("rooms") or [] if r.get("level_id") == lid
@@ -205,8 +296,14 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None) -> dict:
         if f.get("level_id") == lid and fp.get("center") and fp.get("size") and str(f.get("type")) != "column":
             pieces.append((f, _rect(fp)))
     shaft_polys = [p.buffer(0.02) for r, p in rooms if str(r.get("room_type") or "") in SHAFT_TYPES]
-    out, skipped = [], []
+    fixed = set(_fixed_types())
+    out = []
     bands = [(w, _band(w), _tokens(w)) for w in walls]
+
+    def where(sq: dict) -> dict:
+        return {"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
+                "center": [round(sq["center"][0], 3), round(sq["center"][1], 3)]}
+
     for sq in sqs:
         roles = _roles(sq["layer"], sq["block"])
         poly, area = sq["polygon"], sq["polygon"].area
@@ -219,8 +316,21 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None) -> dict:
                  for _f, fp in pieces):
             why = "lies over a drawn piece of furniture: not a column"
         if why:
-            skipped.append({"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
-                            "center": [round(sq["center"][0], 3), round(sq["center"][1], 3)], "reason": why})
+            skipped.append(dict(where(sq), reason=why))
+            continue
+        hit = [(f, fp.intersection(poly).area) for f, fp in pieces if fp is not None and str(f.get("type")) in fixed
+               and fp.intersection(poly).area >= th["column_stair_overlap_m2"]]
+        if hit:
+            f, ov = max(hit, key=lambda x: x[1])
+            row = dict(where(sq))
+            row.update({"reason": (f"the square overlaps the drawn {f.get('type')} {f.get('id')} by {ov:.2f} m2: the "
+                                   f"drawing's own {'stair' if f.get('type') == 'stair' else 'fixed equipment'} wins, the "
+                                   f"column is not built (a conflict of two drawn things, for review)"),
+                        "with": f.get("id"), "with_type": f.get("type"), "overlap_m2": round(ov, 3),
+                        "evidence": [_ev(b, lid, sq, "vector", th["column_drawn_confidence"],
+                                         f"a closed {sq['size'][0]:.2f} x {sq['size'][1]:.2f} m square"),
+                                     (f.get("evidence") or [{}])[0]]})
+            conflicts.append(row)
             continue
         stubs = [w["id"] for w, band, toks in bands if band is not None and sq["id"] in toks
                  and band.difference(poly.buffer(th["column_stub_inside_m"])).area < 0.02 * band.area]
@@ -240,39 +350,67 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None) -> dict:
                       f"(could also be a pier or a shaft)")
         else:
             label, rule, reason = None, "set", None
+        if label is not None:
+            off = _switched_off(RULE_KEYS[rule], b, log, {"level_id": lid, "entity": sq["id"], "why": rule})
+            if off:
+                skipped.append(dict(where(sq), reason=f"the rule {RULE_KEYS[rule]} is switched off ({off})"))
+                continue
+        touches = any(band is not None and band.distance(poly) <= th["column_touch_m"] for w, band, toks in bands)
         out.append({"square": sq, "label": label, "rule": rule, "reason": reason, "stubs": stubs, "cover": cover,
-                    "roles": sorted(roles)})
-    # a grid: equal squares of one layer with no role, free of walls
+                    "roles": sorted(roles), "touches": touches})
+    # a grid: equal squares of one layer with no role, free of walls, that a structure ties (aligned on an axis line, and drawn
+    # filled or hatched or touching a wall); a set with no such tie is listed, never built (review S12, M1)
     free = [c for c in out if c["label"] is None and c["cover"] <= th["column_free_cover_max"]]
-    keep = []
+    keep, done = [], set()
     for c in out:
         if c["label"] is not None:
             keep.append(c)
             continue
         sq = c["square"]
+        if id(c) in done:
+            continue
         same = [d for d in free if d["square"]["layer"] == sq["layer"]
                 and abs(d["square"]["size"][0] - sq["size"][0]) <= th["column_size_tol"] * max(sq["size"])
                 and abs(d["square"]["size"][1] - sq["size"][1]) <= th["column_size_tol"] * max(sq["size"])]
-        if c in free and len(same) >= int(th["column_set_min"]):
-            c["label"], c["rule"] = "inferred", "column_set"
-            c["reason"] = (f"{len(same)} equal {sq['size'][0]:.2f} x {sq['size'][1]:.2f} m squares free of the walls "
-                           f"on one layer ({sq['layer']}), its name says nothing: a column grid (could also be piers)")
-            keep.append(c)
+        if c not in free or len(same) < int(th["column_set_min"]):
+            skipped.append(dict(where(sq), reason="a square whose layer says nothing, at no footprint corner and in no set "
+                                                  "of equal squares: nothing ties it to a structure"))
+            continue
+        for d in same:
+            done.add(id(d))
+        tol = th["column_grid_tol_m"]
+        aligned = [d for d in same if _shares_axis(d["square"], [e["square"] for e in same if e is not d], tol)]
+        tied = [d for d in aligned if d["square"]["filled"] or d["touches"]]
+        label_txt = (f"{len(same)} equal {sq['size'][0]:.2f} x {sq['size'][1]:.2f} m squares free of the walls on one "
+                     f"layer ({sq['layer']}), its name says nothing")
+        if len(tied) >= int(th["column_set_min"]):
+            off = _switched_off("column_set", b, log, {"level_id": lid, "entity": sq["id"], "why": "set"})
+            for d in same:
+                if d not in tied:
+                    candidates.append(dict(where(d["square"]), rule="column_set", reason=(
+                        f"{label_txt}: this one is not aligned on an axis line with another or is neither filled nor "
+                        f"touching a wall: not built, listed for review")))
+                elif off:
+                    skipped.append(dict(where(d["square"]), reason=f"the rule column_set is switched off ({off})"))
+                else:
+                    d["label"], d["rule"] = "inferred", "column_set"
+                    d["reason"] = (f"{label_txt}; {len(tied)} of them are aligned on an axis line and drawn "
+                                   f"{'filled' if all(e['square']['filled'] for e in tied) else 'filled or touching a wall'}"
+                                   f": a column grid (could also be piers)")
+                    keep.append(d)
         else:
-            skipped.append({"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
-                            "center": [round(sq["center"][0], 3), round(sq["center"][1], 3)],
-                            "reason": "a square whose layer says nothing, at no footprint corner and in no set of "
-                                      "equal squares: nothing ties it to a structure"})
+            for d in same:
+                candidates.append(dict(where(d["square"]), rule="column_set", reason=(
+                    f"{label_txt}: {len(aligned)} aligned on an axis line, {len(tied)} of those filled or touching a wall "
+                    f"(a set needs {int(th['column_set_min'])} of both): nothing ties them to a structure (ducts, "
+                    f"nightstands, symbols look the same): not built, listed for review")))
     final = []
     for c in keep:
         if c["cover"] >= th["column_wall_covered_max"]:
-            sq = c["square"]
-            skipped.append({"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
-                            "center": [round(sq["center"][0], 3), round(sq["center"][1], 3)],
-                            "reason": f"modelled whole by the walls ({c['cover']:.0%} of it in their bands)"})
+            skipped.append(dict(where(c["square"]), reason=f"modelled whole by the walls ({c['cover']:.0%} of it in their bands)"))
             continue
         final.append(c)
-    return {"columns": final, "skipped": skipped}
+    return {"columns": final, "skipped": skipped, "candidates": candidates, "conflicts": conflicts}
 
 
 def _rect(fp: dict) -> Optional[Polygon]:
@@ -306,7 +444,79 @@ def _inside_footprint(b: dict, lid: str, got: dict, th: dict) -> dict:
             skipped.append({"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
                             "center": [round(sq["center"][0], 3), round(sq["center"][1], 3)],
                             "reason": "stands past the drawn footprint the ground storey was cut to: in the band that was cut away"})
-    return {"columns": keep, "skipped": skipped}
+    return dict(got, columns=keep, skipped=skipped)
+
+
+def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
+    """Review S12 (R2 b): a drawn piece of furniture a column stands in is moved clear, by at most
+    ``column_piece_move_max_m`` along its own axes (the smallest move that ends ``column_piece_margin_m`` from the column),
+    when the new place is inside its room and clear of every other piece and column; it is then ``adjusted_by_ai`` (by code,
+    rule ``column_clearance``) with its drawn footprint kept (CLAUDE.md: a drawn piece snapped by at most 0.5 m). Stairs and
+    fixed equipment are never moved (the column is the conflict, see ``read``); flat or hung pieces are no obstacle.
+    Returns ``(moved, left)``: the records of the moves and of the overlaps no move clears (listed; RC17 names them)."""
+    from wenart import drawn as D
+    from wenart.blender import columns as BC
+
+    cps = []
+    for c in cols:
+        try:
+            cps.append((c, Polygon(BC.footprint_polygon(c))))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not cps:
+        return [], []
+    fixed = set(_fixed_types())
+    rooms = {r["id"]: Polygon(r["polygon"]).buffer(0) for r in b.get("rooms") or [] if r.get("level_id") == lid
+             and len(r.get("polygon") or []) >= 3}
+    pieces = [(f, _rect(f["footprint"])) for f in b.get("furniture") or [] if f.get("level_id") == lid
+              and f.get("build") is not False and (f.get("footprint") or {}).get("center")
+              and (f.get("footprint") or {}).get("size") and str(f.get("type")) != "column"]
+    pieces = [(f, p) for f, p in pieces if p is not None and not p.is_empty]
+    moved, left = [], []
+    for f, poly in pieces:
+        if str(f.get("type")) in fixed or str(f.get("type")) in COLUMN_PASS_TYPES:
+            continue
+        hit = [(c, cp) for c, cp in cps if poly.intersection(cp).area >= th["column_piece_overlap_m2"]]
+        if not hit:
+            continue
+        fp = f["footprint"]
+        ang = math.radians(float(fp.get("rotation_deg") or 0.0))
+        axes = [(math.cos(ang), math.sin(ang)), (-math.sin(ang), math.cos(ang))]
+        room = rooms.get(f.get("room_id"))
+        others = [p for g, p in pieces if g is not f and str(g.get("type")) not in COLUMN_PASS_TYPES]
+        best = None
+        for ex, ey in axes:
+            for sgn in (1.0, -1.0):
+                step = 0.01
+                t = step
+                while t <= th["column_piece_move_max_m"] + 1e-9:
+                    moved_poly = affinity.translate(poly, sgn * ex * t, sgn * ey * t)
+                    if all(moved_poly.intersection(cp.buffer(th["column_piece_margin_m"])).area < 1e-9 for _c, cp in cps):
+                        ok = (room is None or room.buffer(0.01).contains(moved_poly)) and \
+                            all(moved_poly.intersection(o).area < th["column_piece_overlap_m2"] for o in others)
+                        if ok and (best is None or t < best[0]):
+                            best = (t, sgn * ex * t, sgn * ey * t)
+                        break
+                    t = round(t + step, 4)
+        names = ", ".join(c["id"] for c, _ in hit)
+        if best is None:
+            left.append({"piece": f["id"], "type": f.get("type"), "level_id": lid, "columns": [c["id"] for c, _ in hit],
+                         "overlap_m2": round(sum(poly.intersection(cp).area for _c, cp in hit), 3),
+                         "reason": f"no move of at most {th['column_piece_move_max_m']:g} m along its axes clears the "
+                                   f"column(s) {names} inside its room and clear of the other pieces"})
+            continue
+        t, dx, dy = best
+        before = {"footprint": {"center": list(fp["center"][:2]), "size": list(fp["size"][:2]),
+                                "rotation_deg": fp.get("rotation_deg")}}
+        D.keep_drawn(f, "footprint", copy.deepcopy(fp))
+        fp["center"] = [round(fp["center"][0] + dx, 4), round(fp["center"][1] + dy, 4)]
+        f["adjusted_by_ai"] = {"by": "code", "rule": "column_clearance", "changed": before,
+                               "reason": (f"the drawn {f.get('type')} {f.get('id')} stood {poly.intersection(hit[0][1]).area:.2f} "
+                                          f"m2 in the drawn column {names}: moved {t:.2f} m clear of it, inside its room "
+                                          f"(at most {th['column_piece_move_max_m']:g} m)")}
+        moved.append({"piece": f["id"], "type": f.get("type"), "level_id": lid, "columns": [c["id"] for c, _ in hit],
+                      "moved_m": round(t, 3), "from": before["footprint"]["center"], "to": fp["center"]})
+    return moved, left
 
 
 def apply(build, drawn_by_level: dict) -> dict:
@@ -315,16 +525,18 @@ def apply(build, drawn_by_level: dict) -> dict:
     b = build.building
     th = thresholds()
     rec = {"rule": RULE, "thresholds": {k: th[k] for k in ("column_side_m", "column_aspect_max")}, "items": [],
-           "skipped": [], "levels": {}}
+           "skipped": [], "candidates": [], "conflicts": [], "moved_pieces": [], "piece_overlaps": [], "levels": {}}
     items = list(b.get("columns") or [])
     have = {(c.get("level_id"), tuple(round(v, 2) for v in (c.get("footprint") or {}).get("center", ()))) for c in items}
     for lid in sorted(drawn_by_level, key=lambda k: (len(k), k)):
         drawn = drawn_by_level[lid]
         if drawn is None or not any(lv["id"] == lid for lv in b.get("levels") or []):
             continue
-        got = read(b, lid, drawn, th)
+        got = read(b, lid, drawn, th, log=True)
         got = _inside_footprint(b, lid, got, th)
         rec["skipped"] += got["skipped"]
+        rec["candidates"] += got.get("candidates") or []
+        rec["conflicts"] += got.get("conflicts") or []
         made = []
         height = _height(b, lid)
         for c in got["columns"]:
@@ -359,20 +571,35 @@ def apply(build, drawn_by_level: dict) -> dict:
                                                  f"as the column {cid}")
             items.append(item)
             made.append(cid)
+        moved, left = _clear_pieces(b, lid, [c for c in items if c["level_id"] == lid], th)
+        rec["moved_pieces"] += moved
+        rec["piece_overlaps"] += left
         rec["levels"][lid] = {"columns": made, "squares": len(squares(drawn, th))}
     rec["items"] = [c["id"] for c in items]
     rec["inferred"] = [{"id": c["id"], "level_id": c["level_id"], "rule": c["inference"]["rule"],
                         "reason": c["inference"]["reason"]} for c in items if c.get("inferred")]
     from wenart.schema import contracts as K
 
-    K.enforce([p for i, c in enumerate(items) for p in K.check_column(c, f"columns/{i} {c.get('id')}")],
-              "ingest.columns")
+    K.enforce([p for i, c in enumerate(items) for p in K.check_column(c, f"columns/{i} {c.get('id')}")]
+              + K.check_columns_record(rec, "level_inference/columns"), "ingest.columns")
     if items:
         b["columns"] = items
     li = b.setdefault("level_inference", {})
-    if isinstance(li, dict) and (items or rec["skipped"]):
+    if isinstance(li, dict) and (items or rec["skipped"] or rec["candidates"] or rec["conflicts"]):
         li["columns"] = rec
     if items:
         n_inf = sum(1 for c in items if c.get("inferred"))
         build.warn(f"columns: {len(items)} drawn column(s) built ({n_inf} inferred)")
+    if rec["conflicts"]:
+        build.warn(f"columns: {len(rec['conflicts'])} drawn square(s) overlap a drawn stair or fixed equipment: not built "
+                   f"({', '.join(c['entity'] for c in rec['conflicts'][:6])})")
+    if rec["candidates"]:
+        build.warn(f"columns: {len(rec['candidates'])} square(s) of a possible column set have no structural tie: not built, "
+                   f"listed for review")
+    if rec["moved_pieces"]:
+        build.warn(f"columns: {len(rec['moved_pieces'])} drawn piece(s) moved clear of a column (adjusted_by_ai): "
+                   f"{', '.join(m['piece'] for m in rec['moved_pieces'][:6])}")
+    if rec["piece_overlaps"]:
+        build.warn(f"columns: {len(rec['piece_overlaps'])} drawn piece(s) stand in a column and no move clears them: "
+                   f"{', '.join(m['piece'] for m in rec['piece_overlaps'][:6])}")
     return rec

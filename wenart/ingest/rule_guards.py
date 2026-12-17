@@ -79,6 +79,13 @@ RULES = {
     "cantilever_drop": (("R10",), "a ground floor read from a typical floor leaves out the typical floor's balconies"),
     "storey_roof": (("R18",), "storeys added by the storey count get the default roof (round S8: the region's convention) over the new top storey"),
     "ground_cut": (("R10",), "a ground floor read from the typical plan is cut to the drawn footprint"),
+    # 17 Dec 2026 (S12 review pass 1, M2: the column rule had no switch)
+    "drawn_column": (("S12-COLUMN",), "a closed square or rectangle of column size on a structure layer is a column of the "
+                                      "building, from the documents (it replaces the reader's wall stub of the same square)"),
+    "footprint_corner": (("S12-COLUMN",), "a square of column size at a corner of a drawn closed footprint outline, on a "
+                                          "layer that says nothing, is an inferred column"),
+    "column_set": (("S12-COLUMN",), "three or more equal squares on one silent layer, aligned on an axis line and filled "
+                                    "or touching a wall, are an inferred column grid"),
     "entrance_hall": (("R43",), "an inferred ground floor whose core reaches no street gets an entrance hall from the "
                                 "street facade into the core"),
     "copy_door_window": (("R10",), "a door of a copied storey from a room to the true outside becomes a window of its "

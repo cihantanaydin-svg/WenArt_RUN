@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from types import SimpleNamespace
 
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from wenart import building as B
 from wenart.ingest import columns as COL
@@ -22,10 +22,11 @@ from wenart.schema import contracts as K
 from tests.test_ground_floor_20261113 import building, drawn, wall, FOOT, CANT, STREET, rect
 
 
-def square(cx, cy, side=0.5, layer="kolon", sid="LWPOLYLINE:S0", block=None):
+def square(cx, cy, side=0.5, layer="kolon", sid="LWPOLYLINE:S0", block=None, fill=None, depth=None):
     h = side / 2.0
-    return SimpleNamespace(id=sid, pts=[(cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h)], closed=True,
-                           layer=layer, linetype="BYLAYER", arc=None, block=block)
+    d = (depth if depth is not None else side) / 2.0
+    return SimpleNamespace(id=sid, pts=[(cx - h, cy - d), (cx + h, cy - d), (cx + h, cy + d), (cx - h, cy + d)], closed=True,
+                           layer=layer, linetype="BYLAYER", arc=None, block=block, fill=fill)
 
 
 def with_squares(d, *sq):
@@ -54,10 +55,14 @@ def test_four_corner_squares_of_a_structure_layer_are_four_columns_from_the_docu
     rec = COL.apply(build, {"L0": d})
     cols = b["columns"]
     assert len(cols) == 4 and all(c["level_id"] == "L0" and c["label"] == "from_documents" for c in cols)
+    b2, d2, build2 = cut_building(layer="KOLON")
+    b2["levels"][0]["floor_to_floor"] = {"value": 3.0}
+    COL.apply(build2, {"L0": d2})
+    assert {c["height"] for c in b2["columns"]} == {3.0}                  # the storey's floor-to-floor height where it is known
     assert not K.check_building({"columns": cols}) and not any(c.get("inferred") for c in cols)
     c = next(c for c in cols if c["evidence"][0]["entity"] == "LWPOLYLINE:C3")
     assert c["footprint"]["size"] == [0.5, 0.5] and abs(c["footprint"]["center"][0] - 11.75) < 1e-6
-    assert c["height"] == 2.7 or c["height"] > 2.0                          # the storey's height
+    assert c["height"] == 2.7                                                # the storey's height (no floor-to-floor drawn)
     assert c["evidence"][0]["method"] == "vector" and c["evidence"][0]["layer"] == "KOLON" and c["evidence"][0]["rule"]
     assert rec["levels"]["L0"]["squares"] == 4 and b["level_inference"]["columns"]["items"] == [x["id"] for x in cols]
 
@@ -80,8 +85,9 @@ def test_a_square_in_the_middle_of_a_room_on_a_silent_layer_is_no_column_but_a_s
     got = COL.read(b, "L0", with_squares(d, one))
     assert "LWPOLYLINE:X1" in [s["entity"] for s in got["skipped"]]
     assert "LWPOLYLINE:X1" not in [c["square"]["id"] for c in got["columns"]]
-    grid = [square(2.0, y, layer="ZZ9", sid=f"LWPOLYLINE:G{k}") for k, y in enumerate((2.0, 6.0))]
-    got = COL.read(b, "L0", with_squares(d, *grid))                 # X1 + two more: three equal free squares
+    grid = [square(2.0, y, layer="ZZ9", sid=f"LWPOLYLINE:G{k}", fill=(0.4, 0.4, 0.4)) for k, y in enumerate((2.0, 6.0))]
+    one.fill = (0.4, 0.4, 0.4)
+    got = COL.read(b, "L0", with_squares(d, *grid))                 # X1 + two more: three equal free squares on one axis line, filled
     ids = {c["square"]["id"]: c for c in got["columns"]}
     assert {"LWPOLYLINE:X1", "LWPOLYLINE:G0", "LWPOLYLINE:G1"} <= set(ids)
     assert ids["LWPOLYLINE:X1"]["rule"] == "column_set" and ids["LWPOLYLINE:X1"]["label"] == "inferred"
@@ -97,7 +103,7 @@ def test_squares_that_are_not_columns():
     built = {c["square"]["id"] for c in got["columns"]}
     assert not built & {"LWPOLYLINE:F", "LWPOLYLINE:BIG", "LWPOLYLINE:TINY"}
     why = {s["entity"]: s["reason"] for s in got["skipped"]}
-    assert "furniture" in why["LWPOLYLINE:F"] and "lift" in why["LWPOLYLINE:LIFT"] or "shaft" in why["LWPOLYLINE:LIFT"]
+    assert "furniture" in why["LWPOLYLINE:F"] and ("lift" in why["LWPOLYLINE:LIFT"] or "shaft" in why["LWPOLYLINE:LIFT"])
 
 
 def test_the_square_of_the_band_cut_away_is_no_column_of_the_ground_storey():
@@ -300,7 +306,7 @@ def test_nothing_of_the_removed_band_survives_and_every_removed_id_is_logged():
     assert l0 and all(Polygon(r["polygon"]).difference(inside).area < 0.05 for r in l0)
     assert not [f for f in b["furniture"] if f["level_id"] == "L0" and f["id"] in ("f_shelf", "f_half")]
     assert not [s for s in b["symbols"] if s["id"] == "sy_L0_tag"]
-    assert all(inside.contains(Polygon([(0, 0)] * 3).centroid) or True for _ in [0])
+    assert all(inside.contains(Point(f["footprint"]["center"])) for f in b["furniture"] if f["level_id"] == "L0")
     # the copies keep their storey: the store stays on L1
     assert any(r["id"] == "r_L1_store" for r in b["rooms"])
 
@@ -316,6 +322,156 @@ def test_the_cut_storey_keeps_its_drawn_labels_and_types():
 
 
 # ------------------------------------------------------------------------------------------------ review pass 1 (17 Dec 2026)
+def _set(layer, ys, x=2.0, side=0.4, fill=None, prefix="D"):
+    return [square(x, y, side=side, layer=layer, sid=f"LWPOLYLINE:{prefix}{k}", fill=fill) for k, y in enumerate(ys)]
+
+
+def test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built():
+    # three 0.4 m squares on a silent layer, one axis line, beside no wall, not filled: ducts, nightstands, symbols look so
+    b, d, build = cut_building(layer="KOLON")
+    got = COL.read(b, "L0", with_squares(d, *_set("TESISAT_X", (2.0, 4.0, 6.0))))
+    assert not [c for c in got["columns"] if c["square"]["layer"] == "TESISAT_X"]
+    cand = [c for c in got["candidates"] if c["layer"] == "TESISAT_X"]
+    assert len(cand) == 3 and all("nothing ties" in c["reason"] and c["rule"] == "column_set" for c in cand)
+    # the same on layer 0, and four nightstand squares
+    b, d, build = cut_building(layer="KOLON")
+    got = COL.read(b, "L0", with_squares(d, *_set("0", (1.0, 3.0, 5.0, 7.0), x=2.5, side=0.45, prefix="N")))
+    assert not [c for c in got["columns"] if c["square"]["layer"] == "0"] and len(got["candidates"]) == 4
+    # filled and aligned: a grid (inferred)
+    b, d, build = cut_building(layer="KOLON")
+    got = COL.read(b, "L0", with_squares(d, *_set("0", (2.0, 4.0, 6.0), fill=(0.3, 0.3, 0.3), prefix="F")))
+    assert {c["square"]["id"] for c in got["columns"]} >= {"LWPOLYLINE:F0", "LWPOLYLINE:F1", "LWPOLYLINE:F2"}
+    # filled but on no common axis line: not a grid
+    b, d, build = cut_building(layer="KOLON")
+    scatter = [square(1.5, 2.0, 0.4, "0", "LWPOLYLINE:S1", fill=(0.3,) * 3), square(2.4, 4.0, 0.4, "0", "LWPOLYLINE:S2", fill=(0.3,) * 3),
+               square(3.3, 6.0, 0.4, "0", "LWPOLYLINE:S3", fill=(0.3,) * 3)]
+    got = COL.read(b, "L0", with_squares(d, *scatter))
+    assert not [c for c in got["columns"] if c["square"]["id"].startswith("LWPOLYLINE:S")] and len(got["candidates"]) == 3
+    # the apply writes the candidates to the record and warns; nothing is built from them
+    b, d, build = cut_building(layer="KOLON")
+    COL.apply(build, {"L0": with_squares(d, *_set("TESISAT_X", (2.0, 4.0, 6.0)))})
+    assert len(b["columns"]) == 4 and len(b["level_inference"]["columns"]["candidates"]) == 3
+
+
+def test_M2_each_kind_of_column_has_a_switch_in_rule_guards():
+    from wenart.ingest import rule_guards as RG
+
+    assert {"drawn_column", "footprint_corner", "column_set"} <= set(RG.RULES)
+    for key, layer, extra in (("drawn_column", "KOLON", ()), ("footprint_corner", "ZZ9", ()),
+                              ("column_set", "KOLON", tuple(_set("0", (2.0, 4.0, 6.0), fill=(0.3,) * 3, prefix="G")))):
+        b, d, build = cut_building(layer=layer, extra=extra)
+        b["level_inference"]["rules_off"] = [key]
+        COL.apply(build, {"L0": d})
+        kinds = {(c.get("inference") or {}).get("rule", "structure_layer") for c in b.get("columns") or []}
+        want = {"drawn_column": "structure_layer", "footprint_corner": "footprint_corner", "column_set": "column_set"}[key]
+        assert want not in kinds, key
+        assert any(g["rule"] == key for g in b["level_inference"]["guarded"]), key
+        assert any("switched off" in s["reason"] for s in b["level_inference"]["columns"]["skipped"]), key
+    # the other kinds still build with a different switch off
+    b, d, build = cut_building(layer="KOLON")
+    b["level_inference"]["rules_off"] = ["column_set"]
+    COL.apply(build, {"L0": d})
+    assert len(b["columns"]) == 4
+
+
+def test_A1_a_side_at_the_bound_counts_and_A6_a_pier_is_listed_with_its_reason():
+    b, d, build = cut_building(layer="KOLON")
+    edge = square(6.0, 3.0, side=0.19999999999999973, depth=0.4, layer="KOLON", sid="LWPOLYLINE:EDGE")     # 0.2 x 0.4 after the transform
+    hi = square(8.0, 3.0, side=0.8000000000000002, depth=0.8, layer="KOLON", sid="LWPOLYLINE:HI")
+    pier = square(9.5, 3.0, side=0.2, depth=0.8, layer="KOLON", sid="LWPOLYLINE:PIER")                     # aspect 4
+    furn = square(9.5, 6.0, side=0.2, depth=0.8, layer="MOBILYA", sid="LWPOLYLINE:FPIER")
+    got = COL.read(b, "L0", with_squares(d, edge, hi, pier, furn))
+    built = {c["square"]["id"] for c in got["columns"]}
+    assert {"LWPOLYLINE:EDGE", "LWPOLYLINE:HI"} <= built
+    why = {s["entity"]: s["reason"] for s in got["skipped"]}
+    assert "pier" in why["LWPOLYLINE:PIER"] and "aspect" in why["LWPOLYLINE:PIER"] and "LWPOLYLINE:FPIER" not in why
+
+
+def stair_piece(center, size=(1.0, 2.0), pid="f_stair"):
+    return {"id": pid, "level_id": "L0", "room_id": "r_L0_east", "type": "stair",
+            "footprint": {"center": list(center), "size": list(size), "rotation_deg": 0.0},
+            "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8, "entity": "INSERT:STAIR"}]}
+
+
+def test_R2a_a_column_over_a_drawn_stair_is_a_conflict_the_stair_wins_and_rc17_stays_quiet():
+    from wenart.reading_check import structure as RC17
+
+    b, d, build = cut_building(layer="KOLON")
+    b["furniture"].append(stair_piece((11.2, 8.0)))                      # 0.2 m of C3's 0.5 m width, 40 % of the column
+    rec = COL.apply(build, {"L0": d})
+    ids = {c["evidence"][0]["entity"] for c in b["columns"]}
+    assert "LWPOLYLINE:C3" not in ids and len(b["columns"]) == 3
+    row = next(c for c in rec["conflicts"] if c["entity"] == "LWPOLYLINE:C3")
+    assert row["with"] == "f_stair" and row["with_type"] == "stair" and row["overlap_m2"] >= 0.09
+    assert len(row["evidence"]) == 2 and row["evidence"][0]["entity"] == "LWPOLYLINE:C3" and row["evidence"][1]["entity"] == "INSERT:STAIR"
+    assert "wins" in row["reason"] and not K.check_columns_record(b["level_inference"]["columns"])
+    assert [f for f in RC17.columns_in_the_way(b) if "f_stair" in f["element_ids"]] == []
+    # a column that only touches the stair (under the overlap threshold) is built
+    b, d, build = cut_building(layer="KOLON")
+    b["furniture"].append(stair_piece((10.99, 8.0)))
+    COL.apply(build, {"L0": d})
+    assert len(b["columns"]) == 4
+
+
+def wardrobe(center, size=(1.0, 0.6), pid="f_ward", room="r_L0_west"):
+    return {"id": pid, "level_id": "L0", "room_id": room, "type": "wardrobe", "source": "from_documents",
+            "footprint": {"center": list(center), "size": list(size), "rotation_deg": 0.0},
+            "evidence": [{"file": "x.dxf", "method": "vector", "confidence": 0.8}]}
+
+
+def test_R2b_a_drawn_piece_in_a_column_is_moved_clear_by_at_most_half_a_metre_and_labelled():
+    b, d, build = cut_building(layer="KOLON")
+    b["furniture"].append(wardrobe((1.1, 0.6)))                         # x 0.6-1.6, y 0.3-0.9: 0.15 m into C1 (x 0.25-0.75, y 0-0.5)
+    rec = COL.apply(build, {"L0": d})
+    f = next(x for x in b["furniture"] if x["id"] == "f_ward")
+    mv = rec["moved_pieces"][0]
+    assert mv["piece"] == "f_ward" and 0 < mv["moved_m"] <= 0.5 and mv["columns"] == ["col_L0_001"]
+    assert f["adjusted_by_ai"]["by"] == "code" and f["adjusted_by_ai"]["rule"] == "column_clearance" and "col_L0_001" in f["adjusted_by_ai"]["reason"]
+    assert f["drawn_footprint"]["center"] == [1.1, 0.6] and f["footprint"]["center"] != [1.1, 0.6]
+    col = Polygon(COL_BC().footprint_polygon(b["columns"][0]))
+    from wenart.ingest.columns import _rect
+
+    assert _rect(f["footprint"]).intersection(col).area < 1e-9
+    assert Polygon(next(r for r in b["rooms"] if r["id"] == "r_L0_west")["polygon"]).buffer(0.01).contains(_rect(f["footprint"]))
+    assert not K.check_building({"levels": [], "furniture": [f]})
+    # the move is capped: with a 0.05 m allowance the piece stays and the overlap is listed (RC17 names it)
+    from wenart.reading_check import structure as RC17
+
+    b, d, build = cut_building(layer="KOLON")
+    b["furniture"].append(wardrobe((1.1, 0.6)))
+    th = dict(COL.thresholds(), column_piece_move_max_m=0.05)
+    moved, left = COL._clear_pieces(b, "L0", [dict(id="col_L0_001", level_id="L0", footprint={"center": [0.5, 0.25], "size": [0.5, 0.5],
+                                                                                           "rotation_deg": 0.0})], th)
+    assert moved == [] and left[0]["piece"] == "f_ward" and "no move" in left[0]["reason"]
+    b["columns"] = [dict(id="col_L0_001", level_id="L0", footprint={"center": [0.5, 0.25], "size": [0.5, 0.5], "rotation_deg": 0.0})]
+    assert any("f_ward" in f["element_ids"] for f in RC17.columns_in_the_way(b))
+
+
+def COL_BC():
+    from wenart.blender import columns as BC
+
+    return BC
+
+
+def test_R2b_the_furniture_solver_reads_columns_as_obstacles_of_the_room():
+    from wenart.furniture import placer as PLC
+
+    b = building()
+    room = next(r for r in b["rooms"] if r["id"] == "r_L0_west")
+    free = PLC.room_context(b, room)
+    b["columns"] = [{"id": "col_L0_001", "level_id": "L0", "footprint": {"center": [2.0, 5.0], "size": [0.5, 0.5], "rotation_deg": 0.0},
+                     "height": 3.0}]
+    ctx = PLC.room_context(b, room)
+    inside = Polygon([(1.9, 4.9), (2.1, 4.9), (2.1, 5.1), (1.9, 5.1)])
+    assert free.shrunk.contains(inside) and not ctx.shrunk.intersects(inside) and len(ctx.columns) == 1
+    piece = PLC.Piece(type="wardrobe", center=(2.0, 5.0), rotation_deg=0.0, size=(1.0, 0.6), against_wall=False)
+    assert PLC.check_piece(piece, [], free)["inside_room"] and not PLC.check_piece(piece, [], ctx)["inside_room"]   # a piece in a column fails
+    assert PLC.walkable_region([], ctx).area < PLC.walkable_region([], free).area       # the walkways go round it
+    other = dict(b["columns"][0], level_id="L1")
+    b["columns"] = [other]
+    assert PLC.room_context(b, room).columns == []                                       # a column of another storey is none
+
+
 def test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives_a_missing_key():
     from wenart.reading_check import column_lines, inferred_lines
 

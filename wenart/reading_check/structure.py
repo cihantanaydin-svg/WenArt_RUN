@@ -450,7 +450,9 @@ COLUMN_HIT_M2 = 0.01          # ... and a column over a door, stair or fixed pie
 
 def columns_in_the_way(building: dict) -> list:
     """15 Dec 2026 (structure round S12) RC17 ``column_in_the_way`` (major, pure): a drawn column (``building.columns``) that
-    stands in the gap of a door or opening of its storey, inside a stair's footprint or on a fixed piece of equipment. The
+    stands in the gap of a door or opening of its storey, or in a piece of furniture (17 Dec 2026, review R2: any piece but
+    a rug or a hung or ceiling piece, ``columns.COLUMN_PASS_TYPES``; the reading moves a drawn piece clear by at most 0.5 m
+    first, and a column over a drawn stair or fixed equipment is not built at all, a recorded conflict). The
     walk of ``stair_access`` already goes round every column; this names the ones a door or a fixed piece cannot be used
     past: a column read or placed wrong, or a door read through a pier."""
     from shapely.geometry import Polygon
@@ -460,7 +462,9 @@ def columns_in_the_way(building: dict) -> list:
 
     out = []
     walls = {w.get("id"): w for w in building.get("walls") or [] if isinstance(w, dict)}
-    fixed = SA._fixed_types() + ("stair",)
+    from wenart.ingest import columns as COL
+
+    pass_over = COL.COLUMN_PASS_TYPES            # rugs, hung and ceiling pieces stand over or past a column
     for c in building.get("columns") or []:
         try:
             cp = Polygon(BC.footprint_polygon(c))
@@ -486,7 +490,8 @@ def columns_in_the_way(building: dict) -> list:
                                     f"({cp.intersection(gap).area:.2f} m2): one of them is read wrong",
                                     place=c["footprint"]["center"], element_ids=[c.get("id"), o.get("id")]))
         for f in building.get("furniture") or []:
-            if not isinstance(f, dict) or f.get("level_id") != lid or f.get("type") not in fixed or f.get("build") is False:
+            if not isinstance(f, dict) or f.get("level_id") != lid or f.get("type") in pass_over or f.get("build") is False \
+                    or f.get("type") == "column":
                 continue
             fp = SA._rect_of(f.get("footprint") or {})
             if fp is not None and cp.intersection(fp).area >= COLUMN_HIT_M2:
