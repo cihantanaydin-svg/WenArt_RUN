@@ -15995,7 +15995,7 @@ candidates with their crop boxes, and the block table; `python -m wenart.reading
 `check_blocks`.
 
 New named values (all proposals pending the user's OK; `levels:` keys are reading-time keys a brief cannot change): `outdoor_area_tol`
-0.10, `rect_side_cover` 0.75, `rect_sides_min` 4, `rect_sides_min_candidate` 3, `rect_object_unstated_kinds` [] (open decision), `rect_snap_m` 0.03,
+0.10, `rect_side_cover` 0.75, `rect_sides_min` 4, `rect_sides_min_candidate` 3, `rect_ends_cover` 0.3 (a line with a gap that reaches both ends of a side is that side only when its pieces cover this share of it; two short stubs at the ends are no side; a coordinator decision, pending the user's OK), `rect_object_unstated_kinds` [] (open decision), `rect_snap_m` 0.03,
 `rect_axis_tol` 0.02, `rect_facade_overlap_max` 0.05, `rect_coords_max` 30, `rect_finish_max` 400, `rect_short_lines_max` 5,
 `rect_min_side_m` 0.6, `rect_max_side_m` 15, `rect_lean_m` 0.35, `outline_candidate_band` 0.35, `outline_candidates_max` 4,
 `rect_unstated_m2`; `block_reading:` `outline_match` 0.02, `list_in_review` false; `reading_agent:` `outdoor_outline_tol` 0.10,
