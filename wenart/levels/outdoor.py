@@ -252,8 +252,8 @@ OBJECT_ROLES = ("door", "window", "furniture", "sanitary", "site")      # layer 
 
 def layer_object(layer) -> bool:
     """Round S15: a layer that draws OBJECTS (doors, windows, furniture, sanitary ware, site and plants) by the shared layer table, not annotation:
-    its lines are an edge of an outdoor space only where a printed area verifies the rectangle (or the kind is listed in
-    a canopy). Pure."""
+    its lines are an edge of an outdoor space only where a printed area verifies the rectangle, or for a kind listed in
+    ``rect_object_unstated_kinds`` (an open decision, none by default). Pure."""
     from wenart.ingest.generic import layer_names as LN
 
     return bool(LN.layer_roles(layer) & set(OBJECT_ROLES)) or (layer_skipped(layer) and not layer_annotation(layer))     # plants: the older skip words
