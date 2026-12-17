@@ -206,6 +206,8 @@ levels:
   rect_sides_min: 4                # ... and at least this many of its four sides are drawn
   rect_sides_min_stated: 3         # ... three when a printed area within `outdoor_area_tol` verifies the rectangle (a side that is a door, a stair or a missing line)
   rect_stroke_sides_min: 2         # ... of which at least this many are drawn by strokes (the building's outline gives the others)
+  rect_finish_max: 400             # at most this many candidate rectangles (smallest area error first) are tried against the building's outline
+  rect_short_lines_max: 5          # of the lines too short to be a side by themselves only this many nearest ones are candidate lines (the open side's stub)
   rect_snap_m: 0.03                # a stroke lies on a side when within this of its line
   rect_axis_tol: 0.02              # a stroke is parallel to an axis of the rectangle's frame when its slope is within this
   rect_facade_overlap_max: 0.05    # a drawn rectangle may lie inside the building's outline by at most this share of its area (it is outdoors)

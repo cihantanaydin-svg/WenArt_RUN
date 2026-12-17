@@ -161,7 +161,7 @@ SPACE = {
     "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
     # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``drawn_rectangle``) and its printed-area check (levels.rules.BUILTIN_PARAMS = defaults.yaml levels:)
     "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_sides_min": _R["rect_sides_min"],
-    "rect_sides_min_stated": _R["rect_sides_min_stated"], "rect_stroke_sides_min": _R["rect_stroke_sides_min"],
+    "rect_sides_min_stated": _R["rect_sides_min_stated"], "rect_stroke_sides_min": _R["rect_stroke_sides_min"], "rect_finish_max": _R["rect_finish_max"], "rect_short_lines_max": _R["rect_short_lines_max"],
     "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
     "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
     "rect_lean_m": _R["rect_lean_m"], "outline_candidate_band": _R["outline_candidate_band"],
@@ -559,10 +559,24 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
     hs = [h for h in _cluster(horiz, snap) if abs(h[0]) <= reach]
     vs = [v for v in _cluster(vert, snap) if abs(v[0]) <= reach]
     n = max(1, SPACE["rect_coords_max"] // 2)
-    v_neg = sorted((h for h in hs if h[0] < -0.05), key=lambda h: -h[0])[:n]       # nearest first
-    v_pos = sorted((h for h in hs if h[0] > 0.05), key=lambda h: h[0])[:n]
-    u_neg = sorted((v for v in vs if v[0] < -0.05), key=lambda v: -v[0])[:n]
-    u_pos = sorted((v for v in vs if v[0] > 0.05), key=lambda v: v[0])[:n]
+
+    def length_of(cl):
+        return sum(max(b - a, 0.0) for a, b, _i, _l in cl[1])
+
+    min_len = SPACE["rect_side_cover"] * SPACE["rect_min_side_m"]
+
+    def pick(lines, sign):
+        """The ``n`` lines on one side of the label nearest to it that are long enough to be a side (a split outline's pieces count together:
+        the line's total length), plus the ``rect_short_lines_max`` nearest shorter ones (the open side a printed area verifies is a stub of
+        line at most): on a dense plan the nearest lines alone are furniture edges and symbols that crowd the real sides out (real13's
+        canopy: 3000 strokes within the reach). Nearest first."""
+        side = sorted((x for x in lines if sign * x[0] > 0.05), key=lambda x: sign * x[0])
+        long_ = [x for x in side if length_of(x) >= min_len][:n]
+        short = [x for x in side if length_of(x) < min_len][:SPACE["rect_short_lines_max"]]
+        return sorted(long_ + short, key=lambda x: sign * x[0])
+
+    v_neg, v_pos = pick(hs, -1), pick(hs, 1)
+    u_neg, u_pos = pick(vs, -1), pick(vs, 1)
     found = []
     need, cover_min = SPACE["rect_sides_min_stated" if stated else "rect_sides_min"], SPACE["rect_side_cover"]
 
@@ -652,7 +666,7 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
         return rec
 
     out = []
-    for item in found[:max(1, limit) * 4]:
+    for item in found[:SPACE["rect_finish_max"]]:
         rec = finish(item)
         if rec is not None:
             out.append(rec)

@@ -169,7 +169,7 @@ def test_the_drawn_rectangle_contract_names_what_a_consumer_reads():
 
 
 # ------------------------------------------------------------------------------------------------ the pins
-S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
+S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_finish_max", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
             "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 
@@ -232,3 +232,15 @@ def test_the_off_of_a_drawn_rectangle_is_measured_on_the_outline_that_is_built()
     facade, lines = west_wing_balcony(with_pipe=False)
     rec = OD.read_outline(label(), lines, facade)
     assert rec["off"] == pytest.approx(abs(rec["area_m2"] - 5.7) / 5.7, abs=0.001)
+
+
+def test_short_lines_of_a_dense_plan_do_not_crowd_the_real_sides_out():
+    """Round S15 (real13's canopy: 3000 strokes within the reach; the nearest 15 lines of a side were furniture edges and symbols)."""
+    facade, lines = west_wing_balcony(with_pipe=False)
+    crowd = []
+    for k in range(24):
+        y = -0.1 - 0.05 * k
+        crowd.append(seg(f"f{k}", (1.0, y), (1.2, y), "FURNITURE"))                    # 24 short horizontal lines between the label and the sides
+        crowd.append(seg(f"g{k}", (0.5 + 0.06 * k, -0.2), (0.5 + 0.06 * k, -0.3), "FURNITURE"))
+    rec = OD.drawn_rectangle((2.0, -0.7), lines + crowd, facade, 5.7, (), "balcony")
+    assert rec is not None and rec["area_m2"] == pytest.approx(5.7, abs=0.2)
