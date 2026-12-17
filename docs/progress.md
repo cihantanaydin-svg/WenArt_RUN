@@ -16340,3 +16340,66 @@ refusal names the path it looked at. The gate prints a timestamped line per phas
 published state, fresh process, verdict): the fresh-process reading stays a rule of the gate and cannot be skipped, a long run (real13 took 75 min) is
 now visible. Tests: `tests/test_roundT1_gate_publish_20261217.py` (gate with `--out` = round folder then publish, summary refusal, `results/` resolved,
 refusal path, help text).
+
+## Structure round S14 (17 Dec 2026)
+
+Window sizes of real13 (D20 diagnosis rule R2). Cause: the plan writes a window size as two numbers one over the other beside a
+circled mark; the text records that reached the binding step had no height and rotation, so the joiner never ran, and 12 of the
+79 windows had a tag size; the west glazed bay (P4 355/270) has no opening (the reasoning reader builds its wall on the glazing
+lines after the binding); the four elevations of one region were read as one view and, with no north arrow, never placed on the plan.
+Code commits on branch `struct-S14` (from e750c4d0), one cause each, each with its test
+(`tests/test_structure_s14_size_tags_20261217.py`, 46 tests). First round: `f99cb70b` stacks and binding, `6445b354` elevations,
+`4958d171` the reader's `tag_binding`, `b7665189` and `4bc227e8` the bay, `42cbf3b5` the north hypothesis. Review pass 1 (R1 to R9 and
+the minors M1 to M7): `88a8dc90` one home for every threshold (R4), `aa6a45c1` doubtful applies nothing and the leader is recorded
+(R6, R7), `7f638b50` height over the wall is capped with a `size_tag_vs_wall` row, bay width conflict, no bay on a balcony (R5, M3,
+M4), `f8b56519` elevation openings (R1, R2, R3, M1, M5), `b1da3556` split views (R8), `9238c8ff` every unbound tag and every
+elevation opening is a reader question, contracts (R9, M7), `5b765b3d` mirrored page (M6), then the lesson renumbered to UL869 and
+the leader fix below.
+
+| Step | Change |
+|---|---|
+| Stacks and binding | `size_tag_stacks` (two numbers one over the other, mark beside them, any rotation, a mirrored page read with its up turned), texts carry height and rotation; binding by nearest facing opening or drawn leader; rows `level_inference.size_tag_bindings` (candidates, margin, status, `leader` entity); conflicts `size_tag_vs_gap` (tag wins the height, drawn gap the width) and `size_tag_vs_wall` (head capped at the wall, both values kept); a doubtful row (stacked tag decided by distance alone, margin under `margin_low_m`) applies nothing and is a reader question |
+| Elevations | one region with several titled views is cut per view and keeps the drawn region's id (`view` names the side); a calibrated view gives a paired window its height and sill less the trim; an elevation opening with no plan opening is a listed `opening_missing_in_plan` row; it is built only on the one outer wall that can carry it, as the type it is drawn as (a door within door range as a door, never a fixed pane), only when the side is certain, always `inferred` and doubtful with its region, view, entities and north decision |
+| North | a compass view without a north arrow is placed by the north hypothesis (0, 90, 180, 270) that pairs most openings; logged `decided_by: code`, pairs, second pairs, margin, `guessed: true`; a guessed side builds nothing |
+| Reader | `tag_binding` proposal (tag -> opening or notation) and `elevation_opening` questions, verified by reach and width ratio read from the same accessor as the binding, applied as the binding; every tag with no opening is asked |
+| Bay | a window tag as wide as a facade wall run with no opening is a glazed bay of the tag's size (fixed window, outside or light well only, `adjusted_by_ai` rule `size_tag_bay`); made after the reader's walls are in; a bay narrower than its tag is a conflict row |
+
+**real13, fresh reading** (base e750c4d0 against this branch tip): windows with a tag size 12 of 79 -> 59 of 83; window glass area
+155 m2 -> 238 m2; binding rows 0 -> 72 (42 bound, 10 width conflicts, 3 kept gaps, 4 bays, 13 tags with no opening, all asked);
+15 openings whose tag height stood over their wall were capped (rows `size_tag_vs_wall`); the four west bays of L0-L3 are built 3.35 m by
+2.50 m at the floor (the tag's 2.70 m capped at the wall, a `size_tag_vs_wall` row; were a wall). The elevations are placed on north 0 deg by the hypothesis (25 pairs, second best 12; margin 2.08,
+a guess) and list 7 east and 9 south openings that the plan has not; none was built: the side is a guess, so every row says so and is
+a question. The four east L-1 shop-front rows (sill 0.5 m, over the 0.3 m shop sill limit) are found as `opening_missing_in_plan`,
+not built. A first version bound 55 of the 72 rows "by leader": the stroke it took for a leader was each tag's own slash between its
+two numbers (both ends at the tag); a stroke with both ends at the tag is now no leader, and no real13 tag is bound by one.
+
+**Gates:** S14 file 46 passed; 1032 passed in the reading-agent, tag, openings, contract, audit, sheets and synthetic files, 2
+failed, both known on the base (UL330 in `test_lessons`; real17's corner balconies in `test_audit_round5a`); `regress --projects
+real13` ok. At the branch tip: `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7), `fuzz --gate` holds against
+850329063b84 (mean 94.74, 34 failing), replay real13 and real19 ok.
+
+**Decisions of the code (thresholds):** every size-tag threshold has one home, `size_tags:` in `wenart/defaults.yaml` read through
+`size_tag_stacks.params()` (`bind_reach_m` 0.8, `reader_tag_reach_m` 1.6, `margin_low_m` 0.3, `conflict_tol_m` 0.15,
+`conflict_ratio` 0.5 to 2, `wall_head_tol_m` 0.02, the leader and bay keys); `elevation_match:` holds `floor_sill_m`,
+`ceiling_default_m`, `top_band_extra_m`, `door_min_w_m`, `missing_door_max_w_m`, `confidence_size`, `confidence_missing`;
+`reading_agent:` keeps `size_tag_questions_max` and `elevation_questions_max` (40). A test moves the accessor and sees the
+behaviour change.
+
+**Review pass 2:** an elevation opening is carried only by the first outer wall the view sees at its place (a courtyard wall behind
+it never; a front wall with a plan opening there means a question and nothing built; a true set-back wall that is the first seen
+still carries it, `carrier_depth_tol_m` 0.3); the cap keeps the drawn sill and cuts the height (an opening of 2.0 m or more reaches
+the floor, `door_size_min_h_m`) and the row names the source of the wall height (real13's 2.50 m is `assumed_default`, so a reader may
+confirm it); a leader that takes a stacked tag past a nearer opening is doubtful and asked; a doubtful tag gives nothing, so an
+elevation may size its window.
+
+**Not verified:** a three-number tag (width, height, sill) is not read; the bay needs a wall on the glazing lines (the reader's);
+a real leader line is read through `Drawn` but no real13 tag is bound by one, so the leader path runs only on a synthetic plan;
+"the front-most wall of a side" is built as exactly one outer carrier, nothing when two could carry it; an elevation door is built
+with the swing the plan rules give it, not read from the elevation; the pass over all 20 real projects is the replay and the score
+only (no pod, no render).
+
+**Open for the user:** the thresholds above are proposals; the north of the real13 elevations is a guess to confirm (it releases 16
+openings); the 15 openings of real13 capped at their wall (the wall height is `assumed_default`: 2.50 m of a 2.70 m storey less the slab;
+a reader question for them is a later round). Advisory, not changed: an elevation opening on a glazed (curtain) wall with no
+openings is cut into the glass (a valid single carrier). A size an elevation gives on a guessed side is labelled inferred with the
+orientation; the `elevation_opening` question is answered by `opening_type` (door, window, `closed` to remove) or `keep`.

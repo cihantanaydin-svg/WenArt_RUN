@@ -1156,7 +1156,7 @@ def check_page_records(building) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "keep",
+                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "tag_binding", "keep",
                 "outdoor_outline", "region_block")
 
 
@@ -1223,6 +1223,7 @@ def check_accepted(doc) -> list:
                 "finding_verdict": ("finding", "verdict", "because", "evidence"), "room_add": ("target", "level", "label", "size", "at"),
                 "opening_add": ("target", "level", "type", "place"),
                 "opening_merge": ("target", "targets", "level", "type", "width"),
+                "tag_binding": ("level", "tag", "entity", "text", "binds"),
                 "stacking_anchor": ("levels",), "keep": (),
                 "outdoor_outline": ("space", "candidate", "polygon", "area_m2", "stated_m2"),
                 "region_block": ("region", "block")}[e["op"]]
@@ -2421,6 +2422,9 @@ def check_building(building, live: bool = False) -> list:
     out += check_storey_labels(building)
     out += check_outline_reductions(building)
     out += check_wall_decisions(building)
+    out += check_size_tag_bindings(building)
+    out += check_elevation_openings(building)
+    out += check_elevation_views(building)
     return out
 
 
@@ -2499,6 +2503,163 @@ def check_outline_reductions(building) -> list:
     out = []
     for i, x in enumerate(rows):
         out += check_outline_row(x, f"outline_reductions/{i}", ids)
+    return out
+
+
+def check_size_tag_binding_row(x, where: str) -> list:
+    """One row of ``level_inference.size_tag_bindings`` (round S14, 17 Dec 2026; producer ``tag_binding.bind``; readers: the reading
+    agent's packet questions (``questions.size_tag_questions``), the reading check): ``id``, ``level_id``, ``text`` non-empty text;
+    ``at`` two numbers; ``stack`` a bool; ``candidates`` a list of ``{opening, distance (at least 0), width_diff (at least 0)}``;
+    ``opening`` an opening id (one of the candidates, or an agent's pin) or None; ``margin`` None or a number; ``status`` one of
+    ``bound`` | ``doubtful`` | ``width_conflict`` | ``kept_gap`` | ``bay`` (a glazed bay built from the tag) | ``no_opening`` | ``notation``; ``by`` None, ``nearest``, ``leader``
+    or ``agent``. A bound, doubtful, width_conflict or kept_gap row names its opening; a no_opening or notation row names none."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    for k in ("id", "level_id", "text"):
+        if not _text(x.get(k)):
+            out.append(f"{where}: {k} must be non-empty text")
+    at = x.get("at")
+    if not (isinstance(at, (list, tuple)) and len(at) == 2 and all(_num(v) for v in at)):
+        out.append(f"{where}: at is not two numbers")
+    if not isinstance(x.get("stack"), bool):
+        out.append(f"{where}: stack is not a bool")
+    cands = x.get("candidates")
+    if not isinstance(cands, list):
+        out.append(f"{where}: candidates is not a list")
+        cands = []
+    for j, c in enumerate(cands):
+        if not (isinstance(c, dict) and _text(c.get("opening")) and _num(c.get("distance")) and c["distance"] >= 0
+                and _num(c.get("width_diff")) and c["width_diff"] >= 0):
+            out.append(f"{where}/candidates/{j}: needs opening, distance >= 0 and width_diff >= 0")
+    status = x.get("status")
+    if status not in ("bound", "doubtful", "width_conflict", "kept_gap", "bay", "no_opening", "notation"):
+        out.append(f"{where}: status {status!r} is not one of the verdicts")
+    if x.get("margin") is not None and not _num(x.get("margin")):
+        out.append(f"{where}: margin is neither None nor a number")
+    if x.get("by") not in (None, "nearest", "leader", "agent"):
+        out.append(f"{where}: by {x.get('by')!r} is not nearest, leader or agent")
+    named = x.get("opening") is not None
+    if status in ("bound", "doubtful", "width_conflict", "kept_gap", "bay") and not (named and _text(x.get("opening"))):
+        out.append(f"{where}: a {status} row names its opening")
+    if status in ("no_opening", "notation") and named:
+        out.append(f"{where}: a {status} row names no opening")
+    if x.get("leader") is not None and not (isinstance(x["leader"], dict) and _text(x["leader"].get("entity"))):
+        out.append(f"{where}: leader names the stroke's entity")
+    if x.get("by") == "leader" and not isinstance(x.get("leader"), dict):
+        out.append(f"{where}: a leader binding records its stroke")
+    if status == "width_conflict" and not isinstance(x.get("conflict"), dict):
+        out.append(f"{where}: a width_conflict row carries its conflict record")
+    return out
+
+
+def check_agent_tag_bindings(building) -> list:
+    """``level_inference.agent_tag_bindings`` (round S14; written by ``completion`` from the reader's verdicts, read by ``tag_binding.bind``):
+    ``{"<level id>:<tag entity>": <opening id> | "notation"}``, every key and value non-empty text."""
+    v = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("agent_tag_bindings")
+    if v is None:
+        return []
+    if not isinstance(v, dict):
+        return ["level_inference/agent_tag_bindings: not a mapping"]
+    return [f"level_inference/agent_tag_bindings/{k}: needs '<level>:<entity>' and an opening id or notation"
+            for k, x in v.items() if not (_text(k) and ":" in str(k) and _text(x))]
+
+
+def check_size_tag_bindings(building) -> list:
+    """``level_inference.size_tag_bindings`` (round S14): every row passes ``check_size_tag_binding_row`` and every ``size_from_tag``
+    of an opening is a record with a text, a width and a height."""
+    out = check_agent_tag_bindings(building)
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("size_tag_bindings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            out.append("level_inference/size_tag_bindings: not a list")
+        else:
+            for j, x in enumerate(rows):
+                out += check_size_tag_binding_row(x, f"level_inference/size_tag_bindings/{j}")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sow = o.get("size_over_wall") if isinstance(o, dict) else None
+        if sow is not None and not (isinstance(sow, dict) and all(_num(sow.get(k)) for k in ("wall_height", "given_height", "built_height"))
+                                    and sow["built_height"] <= sow["wall_height"] + 1e-6):
+            out.append(f"openings/{i} {_id(o)}/size_over_wall: needs wall_height, given_height and a built_height within the wall")
+        sft = o.get("size_from_tag") if isinstance(o, dict) else None
+        if sft is None:
+            continue
+        w = f"openings/{i} {_id(o)}/size_from_tag"
+        if not (isinstance(sft, dict) and _text(sft.get("text")) and _num(sft.get("width")) and _num(sft.get("height"))
+                and sft["width"] > 0 and sft["height"] > 0):
+            out.append(f"{w}: needs text, width and height (positive numbers)")
+    return out
+
+
+def check_elevation_openings(building) -> list:
+    """``level_inference.elevation_openings`` (round S14, 17 Dec 2026; producer ``elevation_sizes.match``): one row per elevation view:
+    ``region_id``, ``side``, ``walls`` (a list), ``plan_openings`` (an int), ``calibrated`` (a bool), ``matched`` / ``missing_in_plan``
+    / ``not_drawn`` (lists); a matched entry names its ``opening``; a ``missing_in_plan`` entry has a ``kind`` of ``shopfront`` or
+    ``opening_missing_in_plan``, a width, and the ``built`` opening id when one was made. Every ``size_from_elevation`` of an opening
+    is a record with a height and a sill (numbers)."""
+    out = []
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("elevation_openings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            return ["level_inference/elevation_openings: not a list"]
+        for j, r in enumerate(rows):
+            w = f"level_inference/elevation_openings/{j}"
+            if not isinstance(r, dict):
+                out.append(f"{w}: a row is {type(r).__name__}")
+                continue
+            if not isinstance(r.get("walls"), list) or not isinstance(r.get("plan_openings"), int) or not isinstance(r.get("calibrated"), bool):
+                out.append(f"{w}: needs walls (a list), plan_openings (an int) and calibrated (a bool)")
+            for k in ("matched", "missing_in_plan", "not_drawn"):
+                if not isinstance(r.get(k), list):
+                    out.append(f"{w}: {k} is not a list")
+            for m in r.get("matched") if isinstance(r.get("matched"), list) else []:
+                if not (isinstance(m, dict) and _text(m.get("opening"))):
+                    out.append(f"{w}/matched: an entry names its opening")
+            for m in r.get("missing_in_plan") if isinstance(r.get("missing_in_plan"), list) else []:
+                if not (isinstance(m, dict) and m.get("kind") in ("shopfront", "opening_missing_in_plan") and _text(m.get("id"))):
+                    out.append(f"{w}/missing_in_plan: an entry has an id and the kind shopfront or opening_missing_in_plan")
+                elif m.get("built") is None and not _text(m.get("not_built")):
+                    out.append(f"{w}/missing_in_plan/{m.get('id')}: an opening not built says why (not_built)")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
+        if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):
+            out.append(f"openings/{i} {_id(o)}/size_from_elevation: needs height and sill (numbers)")
+    return out
+
+
+def check_elevation_views(building) -> list:
+    """``facade.elevations`` (round S14, review R8; producer ``to_building.facade_block``): ``region_id`` is the drawn region's id of
+    ``sheets.json`` (never ``<region>.<side>``), ``view`` the side word of one titled view of that region (None for a region of one
+    view), ``view_box`` None or four numbers; entries of one region each name their ``view``; ``orientation`` (set by
+    ``elevation_sizes``) None or ``{decided_by, guessed (bool)}`` with ``margin`` None or a number."""
+    out = []
+    elevs = ((building.get("facade") or {}) if isinstance(building, dict) else {}).get("elevations")
+    if not isinstance(elevs, list):
+        return out
+    count: dict = {}
+    for e in elevs:
+        if isinstance(e, dict):
+            count[e.get("region_id")] = count.get(e.get("region_id"), 0) + 1
+    for i, e in enumerate(elevs):
+        w = f"facade/elevations/{i}"
+        if not isinstance(e, dict):
+            out.append(f"{w}: an entry is {type(e).__name__}")
+            continue
+        if not _text(e.get("region_id")):
+            out.append(f"{w}: region_id must be non-empty text")
+        if e.get("view") is not None and not _text(e.get("view")):
+            out.append(f"{w}: view is neither None nor text")
+        elif _text(e.get("view")) and str(e.get("region_id")).endswith("." + str(e["view"])):
+            out.append(f"{w}: region_id {e.get('region_id')} is a view's id, not the drawn region's")
+        if count.get(e.get("region_id"), 0) > 1 and not _text(e.get("view")):
+            out.append(f"{w}: region {e.get('region_id')} holds several views: each entry names its view")
+        vb = e.get("view_box")
+        if vb is not None and not (isinstance(vb, (list, tuple)) and len(vb) == 4 and all(_num(v) for v in vb)):
+            out.append(f"{w}: view_box is not four numbers")
+        o = e.get("orientation")
+        if o is not None and not (isinstance(o, dict) and _text(o.get("decided_by")) and isinstance(o.get("guessed"), bool)
+                                  and (o.get("margin") is None or _num(o.get("margin")))):
+            out.append(f"{w}: orientation needs decided_by, a bool guessed and a margin that is None or a number")
     return out
 
 

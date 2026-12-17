@@ -164,6 +164,9 @@ class Source:
                            if isinstance(x, dict) and x.get("id") and x["id"] not in self.spaces}
         # round R6 (cause 3): the slabs the build planner's completions make (``sl_L4``): a thing a decision (a kept answer, a completion) points at
         self.slabs = {x["id"]: x for x in building.get("slabs") or [] if isinstance(x, dict) and x.get("id")}
+        # round S14: the size tags the binding step bound, doubted or left over (``tag_binding.bind``: ``level_inference.size_tag_bindings``)
+        self.tag_rows = {r["id"]: r for r in ((building.get("level_inference") or {}).get("size_tag_bindings") or [])
+                         if isinstance(r, dict) and r.get("id")}
         self._docs: dict = {}
         self._decisions: dict = {}
         self._line_sets: dict = {}
@@ -658,6 +661,11 @@ class Source:
                 hs += RN.parse_handles(str(ev.get("entity") or ""))
             return self._level_thing(ref, "opening", o.get("level_id"), [tuple(o["center"])], o,
                                      handles=hs[:RN.MAX_HIGHLIGHT_HANDLES])
+        if ref in self.tag_rows:
+            r = self.tag_rows[ref]
+            if r.get("level_id") in self.levels and r.get("at"):
+                return self._level_thing(ref, "size_tag", r["level_id"], [tuple(r["at"])], r, text=r.get("text"))
+            raise ResolveError(f"{ref} is a size tag with no level or no place: it cannot be pointed at")
         if ref in self.stairs:
             f = self.stairs[ref]
             fp = f.get("footprint") or {}

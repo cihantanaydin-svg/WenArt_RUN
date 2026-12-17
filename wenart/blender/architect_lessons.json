@@ -9173,6 +9173,22 @@
    "request": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
    "lesson": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
    "question": null
+  },
+  {
+   "id": "UL869",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_stacked_tags_give_the_windows_their_height_and_sill",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_window_tag_wide_as_a_wall_run_that_holds_no_opening_is_a_glazed_bay_of_its_size",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_an_elevation_opening_gives_the_plan_opening_its_height_and_sill_less_the_trim",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_openings",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_the_readers_verdict_decides_the_binding_in_the_next_reading_and_a_notation_binds_nothing"
+   ],
+   "request": "Window sizes of real13 were not read: only 1 of 33 plain windows had its tag size, the glazed bays were built as 1.2 m ribbons and every 120/150 window was 1.20 m high (structure round S14, 17 Dec 2026).",
+   "lesson": "A size tag written as two numbers one over the other beside a mark is one tag; it binds to the nearest facing opening (or the one its leader line points at) and gives the height and sill, the drawn gap keeps the width; a tag that labels no opening but is as wide as a facade wall run is a glazed bay of its size; an elevation gives the plan's openings their height and sill and its unmatched openings are findings; a compass view without a north arrow is placed by the hypothesis that pairs most openings; doubtful bindings are a question to the reasoning reader (kind tag_binding) that code verifies.",
+   "question": null
   }
  ]
 }

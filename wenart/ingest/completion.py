@@ -912,6 +912,35 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
 
 
 # ----------------------------------------------------------------------------------------------- the pipeline hook
+def _frame_scale(m6) -> float:
+    """The length scale of an affine page-to-building transform ``[a, b, tx, c, d, ty]`` (pure): the square root of the absolute determinant."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return 1.0
+    return math.sqrt(abs(a * d - b_ * c)) or 1.0
+
+
+def _frame_mirrored(m6) -> bool:
+    """True when the page-to-building transform mirrors (a negative determinant): a text's up turns the other way (pure)."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return False
+    return a * d - b_ * c < 0
+
+
+def _frame_direction(m6, deg: float) -> float:
+    """The direction ``deg`` (degrees in the page) as the transform turns it, in degrees (pure; a mirrored page turns a text's direction
+    the way its transform does)."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return float(deg)
+    r = math.radians(deg)
+    return math.degrees(math.atan2(c * math.cos(r) + d * math.sin(r), a * math.cos(r) + b_ * math.sin(r))) % 360.0
+
+
 def G_centre(t) -> tuple:
     """A text's centre (its box's), page units: a label's word stands in its face (its start may lie on the wall)."""
     b = getattr(t, "box", None)
@@ -969,8 +998,13 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         drawn = Drawn.of(ex)
         if drawn is not None:
             drawn_by_level[lid] = drawn
+        scale = _frame_scale(ex.transform_to_building)
         texts_by_level[lid] = [{"text": t.text, "x": p[0], "y": p[1], "entity": t.entity,
-                                "layer": (t.evidence or {}).get("layer") if isinstance(t.evidence, dict) else None}
+                                "layer": (t.evidence or {}).get("layer") if isinstance(t.evidence, dict) else None,
+                                # round S14: the text's own height (metres) and rotation (building frame), for the stacked size tags
+                                "height": (float(t.height) * scale if getattr(t, "height", None) else None),
+                                "rotation": _frame_direction(ex.transform_to_building, float(getattr(t, "rotation_deg", 0.0) or 0.0)),
+                                "mirrored": _frame_mirrored(ex.transform_to_building)}
                                for t in ex.texts for p in [to_building(ex, G_centre(t))]]
         reg = _region_for(sheets, w.record)
         region_by_level[lid] = reg
@@ -1052,9 +1086,21 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     # 27 Nov 2026 (audit fix round 5a, R09): every size tag binds to one opening and sets its width, height and type
     # (one window split at its mullion is one opening; floor-level glass; a tag saying door), before the core rules
     from wenart.ingest import tag_binding as TBN
-    bound = TBN.bind(b, texts_by_level, build.warn)
+    # round S14: the reasoning reader's verdicts on the doubtful bindings (an opening id, or ``notation``), keyed by level and tag entity
+    from wenart.ingest import agent_reading as AGR
+    try:
+        verdicts = AGR.tag_bindings(AGR.load(b.get("project"), getattr(build, "out_dir", None), getattr(build, "agent_pins", None), b, None))
+    except Exception as exc:  # noqa: BLE001 - the reader's file never stops the reading: the binding runs on the rules alone
+        build.warn(f"the reasoning reader's tag verdicts were not read ({type(exc).__name__}: {str(exc)[:120]})")
+        verdicts = {}
+    if verdicts:
+        b["level_inference"]["agent_tag_bindings"] = verdicts
+    bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level, build.ids.next)
     if bound:
         b["level_inference"]["size_tags_bound"] = bound
+    # round S14: the openings the elevations draw against the plan's openings of each facade (height, sill, the missing ones)
+    from wenart.sheets import elevation_sizes as ESZ
+    ESZ.apply(build)
     # 27 Nov 2026 (audit fix round 5a, R08): a facade gap at the floor with steps, a ground mark or a small recess behind
     # it is an open entrance (a covered porch and its door, or an entrance door), before the core rules check entrances
     from wenart.ingest import porches as PCH

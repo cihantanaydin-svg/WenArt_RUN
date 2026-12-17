@@ -23,7 +23,7 @@ from typing import Optional
 from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELEVATION_FEATURES, ELEVATION_ROOF_TYPES, ROOF_SPRING_PARTS, ELEVATION_PREFER
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto", "elevation_feature",
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "tag_binding", "question_answer", "standing_veto", "elevation_feature",
          "outdoor_outline", "region_block")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
@@ -34,6 +34,7 @@ COMPLETIONS = tuple(k for k in COMPLETION_KINDS if k not in CODE_COMPLETION_KIND
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
+TAG_BINDS = ("opening", "notation")      # round S14: a size tag labels the opening it points at, or no opening (a notation)
 # round R3 (item 5): the room types a reader may name for a room it points at in the picture where no label is drawn (the project's vocabulary,
 # ``building.ROOM_TYPES`` without the types that say nothing)
 def _room_add_types() -> tuple:
@@ -122,6 +123,7 @@ SPEC = {
     "finding_verdict": ((1, 6), {"finding": _idv, "verdict": _enum(FINDING_VERDICTS), "because": _txt}),
     "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
+    "tag_binding": ((1, 2), {"binds": _enum(TAG_BINDS)}),   # round S14: [the tag's row id (stag_...), the opening id] or [the tag's row id] with ``notation`` (``verify.v_tag_binding``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
     "outdoor_outline": ((1, 1), {"candidate": _idv}),           # round S15 (R5): a drawn candidate ``oc_<n>`` of an outdoor space, or ``keep``
     "region_block": ((1, 1), {"block": _txt}),                # round S15 (R4): the block (tag) a plan region belongs to, as the block table names it
@@ -165,6 +167,8 @@ EXAMPLES = {
                         "confidence": 0.8},
     "room_add": {"id": "p012", "kind": "room_add", "points_at": ["TEXT:C47A"], "answer": {"area_range": "small"},
                  "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
+    "tag_binding": {"id": "p018", "kind": "tag_binding", "points_at": ["stag_L0_004", "win_L0_008"], "answer": {"binds": "opening"},
+                    "reason": "the stacked size tag 385/270 stands against this window's glazing, the other candidate is a door", "confidence": 0.8},
     "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
                     "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
     "outdoor_outline": {"id": "p016", "kind": "outdoor_outline", "points_at": ["os_L1_balkon_1"], "answer": {"candidate": "oc_1"},
@@ -432,6 +436,7 @@ def _answer_cell(kind: str) -> str:
                        'whose drawn size tags are one door: code merges them into one opening of that type and the summed width; or the id of a drawn door or '
                        'window LINE (`ls_...` on a door or window layer): every size tag within a few cm of it that has no opening at its place is cut as an '
                        'opening of the wall that hosts the line, the tag as evidence)',
+        "tag_binding": '`{"binds": "' + _alt(TAG_BINDS) + '"}` (`opening`: the size tag labels the opening you point at second; `notation`: it labels no opening)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
         "elevation_feature": '`{"feature": "' + _alt(ELEVATION_FEATURES) + '", "level": "<level id or none>"}` (optional `"roof_type": "'
@@ -472,6 +477,8 @@ POINTS_CELL = {
                 "face that draws no label (answer `type`; a `balcony` or `porch` box on a drawn strip outside the facade counts)",
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge); "
                    "or a line-set id on a door or window layer whose size tag stands beside it with no opening",
+    "tag_binding": "the size tag's row id (`stag_...`, in the question), then, for `opening`, the id of the opening it labels (one of the question's candidates, "
+                   "or any opening of the tag's level within reach of the tag)",
     "question_answer": "the question's own ids",
     "elevation_feature": "the elevation item's id (`es_<region>_<side>_storey_003`, `_ground_001`, `_roof_001`, `_parapet_001`, `_balcony_001`, `_sil_003`, "
                          "`_band_001`; the packet's elevation table lists them) and, for a `storey_line`, optionally the level mark text that prints its height; "

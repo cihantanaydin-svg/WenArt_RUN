@@ -1903,7 +1903,7 @@ def facade_block(sheets: dict, walls: list[dict], warn, levels: Optional[list[di
         if check is None:
             warn(f"elevation {seen['region']} ({seen['side']}): its openings are not checked against the plans "
                  f"(the side needs the north arrow)")
-        entry = {"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
+        entry = {"region_id": seen["region"], "view": seen.get("view"), "view_box": seen.get("view_box"), "title": seen.get("title"), "side": seen["side"],
                  "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
                  "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
                  "plan_check": check}
