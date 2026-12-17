@@ -16372,3 +16372,13 @@ Open points: `stair_route` is not carried; a copy that differs only through the 
 a lower severity would be a separate rule); the gate was not run on this round (it would overwrite the published round's records: `gate --work rd8` not
 run), the published `accepted.json` of real03 is unchanged and the carry takes effect when it is applied again (`publish` after a gate on a new round);
 line_role/room_add/hull carries are tested on synthetic shapes and in the hull's existing tests, not yet on a real project with such a decision on a typical floor.
+Review pass 1 of S19 (17 Dec 2026): (R1) a copy is changed completely or not at all: `agent_carry.snapshot` / `restore` keep the item lists, the completion
+rows and the site before each clone and put them back when the outcome is not `applied` or on an exception (a failed outdoor outline or glazed
+wall no longer leaves a half-changed copy; the hull's second pass on a copy is undone the same way). (R2) the id pattern takes any number of prefix
+words (`w_r_L0_oda_1_cars2_3`); a clone that still names an item of the source level (an id with no level name, `o_1`) is recorded `failed` ("not
+level-scoped") and never applied, and an edit whose outcome names an item of another level is refused and undone, so a copy counts as reached only
+when the edit lies on it. (M1) two different targets are two things whatever their places; the place decides only when a target is missing
+(tested through `apply_place_tol_m`). (M2) one dispatch, `agent_reading.apply_one`, used by `apply_building` and by the clones. (M3) `swap` leaves
+the keys layer, layers, entities, text, why, note, message, reason, label, tag, file, block as they are. (M4) the gate table's outcomes column lists
+the levels each decision reached. (M5) UL883 links its tests. (M6) stays open: RC12 still gives its major to a copy that differs only by the reader's
+own decision.

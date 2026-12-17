@@ -9178,8 +9178,14 @@
    "id": "UL883",
    "date": "2026-12-17",
    "area": "reading",
-   "status": "open",
-   "checks": [],
+   "status": "built",
+   "checks": [
+    "test:tests/test_structS19_carry_20261217.py::test_s19_a_decision_on_the_drawn_level_reaches_both_copies_with_label_id_and_carried_from",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_a_copy_the_reader_decided_for_keeps_its_own_decision_and_differs_the_other_follows",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_r1_a_copy_that_fails_a_check_is_left_exactly_as_it_was",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_r2_an_id_without_a_level_name_is_failed_and_the_copy_is_not_reached",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_the_reports_say_which_levels_a_decision_reached"
+   ],
    "request": "A reading decision that edits a drawn level belongs to every level that copies it: when the reader's accepted decision (an opening retyped, a line made a wall or notation, a room or opening added, a completion, an outdoor outline) is applied on a level that other levels copy (typical_of, the same drawn region), the same decision is carried out on every copy with its label, id and carried_from, unless the reader decided for that copy itself; the self-check then compares a copy with its source after the decisions, and the apply report says which levels each decision reached. Found on real03: one door retyped on the ground floor made twelve copies differ (RC12).",
    "lesson": "A reading decision that edits a drawn level belongs to every level that copies it: when the reader's accepted decision (an opening retyped, a line made a wall or notation, a room or opening added, a completion, an outdoor outline) is applied on a level that other levels copy (typical_of, the same drawn region), the same decision is carried out on every copy with its label, id and carried_from, unless the reader decided for that copy itself; the self-check then compares a copy with its source after the decisions, and the apply report says which levels each decision reached. Found on real03: one door retyped on the ground floor made twelve copies differ (RC12).",
    "question": null
