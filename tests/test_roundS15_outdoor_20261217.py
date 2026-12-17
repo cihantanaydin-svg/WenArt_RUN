@@ -259,6 +259,8 @@ def test_a_line_with_a_gap_that_reaches_both_ends_of_the_open_side_is_the_fourth
     assert min(rec["drawn_rectangle"]["sides"]) < 0.75, "its cover is below the side threshold: the ends make it a side"
     stub = [s for s in lines if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.2), "RAIL")]              # reaches one end only
     assert OD.drawn_rectangle((2.0, -0.7), stub, facade, 5.7, (), "balcony") is None
+    stubs = [s for s in lines if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.45), "RAIL"), seg("r2", (4.0, -0.05), (4.0, 0.0), "RAIL")]
+    assert OD.drawn_rectangle((2.0, -0.7), stubs, facade, 5.7, (), "balcony") is None, "two 5 cm stubs at the two ends are no side (review pass 2)"
 
 
 def test_the_off_of_a_drawn_rectangle_is_measured_on_the_outline_that_is_built():

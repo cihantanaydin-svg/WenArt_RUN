@@ -157,7 +157,7 @@ SPACE = {
     # (``reading_agent.BUILTIN`` = defaults.yaml ``reading_agent:``); any other kind (terrace, veranda ...) has no typical size and needs a written area
     "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
     # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``drawn_rectangle``) and its printed-area check (levels.rules.BUILTIN_PARAMS = defaults.yaml levels:)
-    "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_sides_min": _R["rect_sides_min"],
+    "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_ends_cover": _R["rect_ends_cover"], "rect_sides_min": _R["rect_sides_min"],
     "rect_sides_min_candidate": _R["rect_sides_min_candidate"], "rect_finish_max": _R["rect_finish_max"], "rect_object_unstated_kinds": tuple(_R["rect_object_unstated_kinds"]), "rect_short_lines_max": _R["rect_short_lines_max"],
     "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
     "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
@@ -468,8 +468,11 @@ def _cluster(rows: list, snap: float) -> list:
 
 
 def _ends_met(spans: list, lo: float, hi: float, tol: float) -> bool:
-    """True when the line's pieces reach BOTH ends of the side ``[lo, hi]`` within ``tol``: a railing or wall with a gap in its middle (a door) is
-    still the side the two adjacent drawn sides end on. A line that reaches one end, or neither (an unrelated tick), is no side. Pure."""
+    """True when the line's pieces reach BOTH ends of the side ``[lo, hi]`` within ``tol`` and together cover at least ``rect_ends_cover`` of it: a
+    railing or wall with a gap in its middle (a door) is still the side the two adjacent drawn sides end on. A line that reaches one end, or neither
+    (an unrelated tick), or two short stubs at the ends, is no side. Pure."""
+    if _cover(spans, lo, hi)[0] < SPACE["rect_ends_cover"]:
+        return False
     return any(a <= lo + tol and b > lo for a, b, _i, _l in spans) and any(b >= hi - tol and a < hi for a, b, _i, _l in spans)
 
 

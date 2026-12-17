@@ -68,6 +68,14 @@ def test_rect_side_cover_decides_when_a_side_is_drawn(monkeypatch):
     assert rect() is None
 
 
+def test_rect_ends_cover_decides_how_much_of_a_gapped_side_must_be_drawn(monkeypatch):
+    facade, ls = west_wing_balcony(with_pipe=False)
+    gapped = [s for s in ls if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.2), "RAIL"), seg("r2", (4.0, -0.3), (4.0, 0.0), "RAIL")]
+    assert rect(5.7, gapped) is not None                       # 0.6 m of 1.5 m: 40 %
+    with_value(monkeypatch, "rect_ends_cover", 0.5)
+    assert rect(5.7, gapped) is None
+
+
 def test_rect_min_and_max_side_bound_the_rectangle(monkeypatch):
     with_value(monkeypatch, "rect_min_side_m", 2.0)
     assert rect() is None                                      # the balcony is 1.5 m deep
@@ -110,6 +118,7 @@ def test_rect_finish_max_and_rect_short_lines_max_bound_the_search(monkeypatch):
     with_value(monkeypatch, "rect_finish_max", 0)
     assert rect() is None
     with_value(monkeypatch, "rect_finish_max", 400)
+    with_value(monkeypatch, "rect_ends_cover", 0.1)            # the pieces are 20 % of their side: this test is about the search, not the cover
     facade, ls = west_wing_balcony(with_pipe=False)
     three = [s for s in ls if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.35)), seg("r2", (4.0, -0.15), (4.0, 0.0))]     # the east side: two short pieces (0.3 m in all)
     crowd = [seg(f"c{k}", (2.3 + 0.4 * k, -0.6), (2.3 + 0.4 * k, -0.7), "RAIL") for k in range(3)]    # 3 nearer short lines
