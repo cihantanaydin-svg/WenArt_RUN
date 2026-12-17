@@ -399,7 +399,7 @@ def test_the_agent_thresholds_match_defaults_yaml_and_the_contract_knows_the_op(
     from wenart import reading_agent as RA
     from wenart.brief import DEFAULTS_PATH
     block = yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["reading_agent"]
-    for k in ("size_tag_questions_max",):
+    for k in ("size_tag_questions_max", "elevation_questions_max"):
         assert block[k] == RA.BUILTIN[k]
     assert "tag_binding" in K.ACCEPTED_OPS
 
@@ -604,3 +604,31 @@ def test_split_views_keep_the_drawn_regions_id_and_name_their_view_and_the_contr
     assert len(K.check_elevation_views(b)) == 1 or K.check_elevation_views(b)
     b["facade"]["elevations"][0]["orientation"] = {"decided_by": "code"}
     assert any("orientation" in x for x in K.check_elevation_views(b))
+
+
+def test_every_window_tag_with_no_opening_and_every_elevation_opening_is_a_reader_question():
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import questions as QS
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (6.0, 0.0), 1.2)])
+    TBN.bind(b, {"L0": _stack(120, 150, 8.0, 5.0, "P2")})                    # far from every wall: no candidate at all
+    b["facade"] = {"elevations": [_elev([_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 9.0, 1.6, 0.7, 2.5, "R2"),
+                                         _pos("window", 12.0, 2.4, 0.0, 2.2, "R3")])]}
+    b["facade"]["elevations"][0]["region_id"] = "r2"
+    b["level_inference"]["elevation_openings"] = ES.match(b, _Ids().next)
+    ctx, _vf, src = _agent_ctx(b)
+    tags = QS.size_tag_rows(src, RAP())
+    assert [r["status"] for r in tags] == ["no_opening"] and not tags[0]["candidates"]
+    miss = QS.elevation_rows(src, RAP())
+    assert [m["kind"] for m in miss] == ["shopfront"] and miss[0]["built"]
+    assert all(m["id"] and m["level_id"] == "L0" for m in miss) and "elevation_opening" in QS.PRIORITY
+
+
+def test_the_readers_verdict_record_and_a_not_built_elevation_row_have_contracts():
+    b = _building([])
+    b["level_inference"] = {"agent_tag_bindings": {"L0:ENT": "c", "L0:ENT2": "notation"}}
+    assert K.check_size_tag_bindings(b) == []
+    b["level_inference"]["agent_tag_bindings"]["bad"] = ""
+    assert K.check_size_tag_bindings(b)
+    eb = _facade_building()
+    eb.setdefault("level_inference", {})["elevation_openings"] = ES.match(eb, None)
+    assert K.check_elevation_openings(eb) == []

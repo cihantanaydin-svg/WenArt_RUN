@@ -484,7 +484,7 @@ def match(b: dict, next_id=None, p: Optional[dict] = None, conflict=None) -> lis
                     if made is not None:
                         m["built"] = made["id"]
                 elif next_id is None or not p.get("build_missing"):
-                    m["not_built"] = "building is off" if not p.get("build_missing") else None
+                    m["not_built"] = "building is off" if not p.get("build_missing") else "listed only: no id source"
                 row["missing_in_plan"].append(m)
     return rows
 

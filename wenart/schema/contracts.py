@@ -1940,10 +1940,22 @@ def check_size_tag_binding_row(x, where: str) -> list:
     return out
 
 
+def check_agent_tag_bindings(building) -> list:
+    """``level_inference.agent_tag_bindings`` (round S14; written by ``completion`` from the reader's verdicts, read by ``tag_binding.bind``):
+    ``{"<level id>:<tag entity>": <opening id> | "notation"}``, every key and value non-empty text."""
+    v = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("agent_tag_bindings")
+    if v is None:
+        return []
+    if not isinstance(v, dict):
+        return ["level_inference/agent_tag_bindings: not a mapping"]
+    return [f"level_inference/agent_tag_bindings/{k}: needs '<level>:<entity>' and an opening id or notation"
+            for k, x in v.items() if not (_text(k) and ":" in str(k) and _text(x))]
+
+
 def check_size_tag_bindings(building) -> list:
     """``level_inference.size_tag_bindings`` (round S14): every row passes ``check_size_tag_binding_row`` and every ``size_from_tag``
     of an opening is a record with a text, a width and a height."""
-    out = []
+    out = check_agent_tag_bindings(building)
     rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("size_tag_bindings")
     if rows is not None:
         if not isinstance(rows, list):
@@ -1991,8 +2003,10 @@ def check_elevation_openings(building) -> list:
                 if not (isinstance(m, dict) and _text(m.get("opening"))):
                     out.append(f"{w}/matched: an entry names its opening")
             for m in r.get("missing_in_plan") if isinstance(r.get("missing_in_plan"), list) else []:
-                if not (isinstance(m, dict) and m.get("kind") in ("shopfront", "opening_missing_in_plan")):
-                    out.append(f"{w}/missing_in_plan: an entry has the kind shopfront or opening_missing_in_plan")
+                if not (isinstance(m, dict) and m.get("kind") in ("shopfront", "opening_missing_in_plan") and _text(m.get("id"))):
+                    out.append(f"{w}/missing_in_plan: an entry has an id and the kind shopfront or opening_missing_in_plan")
+                elif m.get("built") is None and not _text(m.get("not_built")):
+                    out.append(f"{w}/missing_in_plan/{m.get('id')}: an opening not built says why (not_built)")
     for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
         sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
         if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):

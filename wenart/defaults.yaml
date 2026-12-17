@@ -766,6 +766,7 @@ reading_agent:
   unassigned_texts_max: 3000        # round R4 (cause 7): texts read in a region that is no level's plan when looking for a plan title
   plan_title_height_ratio: 2.0     # ... a title with a name and a level mark but no sheet word counts when its letters are this many times the region's median text height
   draft_findings_max: 300          # self-check and loop findings listed in draft.json
+  elevation_questions_max: 40      # round S14: openings an elevation draws and the plan has not, asked at most, the built ones first
   size_tag_questions_max: 40       # round S14: size tags asked at most (doubtful, conflicting, kept or bound to nothing), the smallest margin first
   reach_m: 0.6                     # measure: texts, layers and things at a place are looked for this far around it
   line_reach_m: 0.35               # measure: a line set or a wall is at a place when within this
