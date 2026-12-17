@@ -203,9 +203,8 @@ levels:
   # Round S15 (17 Dec 2026): an outdoor space is the outline the drawing draws, checked against the area the plan prints (levels.outdoor.drawn_rectangle; the reading takes these from here at import)
   outdoor_area_tol: 0.10           # a built outdoor space within this share of its printed area holds; further off is an `outdoor_area` finding, and a drawn rectangle within it replaces a smaller outline
   rect_side_cover: 0.75            # a side of a drawn rectangle is drawn when strokes (or the building's wall lines) lie on at least this share of it ...
-  rect_sides_min: 4                # ... and at least this many of its four sides are drawn
-  rect_sides_min_stated: 3         # ... three when a printed area within `outdoor_area_tol` verifies the rectangle (a side that is a door, a stair or a missing line)
-  rect_stroke_sides_min: 2         # ... of which at least this many are drawn by strokes (the building's outline gives the others)
+  rect_sides_min: 4                # ... and all four sides are drawn (a side is drawn when strokes cover rect_side_cover of it or reach both its ends)
+  rect_sides_min_candidate: 3      # a candidate for the reasoning reader (outline_candidates) may have an open side; it is never built (four_sides_drawn blocks)
   rect_object_unstated_kinds: []   # OPEN DECISION: kinds whose rectangle may lean on lines of object layers (doors, windows, furniture) with no printed area; none until data shows one (real13's canopy lies on a room-name layer)
   rect_finish_max: 400             # at most this many candidate rectangles (smallest area error first) are tried against the building's outline
   rect_short_lines_max: 5          # of the lines too short to be a side by themselves only this many nearest ones are candidate lines (the open side's stub)

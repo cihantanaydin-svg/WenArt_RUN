@@ -40,7 +40,7 @@ BUILTIN_PARAMS = {
     "outer_line_gap_m": 0.5, "outer_line_area_tol": 0.15, "outer_line_area_max_off": 0.35,
     "slab_box_tol_m": 0.25,
     # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``levels.outdoor.drawn_rectangle``) and the printed-area conformance (``outdoor_area``)
-    "outdoor_area_tol": 0.10, "rect_side_cover": 0.75, "rect_sides_min": 4, "rect_sides_min_stated": 3, "rect_stroke_sides_min": 2, "rect_finish_max": 400, "rect_object_unstated_kinds": [], "rect_short_lines_max": 5, "rect_snap_m": 0.03, "rect_axis_tol": 0.02,
+    "outdoor_area_tol": 0.10, "rect_side_cover": 0.75, "rect_sides_min": 4, "rect_sides_min_candidate": 3, "rect_finish_max": 400, "rect_object_unstated_kinds": [], "rect_short_lines_max": 5, "rect_snap_m": 0.03, "rect_axis_tol": 0.02,
     "rect_facade_overlap_max": 0.05, "rect_coords_max": 30, "rect_min_side_m": 0.6, "rect_max_side_m": 15.0, "rect_lean_m": 0.35, "outline_candidate_band": 0.35, "outline_candidates_max": 4,
     "rect_unstated_m2": {"balcony": [1.5, 12.0], "porch": [1.5, 15.0], "canopy": [1.0, 30.0]},
     "balcony_door_edge_m": 0.10,   # round S3: an inferred balcony door keeps this far from the corner its face ends in (``ingest.completion``)
@@ -60,7 +60,7 @@ BUILTIN_PARAMS = {
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m",
                      "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off",
                      "slab_box_tol_m", "balcony_door_edge_m",
-                     "outdoor_area_tol", "outline_candidate_band", "outline_candidates_max", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol",
+                     "outdoor_area_tol", "outline_candidate_band", "outline_candidates_max", "rect_side_cover", "rect_sides_min", "rect_sides_min_candidate", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol",
                      "rect_facade_overlap_max", "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 

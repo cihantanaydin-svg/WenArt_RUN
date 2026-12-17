@@ -822,7 +822,7 @@ def check_drawn_rectangle(rec, where: str) -> list:
     """The ``drawn_rectangle`` record of an outdoor region read as the rectangle the drawing draws round its label (round S15, 17 Dec 2026;
     ``levels.outdoor.drawn_rectangle`` writes it into the reading's ``outline_inferred`` of a site area, ``levels.outdoor.outdoor_spaces``
     copies it into the space's ``outline`` record, the reports and the reading agent's question read it): ``edge_ids`` (the ids of the drawn
-    strokes on its sides, at least one), ``sides`` (four numbers from 0 to 1: how much of each side is drawn), ``area_check`` (``confirmed``
+    strokes on its sides, at least one), ``sides`` (four numbers from 0 to 1: how much of each side is drawn), ``sides_drawn`` (3 or 4: a side is drawn when strokes cover enough of it or reach both its ends; 3 only for a candidate, never built) and ``open_sides`` (the indices of the sides not drawn), ``area_check`` (``confirmed``
     within ``outdoor_area_tol`` of the printed area, ``differs`` for a candidate further off, or ``no_written_area``), ``stated_m2`` and ``off`` numbers when confirmed, ``area_m2``
     above 0, ``facade_m`` (0 or more), ``crop_box_m`` (``[x0, y0, x1, y1]``, x1 > x0 and y1 > y0), ``inferred`` true and a ``reason``."""
     if not isinstance(rec, dict):
@@ -834,6 +834,12 @@ def check_drawn_rectangle(rec, where: str) -> list:
     sides = rec.get("sides")
     if not (isinstance(sides, list) and len(sides) == 4 and all(_num(v) and 0 <= v <= 1 for v in sides)):
         out.append(f"{where}: sides is {sides!r}, not four shares from 0 to 1")
+    sd = rec.get("sides_drawn")
+    if not (isinstance(sd, int) and not isinstance(sd, bool) and 3 <= sd <= 4):
+        out.append(f"{where}: sides_drawn is {sd!r}, not 3 or 4")
+    os_ = rec.get("open_sides")
+    if not (isinstance(os_, list) and len(os_) == 4 - (sd if isinstance(sd, int) else 4) and all(isinstance(k, int) and 0 <= k < 4 for k in os_)):
+        out.append(f"{where}: open_sides is {os_!r}, not the indices of the sides that are not drawn")
     chk = rec.get("area_check")
     if chk not in DRAWN_RECTANGLE_CHECKS:
         out.append(f"{where}: area_check is {chk!r}, not one of {DRAWN_RECTANGLE_CHECKS}")

@@ -325,11 +325,13 @@ def build(src: Source, draft: dict, p: dict) -> list:
             {"stated_m2": stated, "built_m2": sp.get("area_m2"), "method": sp.get("method"),
              "off": (round(abs(sp["area_m2"] - stated) / stated, 3) if stated and sp.get("area_m2") else None),
              "candidates": [{"candidate_id": c["candidate_id"], "area_m2": c["area_m2"], "off": c.get("off"),
+                             "sides_drawn": (c.get("drawn_rectangle") or {}).get("sides_drawn"),
                              "edge_ids": ((c.get("drawn_rectangle") or {}).get("edge_ids") or [])[:12],
                              "crop_box_m": (c.get("drawn_rectangle") or {}).get("crop_box_m")} for c in cands]},
             f"outdoor space {sid} ('{sp.get('label')}'): the plan prints {stated} m2 and the built outline ({sp.get('method')}) is "
             f"{sp.get('area_m2')} m2; the drawing draws {len(cands)} rectangle(s) round the label: "
-            + ", ".join(f"{c['candidate_id']} {c['area_m2']} m2" for c in cands),
+            + ", ".join(f"{c['candidate_id']} {c['area_m2']} m2" + (" (open side: refused by code)" if (c.get("drawn_rectangle") or {}).get("sides_drawn") != 4 else "")
+                        for c in cands),
             options=[c["candidate_id"] for c in cands] + ["keep"])
     # round S15 (R4): a plan whose block the code did not settle, or that is another block's than the one built (the block table is in the packet)
     bl = (src.sheets or {}).get("blocks")

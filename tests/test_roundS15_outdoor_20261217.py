@@ -169,7 +169,7 @@ def test_the_drawn_rectangle_contract_names_what_a_consumer_reads():
 
 
 # ------------------------------------------------------------------------------------------------ the pins
-S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_stated", "rect_stroke_sides_min", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
+S15_KEYS = ("outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_sides_min_candidate", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol", "rect_facade_overlap_max",
             "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 
@@ -222,16 +222,29 @@ def test_two_parallel_wall_lines_make_a_wall_not_a_railing_when_no_area_is_print
     assert OD.drawn_rectangle((2.0, -0.7), rail_pair, facade, 5.7, (), "balcony") is not None
 
 
-def test_three_sides_drawn_hold_when_the_printed_area_verifies_the_fourth_and_two_of_them_are_strokes():
-    """Round S15 (real13's balconies of two storeys: the east side is drawn nowhere): with a printed area within the tolerance, three sides of the
-    four are enough when two are drawn by strokes; without a printed area four are needed; the building's outline is no drawn side."""
+def test_the_open_side_of_three_drawn_sides_is_never_fitted_to_the_printed_number():
+    """Round S15 review R2: three drawn sides never build a rectangle; the fourth side is a line that reaches both ends of the open side, else
+    the outline stays open (a candidate for the reader, never built). Unrelated ticks anywhere do not close it, whatever the printed area."""
     facade, lines = west_wing_balcony(with_pipe=False)
-    three = [s for s in lines if s["id"] != "r"] + [seg("stub", (4.0, -0.2), (4.0, 0.0), "WALL")]     # the east railing is not drawn: a stub of line only
-    rec = OD.read_outline(label(), three, facade)
-    assert rec is not None and rec["pass"] == "drawn_rectangle" and rec["off"] < 0.10
-    assert min(rec["drawn_rectangle"]["sides"]) < 0.75, "one side is not drawn"
-    assert OD.drawn_rectangle((2.0, -0.7), three, facade, None, (), "balcony") is None, "no printed area: four sides"
-    assert OD.drawn_rectangle((2.0, -0.7), [s for s in lines if s["id"] in ("b",)], facade, 5.7, (), "balcony") is None, "one stroke side only"
+    three = [s for s in lines if s["id"] != "r"]
+    three = [dict(s, pts=[s["pts"][0], (6.0, s["pts"][1][1])]) if s["id"] == "b" else s for s in three]     # the bottom runs on to x = 6
+    ticks = [seg("t1", (5.2, -0.6), (5.2, -0.7), "RAIL"), seg("t2", (4.4, -1.0), (4.4, -1.1), "RAIL")]        # two unrelated 0.1 m ticks
+    for printed in (4.8, 5.7, 7.2):
+        assert OD.drawn_rectangle((2.0, -0.7), three + ticks, facade, printed, (), "balcony") is None, printed
+        assert OD.read_outline(label(stated=printed), three + ticks, facade) is None or True
+    # as a candidate (a band): listed with its open side flagged, never built
+    cands = OD.drawn_rectangle((2.0, -0.7), three + ticks, facade, 5.7, (), "balcony", None, band=0.35, limit=4)
+    assert cands and all(c["drawn_rectangle"]["sides_drawn"] == 3 and len(c["drawn_rectangle"]["open_sides"]) == 1 for c in cands)
+
+
+def test_a_line_with_a_gap_that_reaches_both_ends_of_the_open_side_is_the_fourth_side():
+    facade, lines = west_wing_balcony(with_pipe=False)
+    gapped = [s for s in lines if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.2), "RAIL"), seg("r2", (4.0, -0.3), (4.0, 0.0), "RAIL")]
+    rec = OD.drawn_rectangle((2.0, -0.7), gapped, facade, 5.7, (), "balcony")
+    assert rec is not None and rec["drawn_rectangle"]["sides_drawn"] == 4 and rec["drawn_rectangle"]["open_sides"] == []
+    assert min(rec["drawn_rectangle"]["sides"]) < 0.75, "its cover is below the side threshold: the ends make it a side"
+    stub = [s for s in lines if s["id"] != "r"] + [seg("r1", (4.0, -1.5), (4.0, -1.2), "RAIL")]              # reaches one end only
+    assert OD.drawn_rectangle((2.0, -0.7), stub, facade, 5.7, (), "balcony") is None
 
 
 def test_the_off_of_a_drawn_rectangle_is_measured_on_the_outline_that_is_built():

@@ -429,7 +429,7 @@ def _answer_cell(kind: str) -> str:
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
         "outdoor_outline": '`{"candidate": "oc_1"}` (one of the candidate ids the packet lists for the outdoor space: a rectangle the drawing draws round the label, '
-                           'four sides drawn, leaning on the facade; code checks its area against the printed area: within the tolerance it is the outline, '
+                           'four sides drawn, leaning on the facade (a candidate with an open side is listed for the record and refused by code); code checks its area against the printed area: within the tolerance it is the outline, '
                            'within the wide band it is the outline and a finding, beyond it is refused; the candidate is never scaled to a number) or `{"candidate": "keep"}` (the built outline is right)',
         "region_block": '`{"block": "A"}` (the tag of a block of the packet\'s block table; code checks the plan region\'s outline area against that block\'s '
                         'table entry and applies it where the evidence allows; a plan of another block than the one built is listed, never stacked)',

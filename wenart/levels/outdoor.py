@@ -157,7 +157,7 @@ SPACE = {
     "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
     # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``drawn_rectangle``) and its printed-area check (levels.rules.BUILTIN_PARAMS = defaults.yaml levels:)
     "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_sides_min": _R["rect_sides_min"],
-    "rect_sides_min_stated": _R["rect_sides_min_stated"], "rect_stroke_sides_min": _R["rect_stroke_sides_min"], "rect_finish_max": _R["rect_finish_max"], "rect_object_unstated_kinds": tuple(_R["rect_object_unstated_kinds"]), "rect_short_lines_max": _R["rect_short_lines_max"],
+    "rect_sides_min_candidate": _R["rect_sides_min_candidate"], "rect_finish_max": _R["rect_finish_max"], "rect_object_unstated_kinds": tuple(_R["rect_object_unstated_kinds"]), "rect_short_lines_max": _R["rect_short_lines_max"],
     "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
     "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
     "rect_lean_m": _R["rect_lean_m"], "outline_candidate_band": _R["outline_candidate_band"],
@@ -466,6 +466,12 @@ def _cluster(rows: list, snap: float) -> list:
     return res
 
 
+def _ends_met(spans: list, lo: float, hi: float, tol: float) -> bool:
+    """True when the line's pieces reach BOTH ends of the side ``[lo, hi]`` within ``tol``: a railing or wall with a gap in its middle (a door) is
+    still the side the two adjacent drawn sides end on. A line that reaches one end, or neither (an unrelated tick), is no side. Pure."""
+    return any(a <= lo + tol and b > lo for a, b, _i, _l in spans) and any(b >= hi - tol and a < hi for a, b, _i, _l in spans)
+
+
 def _cover(spans: list, lo: float, hi: float) -> tuple:
     """``(share of [lo, hi] the spans cover, [ids])`` (pure)."""
     ivs = sorted((max(a, lo), min(b, hi), sid) for a, b, sid, _layer in spans if min(b, hi) > max(a, lo))
@@ -485,7 +491,7 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
     drawing draws round an outdoor label. Strokes of every layer that is no annotation (``layer_annotation``), the strokes the wall mask
     consumed (``outer``: a railing drawn on a wall layer) and the building's outline are laid in the frame of the outline's longest
     side; the lines parallel to its axes near the label are the candidate edges; a rectangle that holds the label, has at least
-    ``rect_sides_min`` sides drawn (``rect_sides_min_stated`` where a printed area within the tolerance verifies the missing side) (strokes on at least ``rect_side_cover`` of the side within ``rect_snap_m``: a split outline, a
+    ``rect_sides_min`` sides drawn (a side is drawn when strokes cover ``rect_side_cover`` of it or reach both its ends: a line with a gap; the fourth side is never fitted to the printed area; with ``band`` three, the open side flagged in ``open_sides``, a candidate that is never built) (strokes on at least ``rect_side_cover`` of the side within ``rect_snap_m``: a split outline, a
     railing and a wall piece count together) and lies outdoors (at most ``rect_facade_overlap_max`` of it inside the building) is a
     candidate. With a printed area the candidate nearest to it within ``outdoor_area_tol`` wins (a railing drawn as two lines gives two
     rectangles: the printed area names the one the plan means); with none, only a kind that has a typical size (``rect_unstated_m2``:
@@ -577,7 +583,7 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
     v_neg, v_pos = pick(hs, -1), pick(hs, 1)
     u_neg, u_pos = pick(vs, -1), pick(vs, 1)
     found = []
-    need, cover_min = SPACE["rect_sides_min_stated" if stated else "rect_sides_min"], SPACE["rect_side_cover"]
+    need, cover_min = SPACE["rect_sides_min" if band is None else "rect_sides_min_candidate"], SPACE["rect_side_cover"]
 
     def _has_pair(lines, pos, lo, hi):
         """True when another line within ``rect_lean_m`` of ``pos`` covers the side's span too and is drawn on a wall layer (a wall's two faces;
@@ -599,25 +605,24 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
                     if not lo_side <= h <= hi_side or not a_lo <= w * h <= a_hi:
                         continue
                     cov = [_cover(hs0, u0, u1), _cover(hs1, u0, u1), _cover(us0, v0, v1), _cover(us1, v0, v1)]
-                    if sum(1 for x in cov if x[0] >= cover_min) < need:
+                    drawn = [x[0] >= cover_min or _ends_met(sp, lo, hi, snap)
+                             for x, sp, (lo, hi) in zip(cov, (hs0, hs1, us0, us1), ((u0, u1), (u0, u1), (v0, v1), (v0, v1)))]
+                    if sum(drawn) < need:
                         continue
-                    if sum(1 for x in cov if x[0] >= cover_min) < 4 and sum(
-                            1 for x in cov if x[0] >= cover_min and any(i != "facade" for i in x[1])) < SPACE["rect_stroke_sides_min"]:
-                        continue                # a side the building's outline gives is no drawn side of the balcony: two drawn by strokes at least
                     if not stated and (_has_pair(hs, v0, u0, u1) or _has_pair(hs, v1, u0, u1)
                                        or _has_pair(vs, u0, v0, v1) or _has_pair(vs, u1, v0, v1)):
                         continue            # no printed area to tell them apart: two parallel lines a wall thick are a wall, no railing
                     area = w * h
                     off = abs(area - stated) / stated if stated else None
-                    key = (-sum(1 for x in cov if x[0] >= cover_min) if stated else 0, off if off is not None else area, -sum(x[0] for x in cov))
-                    found.append((key, (u0, u1, v0, v1), cov, area, off, (us0, us1, hs0, hs1)))
+                    key = (-sum(drawn), off if off is not None else area, -sum(x[0] for x in cov))
+                    found.append((key, (u0, u1, v0, v1), cov, area, off, (us0, us1, hs0, hs1), drawn))
     found.sort(key=lambda f: f[0])
 
     def from_uv(u, v):
         return (ax + u * c - v * sn, ay + u * sn + v * c)
 
     def finish(item):
-        _key, (u0, u1, v0, v1), cov, area, off, lines = item
+        _key, (u0, u1, v0, v1), cov, area, off, lines, drawn = item
         poly = Polygon([from_uv(u0, v0), from_uv(u1, v0), from_uv(u1, v1), from_uv(u0, v1)])
         along = 0.0
         if solid is not None:
@@ -650,12 +655,12 @@ def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=Non
         said = (f"{off * 100:.1f} % off the printed {stated:.2f} m² (window {w_tol * 100:.0f} %)" if stated else
                 f"no printed area: a typical {kind} size (inferred), {typical[0]:g} to {typical[1]:g} m²")
         reason = (f"the rectangle the drawing draws round the label: {u1 - u0:.2f} x {v1 - v0:.2f} m, "
-                  f"{sum(1 for x in sides if x >= cover_min)} of 4 sides drawn (cover {', '.join(f'{x:.2f}' for x in sides)}) by "
+                  f"{sum(drawn)} of 4 sides drawn (cover {', '.join(f'{x:.2f}' for x in sides)}) by "
                   f"{len(ids)} stroke(s) on layer(s) {', '.join(repr(l) for l in layers[:3])}"
                   + (" and the building's outline" if any("facade" in x[1] for x in cov) else "") + f": {area_m2:.2f} m², {said}")
         rec = {"polygon": coords, "area_m2": area_m2, "stated_m2": stated, "off": None if off is None else round(off, 4),
                "layers": layers, "entities": ids[:40], "bridges": [], "pass": "drawn_rectangle", "method": "strokes", "reason": reason,
-               "drawn_rectangle": {"edge_ids": ids[:40], "sides": sides, "area_check": (("confirmed" if off <= tol + 1e-9 else "differs") if stated else "no_written_area"),
+               "drawn_rectangle": {"edge_ids": ids[:40], "sides": sides, "sides_drawn": sum(drawn), "open_sides": [k for k, d in enumerate(drawn) if not d], "area_check": (("confirmed" if off <= tol + 1e-9 else "differs") if stated else "no_written_area"),
                                    "stated_m2": stated, "area_m2": area_m2, "off": None if off is None else round(off, 4),
                                    "facade_m": round(float(along), 3),
                                    "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],

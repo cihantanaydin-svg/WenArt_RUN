@@ -3511,12 +3511,16 @@ def v_outdoor_outline(cx: Ctx, rec: dict):
         return REJECTED, f"{ref}: the plan prints no area for it; a candidate is chosen against a printed area", checks, effect, True
     off = abs(float(c["area_m2"]) - float(stated)) / float(stated)
     tol, wide = float(p["outdoor_outline_tol"]), float(p["outdoor_outline_off_max"])
-    checks += [chk("four_sides_drawn", len(dr.get("sides") or []) == 4 and min(dr.get("sides") or [0]) > 0, dr.get("sides")),
+    checks += [chk("four_sides_drawn", dr.get("sides_drawn") == 4, dr.get("sides_drawn"), dr.get("sides")),
                chk("leans_on_the_facade", float(dr.get("facade_m") or 0.0) > 0, dr.get("facade_m")),
                chk("area_against_the_printed_area", off <= wide, r3(off), wide, f"printed {stated:g} m2, candidate {c['area_m2']} m2")]
     effect.update(area_id=sp.get("area_id"), polygon=c["polygon"], area_m2=c["area_m2"], stated_m2=float(stated), off=r3(off),
                   edge_ids=list(dr.get("edge_ids") or [])[:40], layers=list(c.get("layers") or []), facade_m=dr.get("facade_m"),
                   was={"area_m2": sp.get("area_m2"), "method": sp.get("method")}, within_tol=off <= tol)
+    failed = [k["name"] for k in checks if k["name"] in ("four_sides_drawn", "leans_on_the_facade") and not k.get("ok", k.get("passed"))]
+    if failed:
+        return REJECTED, (f"{ref}: candidate {cand} fails {', '.join(failed)} (sides drawn {dr.get('sides_drawn')}, open sides {dr.get('open_sides')}): "
+                          f"an outline with an open side is never built, its fourth side would be fitted to the number"), checks, effect, True
     if off > wide:
         return REJECTED, (f"{ref}: candidate {cand} is {c['area_m2']:.2f} m2, {off:.0%} off the printed {stated:g} m2 (more than {wide:.0%}): "
                           f"not the outline this label means"), checks, effect, True

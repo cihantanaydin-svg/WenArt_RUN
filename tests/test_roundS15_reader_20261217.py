@@ -243,3 +243,16 @@ def test_the_reader_thresholds_are_one_value_each_in_the_defaults_the_builtin_an
     assert ra == BUILTIN and ra["outdoor_outline_tol"] == y["levels"]["outdoor_area_tol"] == OD.SPACE["outdoor_area_tol"]
     assert ra["outdoor_outline_off_max"] == y["levels"]["outline_candidate_band"] == OD.SPACE["outline_candidate_band"]
     assert ra["region_block_tol"] == y["block_reading"]["outline_match"] == BK.BUILTIN["outline_match"]
+
+
+def test_a_candidate_with_an_open_side_is_listed_but_the_reader_cannot_choose_it():
+    """Round S15 review R2/R3: three drawn sides are a candidate for the record; ``four_sides_drawn`` blocks it, at any distance from the printed area."""
+    import copy
+
+    area, _ = candidates(6.5)
+    c = copy.deepcopy(area["outline_candidates"])
+    c[0]["drawn_rectangle"].update(sides_drawn=3, open_sides=[3])
+    for stated in (5.8, 6.5):
+        v = VF.v_outdoor_outline(cx_with(space(stated, c)), PROP)
+        assert v[0] == VF.REJECTED and "four_sides_drawn" in v[1] and "open side" in v[1], (stated, v[1])
+    assert any(k["name"] == "four_sides_drawn" and not k["ok"] for k in VF.v_outdoor_outline(cx_with(space(6.5, c)), PROP)[2])
