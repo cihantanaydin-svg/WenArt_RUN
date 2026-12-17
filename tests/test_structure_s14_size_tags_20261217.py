@@ -485,3 +485,40 @@ def test_the_readers_check_reads_the_same_accessor(monkeypatch):
     assert "tag_bind_reach_m" not in src and 'sp["bind_reach_m"]' in src and 'sp["conflict_tol_m"]' in src and 'sp["conflict_ratio"]' in src
     from wenart.ingest import tag_binding as T
     assert not hasattr(T, "BIND_REACH_M") and not hasattr(T, "WIDTH_AGREE_M")
+
+
+def test_an_opening_taller_than_its_wall_is_capped_with_a_size_tag_vs_wall_conflict_row():
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2)])
+    b["walls"][0]["height"] = 2.5
+    seen = []
+    TBN.bind(b, {"L0": _stack(120, 270, 2.0, -0.45, "P2")}, conflict=lambda *a: seen.append(a))
+    o = b["openings"][0]
+    assert o["sill_height"] + o["height"] <= 2.5 + 1e-9 and o["height"] == pytest.approx(2.5) and o["sill_height"] == pytest.approx(0.0)
+    assert o["size_from_tag"]["height"] == pytest.approx(2.7) and o["size_from_tag"]["height_built"] == pytest.approx(2.5)
+    assert o["size_over_wall"]["given_height"] == pytest.approx(2.7) and o["size_over_wall"]["wall_height"] == pytest.approx(2.5)
+    assert [a[0] for a in seen] == ["size_tag_vs_wall"] and seen[0][1] == ["w1"]
+    assert any(e.get("rule") == "size_tag_vs_wall" for e in o["evidence"]) and o["drawn_height"] == pytest.approx(1.2)
+    fit = _building([_win("w1", "w_s", (2.0, 0.0), 1.2)])
+    TBN.bind(fit, {"L0": _stack(120, 150, 2.0, -0.45, "P2")}, conflict=lambda *a: seen.append(("x",)))
+    assert len(seen) == 1 and "size_over_wall" not in fit["openings"][0]
+
+
+def test_a_bay_over_its_wall_is_capped_and_a_bay_shorter_than_its_tag_is_a_conflict_row():
+    b = _bay_building()
+    for w in b["walls"]:
+        w["height"] = 2.5
+    seen = []
+    got = TBN.bay_pass(b, lambda kind, lid: "win_x", None, lambda *a: seen.append(a)) or None
+    TBN.bind(b, {"L0": _stack(365, 270, 0.1, 4.4, "P4", rot=90.0)}, conflict=lambda *a: seen.append(a), next_id=lambda kind, lid: "win_L0_900")
+    o = next(x for x in b["openings"] if x.get("glazed_bay"))
+    assert o["height"] == pytest.approx(2.5) and o["size_from_tag"]["height_built"] == pytest.approx(2.5)
+    kinds = [a[0] for a in seen]
+    assert "size_tag_vs_wall" in kinds and "size_tag_vs_gap" in kinds              # 3.65 m tag, 3.4 m run
+
+
+def test_a_balcony_beyond_a_wall_run_is_no_glazed_bay():
+    b = _bay_building()
+    b["site"]["outdoor_spaces"] = [{"id": "os1", "level_id": "L0", "kind": "balcony", "polygon": [[-1.5, 2.0], [0.5, 2.0], [0.5, 6.5], [-1.5, 6.5]], "doors": []}]
+    TBN.bind(b, {"L0": _stack(340, 270, 0.1, 4.4, "P4", rot=90.0)}, next_id=lambda kind, lid: "win_L0_900")
+    assert not [o for o in b["openings"] if o.get("glazed_bay")]
+    assert [r["status"] for r in b["level_inference"]["size_tag_bindings"]] == ["no_opening"]

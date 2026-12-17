@@ -1951,6 +1951,10 @@ def check_size_tag_bindings(building) -> list:
             for j, x in enumerate(rows):
                 out += check_size_tag_binding_row(x, f"level_inference/size_tag_bindings/{j}")
     for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sow = o.get("size_over_wall") if isinstance(o, dict) else None
+        if sow is not None and not (isinstance(sow, dict) and all(_num(sow.get(k)) for k in ("wall_height", "given_height", "built_height"))
+                                    and sow["built_height"] <= sow["wall_height"] + 1e-6):
+            out.append(f"openings/{i} {_id(o)}/size_over_wall: needs wall_height, given_height and a built_height within the wall")
         sft = o.get("size_from_tag") if isinstance(o, dict) else None
         if sft is None:
             continue

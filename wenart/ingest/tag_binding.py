@@ -62,6 +62,7 @@ AT_GRADE_M = 0.60               # a storey whose floor stands this close to the 
 DOOR_MAX_W_M = 3.0              # a floor-level glazed opening this wide at most is a balcony's door (a tag saying door:
 #                                 any width, a garage or a glass wall)
 READER_RULES = ("size_tag", "size_tag_jamb", "size_tag_leaf_door", "own_door_tag", "door_tag", "framed_window")
+BAY_SIDES = ("outside", "light_well")                  # round S14 (review M4): a fixed pane could close a balcony's only door run
 FACADE_SIDES = ("outside", "balcony", "light_well")   # 5a3 (A5): what lies beyond an outer wall's gap (never 'void')
 DROP_SIDES = ("outside", "void", "light_well", None)  # 5a3 (B6): a drop in front of an upper storey's opening
 OWN_KIND_OFF_M = 0.5            # 5a3 (B5): the tag's own kind wins a near tie only within this of the tag's width
@@ -306,6 +307,45 @@ def _merge(b: dict, host: dict, pieces: list, wall: dict, tag: TG.SizeTag, why: 
                    "tag": tag.text, "note": why})
 
 
+def cap_to_wall(b: dict, o: dict, conflict: Optional[Callable] = None, source: str = "size tag") -> Optional[dict]:
+    """Review R5: an opening whose head (sill + height) stands over its host wall's top is capped at the wall (the wall's own height, the
+    storey's ceiling when it has none): first the sill goes down (the written size fits when the opening reaches the floor), then
+    the height is cut; the opening keeps what the ``source`` gave in ``size_over_wall`` and a ``size_tag_vs_wall`` conflict row
+    (``conflict(kind, ids, description, resolution)``) says both values. Returns the record, None when the opening fits."""
+    from wenart.ingest import size_tag_stacks as SS
+
+    wall = next((w for w in b.get("walls") or [] if w.get("id") == o.get("wall_id")), None)
+    lv = next((x for x in b.get("levels") or [] if x.get("id") == o.get("level_id")), None)
+    top = (wall or {}).get("height") or (lv or {}).get("ceiling_height")
+    h, sill = o.get("height"), float(o.get("sill_height") or 0.0)
+    if not isinstance(h, (int, float)) or isinstance(h, bool) or not isinstance(top, (int, float)) or top <= 0:
+        return None
+    if sill + float(h) <= float(top) + float(SS.params()["wall_head_tol_m"]):
+        return None
+    new_sill = max(0.0, float(top) - float(h)) if sill > 0 else sill
+    new_h = round(min(float(h), float(top) - new_sill), 3)
+    if new_h <= 0:
+        return None
+    rec = {"kind": "size_tag_vs_wall", "opening": o["id"], "wall": o.get("wall_id"), "wall_height": round(float(top), 3), "source": source,
+           "given_height": round(float(h), 3), "given_sill": round(sill, 3), "built_height": new_h, "built_sill": round(new_sill, 3)}
+    desc = (f"{o['id']}: the {source} gives {float(h):.2f} m on a {sill:.2f} m sill, its head {sill + float(h):.2f} m stands over the wall's top "
+            f"{float(top):.2f} m")
+    res = f"built {new_h:.2f} m high on a {new_sill:.2f} m sill (the head at the wall's top); the {source} is kept as evidence"
+    keep_drawn(o, "height", o.get("height"))
+    o["height"] = new_h
+    if abs(new_sill - sill) > 1e-6:
+        keep_drawn(o, "sill_height", o.get("sill_height"))
+        o["sill_height"] = round(new_sill, 3)
+    o["size_over_wall"] = rec
+    if isinstance(o.get("size_from_tag"), dict):
+        o["size_from_tag"]["height_built"] = new_h
+    o.setdefault("evidence", []).append({"file": _ev_file(o), "method": "inferred", "confidence": 0.7, "rule": "size_tag_vs_wall",
+                                         "note": f"{desc}: {res}"})
+    if conflict is not None:
+        conflict("size_tag_vs_wall", [o["id"]], desc, res)
+    return rec
+
+
 def _ev_file(o: dict) -> str:
     return next((e.get("file") for e in o.get("evidence") or [] if isinstance(e, dict) and e.get("file")), "") or ""
 
@@ -531,7 +571,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             if not cand_of.get(i) and pinned_of.get(i) != "notation":
                 if level is None:
                     level = CP.Level(b, lid, lvl_texts)
-                bay = _glazed_bay(b, lid, t, tg, walls, level, sp, next_id, len(rows) + 1)
+                bay = _glazed_bay(b, lid, t, tg, walls, level, sp, next_id, len(rows) + 1, conflict)
                 if bay is not None:
                     out.append({"opening": bay["id"], "tag": tg.text, "set": ["glazed bay"], "level_id": lid})
                     if warn:
@@ -569,7 +609,8 @@ def _tag_wins_height(o: dict, tg: TG.SizeTag, t: dict, w: float, window_tag: boo
     return lo <= tg.w / w <= hi
 
 
-def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, sp: dict, next_id: Optional[Callable], n: int) -> Optional[dict]:
+def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, sp: dict, next_id: Optional[Callable], n: int,
+                conflict: Optional[Callable] = None) -> Optional[dict]:
     """Round S14: a window size tag that binds to no opening, as wide as an outer wall's run (``bay_wall_share`` of it, at most
     ``bay_overhang_m`` more, at most ``bay_max_w_cm``) and standing at it, is a glazed bay: the run is drawn as glazing lines
     between its piers and the reading made it a wall. The bay is one fixed window of the run's width and the tag's height, at the floor
@@ -609,8 +650,8 @@ def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, 
     c = (ax + ux * mid, ay + uy * mid)
     kinds = [level.kind_at((c[0] + k * (-uy) * (float(w.get("thickness") or 0.2) / 2.0 + CP.PROBE_M), c[1] + k * ux * (float(w.get("thickness") or 0.2) / 2.0 + CP.PROBE_M)), "")
              for k in (1, -1)]
-    if not (kinds.count("room") == 1 and any(k in FACADE_SIDES or k is None for k in kinds)):
-        return None                                      # not a facade: a room on one side only
+    if not (kinds.count("room") == 1 and any(k in BAY_SIDES or k is None for k in kinds)):
+        return None                                      # not a facade: a room on one side only (a balcony's door run is no bay)
     width = round(min(tg.w, hi - lo), 3)
     height = round(tg.h, 3)
     floor_level = tg.floor_level or tg.h >= FULL_GLASS_M
@@ -630,10 +671,17 @@ def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, 
                        "note": reason}],
          "adjusted_by_ai": {"by": "code", "rule": "size_tag_bay", "reason": reason, "changed": {"added": [None, oid]}}}
     b.setdefault("openings", []).append(o)
+    if width < tg.w - _agree():
+        # review M3: the tag's width and the wall run's disagree (the run is shorter): both values are a conflict row, the run wins
+        said = f"{o['id']}: the size tag '{tg.text}' says {tg.w:.2f} m, the wall run it stands at is {width:.2f} m"
+        o["size_from_tag"]["conflict"] = {"kind": "size_tag_vs_gap", "tag_width": round(tg.w, 3), "drawn_width": width}
+        if conflict is not None:
+            conflict("size_tag_vs_gap", [o["id"]], said, "the bay takes the wall run's width, the tag gives its height")
+    cap_to_wall(b, o, conflict, f"size tag '{tg.text}'")
     return o
 
 
-def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callable] = None) -> list[dict]:
+def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callable] = None, conflict: Optional[Callable] = None) -> list[dict]:
     """Round S14: the glazed bays of the tags that bound to nothing, once every wall is in (the reasoning reader builds a wall on
     glazing lines after the size tags were bound): each ``no_opening`` row of a window tag is tried again with ``_glazed_bay``; the
     row becomes ``bay`` and names the opening it built. Returns the built openings (in place; idempotent)."""
@@ -655,7 +703,7 @@ def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callabl
         if lid not in levels:
             levels[lid] = CP.Level(b, lid, [])
         t = {"x": r["at"][0], "y": r["at"][1], "entity": r.get("entity"), "stack": bool(r.get("stack")), "mark": {"text": r.get("mark")} if r.get("mark") else None}
-        o = _glazed_bay(b, lid, t, tg, walls, levels[lid], sp, next_id, len(rows) + 1)
+        o = _glazed_bay(b, lid, t, tg, walls, levels[lid], sp, next_id, len(rows) + 1, conflict)
         if o is None:
             continue
         r.update(status="bay", opening=o["id"])
@@ -1128,6 +1176,10 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
                           "distance": round(float(d), 3), "margin": margin, "stack": bool(t.get("stack")),
                           "rule": "size_tag_stack" if t.get("stack") else "size_tag", "applied": list(done),
                           "width_from": "gap" if conflict_row else "tag"}
+    over = cap_to_wall(b, o, conflict, f"size tag '{tg.text}'") if any(x.startswith(("height", "sill")) for x in done) else None
+    if over:
+        done.append("height capped at the wall")
+        finding = finding or f"{o['id']}: the size tag '{tg.text}' stands over the wall's top: built {over['built_height']:.2f} m high"
     rec = {"opening": o["id"], "tag": tg.text, "set": done}
     if conflict_row:
         rec["conflict"] = conflict_row

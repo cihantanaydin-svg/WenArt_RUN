@@ -49,6 +49,7 @@ BUILTIN = {
     "bay_wall_share": 0.8,           # a tag with no opening to bind, as wide as this share of an outer wall segment, is a glazed bay of that segment
     "bay_overhang_m": 0.3,           # ... and at most this much wider than it
     "bay_max_w_cm": 600,             # a glazed bay is at most this wide
+    "wall_head_tol_m": 0.02,         # an opening's head may stand this far over its wall's top before it is a size_tag_vs_wall conflict
 }
 
 
