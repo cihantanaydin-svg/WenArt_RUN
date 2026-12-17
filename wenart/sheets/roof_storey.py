@@ -109,9 +109,14 @@ def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, level
         return rec
     base = nums[0] if 0 in nums else (min(nums.values()) if nums else 0.0)
     below = next(lv for lv in base_levels if lv["order"] == top_order)
-    below_z = _floor_z_of(heights, below["id"])
-    if below_z is None and top_order in nums:
-        below_z = nums[top_order] - base
+    if top_order in nums:
+        below_z = nums[top_order] - base                 # the section's own frame: its marks against its own ground mark
+    else:
+        # a level the section names no mark for (a drawn terrace level): the heights block's floor, in the frame of its datum
+        below_z = _floor_z_of(heights, below["id"])
+        rel = ((heights or {}).get("datum") or {}).get("relative")
+        if rel is not None:
+            base = float(rel)
     if below_z is None:
         rec.update(status="rejected", reason=f"the floor of {below['id']}, the storey under the roof storey's mark, has no height in the "
                                              f"section's frame")

@@ -216,8 +216,8 @@ def test_a_named_roof_storey_on_a_floor_line_is_inferred_with_its_floor_and_rise
 def test_a_drawn_terrace_level_under_the_mark_is_the_storey_under_it_a_small_rise_builds_nothing():
     # real13: the plans draw a terrace level (L4, +10.8) the section's names do not list; its 'roof storey' mark stands 0.9 m over it
     levels = LEVELS + [{"id": "L4", "order": 4, "kind": "floor"}]
-    heights = {"levels": [{"level_id": "L4", "floor_z": {"value": 10.8}}]}
-    rec = RSY.read(_detail(mark=14.2), {0: 2.5, 3: 10.6, "top": 14.2}, heights, levels, [], "real13.dwg")
+    heights = {"datum": {"relative": 2.5}, "levels": [{"level_id": "L4", "floor_z": {"value": 10.8}}]}
+    rec = RSY.read(_detail(mark=14.2), {0: 3.7, 3: 11.8, "top": 14.2}, heights, levels, [], "real13.dwg")
     assert rec["status"] == "rejected" and rec["below_level_id"] == "L4" and rec["rise_m"] == 0.9
 
 
