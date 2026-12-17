@@ -1809,6 +1809,11 @@ def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Opti
             continue
         if stair_over(cx, g, cx.src.next_level(above), poly):
             continue                      # review R2: a stair goes on up from it, so it is the flight that leaves a stacked core, not ours drawn whole
+        top = cx.src.next_level(above)
+        e_a, e_t = (cx.src.levels.get(above) or {}).get("elevation"), (cx.src.levels.get(top) or {}).get("elevation") if top else None
+        if e_a is not None and e_t is not None and float(e_t) > float(e_a) and \
+                p["riser_min_m"] <= (float(e_t) - float(e_a)) / n <= p["tread_own_storey_max_m"]:
+            continue                      # pass 2 M1: its count fits its OWN storey (the level above it), whatever that level draws: it is the flight that leaves
         poly = pin_geom(cx, poly, above, t.level)
         share = mine.intersection(poly).area / min(mine.area, poly.area)
         if share >= p["tread_upper_share"] and (best is None or share > best[0]):

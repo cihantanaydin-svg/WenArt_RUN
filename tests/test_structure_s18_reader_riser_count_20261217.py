@@ -71,3 +71,25 @@ def test_r2_in_a_stacked_core_the_next_flight_up_is_another_stair_and_the_veto_s
     got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
     assert "upper_stair" not in got and got["risers"] != 16
     assert _route(cx)[0] == VF.REJECTED
+
+
+def test_pass2_m1_the_upper_flight_that_fits_its_own_storey_is_not_ours_whatever_the_level_above_draws():
+    cx = _cx(upper=17)                                                              # L0 numbers 17, the basement 8 (3.10 m)
+    cx.src.levels["L2"] = {"id": "L2", "order": 2, "elevation": 6.1}                # a level over L1; no stair read on it
+    got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+    assert "upper_stair" not in got and _route(cx)[0] == VF.REJECTED                # 3.0 m over 17 = 0.176 m: it climbs L1 by itself
+    cx2 = _cx(upper=16)
+    cx2.src.levels["L2"] = {"id": "L2", "order": 2, "elevation": 6.52}              # 3.42 m over 16 = 0.214 m: it needs both storeys' treads
+    assert VF.drawn_treads(cx2, cx2.src.resolve("f_L0_001"), 3.1)["risers"] == 16
+
+
+def test_pass2_m1_the_own_storey_limit_is_a_named_value_the_code_reads(monkeypatch, tmp_path):
+    d = yaml.safe_load(open(brief.DEFAULTS_PATH))
+    assert d["reading_agent"]["tread_own_storey_max_m"] == BUILTIN["tread_own_storey_max_m"] == 0.20
+    d["reading_agent"]["tread_own_storey_max_m"] = 0.10                              # nothing fits its own storey: the count is taken again
+    p = tmp_path / "d.yaml"
+    p.write_text(yaml.safe_dump(d))
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
+    cx = _cx(upper=17)
+    cx.src.levels["L2"] = {"id": "L2", "order": 2, "elevation": 6.1}
+    assert VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)["risers"] == 17
