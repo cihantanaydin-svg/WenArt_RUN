@@ -1420,6 +1420,13 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
         c = rec.get("canopy")
         if not (isinstance(c, dict) and _text(c.get("rule")) and _text(c.get("door"))):
             out.append(f"{name}: canopy has no rule and door")
+    if "outdoor_area" in rec:                        # round S15: the conformance with the printed area (``outdoor.area_check``)
+        oa = rec["outdoor_area"]
+        if not (isinstance(oa, dict) and oa.get("rule") == "outdoor_area" and oa.get("state") in ("holds", "off")
+                and all(_num(oa.get(k)) for k in ("stated_m2", "built_m2", "off", "tol")) and oa.get("from") in ("drawn", "inferred")):
+            out.append(f"{name}: outdoor_area is not {{rule: outdoor_area, state: holds|off, stated_m2, built_m2, off, tol, from: drawn|inferred}}")
+        elif (oa["state"] == "off") != (oa["off"] > oa["tol"] + 1e-9):
+            out.append(f"{name}: outdoor_area state {oa['state']} does not match off {oa['off']} against tol {oa['tol']}")
     if "not_walkable" in rec:
         nw = rec["not_walkable"]
         if not (isinstance(nw, dict) and _text(nw.get("rule")) and _text(nw.get("reason"))):

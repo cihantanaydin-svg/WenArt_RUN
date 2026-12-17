@@ -798,6 +798,13 @@ def outdoor_space_lines(building: dict) -> list:
                                           f"{' not built' if s.get('refused') else ''}: {w['reason']}",
                                "element_ids": [x for x in (s.get("id"), w.get("probable_door")) if x],
                                "advisory": True})
+    # round S15 (17 Dec 2026): a built outdoor space off the area its plan prints by more than ``outdoor_area_tol`` (``outdoor.area_findings``)
+    from wenart.levels import outdoor as OD
+
+    for f in OD.area_findings(list(site.get("outdoor_spaces") or [])):
+        structural.append({"check": "RC17", "name": "outdoor area", "rule": f["rule"], "severity": "major", "level_id": f["level_id"],
+                           "message": f"outdoor space {f['id']} ({f['label']}): {f['reason']}",
+                           "element_ids": [f["id"]], "advisory": False})
     return structural
 
 

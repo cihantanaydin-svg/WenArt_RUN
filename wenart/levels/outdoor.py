@@ -2132,8 +2132,51 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 + " (inferred)")
         s["reason"] = what
         inferred.append({"item": f"outdoor space {s['id']}", "value": s["polygon"], "reason": what})
+    # round S15 (17 Dec 2026): every built space with a printed area is measured against it (``area_check``); the ones off by more than
+    # ``outdoor_area_tol`` are ``outdoor_area`` findings (the self-check lists them, the agent's packet asks about them)
+    for s in out:
+        chk = area_check(s)
+        if chk is not None:
+            s["outdoor_area"] = chk
+    for f in area_findings(out):
+        warnings.append(f"outdoor space {f['id']}: {f['reason']} (outdoor_area; a finding to review)")
     if conflicts is not None:
         conflicts.extend(outer_line_conflicts(out))
+    return out
+
+
+def area_check(space: dict, tol: Optional[float] = None) -> Optional[dict]:
+    """Round S15 (17 Dec 2026): the conformance of a built outdoor space with the area its plan prints (pure): ``{"rule": "outdoor_area",
+    "state": "holds" | "off", "stated_m2", "built_m2", "off", "tol", "from"}`` or None when the plan prints no area for it. ``off`` is the
+    share the built area is away from the printed one; ``state`` is ``off`` when it is more than ``outdoor_area_tol``. A roof only
+    (a canopy, a roof surface) is measured by its roof's area; ``from`` says which outline the built area is
+    (``drawn``: strokes or a drawn face, ``inferred``: a rectangle built from the label)."""
+    stated = space.get("stated_area_m2")
+    if not (isinstance(stated, (int, float)) and not isinstance(stated, bool) and stated > 0):
+        return None
+    tol = SPACE["outdoor_area_tol"] if tol is None else tol
+    built = space.get("area_m2")
+    if not (isinstance(built, (int, float)) and not isinstance(built, bool)):
+        return None
+    off = abs(float(built) - float(stated)) / float(stated)
+    return {"rule": "outdoor_area", "state": "off" if off > tol + 1e-9 else "holds", "stated_m2": round(float(stated), 3),
+            "built_m2": round(float(built), 3), "off": round(off, 4), "tol": tol,
+            "from": "drawn" if str(space.get("method") or "") in ("strokes", "drawn face") else "inferred"}
+
+
+def area_findings(spaces: Sequence[dict], tol: Optional[float] = None) -> list[dict]:
+    """The ``outdoor_area`` findings of a list of built spaces (pure): one per space whose built area is off its printed area by more
+    than ``outdoor_area_tol``: ``{"rule", "id", "label", "level_id", "stated_m2", "built_m2", "off", "tol", "reason"}``."""
+    out = []
+    for sp in spaces:
+        chk = area_check(sp, tol)
+        if chk is None or chk["state"] != "off":
+            continue
+        out.append({"rule": chk["rule"], "id": sp.get("id"), "label": sp.get("label"), "level_id": sp.get("level_id"),
+                    "stated_m2": chk["stated_m2"], "built_m2": chk["built_m2"], "off": chk["off"], "tol": chk["tol"],
+                    "reason": (f"{sp.get('kind')} '{sp.get('label')}' on {sp.get('level_id')}: built {chk['built_m2']:.2f} m² against the "
+                               f"printed {chk['stated_m2']:.2f} m² ({chk['off'] * 100:.1f} % off, tolerance {chk['tol'] * 100:.0f} %; the outline "
+                               f"is {'drawn' if chk['from'] == 'drawn' else 'a rectangle built from the label, no drawn outline closed'})")})
     return out
 
 
