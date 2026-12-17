@@ -123,3 +123,12 @@ def test_m6_the_riser_band_is_measured_on_the_rise_the_note_corrects_to():
     cx2 = _cx(lo_drawn=True, hi_drawn=True)
     cx2.src.levels["L-1"]["elevation"] = -6.0
     assert _route(cx2)[0] == VF.REJECTED                                              # both drawn: the band still refuses
+
+
+def test_pass2_m2_the_logged_before_of_the_ceiling_source_is_the_levels_real_value():
+    _, _, _, effect, _ = _route(_cx())
+    lv_list = _levels()
+    lv_list[0]["ceiling_height_source"] = "assumed"                                   # not the default's usual spelling
+    b = {"levels": lv_list, "furniture": []}
+    AGR.note_elevation(b, {"id": "p004", "model": "m", "round": 1, "reason": "r", "effect": effect}, {"outcome": "applied", "message": "x", "changed": {}})
+    assert b["levels"][0]["adjusted_by_ai"]["changed"]["ceiling_height_source"] == ["assumed", "stair_note"]

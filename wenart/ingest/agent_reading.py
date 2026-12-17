@@ -797,10 +797,11 @@ def note_elevation(building: dict, dec: dict, out: dict) -> dict:
     if low is not None and low.get("ceiling_height_source") in DEFAULT_CEILING_SOURCES and isinstance(low.get("ceiling_height"), (int, float)):
         storey_change = -(now - was) if move["level"] == lower_id else (now - was)
         before = float(low["ceiling_height"])
+        source_before = low.get("ceiling_height_source")
         low["ceiling_height"] = round(before + storey_change, 4)
         low["ceiling_height_source"] = "stair_note"
         lprior = low.get("adjusted_by_ai") if isinstance(low.get("adjusted_by_ai"), dict) else {}
-        lchanged = {"ceiling_height": [before, low["ceiling_height"]], "ceiling_height_source": ["assumed_default", "stair_note"]}
+        lchanged = {"ceiling_height": [before, low["ceiling_height"]], "ceiling_height_source": [source_before, "stair_note"]}
         low["adjusted_by_ai"] = {**lprior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(lprior.get("changed") or {}), **lchanged})}
         if low is lv:
             changed.update(lchanged)
