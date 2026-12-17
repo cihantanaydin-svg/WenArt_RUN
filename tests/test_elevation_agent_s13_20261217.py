@@ -636,3 +636,64 @@ def test_apply_and_terrain_never_measure_a_side_twice(tmp_path):
     t = S.terrain_model(b, outline)
     assert t["ground_conflicts"] and t["ground_conflicts"][0]["frame"] == "ground_frame_rect"    # the terrain keeps the stored verdict
 
+
+def test_the_apply_copies_of_the_elevation_numbers_are_pinned_to_the_defaults():
+    """Review S13 pass 2 M2: ``agent_reading.RETYPE`` is the fallback copy of three reading_agent numbers (the apply code runs where the package may not load)."""
+    from wenart.ingest import agent_reading as AGR
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
+    for k in ("elevation_line_tol_m", "elevation_ground_confidence", "elevation_pin_floors_min"):
+        assert AGR.RETYPE[k] == block[k], k
+    assert AGR.params()["elevation_ground_confidence"] == block["elevation_ground_confidence"]
+
+
+def test_the_ground_numbers_change_the_result_not_only_the_pin(tmp_path, monkeypatch):
+    """Review S13 pass 2 M2: set a number, see the verdict move (a pin of the value alone proves nothing about its use)."""
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    rec = next(iter(src.elevations().values()))
+    gid = rec["ground"]["id"]
+    near = V.verdict_of(_ctx(src), _prop("m1", [gid], "ground_line", "none", side="south"))
+    assert near["verdict"] != V.REJECTED                                              # the plinth is 0.5 m off the ground line
+    cx = _ctx(src)
+    cx.p = dict(cx.p, elevation_ground_plinth_tol_m=0.01)
+    tight = V.verdict_of(cx, _prop("m2", [gid], "ground_line", "none", side="south"))
+    assert tight["verdict"] == V.REJECTED and any(c["name"] == "near_the_plinth" and not c["ok"] for c in tight["checks"])
+    # mark_tol_m: through the accessor (the yaml block is the CPU source), not the Blender copy
+    b = _ground_building([(5, -3, -2.0), (13, 5, -2.0), (5, 13, -2.0)])
+    monkeypatch.setitem(S._RULE_YAML, "v", {"mark_tol_m": 0.5})
+    tight_row = S.measure_ground_side(b, "south", -2.7)                                 # 0.7 m off the marks
+    assert not tight_row["agrees"] and tight_row["tol_m"] == 0.5 and S.ground_from_elevation_params()["mark_tol_m"] == 0.5
+    monkeypatch.setitem(S._RULE_YAML, "v", {"mark_tol_m": 2.0})
+    assert S.measure_ground_side(b, "south", -2.7)["agrees"]                            # the same line, a wider tolerance
+    # elevation_ground_confidence and elevation_line_tol_m reach the apply
+    out_p = dict(agent_params(), elevation_ground_confidence=0.42)
+    b2 = _ground_building([(5, -3, -3.0), (13, 5, -3.0), (5, 13, -3.0)])
+    assert AGR.apply_elevation(b2, _ground_decision("south", -3.0, "gc"), out_p)["outcome"] == "applied"
+    assert b2["site"]["ground"]["levels"][0]["z"]["confidence"] == 0.42
+
+
+def test_the_view_pad_is_metres_of_the_drawing_not_drawing_units(tmp_path):
+    """Review S13 pass 2 M4: a box just outside a view's body belongs to it within ``elevation_view_pad_m`` metres, whatever the drawing's unit."""
+    from wenart.reading_agent import shape as SH
+
+    class _Box:
+        region = "r1"
+
+        def __init__(self, x, y):
+            self._c = (x, y)
+
+        def centre(self):
+            return self._c
+
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    rec = next(iter(src.elevations().values()))
+    b, mpu = rec["body"], rec["mpu"]
+    y = (b["y0_units"] + b["y1_units"]) / 2 if b.get("y0_units") is not None else 0.0
+    out = _Box(b["x0_units"] - 0.05 / mpu, y)                                         # 5 cm left of the body
+    p = agent_params()
+    assert SH.view_of_box(src, out, p) is not None
+    assert SH.view_of_box(src, _Box(b["x0_units"] - 0.5 / mpu, y), p) is None         # 50 cm off: another view or none
+    assert SH.view_of_box(src, out, dict(p, elevation_view_pad_m=0.0)) is None        # the number is read
