@@ -15940,75 +15940,95 @@ keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the
 
 ## Structure round S13 (17 Dec 2026)
 
-**Brief.** The building's shape (storey heights, ground, roof, cornice, balconies, overhangs) is read from the drawn
-elevations and sections, built through the reasoning reader (packet, proposals, verify, apply, gate); the conformance
-check RC19 (`elevation_shape` findings) stays the measuring instrument. User focus: structure shape, not render quality.
-
-**Commits** (branch `struct-S13`, on 946847ac, merged with Fable_2nd 7c88d7fb): `dfdb27fd` drawn elevation reader, RC19
-comparison, contracts; `64930183` storey pitch from the elevation's storey lines (rule `elevation_storey_lines`);
-`30bd5edb` cornice band and the block-area sheet that is no elevation (D20 R6, R1); `6a93f6d0` the elevation through the
-reasoning reader (kind `elevation_feature`, 15 kinds now); the merge commit.
+**Brief.** The building's shape (storey heights, ground, roof, cornice, balconies, overhangs) is read from the drawn elevations and
+sections through the reasoning reader (packet, proposals, verify, apply, gate); the conformance check RC19 (`elevation_shape`
+findings) stays the measuring instrument. User focus: structure shape, not render quality. Review pass 1 (not clean) is fixed in
+the commits after the first six.
 
 **What is built.**
-- Reader (`sheets/elevation_shape.py`): views split by title (real13 r2 gives east, west, south, north), storey lines,
-  ground line with `profile_z`, roof silhouette, parapet, balconies, set-backs, cornice bands, overhangs; ids
-  `es_<region>_<side>[_storey_NNN|_ground_001|_roof_001|_band_NNN ...]`. A sheet with a block-area table (words from
-  `titles.SITE_AREA_WORDS`: block, footprint, typical, parcel; at least 2 classes and 2 area texts) is class
-  `site_plan`, never an elevation (real19 r1 and r2 are such sheets).
-- Reasoning reader: kind `elevation_feature` (feature storey_line, ground_line, roof_line, roof_spring, parapet,
-  balcony, setback, band; points at an `es_` id, a level mark `TEXT:` id or an image box; the answer carries no number).
-  Code measures each proposal (`reading_agent/shape.py`, `verify.v_elevation_feature`): a storey line at a built floor is
-  `from_documents`, one at an assumed floor is `inferred` (or `from_documents` when a mark prints it), one that
-  contradicts a measured floor is rejected with the measurement; a ground line is checked against the ground marks, the
-  plinth and `profile_z`; a roof spring (`roof_mark`) must be a mark text that stands at a drawn horizontal line on the
-  roof profile; a roof type that contradicts the silhouette is rejected. Region class `site_plan` is accepted from a
-  block-area table. Packet: per view a table and four images (view, roof, ground, storeys), typed questions
-  `elevation_view` and `elevation_region`, format table row, `check` accepts the answers.
-- Apply: storey lines pin the pitch of assumed floors (`heights.apply_pitch`, rule `elevation_storey_lines_agent`, at
-  least `elevation_pin_floors_min` 2 floors); ground lines become `site.ground.levels` per side (rule
-  `ground_from_elevation`; two or more sides replace a terrain surface of isolated marks, with a warning); a roof spring
-  becomes `roof.eaves_from_elevation`; every other feature becomes a `shape_deltas` row and a `shape_gaps` entry.
-- Thresholds in `defaults.yaml` and `BUILTIN`, pinned by a test: `elevation:` (band zone 1.0 m, projection min 0.3 m, band
-  height 0.3-1.6 m, `site_area_classes_min` 2, `site_area_texts_min` 2) and `reading_agent:` `elevation_line_tol_m` 0.15,
-  `elevation_line_min_m` 1.0, `elevation_mark_reach_m` 0.25, `elevation_ground_tol_m` 0.15, `elevation_roof_tol_m` 0.30,
-  `elevation_zoom_m` 4.0, `elevation_views_max` 12, `elevation_image_px` 1800, `elevation_pin_floors_min` 2.
+- Reader (`sheets/elevation_shape.py`): views split by title (real13 r2 gives east, west, south, north), storey lines, ground line
+  with `profile_z`, roof silhouette, parapet, balconies, railing panels, set-backs, cornice bands, overhangs; ids
+  `es_<region>_<side>[_storey_NNN|_ground_001|_roof_001|_band_NNN ...]`. A sheet whose texts hold block-area table words (classes
+  block, footprint, typical, parcel in `titles.SITE_AREA_WORDS`; at least 2 classes and 2 area texts) is class `site_plan`; one
+  block word and "typical floor" labels with no area texts stay an elevation (test).
+- Reasoning reader: kind `elevation_feature` (15 kinds now): features storey_line, ground_line, roof_line, roof_spring, parapet,
+  balcony, setback, band; points at an `es_` id, a level mark `TEXT:` id or an image box; the answer holds no number. Code measures
+  each proposal (`reading_agent/shape.py`, `verify.v_elevation_feature`):
+  - storey line: at a built floor `from_documents`; at an assumed floor `inferred` (or `from_documents` when a mark prints it);
+    against a measured floor or the order of the storeys: rejected with the measurement.
+  - ground line: a drawn line stands at it, the plinth top (else the lowest above-ground floor) is within
+    `elevation_ground_plinth_tol_m`, no ground mark of the view contradicts it; `from_documents` only when a ground mark, a level
+    mark that is not the pointed text or a plan ground point stands at its height, else `inferred`. The cornice mark named as the
+    ground is rejected with the distance (+14.70 m on real13).
+  - roof spring: a mark text standing at a drawn horizontal line on the roof profile; when it differs from the drawn eaves (plan
+    or section, or the vault's lowest point) by more than `elevation_roof_tol_m` it is `inferred` with a conflict (both values and
+    ids), and the build is unchanged unless the reader answers with `prefer: elevation`.
+  - roof line (type against the silhouette), parapet, balcony, set-back, band: recorded as `shape_deltas`.
+- Packet: per view a table and four pictures, typed questions `elevation_view` (now with `roof_spring`), `elevation_region` and
+  `elevation_roof_conflict` (both candidates as ids, default keep the section's), format table, `check`.
+- Apply (`ingest/agent_reading.apply_elevation`): storey lines pin the pitch of assumed floors; a ground line is written to
+  `site.ground.levels` (rule `ground_from_elevation`) only where the drawn level marks on that side agree with it (else a
+  `ground_conflicts` row and a major `shape_gaps` entry, the marks stay); a roof spring is written to `roof.eaves_from_elevation`
+  only without a conflict or when decided (the previous value is kept in `previous`); everything else is a `shape_deltas` row and
+  a `shape_gaps` entry (a re-apply replaces the decision's rows). The terrain (`blender/site.terrain_model`) replaces a surface of
+  level marks only on sides whose drawn ground agrees with their marks and only when at least 2 sides do (a warning carries before
+  and after z per side and the marks); the roof (`blender/roof.elevation_eaves`, the vault) reads the key only when no drawn eaves
+  exist or the reader decided for it (a decided vault squeezes its profile toward its apex).
+- Contracts (`schema/contracts.py`) for the drawn elevation, the effect, shape deltas and findings, `site.ground.levels` entries of
+  the rule, `roof.eaves_from_elevation`, `shape_gaps`, the conflict rows, the draft's view rows and the elevation questions; each is
+  checked where the record is written, and a broken RC19 record becomes an `elevation_error` finding.
+- Named thresholds (defaults.yaml and BUILTIN, one accessor each, pinned by tests): `elevation:` (band, projection, railing panel
+  1.0 m, mark word reach, balcony and opening bands, block-area counts ...), `reading_agent:` `elevation_*` (line, mark, ground,
+  roof tolerances, plinth tolerance 1.5 m, range pad 1.0 m, profile band 4.0 m, ground confidence 0.7, line pad 1.5 m, view pad 1,
+  region entities 20, pin floors 2), and `ground_from_elevation:` (sides 2, mark tolerance 1.0 m, mark reach 8 m; the site.py copy
+  is pinned).
 
-**real13 (RC19 before apply, today's built model): shape major 16, minor 44.**
+**real13, measured on the real reading** (stored reading of commit ad667657 with the S13 reader; RC19 against today's built model;
+`reading_check check --sheets`): shape major 12, minor 48 (was 16 and 44 before the railing-panel rule).
 
 | Facade | Finding |
 |---|---|
 | all four | Cornice band (major): east 1.23 m, west 1.22 m, south 0.88 m, north 0.90 m high, 0.6-0.67 m beyond the walls, up to +14.20 printed; the model has none |
 | north, south | Ridge drawn 13.65, built 13.45 (+0.20, minor) |
-| south | Ground -2.47 against plinth -3.00 (+0.53, major); balconies drawn 4.20 m wide, built 1.36-2.63 m (major); L4 2 bands drawn, 0 built |
-| east | Ground -2.70 (minor); balcony L0-L3 0 drawn, 1 built (major); left overhang 0.72-0.80 m |
+| south | Ground -2.47 against plinth -3.00 (+0.53, major); balconies drawn 4.20 m wide, built 1.36-2.63 m (major, L0-L3); L4 2 bands drawn, 0 built (major) |
+| east | Ground -2.70 (minor); balcony L0-L3 "0 drawn, 1 built": minor since review A1 (a glass railing is drawn as a line shorter than a railing; the panel lines are named); left overhang 0.72-0.80 m |
 | west | Ground -3.20 and floor L-1 -3.20 against -3.00 (minor); right overhang 0.70-0.78 m |
 | north | Balcony L4 1 drawn, 0 built (major); set-back L-1 right edge 3.48 m (major); overhang L3/L4 0.4-0.65 m |
-| all four | Openings: partial reads (minor) |
+| all four | Openings: partial reads (minor, 20) |
 
-**Reader proposals on real13 (in process, 18 plus 2 roof-spring).** Floors L0-L4, four ground lines, four bands, two roof
-lines and one balcony are `accepted_from_documents`; a "flat roof" proposal is rejected (the drawing reads curved, eaves
-13.3, ridge 16.15); both `roof_spring` proposals (+14.20) are accepted. Applied: 6; recorded 12 (storey lines belong to the
-sheets stage); `shape_deltas` 13, `shape_gaps` 7. Roof eaves from the elevation: 11.70 (printed 14.20 minus datum 2.50),
-0.90 m over the top floor line. Terrain per side before (TIN of isolated ramp marks): +x -2.59, -x -3.56, +y -3.17, -y -3.31;
-after (drawn ground lines): +x -2.70, -x -3.20, -y -2.47, +y -3.15.
+**Reader proposals on real13** (in process on the packet reading, the building's own L0 outline; 18 reader proposals and 2 roof-spring
+proposals written by the builder, not by the open-weight agent). Floors L0-L4, the four ground lines (east -2.70, west -3.20,
+south -2.47, north -3.15 against the plinth -3.00), four bands, two roof lines and one balcony are accepted `from_documents`; a
+"flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: 2 applied (east and west ground
+levels), 16 recorded. At the build the drawn grounds do NOT replace the terrain: the plan's level marks on three sides disagree
+(west marks -3.86 and -4.25 against -3.20: 1.05 m; south marks -3.86 and -4.25 against -2.47: 1.78 m; north a 0.0 mark against
+-3.15: 3.15 m), so one agreeing side is left and the 2 needed are missing; the TIN stays (`+x -2.61, -x -3.77, +y -3.15, -y -3.30`),
+three conflict rows (`ground_conflicts`) are listed. Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
+(10.80, `ARC:9A5318`, `TEXT:9B1467`) by 0.90 m: two `roof_conflicts`, the build is unchanged (eaves 10.80, ridge 13.45); decided for
+the elevation (`prefer: elevation`), the vault builds eaves 11.70 and keeps the ridge 13.45. Whether the +14.20 mark is the vault's
+spring or only the cornice top is the open question (`elevation_roof_conflict`), not decided by code. The earlier terrain figures of
+this paragraph came from a made-up 20 x 20 m outline and are withdrawn.
 
-**Packets.** real13 `s13_w/packet_real13` (4 views, 16 elevation images, 399 questions); real19 `s13_w/packet_real19`
-(stored reading; 0 elevation views, its two former "other" regions are `site_plan`, 146 questions).
+**Packets.** real13 `s13_w/packet_real13` (4 views, 16 pictures, 399 questions); real19 `s13_w/packet_real19` (stored reading; 0
+elevation views, its two former "other" regions are `site_plan` by the standing decisions, 146 questions).
 
-**Not verified / open.** The region split into separate `Region` objects in the sheets stage (D20 R1) is not built: each
-drawn view is its own record (`es_r2_east` ...) with its own table, images and RC19 comparison, but the stage still holds
-one region; the stage classification "other" to `site_plan` is known only to the reader's `region_class` check. The
-sections (real13 r1, body wider than 60 m) are not read. A cornice band, parapet, balcony width, set-back and the ramp and
-retaining wall of the south facade are `shape_deltas` and `shape_gap` findings only: the build has no cornice or ramp
-builder yet (`band_from_elevation` completion is not built). Ground is one z per side, not the sloping `profile_z`. RC19 was
-not rerun on a bare Blender build after apply; the after number is the terrain model's side z. The reader proposals were
-written by the builder (not by the open-weight agent model), so the agent's own accuracy on the new kind is not measured.
-The level reading is unchanged (UL863).
+**Open user decisions** (coordinator decisions of review pass 1, not user OKs): the trust order of drawn grounds against level marks
+(`ground_from_elevation` sides 2, mark tolerance 1.0 m, mark reach 8 m: a side whose elevation contradicts its marks keeps the
+marks; two agreeing sides replace a terrain surface); a roof spring that contradicts a drawn eaves is only a question and a
+conflict (default keep the section's), the reader's `prefer` decides; the new `elevation:` and `reading_agent: elevation_*` defaults
+listed above (ground plinth tolerance 1.5 m, range pad 1.0 m, profile band 4.0 m, ground confidence 0.7, railing panel 1.0 m).
 
-**Gates (struct-S13, merged with 7c88d7fb).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7, as on
-the base); `fuzz --gate --seed 20261207 --count 100` holds against 850329063b84, mean 94.74, 34 failing (as on the base);
-replay real13 and real19 ok (22 steps each, no crash); `regress real13` ok (ready, 8 levels); `reading_agent check` accepts
-the 18 real13 proposals. Tests: reading_check, wiring, M10-M13 contracts, S7 contract, synthetic, completion (F1), S8 roof,
-S7 rounds, the two S13 files and the R1 reading-agent file: 820 passed, 21 xfailed; the reading-agent R1-R10 group: 405
-tests, all pass after the kind-count and self-measuring-op updates; `tests/test_lessons.py`: 13 passed, 1 failed (UL330,
-known on the base). UL867 is the lesson of this round.
+**Not built or not verified.** The region split into separate `Region` objects in the sheets stage (D20 R1): each drawn view is its
+own record with its own table, pictures and comparison, but the stage holds one region; the stage class "other" to `site_plan` is
+known only to the reader's `region_class` check. Sections (real13 r1, body wider than 60 m) are not read. A cornice band, parapet,
+balcony width, set-back and the south ramp and retaining wall are `shape_deltas` and `shape_gaps` only (no builder). Ground is one
+z per side, not the sloping `profile_z`. RC19 was not rerun on a bare Blender build after apply. A1: a glass railing panel is only a
+doubt on a drawn count of 0 (minor, with the panel lines named): the reader reads no vertical lines, so a window sill line looks the
+same. The apply checks the marks against the walls' bounding box of all levels, the terrain against the build's outline, so a side
+can pass the first and still be kept by the second (as real13's west). The level reading is unchanged (UL863). UL868 is this round's
+lesson (renumbered from UL867).
+
+**Gates after review pass 1 (struct-S13).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7); replay real13
+and real19 ok (22 steps each, no crash); `regress real13` ok (ready, 8 levels). Tests: the two S13 files, S8 roof, reading_check
+and wiring, M10-M13 and S7 contracts, synthetic, completion (F1), S7 rounds, lessons, site and terrain files: 881 passed, 21 xfailed,
+1 failed (`tests/test_lessons.py` UL330, known on the base); reading-agent R1-R10 group with R26A-C (25 files): 660 passed.
