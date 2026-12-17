@@ -321,6 +321,8 @@ def test_roof_features_list_the_housing_and_the_dormer_windows_never_build_them(
     assert CT.check_roof_features(feats) == []
     # the wrong case: no roof storey floor, no housing word: nothing listed
     assert EX.roof_features(roof, None, seen, None) == []
+    # a read plan of the roof storey builds its dormers from its own openings: the elevations' windows are not listed again
+    assert [f["kind"] for f in EX.roof_features(roof, hint, seen, {"floor_z": 12.18, "status": "from_plan"})] == ["housing"]
 
 
 # ---------------------------------------------------------------------------------------------- the builder (ingest)

@@ -1916,7 +1916,8 @@ def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, r
                               + (f"; the section draws a line at the mark {top_mark['text']}, the highest of the roof" if top_mark else "")
                               + ": its plan footprint is not read, so it is listed and not built"})
     floor_z = (roof_storey or {}).get("floor_z")
-    if isinstance(floor_z, (int, float)):
+    # dormers are listed only while no plan of the roof storey is read: a plan's own openings build them (``blender/dormers.py``)
+    if isinstance(floor_z, (int, float)) and (roof_storey or {}).get("status") != "from_plan":
         for s in seen or []:
             ws = [w for w in s.get("positions_m") or [] if w.get("kind") == "window" and isinstance(w.get("sill"), (int, float))
                   and w["sill"] >= float(floor_z) - 0.05]
