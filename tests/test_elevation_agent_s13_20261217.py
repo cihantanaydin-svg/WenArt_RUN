@@ -453,3 +453,16 @@ def test_every_number_of_the_round_is_a_named_default():
     assert VV._site_area_params() == (block["site_area_classes_min"], block["site_area_texts_min"])
     with pytest.raises(TypeError):
         T.site_area_sheet([])            # no third unpinned copy of the thresholds in the function's own defaults
+
+
+def test_a_reapply_of_a_recorded_feature_does_not_double_its_gap():
+    """Review S13 pass 1 M2: ``shape_deltas`` removed a decision's earlier row on a re-apply, ``shape_gaps`` did not."""
+    from wenart.ingest import agent_reading as AGR
+
+    e = {"op": "elevation_feature", "feature": "balcony", "side": "south", "view": "es_r2_south", "region": "r2", "z_building": 3.0, "evidence": [],
+         "item_row": {"z0": 3.0}}
+    dec = {"id": "b1", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1, "reason": "r", "label": "from_documents"}
+    building: dict = {}
+    for _ in range(2):
+        assert AGR.apply_elevation(building, dec, agent_params())["outcome"] == "recorded"
+    assert len(building["shape_gaps"]) == 1 and len(building["shape_deltas"]) == 1

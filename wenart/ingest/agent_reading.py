@@ -795,8 +795,10 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
                                        + ("the reader decided for it over the drawn eaves: the build takes it" if entry["decided"] else
                                           "the build takes it as the eaves where the roof has no drawn height"), ch)
     built = SHAPE_BUILT.get(feat, False)
+    gaps_all = building.setdefault("shape_gaps", [])
+    gaps_all[:] = [g for g in gaps_all if g.get("decision") != dec["id"]]       # a re-apply replaces the decision's gap (review pass 1 M2)
     if not built:
-        building.setdefault("shape_gaps", []).append({"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),
+        gaps_all.append({"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),
                                                        "decision": dec["id"], "message": f"the build cannot make a {feat} from the drawn elevation yet: {row['message']}"})
     return outcome(dec, "recorded", f"a {feat} of the drawn elevation is recorded as a shape delta ({row['message'][:100]})", ch)
 
