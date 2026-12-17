@@ -61,7 +61,8 @@ def test_the_new_params_are_pinned_to_the_defaults():
     block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
     for k in ("elevation_line_tol_m", "elevation_line_min_m", "elevation_mark_reach_m", "elevation_ground_tol_m", "elevation_roof_tol_m",
               "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min",
-              "elevation_ground_plinth_tol_m", "elevation_ground_range_pad_m", "elevation_ground_profile_band_m"):
+              "elevation_ground_plinth_tol_m", "elevation_ground_range_pad_m", "elevation_ground_profile_band_m",
+              "elevation_ground_confidence"):
         assert BUILTIN[k] == block[k]
 
 
@@ -206,7 +207,7 @@ def test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it():
     from wenart.blender import site as S
     from wenart.ingest import agent_reading as AGR
 
-    building = {"levels": [], "site": {"ground": {"surface": {"kind": "tin", "points": [[0, 0, -1.0], [5, 0, -1.2], [0, 5, -1.7]]}}}}
+    building = {"levels": [], "site": {"ground": {"surface": {"kind": "tin", "points": [[0, 0, -2.6], [5, 0, -2.7], [0, 5, -2.7]]}}}}
     for side, z in (("south", -2.5), ("east", -2.7)):
         e = {"op": "elevation_feature", "feature": "ground_line", "side": side, "view": f"es_r2_{side}", "z_building": z, "plinth_top": -3.0,
              "evidence": [], "region": "r2"}
@@ -317,3 +318,55 @@ def test_a_ground_line_that_the_building_contradicts_is_rejected_with_the_distan
     cx.p = dict(cx.p, elevation_mark_reach_m=-1.0)               # no level mark reaches the line: nothing but the drawn line itself stands there
     inferred = V.verdict_of(cx, _prop("w5", [rec["ground"]["id"]], "ground_line", "none", side="south"))
     assert inferred["verdict"] == V.INFERRED
+
+
+def test_the_ground_rule_numbers_are_pinned_to_the_defaults():
+    from wenart.blender import site as S
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["ground_from_elevation"]
+    assert S.GROUND_FROM_ELEVATION_RULE == block and S.ground_from_elevation_params() == block
+    assert S.ground_from_elevation_params({"sides_min": 3})["sides_min"] == 3
+
+
+def _ground_building(marks):
+    return {"levels": [], "walls": [{"id": "w1", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "start": [10, 0], "end": [10, 10]},
+                                    {"id": "w3", "start": [10, 10], "end": [0, 10]}, {"id": "w4", "start": [0, 10], "end": [0, 0]}],
+            "site": {"ground": {"surface": {"kind": "tin", "points": [list(m) for m in marks]}}}}
+
+
+def _ground_decision(side, z, pid=None):
+    e = {"op": "elevation_feature", "feature": "ground_line", "side": side, "view": f"es_r2_{side}", "z_building": z, "plinth_top": -3.0,
+         "evidence": [], "region": "r2"}
+    return {"id": pid or f"g_{side}", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1, "reason": "r", "label": "from_documents"}
+
+
+def test_the_terrain_keeps_the_marks_of_a_side_the_drawn_ground_contradicts():
+    """Review S13 pass 1 R2: both are drawn; a side whose drawn ground disagrees with its marks is not replaced, the conflict is listed."""
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+
+    marks = [(5, -3, -2.6), (13, 5, -2.7), (5, 13, -3.1), (-3, 5, -3.3)]     # the marks of the four sides, all within 0.5 m of -2.6 to -3.3
+    building = _ground_building(marks)
+    outs = {}
+    for side, z in (("south", -2.5), ("east", -2.7), ("north", -3.2), ("west", -6.5)):    # the west line is 3.2 m from its mark
+        outs[side] = AGR.apply_elevation(building, _ground_decision(side, z), agent_params())
+    assert outs["south"]["outcome"] == "applied" and outs["west"]["outcome"] == "recorded"
+    assert building["ground_conflicts"][0]["facade"] == "west" and building["ground_conflicts"][0]["worst_m"] > 3.0
+    assert any(g["feature"] == "ground_line" and g["facade"] == "west" for g in building["shape_gaps"])
+    assert [x["side"] for x in building["site"]["ground"]["levels"]] == ["south", "east", "north"]
+    t = S.terrain_model(building, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    from wenart.levels import terrain as LT
+    west_marks = LT.surface_z(building["site"]["ground"]["surface"], -0.5, 5.0)
+    assert abs(t["z"]["-y"] - -2.5) < 1e-6 and abs(t["z"]["+x"] - -2.7) < 1e-6 and abs(t["z"]["-x"] - west_marks) < 1e-6   # west keeps the marks' ground
+    assert any("replaces the terrain surface" in w and "->" in w for w in t["warnings"])
+    # a side written with a contradicting level directly (an older reading): the terrain keeps the marks there and lists the conflict
+    lv = building["site"]["ground"]["levels"]
+    lv.append({"side": "west", "z": {"value": -6.5, "method": "derived"}, "rule": "ground_from_elevation", "decision": "g_west"})
+    t = S.terrain_model(building, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    assert abs(t["z"]["-x"] - west_marks) < 1e-6 and t["ground_conflicts"][0]["side"] == "west" and any("ground conflict" in w for w in t["warnings"])
+    # too few agreeing sides: the surface of the marks stays whole
+    one = _ground_building(marks)
+    AGR.apply_elevation(one, _ground_decision("south", -2.5), agent_params())
+    t1 = S.terrain_model(one, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    assert t1["kind"] == "tin"
+

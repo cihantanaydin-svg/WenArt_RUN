@@ -52,7 +52,8 @@ OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
 RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01,
-          "reach_min_m": 1.0, "top_of_stair_above_share": 0.2, "elevation_pin_floors_min": 2}   # fallback: defaults.yaml reading_agent: apply_*
+          "reach_min_m": 1.0, "top_of_stair_above_share": 0.2, "elevation_pin_floors_min": 2,
+          "elevation_ground_confidence": 0.7, "elevation_line_tol_m": 0.15}   # fallback: defaults.yaml reading_agent: apply_*
 
 
 def params() -> dict:
@@ -680,7 +681,7 @@ def elevation_outcomes(pins: Optional[dict], pitch: Optional[dict], applied: boo
                                                f"(levels {pitch['orders']})", {"pitch_m": pitch["pitch_m"], "orders": pitch["orders"]}))
             warnings.append(f"heights: the reasoning reader's storey lines ({', '.join(pitch['decisions'])}) pin {pitch['pitch_m']:.2f} m a storey "
                             f"({dec.get('model')}, round {dec.get('round')})")
-        elif dec.get("verdict") == "accepted_from_documents" and abs(float(dec["effect"].get("delta_m") or 0.0)) <= 0.15:
+        elif dec.get("verdict") == "accepted_from_documents" and abs(float(dec["effect"].get("delta_m") or 0.0)) <= params()["elevation_line_tol_m"]:
             out.append(outcome(dec, "confirmed", "the drawn line is the reading's floor already"))
         else:
             out.append(outcome(dec, "recorded", "the heights were measured by a drawing, or the file names too few levels to pin a pitch"))
@@ -727,14 +728,37 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
     gaps.append(row)
     ch = {"shape_delta": row["kind"], "facade": row["facade"]}
     if feat == "ground_line" and e.get("z_building") is not None and e.get("side") in ("north", "south", "east", "west"):
+        from wenart.blender import site as S
+
         site = building.setdefault("site", {})
         ground = site.setdefault("ground", {})
         levels = ground.setdefault("levels", [])
         levels[:] = [x for x in levels if x.get("decision") != dec["id"] and not (x.get("rule") == GROUND_RULE and x.get("side") == e["side"])]
-        levels.append({"side": e["side"], "z": {"value": float(e["z_building"]), "method": "derived", "confidence": 0.7,
-                                                "note": f"the drawn ground line of the {e['side']} elevation {e.get('view')}"},
-                       "rule": GROUND_RULE, "decision": dec["id"], "evidence": e.get("evidence") or [], "decided_by": "agent",
-                       "inferred": True, "reason": str(dec.get("reason") or "")[:200]})
+        entry = {"side": e["side"], "z": {"value": float(e["z_building"]), "method": "derived", "confidence": p["elevation_ground_confidence"],
+                                          "note": f"the drawn ground line of the {e['side']} elevation {e.get('view')}"},
+                 "rule": GROUND_RULE, "decision": dec["id"], "evidence": e.get("evidence") or [], "decided_by": "agent",
+                 "inferred": True, "reason": str(dec.get("reason") or "")[:200], "model": dec.get("model"), "round": dec.get("round")}
+        xs = [float(c[0]) for w in building.get("walls") or [] for c in (w.get("start"), w.get("end")) if c]
+        ys = [float(c[1]) for w in building.get("walls") or [] for c in (w.get("start"), w.get("end")) if c]
+        row = None
+        if xs and ys:                                       # review pass 1 R2: both are drawn; where the marks on this side say otherwise the marks stay
+            north, _src = S.north_deg(building)
+            rows = S.elevation_vs_marks(dict(ground, levels=levels + [entry]), [min(xs), min(ys), max(xs), max(ys)], north)
+            row = next((r for r in rows if r["decision"] == dec["id"]), None)
+        if row is not None and not row["agrees"]:
+            msg = (f"the {e['side']} elevation {e.get('view')} draws the ground at z {e['z_building']} m; the drawn level marks on that side "
+                   f"{[tuple(round(v, 2) for v in m) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m (more than "
+                   f"{S.ground_from_elevation_params()['mark_tol_m']} m): the marks stay, the side is not replaced")
+            building.setdefault("ground_conflicts", [])[:] = [g for g in building.get("ground_conflicts") or [] if g.get("decision") != dec["id"]]
+            building["ground_conflicts"].append({"kind": "ground_conflict", "severity": "major", "facade": e["side"], "decision": dec["id"],
+                                                 "view": e.get("view"), "elevation_z": float(e["z_building"]), "marks": [list(m) for m in row["marks"]],
+                                                 "worst_m": row["worst_m"], "message": msg, "evidence": e.get("evidence") or []})
+            gaps = building.setdefault("shape_gaps", [])
+            gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
+            gaps.append({"kind": "shape_gap", "severity": "major", "feature": "ground_line", "facade": e["side"], "decision": dec["id"], "message": msg})
+            ch["ground_conflict"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
+            return outcome(dec, "recorded", msg, ch)
+        levels.append(entry)
         ch["ground_level"] = {"side": e["side"], "z": e["z_building"]}
         return outcome(dec, "applied", f"the {e['side']} ground is drawn at z {e['z_building']} m ({e.get('view')}); "
                                        f"{'the reading had the plinth at ' + str(e.get('plinth_top')) if e.get('plinth_top') is not None else 'no plinth known'}", ch)

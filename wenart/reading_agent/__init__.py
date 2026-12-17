@@ -130,7 +130,7 @@ BUILTIN = {
     "elevation_roof_tol_m": 0.30, "elevation_zoom_m": 4.0, "elevation_views_max": 12, "elevation_image_px": 1800,
     "elevation_pin_floors_min": 2,
     # round S13, review pass 1 R1: a ground line is measured against the building
-    "elevation_ground_plinth_tol_m": 1.5, "elevation_ground_range_pad_m": 1.0, "elevation_ground_profile_band_m": 4.0,
+    "elevation_ground_plinth_tol_m": 1.5, "elevation_ground_range_pad_m": 1.0, "elevation_ground_profile_band_m": 4.0, "elevation_ground_confidence": 0.7,
 }
 
 

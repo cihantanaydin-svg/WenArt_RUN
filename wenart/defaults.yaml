@@ -959,6 +959,7 @@ reading_agent:
   elevation_pin_floors_min: 2     # apply: the storey lines of accepted proposals pin the heights when they name this many levels
   elevation_ground_plinth_tol_m: 1.5   # verify ground_line: the ground line is within this of the reading's plinth top (else the lowest above-ground floor); a ground that falls or rises more is no ground of the plinth
   elevation_ground_range_pad_m: 1.0    # verify ground_line: the ground line may lie this far under the lowest level mark the view prints
+  elevation_ground_confidence: 0.7     # apply ground_line: the confidence of a side's ground level the drawn elevation gave (derived, inferred)
   elevation_ground_profile_band_m: 4.0 # verify ground_line: the ground's profile heights are the long ground lines within this of the ground line (a roof or a terrace line is no grade)
 
 # Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"): the white point of the renders (a copy
@@ -1129,3 +1130,10 @@ elevation:
   openings_may_be_major: false                # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
   pitch_min_floors: 3                         # floors the drawn elevation must give for a storey pitch
   pitch_spread_m: 0.15                        # ... whose steps differ by at most this from their median
+
+# Round S13 (review pass 1 R2): the drawn elevations' ground against the drawn level marks. A copy is wenart/blender/site.py GROUND_FROM_ELEVATION_RULE
+# (Blender has no PyYAML); tests/test_elevation_agent_s13_20261217.py pins the two. A coordinator decision, not a user OK (listed in progress.md).
+ground_from_elevation:
+  sides_min: 2        # the drawn ground of at least this many sides (each agreeing with its marks) wins over a terrain surface of level marks
+  mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
+  mark_reach_m: 8.0   # level marks count for a side when they lie on that side of the building within this of it

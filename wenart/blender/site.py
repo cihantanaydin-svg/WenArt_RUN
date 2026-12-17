@@ -367,15 +367,83 @@ def side_of(direction: Sequence[float], north: float = 0.0, north_known: bool = 
 # --------------------------------------------------------------------------
 
 GROUND_FROM_ELEVATION = "ground_from_elevation"      # ``ingest.agent_reading.GROUND_RULE``: a side's ground the drawn elevation gives (round S13, review D20 R3)
-GROUND_FROM_ELEVATION_SIDES_MIN = 2                  # the drawn grounds of this many sides win over a terrain surface of isolated marks
+# The drawn elevation's ground against the level marks (review S13 pass 1 R2). A copy of the ``ground_from_elevation:`` block of wenart/defaults.yaml
+# (Blender's Python has no PyYAML; tests/test_elevation_agent_s13_20261217.py pins the two): ``sides_min`` sides of drawn ground win over a terrain
+# surface of level marks; a side's drawn ground agrees with the marks it passes within ``mark_tol_m`` (marks on that side of the building within
+# ``mark_reach_m`` of it), else the marks stay on that side and the conflict is listed.
+GROUND_FROM_ELEVATION_RULE = {"sides_min": 2, "mark_tol_m": 1.0, "mark_reach_m": 8.0}
+GROUND_FROM_ELEVATION_SIDES_MIN = GROUND_FROM_ELEVATION_RULE["sides_min"]
 
 
-def drawn_ground_wins(ground: dict) -> bool:
+def ground_from_elevation_params(overrides: Optional[dict] = None) -> dict:
+    """The one accessor of the rule's numbers (``GROUND_FROM_ELEVATION_RULE`` with the caller's overrides)."""
+    return dict(GROUND_FROM_ELEVATION_RULE, **(overrides or {}))
+
+
+def ground_marks(ground: dict) -> list:
+    """The drawn ground marks of the building JSON as ``(x, y, z)``: the terrain surface's points and ``ground.points`` (each once)."""
+    out, seen = [], set()
+    pts = list((ground.get("surface") or {}).get("points") or []) if isinstance(ground.get("surface"), dict) else []
+    pts += list(ground.get("points") or [])
+    for q in pts:
+        try:
+            t = (float(q["x"]), float(q["y"]), float(q["z"])) if isinstance(q, dict) else (float(q[0]), float(q[1]), float(q[2]))
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+        key = tuple(round(v, 3) for v in t)
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+    return out
+
+
+def side_axis(side: Optional[str], north: float = 0.0) -> Optional[str]:
+    """The axis (``+x`` ...) a compass side's ground level belongs to (pure)."""
+    if side in SIDE_DIRECTIONS:
+        axis = SIDE_DIRECTIONS[side]
+        return nearest_axis(compass_to_building(COMPASS[side], north)) if side in COMPASS and north else axis
+    return None
+
+
+def elevation_vs_marks(ground: dict, rect: Sequence[float], north: float = 0.0, params: Optional[dict] = None) -> list:
+    """Each drawn elevation ground level (rule ``ground_from_elevation``) against the drawn level marks on its side of the building (pure): a row
+    ``{side, axis, z, marks: [(x, y, z)], agrees, worst_m}``; ``agrees`` is False when a mark within ``mark_reach_m`` of the building on that
+    side differs from the side's level by more than ``mark_tol_m`` (both are drawn: the mark stays, the conflict is listed)."""
+    q = ground_from_elevation_params(params)
+    mid = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
+    marks = ground_marks(ground)
+    rows = []
+    for e in (ground or {}).get("levels") or []:
+        if not isinstance(e, dict) or e.get("rule") != GROUND_FROM_ELEVATION:
+            continue
+        z = _value(e.get("z"))
+        axis = side_axis(e.get("side"), north)
+        if z is None or axis is None:
+            continue
+        on_side = []
+        for x, y, mz in marks:
+            if nearest_axis((x - mid[0], y - mid[1])) != axis:
+                continue
+            dx = max(rect[0] - x, 0.0, x - rect[2])
+            dy = max(rect[1] - y, 0.0, y - rect[3])
+            if math.hypot(dx, dy) <= q["mark_reach_m"]:
+                on_side.append((x, y, mz))
+        worst = max((abs(mz - z) for _x, _y, mz in on_side), default=0.0)
+        rows.append({"side": e.get("side"), "axis": axis, "z": round(z, 3), "marks": on_side, "worst_m": round(worst, 3),
+                     "agrees": worst <= q["mark_tol_m"], "decision": e.get("decision")})
+    return rows
+
+
+def drawn_ground_wins(ground: dict, rect: Optional[Sequence[float]] = None, north: float = 0.0, params: Optional[dict] = None) -> bool:
     """Round S13 (review D20 R3: real13's terrain was a TIN of two ramp marks and a door pin, the elevations draw the grade): the ground levels
-    the drawn elevations gave (rule ``ground_from_elevation``, verified against the level marks) of at least ``GROUND_FROM_ELEVATION_SIDES_MIN``
-    sides win over a terrain surface of isolated marks (pure)."""
-    sides = {x.get("side") for x in (ground or {}).get("levels") or [] if isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION}
-    return len(sides) >= GROUND_FROM_ELEVATION_SIDES_MIN
+    the drawn elevations gave (rule ``ground_from_elevation``, verified against the level marks) of at least ``sides_min`` sides win over a
+    terrain surface of level marks (pure). Review pass 1 R2: with the building's ``rect`` only the sides whose level agrees with the marks they
+    pass count (``elevation_vs_marks``)."""
+    q = ground_from_elevation_params(params)
+    if rect is None:
+        sides = {x.get("side") for x in (ground or {}).get("levels") or [] if isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION}
+        return len(sides) >= q["sides_min"]
+    return sum(1 for r in elevation_vs_marks(ground, rect, north, q) if r["agrees"]) >= q["sides_min"]
 
 
 def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z: float = 0.0,
@@ -395,24 +463,34 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
     rect = [min(xs), min(ys), max(xs), max(ys)]
     assumed, warnings, sides = [], [], []
     surface = ground.get("surface") if isinstance(ground.get("surface"), dict) else None
-    if surface is not None and drawn_ground_wins(ground):
-        warnings.append("the ground of the drawn elevations (rule ground_from_elevation) replaces the terrain surface of isolated level marks")
-        surface = None
+    mid = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
+    probe = {"+x": (rect[2] + 0.5, mid[1]), "-x": (rect[0] - 0.5, mid[1]), "+y": (mid[0], rect[3] + 0.5), "-y": (mid[0], rect[1] - 0.5)}
+    kept_surface, conflicts, ground_rows = None, [], []
+    if surface is not None and any(isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION for x in ground.get("levels") or []):
+        ground_rows = elevation_vs_marks(ground, rect, north)
+        conflicts = [r for r in ground_rows if not r["agrees"]]
+        if drawn_ground_wins(ground, rect, north):
+            kept_surface = surface          # the marks' own ground stays on the sides whose drawn ground contradicts them (and on sides with none)
+            surface = None
+        for r in conflicts:
+            warnings.append(f"ground conflict, {r['side']} ({r['axis']}): the drawn elevation's ground z {r['z']:+.2f} m differs by up to {r['worst_m']:.2f} m "
+                            f"from the drawn level marks on that side {[tuple(round(v, 2) for v in m) for m in r['marks']]}: the marks stay, "
+                            f"the side is not replaced")
+        if surface is not None:
+            warnings.append("the drawn elevations' ground (rule ground_from_elevation) holds on too few sides against the level marks: "
+                            "the terrain surface of the marks is kept")
     if surface and surface.get("kind") in ("planar", "tin") and len(surface.get("points") or []) >= 3:
         # Milestone 12: the terrain surface from ground marks (wenart.levels.terrain).
         for axis in sorted(overrides or {}):
             warnings.append(f"{', '.join((overrides[axis].get('opening_ids') or []))}: below the drawn terrain "
                             f"surface on the {axis} side; the surface is kept")
-        mid = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
-        probe = {"+x": (rect[2] + 0.5, mid[1]), "-x": (rect[0] - 0.5, mid[1]), "+y": (mid[0], rect[3] + 0.5),
-                 "-y": (mid[0], rect[1] - 0.5)}
         zs = {k: LT.surface_z(surface, *p) for k, p in probe.items()}
         if surface.get("inferred"):
             assumed.append({"field": "terrain", "value": surface["kind"],
                             "reason": surface.get("reason") or "terrain surface inferred"})
         return {"kind": surface["kind"], "z": zs, "rect": rect, "sides": sides, "assumed": assumed,
                 "warnings": warnings, "north_deg": north, "north_source": north_src, "changes": [],
-                "surface": surface}
+                "surface": surface, "ground_conflicts": conflicts}
     by_axis: dict[str, list[float]] = {}
     flat_z = None
     for entry in ground.get("levels") or []:
@@ -440,8 +518,20 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
         else:
             warnings.append(f"ground side {name!r} without an azimuth: not used")
             continue
+        if entry.get("rule") == GROUND_FROM_ELEVATION and any(r["axis"] == axis for r in conflicts):
+            continue                                  # the drawn marks stay on this side (conflict listed)
         by_axis.setdefault(axis, []).append(z)
         sides.append({"side": name, "axis": axis, "z": z, "method": method})
+    if kept_surface is not None:
+        before = {k: LT.surface_z(kept_surface, *pt) for k, pt in probe.items()}
+        for axis in AXES:                             # a side the drawn elevations do not (or must not) replace keeps the marks' ground
+            if axis not in by_axis:
+                by_axis[axis] = [before[axis]]
+                sides.append({"side": None, "axis": axis, "z": before[axis], "method": "drawn_marks"})
+        warnings.append("the ground of the drawn elevations (rule ground_from_elevation) replaces the terrain surface of level marks on the sides "
+                        "where it agrees with them: " + "; ".join(
+                            f"{axis} {before[axis]:+.2f} -> {sum(by_axis[axis]) / len(by_axis[axis]):+.2f} m" for axis in sorted(AXES)
+                            if not any(r["axis"] == axis for r in conflicts)))
     changes = []
     for axis, ov in sorted((overrides or {}).items()):
         if axis in by_axis:
@@ -474,7 +564,7 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
                         "reason": "the ground between two sides of different level slopes around the building "
                                   "corner (no retaining wall drawn)"})
     return {"kind": kind, "z": zs, "rect": rect, "sides": sides, "assumed": assumed, "warnings": warnings,
-            "north_deg": north, "north_source": north_src, "changes": changes}
+            "north_deg": north, "north_source": north_src, "changes": changes, "ground_conflicts": conflicts}
 
 
 def door_terrain(building: dict, levels: Sequence[dict], terrain: dict, outline: Sequence[Sequence[float]],
