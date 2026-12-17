@@ -169,13 +169,13 @@ def stacked_tags(texts: list, p: Optional[dict] = None) -> list:
     return recs
 
 
-def leader_candidates(tag: dict, segments: list, openings: list, spans: dict, p: Optional[dict] = None) -> list:
+def leader_candidates(tag: dict, segments: list, openings: list, spans: dict, p: Optional[dict] = None, info: Optional[dict] = None) -> list:
     """The openings a drawn leader line joins to ``tag`` (a record of ``stacked_tags`` or a parsed tag with ``x``, ``y`` and
     a ``height``; pure). ``segments``: ``[{"a": (x, y), "b": (x, y)}]`` building metres, the level's short strokes;
     ``spans``: ``{opening id: (polygon-free test) callable(point) -> distance to the opening's span}``. A leader starts within
     ``leader_tag_m`` of the tag's mark or numbers (a circle's edge is within a text height of its mark) and ends within
     ``leader_reach_m`` of an opening's span, ``leader_min_m`` to ``leader_max_m`` long. ``[(opening id, distance of the end)]``,
-    the nearest first."""
+    the nearest first. ``info`` (when given) receives ``{opening id: {"entity", "layer"}}`` of the stroke that gave each one."""
     p = p or params()
     pts = [(float(tag["x"]), float(tag["y"]))]
     if tag.get("mark"):
@@ -194,4 +194,6 @@ def leader_candidates(tag: dict, segments: list, openings: list, spans: dict, p:
                 d = spans[o["id"]](e)
                 if d is not None and d <= float(p["leader_reach_m"]) and (o["id"] not in out or d < out[o["id"]]):
                     out[o["id"]] = d
+                    if info is not None:
+                        info[o["id"]] = {"entity": s.get("id"), "layer": s.get("layer")}
     return sorted(out.items(), key=lambda kv: kv[1])

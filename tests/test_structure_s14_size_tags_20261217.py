@@ -122,6 +122,12 @@ def test_a_tag_between_two_windows_is_a_doubtful_binding_with_both_candidates():
     rows = b["level_inference"]["size_tag_bindings"]
     assert len(rows) == 1 and rows[0]["status"] == "doubtful" and len(rows[0]["candidates"]) == 2
     assert rows[0]["margin"] is not None and rows[0]["margin"] < SS.params()["margin_low_m"]
+    for o in b["openings"]:                                # review R7: a doubtful binding applies nothing and says so
+        assert o["height"] == pytest.approx(1.2) and "height" in o["assumed"] and not o.get("height_source")
+        assert not any(e.get("rule") == "size_tag_bound" for e in o["evidence"])
+    chosen = next(o for o in b["openings"] if o["id"] == rows[0]["opening"])
+    assert chosen["size_from_tag"]["doubtful"] is True and chosen["size_from_tag"]["applied"] == []
+    assert K.check_size_tag_bindings(b) == []
 
 
 def test_a_drawn_leader_line_binds_a_far_tag_to_the_window_it_points_at():
@@ -134,7 +140,24 @@ def test_a_drawn_leader_line_binds_a_far_tag_to_the_window_it_points_at():
     TBN.bind(b, {"L0": texts}, drawn_by_level={"L0": drawn})
     by_id = {o["id"]: o for o in b["openings"]}
     assert by_id["c"]["height"] == pytest.approx(1.5) and by_id["a"]["height"] == pytest.approx(1.2)
-    assert b["level_inference"]["size_tag_bindings"][0]["by"] == "leader"
+    row = b["level_inference"]["size_tag_bindings"][0]
+    assert row["by"] == "leader" and row["leader"] == {"entity": "L1", "layer": "yazi"}
+    assert by_id["c"]["size_from_tag"]["leader"]["entity"] == "L1"
+    assert any(e.get("rule") == "size_tag_leader" and e["entity"] == "L1" for e in by_id["c"]["evidence"])
+
+
+def test_a_leader_wins_over_the_nearest_opening_and_a_stroke_on_a_drawing_layer_is_no_leader():
+    from types import SimpleNamespace
+    b = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2)])
+    texts = _stack(120, 150, 2.4, -0.45, "P2")                 # nearer to a; the leader runs to c
+    seg = {"a": (2.4, -0.5), "b": (3.4, -0.1), "length": 1.1, "id": "L1", "layer": "yazi"}
+    TBN.bind(b, {"L0": texts}, drawn_by_level={"L0": SimpleNamespace(segments=lambda poly: [seg])})
+    row = b["level_inference"]["size_tag_bindings"][0]
+    assert row["opening"] == "c" and row["by"] == "leader" and len(row["candidates"]) == 2 and row["margin"] is not None
+    other = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2)])
+    wall_line = dict(seg, layer="duvar")                         # a stroke on a wall layer
+    TBN.bind(other, {"L0": texts}, drawn_by_level={"L0": SimpleNamespace(segments=lambda poly: [wall_line])})
+    assert other["level_inference"]["size_tag_bindings"][0]["by"] == "nearest"
 
 
 # ------------------------------------------------------------------------------------------- the elevation match (C2)

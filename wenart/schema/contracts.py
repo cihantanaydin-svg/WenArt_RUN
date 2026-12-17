@@ -1930,6 +1930,10 @@ def check_size_tag_binding_row(x, where: str) -> list:
         out.append(f"{where}: a {status} row names its opening")
     if status in ("no_opening", "notation") and named:
         out.append(f"{where}: a {status} row names no opening")
+    if x.get("leader") is not None and not (isinstance(x["leader"], dict) and _text(x["leader"].get("entity"))):
+        out.append(f"{where}: leader names the stroke's entity")
+    if x.get("by") == "leader" and not isinstance(x.get("leader"), dict):
+        out.append(f"{where}: a leader binding records its stroke")
     if status == "width_conflict" and not isinstance(x.get("conflict"), dict):
         out.append(f"{where}: a width_conflict row carries its conflict record")
     return out

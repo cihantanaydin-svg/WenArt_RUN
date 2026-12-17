@@ -421,6 +421,8 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
         cand_of: dict = {}
         pinned_of: dict = {}
         leader_of: dict = {}
+        leader_info: dict = {}
+        decided_of: dict = {}
         drawn = (drawn_by_level or {}).get(lid)
         for i, (t, tg) in enumerate(tags):
             if i in used_t:
@@ -441,23 +443,28 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
                 if ds:
                     wd = min(abs(float(o.get("width") or 0) - w) for w in tg.widths)
                     mine.append((min(ds), wd, o["id"]))
+            decided = None
             if t.get("stack") and drawn is not None:
-                # a drawn leader line from the tag (or its circle) to an opening decides before the distance does
-                ends = _leader_ends(drawn, t, [o for o in ops if o["id"] not in bound and kind_agrees(tg, o)], walls, sp)
+                # a drawn leader line from the tag (or its circle) to an opening decides before the distance does; the facing
+                # candidates stay, so the margin to them is measured and logged
+                info: dict = {}
+                ends = _leader_ends(drawn, t, [o for o in ops if o["id"] not in bound and kind_agrees(tg, o)], walls, sp, info)
                 if ends:
                     by_o = {o["id"]: o for o in ops}
-                    leader_of[i] = ends[0][0]
-                    mine = [(d, min(abs(float(by_o[oid].get("width") or 0) - w) for w in tg.widths), oid) for oid, d in ends]
+                    decided = leader_of[i] = ends[0][0]
+                    leader_info[i] = info.get(decided)
+                    if not any(oid == decided for _d, _w, oid in mine):
+                        mine.append((ends[0][1], min(abs(float(by_o[decided].get("width") or 0) - w) for w in tg.widths), decided))
             if isinstance(pin, str) and pin != "notation":
                 if any(oid == pin for _d, _w, oid in mine):
-                    pinned_of[i] = pin
-                    mine = [x for x in mine if x[2] == pin]
+                    pinned_of[i] = decided = pin
                 else:
                     po = next((o for o in ops if o["id"] == pin and o["id"] not in bound), None)
                     d = facing_distance((float(t["x"]), float(t["y"])), po, walls[po["wall_id"]], float(sp["bind_reach_m"])) if po else None
                     if d is not None:
-                        pinned_of[i] = pin
-                        mine = [(d, min(abs(float(po.get("width") or 0) - w) for w in tg.widths), pin)]
+                        pinned_of[i] = decided = pin
+                        mine.append((d, min(abs(float(po.get("width") or 0) - w) for w in tg.widths), pin))
+            decided_of[i] = decided
             cand_of[i] = sorted(mine)
             if not mine:
                 continue
@@ -466,7 +473,8 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             # (``NEAR_TIE_M``): a window of the tag's width never takes a door's tag from the door it stands at
             own = "door" if tg.says_door or (not tg.says_window and tg.h_cm >= DOOR_HIGH_CM) else "window"
             types = {o["id"]: o.get("type") for o in ops}
-            dmin = min(x[0] for x in mine)
+            src = [x for x in mine if x[2] == decided_of.get(i)] if decided_of.get(i) else mine     # a leader's or the reader's pick alone competes
+            dmin = min(x[0] for x in src)
             # 28 Nov 2026 (round 5a2, OPENINGS2-1): inside a near tie the opening of the tag's own kind comes before
             # the width; the width only breaks a tie between openings of one kind (a door read 0.55 m keeps its
             # 'K1 90/210' against the 0.90 m window beside it, the tag 0.6-0.7 m off the wall)
@@ -474,7 +482,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             # door read as a window keeps its 'CK3 260/240' against a 0.90 m swing door beside it)
             pairs += [(not (types[oid] == own and wd <= agree), d > dmin + NEAR_TIE_M,
                        not (types[oid] == own and wd <= OWN_KIND_OFF_M), wd > agree, d, wd, i, oid)
-                      for d, wd, oid in mine]
+                      for d, wd, oid in src]
         by_id = {o["id"]: o for o in ops}
         for _kind, _far, _other, _off, d, _wd, i, oid in sorted(pairs):
             if i in used_t or oid in bound:
@@ -493,13 +501,27 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
                 level = CP.Level(b, lid, lvl_texts)
             others = [dd for dd, _w, oo in cand_of.get(i, []) if oo != oid] if i is not None else []
             margin = round(min(others) - d, 3) if others else None
-            rec = _apply(b, o, tg, t, d, level, lv, grounds, margin=margin, params=sp, conflict=conflict)
+            by = "leader" if leader_of.get(i) == oid else "agent" if pinned_of.get(i) == oid else "nearest"
+            doubtful = bool(t.get("stack")) and by == "nearest" and margin is not None and margin < float(sp["margin_low_m"])
+            if doubtful:
+                # review R7: two openings stand about as near; the size waits for the reader's decision (a question), it is
+                # not applied at the confidence of a clear binding
+                rec = _doubtful(o, tg, t, d, margin)
+            else:
+                rec = _apply(b, o, tg, t, d, level, lv, grounds, margin=margin, params=sp, conflict=conflict)
             if rec.get("finding") and warn:
                 warn(f"size tags: {rec['finding']}")
             out.append(dict(rec, level_id=lid))
             if i is not None and (t.get("stack") or not (tg.says_door or tg.h_cm >= DOOR_HIGH_CM)):
-                rows.append(_row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), oid, margin, rec, sp,
-                                 by="leader" if leader_of.get(i) == oid else "agent" if pinned_of.get(i) == oid else "nearest"))
+                row = _row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), oid, margin, rec, sp, by=by, doubtful=doubtful)
+                if by == "leader" and leader_info.get(i):
+                    row["leader"] = dict(leader_info[i])
+                    if o.get("size_from_tag"):
+                        o["size_from_tag"]["leader"] = dict(leader_info[i])
+                        o.setdefault("evidence", []).append({"file": _ev_file(o), "method": "vector", "confidence": 0.8, "rule": "size_tag_leader",
+                                                             "entity": leader_info[i].get("entity"), "layer": leader_info[i].get("layer"), "tag": tg.text,
+                                                             "note": f"a drawn leader line joins the size tag '{tg.text}' to this opening"})
+                rows.append(row)
         for i, (t, tg) in enumerate(tags):
             if i in won:
                 continue
@@ -643,8 +665,22 @@ def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callabl
     return out
 
 
+def _doubtful(o: dict, tg: TG.SizeTag, t: dict, d: float, margin: Optional[float]) -> dict:
+    """A stacked tag the distance alone binds to ``o`` while another opening stands about as near (the margin under
+    ``margin_low_m``): nothing is applied; ``size_from_tag`` records the size it would give, ``doubtful: true``, until the reader
+    decides (``agent_tag_bindings``). Review R7."""
+    o["size_tag"] = dict(tg.as_dict(), entity=t.get("entity"), distance=round(float(d), 3))
+    o["size_from_tag"] = {"width": round(tg.w, 3), "height": round(tg.h, 3), "sill": None, "text": tg.text,
+                          "entities": list(t.get("entities") or [t.get("entity")]), "mark": (t.get("mark") or {}).get("text"),
+                          "distance": round(float(d), 3), "margin": margin, "stack": True, "rule": "size_tag_stack", "applied": [],
+                          "width_from": "gap", "doubtful": True}
+    finding = (f"{o['id']}: the size tag '{tg.text}' stands {d:.2f} m from it and only {margin:.2f} m nearer than another opening: "
+               f"doubtful, its size is not applied until the reader decides")
+    return {"opening": o["id"], "tag": tg.text, "set": [], "finding": finding, "doubtful": True}
+
+
 def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[str], margin: Optional[float], rec: Optional[dict],
-         sp: dict, by: Optional[str] = None, notation: bool = False) -> dict:
+         sp: dict, by: Optional[str] = None, notation: bool = False, doubtful: bool = False) -> dict:
     """One ``level_inference.size_tag_bindings`` row (``contracts.check_size_tag_binding_row``): the tag, every candidate opening
     with its distance and width difference, the one it bound to, the margin to the next candidate and the verdict:
     ``bound`` | ``doubtful`` (the margin under ``margin_low_m``) | ``width_conflict`` (the tag's width and the drawn gap's
@@ -656,7 +692,7 @@ def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[s
         status = "no_opening"
     elif rec is not None and rec.get("conflict"):
         status = "width_conflict"
-    elif margin is not None and margin < float(sp["margin_low_m"]):
+    elif doubtful:
         status = "doubtful"
     elif rec is not None and not rec.get("set") and rec.get("finding"):
         status = "kept_gap"
@@ -672,9 +708,11 @@ def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[s
     return row
 
 
-def _leader_ends(drawn, t: dict, ops: list, walls: dict, sp: dict) -> list:
+def _leader_ends(drawn, t: dict, ops: list, walls: dict, sp: dict, info: Optional[dict] = None) -> list:
     """The openings a drawn leader line joins to tag ``t`` (``size_tag_stacks.leader_candidates``) on the level's strokes
-    (``drawn_strokes.Drawn``): only strokes on no wall, door, window or dimension layer count. ``[(opening id, distance)]``."""
+    (``drawn_strokes.Drawn``): only strokes on a text-role layer or on the tag's own layer count (a leader is written with its
+    text; a stroke on a layer of unknown role may be any drawn line). ``[(opening id, distance)]``; ``info`` receives each
+    one's stroke (entity, layer)."""
     from shapely.geometry import Point
 
     from wenart.ingest import size_tag_stacks as SS
@@ -683,12 +721,12 @@ def _leader_ends(drawn, t: dict, ops: list, walls: dict, sp: dict) -> list:
     if not ops:
         return []
     poly = Point(float(t["x"]), float(t["y"])).buffer(float(sp["leader_max_m"]) + float(sp["leader_tag_m"]))
-    segs = [s for s in drawn.segments(poly) if LN.layer_role(s.get("layer")) in (None, "text")]
+    segs = [s for s in drawn.segments(poly) if LN.layer_role(s.get("layer")) == "text" or (t.get("layer") and s.get("layer") == t.get("layer"))]
     spans = {}
     for o in ops:
         axis = _axis(walls[o["wall_id"]])
         spans[o["id"]] = (lambda q, o=o, axis=axis: _span_distance(q, o, axis))
-    return SS.leader_candidates(t, segs, ops, spans, sp)
+    return SS.leader_candidates(t, segs, ops, spans, sp, info)
 
 
 def _span_distance(q, o: dict, axis) -> Optional[float]:
