@@ -15963,6 +15963,50 @@ keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the
 
 Pre-flight of real19 (CPU, Blender 5.2.2): `ready`, 486 s, 1215 objects, 20 column solids in the scene manifest (closed, volume > 0), RC17 no finding, stair walk 3 of 3. `top_L0_plan.jpg` shows the columns at the corners; a view with the columns removed looks the same at that scale because the stubs stood there before.
 
-**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL859-UL861.
+**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL865-UL867 (UL868 after the review).
 
-**Not verified.** The pod render with textures and library models (the pre-flight had no route to the asset hosts: the corners show black patches that also appear with the columns removed). The furniture solver does not yet read columns as room obstacles (RC17 and the stair walk do). Inferred columns (silent layers) are a guess to review. Gates (code of the last code commit): `score --gate` holds against 381016c0d787 (synthetic overall 98.5), `replay run --projects real19,real13,real03` ok for all three, the fuzz gate holds against 850329063b84 (100 projects, mean 93.74, as before). The relevant pytest selection (95 files, minus the known UL330 and the base failure `test_prepare_the_whole_building`) passed 2175 tests up to `tests/test_prepod_20261120.py`, whose one failure (the old `_move_window` signature) was fixed; the 56 files after it did not finish: one unidentified failure ("F" at about 42 % of that remainder) was seen in a run cut by its time limit and was not traced to a test or checked against the base. Open for the next round: find that test and the rest of the selection, the column as an obstacle in the furniture solver, the pod render.
+**Not verified.** The pod render with textures and library models (the pre-flight had no route to the asset hosts: the corners show black patches that also appear with the columns removed). Inferred columns (silent layers) are a guess to review. See the review pass 1 part below for the gates and the open points of the whole branch.
+
+### S12 review pass 1 (17 Dec 2026): the column rule measured on every project
+
+Rebased onto d27637e0. Review findings and what was done (one commit per cause, each with a test that fails before it):
+
+| finding | fix |
+|---|---|
+| R1 three tests failed (RC17 `column_in_the_way` had no judge cause; the lessons' checks lacked `test:`) | `JUDGE_RULE_CAUSE["column_in_the_way"] = "wall_extra"`; `test:` checks |
+| R2a columns in drawn stairs gave 4 new RC17 majors on real26 | a column over a drawn stair or fixed equipment is a `conflict` (two evidences, listed, not built): the drawing's stair wins |
+| R2b drawn wardrobes through a column (real26) | the furniture solver reads columns as room obstacles (`room_columns`, `shrunk`, walkable region); a drawn piece in a column is moved clear by at most 0.5 m along its own axes, `adjusted_by_ai` (rule `column_clearance`, `drawn_footprint` kept), else listed as `piece_overlaps`; RC17 `columns_in_the_way` now checks every type except `COLUMN_PASS_TYPES` |
+| M1 `column_set` built ducts and nightstands | a set needs 3 equal free squares, aligned on an axis line (`column_grid_tol_m`), each filled or touching a wall; else `candidates` (listed, not built) |
+| M2 no switch | `drawn_column`, `footprint_corner`, `column_set` in `rule_guards.RULES`, `RG.blocked` before each use |
+| M3 four records without a contract | contracts for `level_inference.columns`, `cut.removed_band`, `cut.openings_dropped`, `cut.windows_moved`, the moved window's `drawn_footprint`; `column_lines` no longer crashes on a missing key |
+| M4 inferred entrance door ignored columns | `Level.free` keeps `COLUMN_OPENING_CLEAR_M` from a column; the door moves aside |
+| M5 two wrong docstrings | fixed (real19's corners were already wall stubs) |
+| A1 float bound | `column_tol_m` (named) |
+| A2 moved window | `status: unverified`, `drawn_footprint` depth is the old wall |
+| A3 `ground_cut:` block never read | `ground_floor.params()` reads it at run time |
+| A4 weak asserts | fixed |
+| A6 0.2 x 0.8 pier | `skipped` entry with its reason |
+| found while measuring: real03 built a block drawn as two concentric rectangles as two columns per corner (104) | a square wholly inside a larger one (`column_nested_share` 0.9) is its inner frame, skipped with the reason (52 columns) |
+
+**Fresh reading on the branch against the base (d27637e0), per project** (`reading_check regress`; furniture, openings and RC17 majors are the reading's own):
+
+| project | columns (label) | wall stubs replaced | conflicts | candidates | drawn pieces moved | RC17 majors head / base | openings, furniture head / base |
+|---|---|---|---|---|---|---|---|
+| real01, real06, real07 | 0 (no square drawn) | 0 | 0 | 0 | 0 | 0 / 0 | unchanged |
+| real09, real10, real11 | 0 (no square drawn) | 0 | 0 | 0 | 0 | not compared with the base | not compared |
+| real02 | 40 (from_documents, layer A-BA, 0.4 x 0.4) | 2 | 16 (bathtub 8, kitchen counter 6, shower 2) | 0 | 0 | 4 / 4 | 47 / 47, 226 / 226 |
+| real04 | 40 (from_documents) | 2 | 16 | 0 | 0 | 4 / 4 | 49 / 49, 226 / 226 |
+| real03 | 52 (inferred `column_set`, 4 per storey x 13, 0.55 x 0.28) | 0 | 0 | 0 | 0 | 0 / 0 | 970 / 970, 2043 / 2043 |
+| real13 | 0 (the three inferred squares of the first round were stair hatch boundaries) | 0 | 6 (stairs) | 0 | 0 | 2 / 2 | 161 / 161, 304 / 304 |
+| real19 | 27 (from_documents: 4 x 0.5 square and 2-3 x 0.3 x 0.6 per storey) | 31 | 1 (stair, L3) | 0 | 0 | 0 / 0 | 82 / 82, 45 / 45 |
+| real26 | 17 (from_documents; was 21 before the stair conflicts) | 1 | 8 (the same two squares in the stairs, four storeys) | 0 | 3 wardrobes by 0.16 m (L1-L3) | 4 / 4 | 84 / 84, 104 / 104 |
+| real15 | 2 (from_documents) | 0 | 0 | 0 | 0 | 0 / 0 | 92 / 92, 154 / 154 |
+| real17 | 1 (from_documents) | 0 | 10 (stairs) | 0 | 0 | 1 / 1 | 150 / 150, 135 / 135 |
+
+No measured project gains a major finding or loses an opening or a piece. The real02 and real04 conflicts are fixed equipment (bathtub, counter, shower) that overlaps a drawn 0.4 m square by a corner (0.04 m2): the equipment wins and the square stays unbuilt, for review. real03's columns are `inferred` (a layer with no role): four rectangles at the corners of the plan, aligned, touching a wall; they could be piers.
+
+**Not measured.** Fresh readings of real08, real12, real14, real16, real18, real20 and real21 did not finish on the shared machine (a reading took 10-25 min; real12 and real14 hit the 25 min limit). Those projects may draw columns the rule changes. A5: the stored readings of `results/readings/` hold no columns, so the replay checks nothing about them.
+
+**Tests.** `tests/test_structure_s12_20261215.py` has 27 tests. The selection of 149 files ran file by file: all pass except the known base failures (UL330, `test_prepare_the_whole_building`, `test_run_stages::test_code_lists_cover_the_import_closure`, all failing on the base too).
+
+**Gates (code of the last code commit).** `reading_check score --gate`: holds against 381016c0d787 (synthetic overall 98.5). Fuzz gate (seed 20261207, 100 projects): holds against 850329063b84 (mean 94.74). `replay run --projects real19,real13,real26`: ok for all three (vacuous for columns: the stored readings hold none, A5). Pre-flight real26 and real19 (Blender 5.2.2): real19 ready (221 walls, 2 major), real26 fix before a pod run (172 walls, 15 major as stored, 2 stairs open as stored); `preflight gate`: 0 worse. `test_lessons`, `test_m13_contracts`, `test_rule_guards`, the S12 file, the L1 loop file: 105 passed, 1 failed (UL330, known). `test_roundW1_parts_whole::test_real16_ground_floor_is_read_on_its_built_part_only` passes (24 min on the loaded machine).

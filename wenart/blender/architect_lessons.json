@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-15",
+ "updated": "2026-12-17",
  "lessons": [
   {
    "id": "UL01",
@@ -9025,6 +9025,24 @@
    ],
    "request": "Structure round S12: the ground storey must keep nothing of the removed band.",
    "lesson": "After the ground cut no room, door, opening, furniture piece or room symbol of the removed band survives; every removed id is logged in cut.removed_band and what the cut cannot remove is listed under survivors (warned and shown in the reading check). Drawn labels and types of the kept rooms stay untouched (no type change in this round).",
+   "question": null
+  },
+  {
+   "id": "UL868",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built",
+    "test:tests/test_structure_s12_20261215.py::test_R2a_a_column_over_a_drawn_stair_is_a_conflict_the_stair_wins_and_rc17_stays_quiet",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_a_drawn_piece_in_a_column_is_moved_clear_by_at_most_half_a_metre_and_labelled",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_the_furniture_solver_reads_columns_as_obstacles_of_the_room",
+    "test:tests/test_structure_s12_20261215.py::test_M2_each_kind_of_column_has_a_switch_in_rule_guards",
+    "test:tests/test_structure_s12_20261215.py::test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives_a_missing_key",
+    "test:tests/test_structure_s12_20261215.py::test_M4_a_door_or_window_the_rules_infer_keeps_clear_of_a_drawn_column"
+   ],
+   "request": "Structure round S12, review pass 1 (the reviewer, 17 Dec 2026): a rule that builds new solids must be measured on every project, and must not make a new defect where the drawings differ from its case.",
+   "lesson": "The column rule changed real26 (21 columns, 4 in drawn stairs, 3 wardrobes through columns) and real13 (3 inferred columns from hatch boundaries) unmeasured. General rules: (1) a set of equal silent squares is a column grid only with a structural tie (aligned on an axis line and filled or touching a wall), else it is listed as a candidate; (2) a column over a drawn stair or fixed equipment is a conflict, the drawing's own stair wins; (3) a drawn piece a column stands in is moved clear by at most 0.5 m or listed, and the furniture placer reads the room's columns as obstacles; (4) every kind of the rule has a switch in rule_guards; (5) the records that cross stages have contracts; (6) inferred doors and windows keep clear of columns; (7) every round that adds a rule measures it on every real project before it ships (columns, conflicts, findings before and after).",
    "question": null
   }
  ]
