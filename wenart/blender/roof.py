@@ -1490,12 +1490,15 @@ def elevation_eaves(roof: dict) -> tuple[dict, Optional[dict]]:
     if v is None:
         return roof, None
     drawn = _value(roof.get("eaves_height"))
-    if drawn is None or _is_assumed(roof.get("eaves_height")):
-        entry = {"value": round(v, 3), "method": "vector", "confidence": 0.8, "source": "elevation",
+    decided = bool(ev.get("decided"))                # review S13 pass 1 R3: the reader decided for the elevation over the drawn eaves
+    if drawn is None or _is_assumed(roof.get("eaves_height")) or decided:
+        entry = {"value": round(v, 3), "method": "inferred" if ev.get("inferred") else "vector", "confidence": 0.8, "source": "elevation",
                  "evidence": list(ev.get("evidence") or [])[:4],
                  "note": f"the elevations' {ev.get('kind')} mark '{ev.get('mark')}' (roof.eaves_from_elevation)"}
         text = (f"eaves {v:.3f} m from the elevations ({ev.get('kind')} '{ev.get('mark')}'): the roof had no drawn "
-                f"eaves height" + (f" (the assumed {drawn:.3f} m)" if drawn is not None else ""))
+                f"eaves height" + (f" (the assumed {drawn:.3f} m)" if drawn is not None and not decided else "")
+                if not (decided and drawn is not None and not _is_assumed(roof.get("eaves_height"))) else
+                f"eaves {v:.3f} m from the elevations ({ev.get('kind')} '{ev.get('mark')}'): the reader decided for it over the drawn eaves {drawn:.3f} m")
         return dict(roof, eaves_height=entry), {"field": "eaves_from_elevation", "value": round(v, 3), "reason": text}
     if abs(v - drawn) > EAVES_ELEVATION_TOL_M:
         text = (f"conflict: the elevations print the eaves at {v:.3f} m ({ev.get('kind')} '{ev.get('mark')}'), the "
@@ -1961,6 +1964,17 @@ def vault_planes(profile: Sequence[Sequence[float]], axis: tuple[float, float], 
     return out
 
 
+def vault_profile_eaves(prof: list, eaves: float) -> tuple:
+    """``(profile, text)``: the vault's drawn profile with its end points (those within ``EAVES_ELEVATION_TOL_M`` of its lowest) set to the eaves height
+    the reader decided for (pure; review S13 pass 1 R3). An eaves at or above the apex less the tolerance is not built (the text says so)."""
+    lo = min(z for _u, z in prof)
+    hi = max(z for _u, z in prof)
+    if eaves >= hi - EAVES_ELEVATION_TOL_M:
+        return prof, (f"the elevations' eaves {eaves:.3f} m stand at the vault's apex {hi:.3f} m: not built, the drawn profile is kept")
+    out = [(u, eaves if z <= lo + EAVES_ELEVATION_TOL_M else z) for u, z in prof]
+    return out, (f"the vault's eaves are {eaves:.3f} m (the reader decided for the elevations' mark over the drawn {lo:.3f} m); the apex stays at {hi:.3f} m")
+
+
 def _derive_vault(roof: dict, building: dict) -> dict:
     """The derivation of a vault roof (round S8): the drawn profile (``roof["vault"]["profile"]``, ``roof_curve_segments``
     named segments, building z) spans along the drawn axis over the footprint, its chord's centre on the footprint's
@@ -1971,6 +1985,12 @@ def _derive_vault(roof: dict, building: dict) -> dict:
     warnings: list[str] = []
     notes: list[str] = []
     prof = [(float(u), float(z)) for u, z in vault.get("profile") or []]
+    ee = roof.get("eaves_from_elevation") if isinstance(roof.get("eaves_from_elevation"), dict) else None
+    if ee and ee.get("decided") and _value(ee) is not None and prof:       # review S13 pass 1 R3: only a decided spring changes a drawn vault
+        prof, eaves_text = vault_profile_eaves(prof, float(_value(ee)))
+        notes.append(eaves_text)
+        if "not built" not in eaves_text:
+            assumed.append({"field": "eaves_from_elevation", "value": round(float(_value(ee)), 3), "reason": eaves_text})
     level = over_level(roof, building)
     overhang = _value(roof.get("overhang"))
     overhang_assumed = overhang is None or _is_assumed(roof.get("overhang"))

@@ -370,3 +370,70 @@ def test_the_terrain_keeps_the_marks_of_a_side_the_drawn_ground_contradicts():
     t1 = S.terrain_model(one, [[0, 0], [10, 0], [10, 10], [0, 10]])
     assert t1["kind"] == "tin"
 
+
+def _vault_roof(eaves=10.8):
+    return {"type": "vault", "eaves_height": {"value": eaves, "method": "vector", "evidence": [{"entity": "ARC:AAA1", "method": "vector"}]},
+            "vault": {"profile": [(0.0, eaves), (3.0, eaves + 2.2), (6.0, eaves + 2.65), (9.0, eaves + 2.2), (12.0, eaves)], "span_axis": "x", "chord_m": 12.0},
+            "overhang": {"value": 0.0, "method": "vector"}}
+
+
+def test_a_roof_spring_that_contradicts_the_drawn_eaves_is_a_conflict_and_the_build_is_unchanged(tmp_path):
+    """Review S13 pass 1 R3: a vault with vector eaves, an elevation spring 0.9 m higher: a conflict finding with both values, the build not changed;
+    decided for the elevation, the build takes it."""
+    from wenart.blender import roof as R
+    from wenart.ingest import agent_reading as AGR
+
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section", spec={"parapet": 0.0, "cornice": (0.6, 1.0)})
+    src.building["roof"] = _vault_roof(10.8)
+    cx = _ctx(src)
+    ref = _mark_id(src, 12.0)
+    v = V.verdict_of(cx, _prop("c1", [ref], "roof_spring", "none", part="spring"))
+    assert v["verdict"] == V.INFERRED and v["effect"]["conflict"]["section_ids"] == ["ARC:AAA1"] and not v["effect"]["conflict"]["decided"], v["message"]
+    assert abs(v["effect"]["conflict"]["difference_m"] - 1.2) < 0.06 and "conflict" in v["message"]
+    building = {"roof": _vault_roof(10.8), "site": {}}
+    dec = {"id": "c1", "kind": "elevation_feature", "effect": v["effect"], "label": "inferred", "model": "m", "round": 1, "reason": "r"}
+    out = AGR.apply_elevation(building, dec, agent_params())
+    assert out["outcome"] == "recorded" and "eaves_from_elevation" not in building["roof"]
+    assert building["roof_conflicts"][0]["section_z"] == 10.8 and building["roof_conflicts"][0]["elevation_z"] == v["effect"]["z_building"]
+    assert any(g["feature"] == "roof_spring" for g in building["shape_gaps"])
+    before = R.derive(building["roof"], {"levels": [], "walls": []})
+    assert abs(min(z for _u, z in building["roof"]["vault"]["profile"]) - 10.8) < 1e-9
+    # a re-apply replaces the decision's gap, it does not double it (review M2)
+    AGR.apply_elevation(building, dec, agent_params())
+    assert sum(1 for g in building["shape_gaps"] if g["decision"] == "c1") == 1 and len(building["roof_conflicts"]) == 1
+    # the reader decides for the elevation: the build takes it, the vault's eaves end points move, the apex stays
+    v2 = V.verdict_of(cx, _prop("c2", [ref], "roof_spring", "none", part="spring", prefer="elevation"))
+    assert v2["verdict"] == V.INFERRED and v2["effect"]["conflict"]["decided"]
+    dec2 = {"id": "c2", "kind": "elevation_feature", "effect": v2["effect"], "label": "inferred", "model": "m", "round": 1, "reason": "r"}
+    b2 = {"roof": _vault_roof(10.8), "site": {}}
+    assert AGR.apply_elevation(b2, dec2, agent_params())["outcome"] == "applied" and b2["roof"]["eaves_from_elevation"]["decided"]
+    prof, text = R.vault_profile_eaves([(u, z) for u, z in b2["roof"]["vault"]["profile"]], b2["roof"]["eaves_from_elevation"]["value"])
+    assert abs(min(z for _u, z in prof) - b2["roof"]["eaves_from_elevation"]["value"]) < 1e-9 and abs(max(z for _u, z in prof) - 13.45) < 1e-9, text
+    new, note = R.elevation_eaves(b2["roof"])
+    assert abs(new["eaves_height"]["value"] - b2["roof"]["eaves_from_elevation"]["value"]) < 1e-6 and note["field"] == "eaves_from_elevation"
+    # an undecided key written by the sheets stage keeps the drawn eaves (the conflict is listed, as before)
+    undec = dict(b2["roof"], eaves_from_elevation=dict(b2["roof"]["eaves_from_elevation"], decided=False))
+    assert R.elevation_eaves(undec)[1]["field"] == "conflict"
+
+
+def test_the_roof_conflict_is_a_reader_question(tmp_path):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import questions as QS
+
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section", spec={"parapet": 0.0, "cornice": (0.6, 1.0)})
+    src.building["roof"] = _vault_roof(10.8)
+    rows = DR.elevation_rows(src)
+    assert rows[0]["roof_eaves_drawn"]["value"] == 10.8
+    from wenart.reading_agent import shape as SH
+    rec = next(iter(src.elevations().values()))
+    assert SH.spring_candidates(src, rec, agent_params()) == []          # +12.00 is the top floor line here: no mark stands above it
+    top = {"id": _mark_id(src, 12.0), "text": "+12.00", "printed": 12.0, "z": 12.0}
+    rows[0]["roof_springs"] = [top]                                     # a mark above the top floor and under the ridge (real13: +14.20)
+    draft = {"elevations": rows, "regions": [{"id": "r1", "class": "elevation", "features": {"entities": 99}}], "self_check": {"findings": []},
+             "loop_findings": {"rows": []}, "per_level": {}, "levels": [], "stairs": [], "completions": []}
+    qs = QS.build(src, draft, agent_params())
+    q = next(x for x in qs if x["kind"] == "elevation_roof_conflict")
+    assert q["answer_kind"] == "elevation_feature" and q["draft_answer"]["default"] == "keep_section" and q["draft_answer"]["section"]["ids"] == ["ARC:AAA1"]
+    assert q["points_at"] == [q["draft_answer"]["elevation"]["id"]] and "roof_spring" in q["options"]
+    assert "roof_spring" in next(x for x in qs if x["kind"] == "elevation_view")["options"]
+    assert SC.OPTIONAL["elevation_feature"]["prefer"]

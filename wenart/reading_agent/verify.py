@@ -3685,6 +3685,16 @@ def v_elevation_feature(cx: Ctx, rec: dict):
                 checks, None, True
         base.update(part=part, roof_type=roof.get("type"), mark_text=loc["thing"].text,
                     top_floor_z=None if top is None or d is None else round(top - d, 3))
+        drawn = SH.drawn_eaves(src.building)                 # review S13 pass 1 R3: a section's or plan's drawn eaves are not silently overridden
+        if drawn is not None and zb is not None and part in ("spring", "eaves") and abs(zb - drawn["value"]) > p["elevation_roof_tol_m"]:
+            decided = ans.get("prefer") == "elevation"
+            checks.append(chk("agrees_with_the_drawn_eaves", False, zb, drawn["value"], note=f"the roof's {drawn['source']} ({', '.join(drawn['ids']) or 'no id'})"))
+            base["conflict"] = {"section_z": drawn["value"], "section_ids": drawn["ids"], "section_source": drawn["source"], "elevation_z": zb,
+                                "elevation_id": refs[0], "decided": decided, "difference_m": round(zb - drawn["value"], 3)}
+            return INFERRED, (f"the {part} mark {refs[0]} stands at z {zb} m, the roof's drawn eaves ({drawn['source']}, {', '.join(drawn['ids']) or 'no id'}) at "
+                              f"{drawn['value']:.2f} m ({zb - drawn['value']:+.2f} m, more than {p['elevation_roof_tol_m']} m): "
+                              + ("the reader decides for the elevation" if decided else "a conflict, the section's eaves are kept unless the reader decides for the "
+                                 "elevation (`prefer`)")), checks, base, True
         return FROM_DOCUMENTS, (f"the {part} of {view['id']} is at z {zb} m: the level mark {loc['thing'].text!r} stands at a drawn horizontal line"
                                 + (f", {z - top:+.2f} m over the top floor line" if top is not None else "")), checks, base, True
 

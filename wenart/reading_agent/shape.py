@@ -137,6 +137,39 @@ def mark_near(rec: dict, z: float, reach: float) -> Optional[dict]:
     return min(marks, key=lambda m: abs(m["value"] - z)) if marks else None
 
 
+def drawn_eaves(building: dict) -> Optional[dict]:
+    """The eaves height the reading's roof has from a drawing (review S13 pass 1 R3; building z): ``{"value", "ids", "source"}`` or None. The
+    roof's own eaves height when it is not assumed (its evidence entities are the ids), else the lowest point of a vault's drawn profile."""
+    roof = (building or {}).get("roof") if isinstance((building or {}).get("roof"), dict) else {}
+    eh = roof.get("eaves_height")
+    if isinstance(eh, dict) and eh.get("value") is not None and eh.get("method") not in ("assumed", "default", "assumed_default", None):
+        ids = [str(e.get("entity")) for e in eh.get("evidence") or [] if isinstance(e, dict) and e.get("entity")]
+        return {"value": float(eh["value"]), "ids": ids, "source": "roof.eaves_height", "method": eh.get("method")}
+    prof = ((roof.get("vault") or {}).get("profile") or []) if isinstance(roof.get("vault"), dict) else []
+    zs = [float(q[1]) for q in prof if isinstance(q, (list, tuple)) and len(q) >= 2]
+    if zs:
+        return {"value": min(zs), "ids": [], "source": "roof.vault.profile", "method": "vector"}
+    return None
+
+
+def spring_candidates(src, rec: dict, p: dict) -> list:
+    """The level marks of a view that could print the roof's spring, eaves or cornice (review S13 pass 1 R3): a mark above the top floor line (by more
+    than ``elevation_roof_tol_m``) and below the ridge (by more than it) at whose height a drawn horizontal line stands; ``[{"id", "text", "printed",
+    "z"}]`` with ``z`` the building height (None without a datum)."""
+    d = datum(src, rec)[0]
+    chain = [s_["z"] for s_ in rec.get("storey_lines") or [] if s_["id"] in (rec.get("floors") or [])]
+    top = max(chain) if chain else None
+    hi = (rec.get("roof") or {}).get("ridge_z")
+    out = []
+    for m in rec.get("marks") or []:
+        v = m.get("value")
+        if v is None or top is None or v <= top + p["elevation_roof_tol_m"] or (hi is not None and v >= hi - p["elevation_roof_tol_m"]):
+            continue
+        if lines_at(src, rec, v, p):
+            out.append({"id": m["id"], "text": m.get("text"), "printed": v, "z": None if d is None else round(v - d, 3)})
+    return out
+
+
 def level_of(src, lid: str) -> Optional[dict]:
     return src.levels.get(lid)
 
@@ -146,6 +179,13 @@ def is_measured(lv: dict) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------------ the view's table
+def params_of(src) -> dict:
+    """The reading agent's parameters (the one accessor, ``reading_agent.params``)."""
+    from wenart.reading_agent import params
+
+    return params()
+
+
 def view_table(rec: dict, src=None) -> dict:
     """The packet's table of one view: its ids with their numbers (printed z; building z where the datum is known)."""
     d = None
@@ -161,7 +201,9 @@ def view_table(rec: dict, src=None) -> dict:
             "ground": rec.get("ground") and {"id": rec["ground"]["id"], "z": z(rec["ground"]["z"]), "printed": rec["ground"]["z"]},
             "roof": dict(rec["roof"], eaves_z=z(rec["roof"].get("eaves_z")), ridge_z=z(rec["roof"].get("ridge_z"))),
             "parapet": rec.get("parapet"), "balconies": rec.get("balconies") or [], "bands": rec.get("bands") or [],
-            "silhouette": rec.get("silhouette") or [], "openings": len(rec.get("openings") or []), "marks": marks}
+            "silhouette": rec.get("silhouette") or [], "openings": len(rec.get("openings") or []), "marks": marks,
+            "roof_springs": [] if src is None else spring_candidates(src, rec, params_of(src)),
+            "roof_eaves_drawn": None if src is None else drawn_eaves(src.building)}
 
 
 def measure_elevation(src, thing, p: dict) -> dict:

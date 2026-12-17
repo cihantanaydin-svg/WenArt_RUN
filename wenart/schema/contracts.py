@@ -403,6 +403,7 @@ SHAPE_KINDS = ("total_height", "storey_height", "roof", "parapet", "balcony", "s
 SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof", "ground", "band")
 # the features of a drawn elevation the reading agent's ``elevation_feature`` proposals name (round S13; ``reading_agent.schemas``)
 ELEVATION_FEATURES = ("storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band")
+ROOF_SPRING_PREFER = ("section", "elevation")      # review S13 pass 1 R3: which eaves a roof_spring that contradicts the drawn eaves is decided for (default: the section's)
 ROOF_SPRING_PARTS = ("spring", "eaves", "cornice")      # round S13: what a printed level mark at the roof profile is (``roof_spring``)
 
 

@@ -1157,7 +1157,7 @@ def reading_records(building: Optional[dict]) -> list[dict]:
     roof = b.get("roof") or {}
     ee = roof.get("eaves_from_elevation") if isinstance(roof, dict) else None
     drawn = (roof.get("eaves_height") or {}).get("value") if isinstance(roof.get("eaves_height"), dict) else None
-    if isinstance(ee, dict) and ee.get("value") is not None and drawn is not None \
+    if isinstance(ee, dict) and ee.get("value") is not None and drawn is not None and not ee.get("decided") \
             and abs(float(ee["value"]) - float(drawn)) > 0.30:
         add("minor", roof.get("over_level_id") or "roof", f"the elevations print the attic's eaves at "
             f"{float(ee['value']):.2f} m ({ee.get('kind')} '{ee.get('mark')}'), the drawn eaves stand at "

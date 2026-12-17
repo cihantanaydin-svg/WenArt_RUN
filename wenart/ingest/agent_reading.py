@@ -764,13 +764,36 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
                                        f"{'the reading had the plinth at ' + str(e.get('plinth_top')) if e.get('plinth_top') is not None else 'no plinth known'}", ch)
     if feat == "roof_spring" and e.get("part", "spring") in ("spring", "eaves") and e.get("z_building") is not None \
             and isinstance(building.get("roof"), dict):
-        # the build (``blender.roof.elevation_eaves``) takes this as the eaves where the roof has no drawn eaves height
-        building["roof"]["eaves_from_elevation"] = {"value": float(e["z_building"]), "kind": e.get("part", "spring"), "mark": e.get("mark_text"),
-                                                    "evidence": e.get("evidence") or [], "decided_by": "agent", "inferred": True, "decision": dec["id"],
-                                                    "reason": str(dec.get("reason") or "")[:200], "model": dec.get("model"), "round": dec.get("round")}
+        conflict = e.get("conflict")
+        if conflict and not conflict.get("decided"):
+            # review S13 pass 1 R3: the drawn eaves and the elevation's spring disagree and the reader has not decided for the elevation: both
+            # values are listed, the build is not changed
+            msg = (f"the {e.get('view')} spring mark {conflict.get('elevation_id')} stands at z {conflict['elevation_z']} m, the roof's drawn eaves "
+                   f"({conflict.get('section_source')}, {', '.join(conflict.get('section_ids') or []) or 'no id'}) at {conflict['section_z']:.2f} m "
+                   f"({conflict['difference_m']:+.2f} m): the section's eaves are kept; answer roof_spring with prefer elevation to build the elevation's")
+            rows = building.setdefault("roof_conflicts", [])
+            rows[:] = [g for g in rows if g.get("decision") != dec["id"]]
+            rows.append({"kind": "roof_eaves_conflict", "severity": "major", "decision": dec["id"], "view": e.get("view"), "section_z": conflict["section_z"],
+                         "section_ids": conflict.get("section_ids") or [], "elevation_z": conflict["elevation_z"], "elevation_id": conflict.get("elevation_id"),
+                         "default": "keep_section", "message": msg, "evidence": e.get("evidence") or []})
+            gaps = building.setdefault("shape_gaps", [])
+            gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
+            gaps.append({"kind": "shape_gap", "severity": "major", "feature": "roof_spring", "facade": e.get("side"), "decision": dec["id"], "message": msg})
+            ch["roof_eaves_conflict"] = {"section_z": conflict["section_z"], "elevation_z": conflict["elevation_z"]}
+            return outcome(dec, "recorded", msg, ch)
+        # the build (``blender.roof.elevation_eaves`` and the vault) takes this where the roof has no drawn eaves, or where the reader decided for it
+        old = building["roof"].get("eaves_from_elevation")
+        entry = {"value": float(e["z_building"]), "kind": e.get("part", "spring"), "mark": e.get("mark_text"),
+                 "evidence": e.get("evidence") or [], "decided_by": "agent", "inferred": True, "decision": dec["id"],
+                 "reason": str(dec.get("reason") or "")[:200], "model": dec.get("model"), "round": dec.get("round"),
+                 "decided": bool(conflict and conflict.get("decided"))}
+        if isinstance(old, dict) and old.get("decision") != dec["id"]:
+            entry["previous"] = {k: old.get(k) for k in ("value", "kind", "mark", "decision", "decided_by") if k in old}
+        building["roof"]["eaves_from_elevation"] = entry
         ch["roof_eaves_from_elevation"] = e["z_building"]
         return outcome(dec, "applied", f"the roof's {e.get('part', 'spring')} is at z {e['z_building']} m ({e.get('mark_text')!r} at a drawn line of {e.get('view')}); "
-                                       f"the build takes it as the eaves where the roof has no drawn height", ch)
+                                       + ("the reader decided for it over the drawn eaves: the build takes it" if entry["decided"] else
+                                          "the build takes it as the eaves where the roof has no drawn height"), ch)
     built = SHAPE_BUILT.get(feat, False)
     if not built:
         building.setdefault("shape_gaps", []).append({"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),

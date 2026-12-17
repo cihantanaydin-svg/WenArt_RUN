@@ -41,8 +41,9 @@ from typing import Optional
 from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
-                "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_region", "region_split",
+                "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class",
+                "elevation_roof_conflict": "elevation_feature"}
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_region", "region_split",
             "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
@@ -338,7 +339,17 @@ def build(src: Source, draft: dict, p: dict) -> list:
             f"the drawn {v.get('class')} {v['id']} ({v.get('side')}, {v.get('title')!r}, {v['width_m']} m wide, heights {v['z_is']}): which "
             f"line is the floor of which level (`storey_line`), the ground line (`ground_line`), the roof's lines and type (`roof_line`), the parapet, the "
             f"balcony slabs and the cornice bands, the set-backs per storey; point at the ids of `draft.json` `elevations` or a box on the view's pictures",
-            region=v["region"], options=["storey_line", "ground_line", "roof_line", "parapet", "balcony", "setback", "band"])
+            region=v["region"], options=["storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band"])
+        eaves = v.get("roof_eaves_drawn")
+        for sp in v.get("roof_springs") or []:                  # review S13 pass 1 R3: a spring mark that contradicts the drawn eaves is the reader's question
+            if eaves and sp.get("z") is not None and abs(sp["z"] - eaves["value"]) > p["elevation_roof_tol_m"]:
+                add("elevation_roof_conflict", None, [sp["id"]], None,
+                    {"section": {"z": eaves["value"], "ids": eaves["ids"], "source": eaves["source"]},
+                     "elevation": {"z": sp["z"], "id": sp["id"], "text": sp.get("text")}, "default": "keep_section"},
+                    f"the roof's drawn eaves ({eaves['source']}, {', '.join(eaves['ids']) or 'no id'}) stand at {eaves['value']:.2f} m, the level mark "
+                    f"{sp['id']} ({sp.get('text')!r}) of {v['id']} stands at a drawn line at {sp['z']:.2f} m: keep the section's eaves (no answer), or "
+                    f"answer `roof_spring` at the mark with `\"prefer\": \"elevation\"` when the drawing's own marks say the roof springs there",
+                    region=v["region"], options=["keep_section", "roof_spring"])
     seen_regions = {v["region"] for v in views}
     for r in draft["regions"]:
         if r.get("class") in ("section", "elevation", "other") and r["id"] not in seen_regions and (r.get("features") or {}).get("entities", 0) >= 20 \
