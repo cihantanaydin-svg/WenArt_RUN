@@ -403,3 +403,17 @@ def _walk(d):
     elif isinstance(d, list):
         for v in d:
             yield from _walk(v)
+
+
+def test_a_wall_the_reader_builds_after_the_binding_still_gets_its_bay_from_the_tag_row():
+    b = _bay_building()
+    late = [w for w in b["walls"] if w["id"] in ("a1", "a2")]
+    b["walls"] = [w for w in b["walls"] if w not in late]                # the glazing wall is not built yet
+    TBN.bind(b, {"L0": _stack(340, 270, 0.1, 4.4, "P4", rot=90.0)}, next_id=lambda kind, lid: "win_L0_900")
+    assert [r["status"] for r in b["level_inference"]["size_tag_bindings"]] == ["no_opening"] and not b["openings"]
+    b["walls"] += late                                                   # the reasoning reader's wall on the glazing lines
+    got = TBN.bay_pass(b, lambda kind, lid: "win_L0_901")
+    assert [o["id"] for o in got] == ["win_L0_901"] and got[0]["glazed_bay"]
+    row = b["level_inference"]["size_tag_bindings"][0]
+    assert row["status"] == "bay" and row["opening"] == "win_L0_901" and K.check_size_tag_bindings(b) == []
+    assert TBN.bay_pass(b, lambda kind, lid: "win_L0_902") == []        # idempotent

@@ -3769,6 +3769,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     if pins:                                          # against the drawing before they come here (``wenart.reading_agent``)
         AGR.apply_building(building, pins, ((build.sheets or sheets or {}).get("agent_reading") or {}).get("outcomes"), build.warn,
                            decisions=getattr(build, "decisions", None))
+    from wenart.ingest import tag_binding as TBN       # round S14: a size tag that labels a glazed bay the reader built as a wall
+    TBN.bay_pass(building, lambda kind, lid: build.ids.next(kind, lid), build.warn)
     # 14 Dec 2026 (round S10; real13's DÜKKAN 127 m2): a labelled floor area is a room, built from the walls round it once every wall is in (the
     # walls the reasoning reader built on the glazing lines came after the rooms were made); the street front's glazing lines are shop windows
     LRM.run(building, build.warn, decisions=getattr(build, "decisions", None))

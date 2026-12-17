@@ -597,6 +597,38 @@ def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, 
     return o
 
 
+def bay_pass(b: dict, next_id: Optional[Callable] = None, warn: Optional[Callable] = None) -> list[dict]:
+    """Round S14: the glazed bays of the tags that bound to nothing, once every wall is in (the reasoning reader builds a wall on
+    glazing lines after the size tags were bound): each ``no_opening`` row of a window tag is tried again with ``_glazed_bay``; the
+    row becomes ``bay`` and names the opening it built. Returns the built openings (in place; idempotent)."""
+    from wenart.ingest import completion as CP
+    from wenart.ingest import size_tag_stacks as SS
+
+    rows = ((b.get("level_inference") or {}).get("size_tag_bindings")) or []
+    todo = [r for r in rows if r.get("status") == "no_opening" and not r.get("candidates") and r.get("at")]
+    if not todo:
+        return []
+    sp = SS.params()
+    out, levels = [], {}
+    for r in todo:
+        tg = TG.parse(r["text"], None, None)
+        if tg is None or not tg.says_window:
+            continue
+        lid = r["level_id"]
+        walls = {w["id"]: w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start") and w.get("end")}
+        if lid not in levels:
+            levels[lid] = CP.Level(b, lid, [])
+        t = {"x": r["at"][0], "y": r["at"][1], "entity": r.get("entity"), "stack": bool(r.get("stack")), "mark": {"text": r.get("mark")} if r.get("mark") else None}
+        o = _glazed_bay(b, lid, t, tg, walls, levels[lid], sp, next_id, len(rows) + 1)
+        if o is None:
+            continue
+        r.update(status="bay", opening=o["id"])
+        out.append(o)
+        if warn:
+            warn(f"size tags: {o['adjusted_by_ai']['reason']}")
+    return out
+
+
 def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[str], margin: Optional[float], rec: Optional[dict],
          sp: dict, by: Optional[str] = None, notation: bool = False) -> dict:
     """One ``level_inference.size_tag_bindings`` row (``contracts.check_size_tag_binding_row``): the tag, every candidate opening
