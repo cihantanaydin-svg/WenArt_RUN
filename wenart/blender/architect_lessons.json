@@ -1,7 +1,7 @@
 {
  "_note": "What the user asked and corrected while this project was built, each turned into a general lesson the architect applies to every project (wenart/blender/architect_lessons.py; user request of 25 Oct 2026: 'the architect should ask the questions and corrections I was asking all along the build; use AI to understand what I was asking and keep developing with the future requests'). checks: the architect rules that check it on every build (architect.ORDER ids) or 'build' (the build does it by itself); status: rule (a rule checks it), built (code does it), open (no automatic check yet: the AI architect looks for it on every run and it is the next rule to write), process (how we work). Add a new request with: python -m wenart.agent.lessons add \"<the request>\"",
  "version": 1,
- "updated": "2026-12-15",
+ "updated": "2026-12-17",
  "lessons": [
   {
    "id": "UL01",
@@ -8985,6 +8985,22 @@
    ],
    "request": "Round R26-D (15 Dec 2026): a plan whose every drawn line is about 1.5 degrees off its axes lost 4 m of drawn wall and most of its rooms in the angled-wall rule of round S2 (real26: 56 walls and 8 rooms became 17 walls and 3 rooms).",
    "lesson": "A rule that treats a line as angled must remove from the axis mask only the pixels the angled wall covers (its footprint, grown by at most the thickness), never every pixel of the lines it read; a piece that remains beside an angled wall is kept or named as covered, never dropped silently; an angled end runs on to the face of the wall it meets, beyond the old short reach only along drawn wall material and never over a door's swing (a gap with nothing drawn is a door, not a hole to fill). A page that is rebuilt with a new rule is also built the old way, and falls back to the old walls when more than a named share of the old walls' drawn length lies under no new wall (coverage, never net length, which run-ons and merges raise); that decision is logged with the measured numbers, written into the building and shown as an RC6 minor finding. A closure judge that counts labels in no closed face must also count them when no wall part encloses any label at all, with the same measure before and after the closure; a rule that judges a closure by a count of open labels is fitted to one case and undoes other cases' fixes: judge the step that invents (an inferred wall built over a blank, with no drawn line of any kind along it, closed a hall the drawing leaves open); and a slit between two pieces whose corners are offset is closed with a second closing, only where the first found no face. Every threshold is named in defaults.yaml and in the module, and a test with a plan turned by a small angle (wall length, closed faces, no dropped note) pins the rule.",
+   "question": null
+  },
+  {
+   "id": "UL865",
+   "date": "2026-12-17",
+   "area": "views",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_a_slot_that_the_project_sun_leaves_in_shade_is_kept_at_the_hour_that_lights_it",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_a_slot_that_no_hour_lights_is_dropped_with_the_best_hour_and_its_share_named",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_with_daylight_off_the_one_sun_test_stays",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_build_apply_daylight_takes_the_planned_hour_with_no_second_search",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_the_planners_hour_is_the_first_try_of_the_daylight_choice"
+   ],
+   "request": "Looks round L9 (17 Dec 2026): pod run 20261217-061333-full: real19 lost ext_1 (left/front, 21 % sunlit under the one project sun) and ext_3 as mostly in shade and rendered 3 views (exterior_views_short), real13 lost ext_1; round L7 then found an hour with the sun behind the camera for every surviving view.",
+   "lesson": "The exterior view planner judges a candidate slot with the hour search of round L7, never with one project sun that no view is rendered with: per candidate the hours of the day are ranked as L7 ranks them (sun behind the camera within a named angle, inside the elevation band, the climate's latitude, one sun-path turn for the project where no north is drawn) and measured in turn on the model; the first hour that reaches the sunlit share is the view's, stored on the plan (sun_hour, with the view's share under the project sun for the before/after) and used for its sun record. A slot is dropped for shade only when no hour of the range reaches the share, and then its record, the finding and the build log name the best hour tried and its share. The ring and the neighbour relax measure with the slot's own sun. The daylight stage takes the planner's hour as its first try (no second search; the ranking runs on only when its check or the meters refuse it) on the planner's turn; where the set's own views name another turn and a view has no sun behind it, the set is planned once more at that turn and kept only if better. Switched off with daylight.enabled or exterior_sun.hour_search (the old one-sun test); a drawn north keeps round L5's sun (retime_north_drawn). Thresholds exterior_sun.hour_search and hour_search_max_hours in defaults.yaml and exterior.BUILTIN; contracts check_sun_hour and check_exterior_sun.daylight.",
    "question": null
   }
  ]
