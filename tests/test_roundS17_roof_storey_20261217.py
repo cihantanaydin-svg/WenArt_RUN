@@ -400,3 +400,17 @@ def test_the_rise_a_roof_storey_mark_needs_is_the_yaml_value_in_the_section_read
     custom.write_text("roof:\n  roof_storey_min_rise_m: 1.0\n", encoding="utf-8")
     monkeypatch.setattr(brief, "DEFAULTS_PATH", custom)
     assert LV.storey_elevations(section())["top"] == 11.06          # the yaml value reaches the reader (it was a code constant)
+
+
+# ------------------------------------------------------------------------------------------ review M2: one attic word, two languages
+@pytest.mark.parametrize("title", ["ATTIC FLOOR PLAN", "DACHGESCHOSS GRUNDRISS", "PLAN DU COMBLES", "ÇATI A. PİYESİ PLANI", "Ç.A.P. PLANI"])
+def test_a_plan_title_in_any_language_names_no_storey_while_the_word_alone_does(title):
+    assert T.is_plan_title(title) and LV.storey_name_of(title) is None
+    assert T.class_of(title) is None or T.class_of(title)[0] == "floor_plan"
+
+
+def test_the_attic_plan_title_pattern_is_built_from_the_one_attic_word():
+    for plan in ("ÇATI A. PİYESİ PLANI", "ÇATI ARASI PİYESİ PLANI", "Ç.A.P. PLANI"):
+        assert T.class_of(plan)[0] == "floor_plan"
+    assert any(LV.ATTIC_PLAN_RE_TEXT in pat for _c, pat, _l in T.CLASS_WORDS)          # written once, in levels
+    assert LV.storey_name_of("DACHGESCHOSS").kind == "attic" and LV.storey_name_of("ATTIC").kind == "attic"

@@ -20,7 +20,7 @@ import re
 from typing import Optional
 
 from wenart import building as B
-from wenart.sheets.levels import LevelWord, level_of  # noqa: F401 - re-exported
+from wenart.sheets.levels import ATTIC_PLAN_RE_TEXT, LevelWord, level_of  # noqa: F401 - re-exported
 from wenart.textfold import decode_cad_text
 
 # (class, pattern on the ASCII-folded upper-case text, language), most specific first.
@@ -63,8 +63,7 @@ CLASS_WORDS: list[tuple[str, str, str]] = [
     ("floor_plan", r"\bKAT PLANI\b", "tr"),
     # 27 Nov 2026 (audit fix round 4, R06): a habitable attic's plan ('Ç.A.P. PLANI', 'ÇATI ARASI PİYESİ PLANI') is a
     # floor plan (its level word, ``levels.ATTIC_PLAN_RE``, makes it the level above the top storey)
-    ("floor_plan", r"(?<![A-Z])C\s*\.\s*A\s*\.\s*P\b\.?\s*PLANI?\b|\bCATI\s+ARASI\s+PIYES(?:I|LERI)\s+PLANI?\b|"
-                   r"\bCATI\s+A\s*\.\s*PIYES(?:I|LERI)\s+PLANI?\b", "tr"),
+    ("floor_plan", r"(?:" + ATTIC_PLAN_RE_TEXT + r")\s*PLANI?\b", "tr"),    # one attic word (levels.ATTIC_PLAN_RE_TEXT), written once
     ("floor_plan", r"\bFLOOR PLAN\b", "en"),
     ("floor_plan", r"\bGRUNDRISS\b", "de"),
     ("floor_plan", r"\bPLAN DU\b|\bPLAN D'ETAGE\b", "fr"),
