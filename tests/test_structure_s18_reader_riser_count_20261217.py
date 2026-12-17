@@ -119,3 +119,20 @@ def test_the_share_is_a_named_value_read_by_the_code_and_pinned(monkeypatch, tmp
     monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
     cx = _cx()
     assert "upper_stair" not in VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+
+
+def test_pass4_the_number_match_distance_is_its_own_named_value_pinned_and_read_by_the_code(monkeypatch, tmp_path):
+    yml = yaml.safe_load(open(brief.DEFAULTS_PATH))["reading_agent"]
+    assert yml["tread_number_match_m"] == BUILTIN["tread_number_match_m"] == 0.5
+    cx = _cx()
+    assert VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)["risers"] == 16          # the restart case: numbers on the same places
+    cx = _cx(upper_y=0.3)                                                                # the plan above's numbers lie 0.3 m off ours
+    assert VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)["risers"] == 16          # inside 0.5 m
+    d = yaml.safe_load(open(brief.DEFAULTS_PATH))
+    d["reading_agent"]["tread_number_match_m"] = 0.1
+    p = tmp_path / "d.yaml"
+    p.write_text(yaml.safe_dump(d))
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
+    cx = _cx(upper_y=0.3)
+    got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+    assert "upper_stair" not in got and _route(cx)[0] == VF.REJECTED                       # outside 0.1 m: not one stair any more

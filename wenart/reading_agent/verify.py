@@ -1803,15 +1803,15 @@ def same_stair_numbers(cx: Ctx, t: Thing, up: Thing, above: str, own: int) -> bo
     """Round S18 (review pass 3): whether the stair ``up`` the plan above draws is THIS stair, decided by where the tread numbers sit (pure
     measure, no riser height: one count can fit two storeys). Both read in the building's metres, the upper laid in this level's frame by the
     file's pins: it is the same stair when its numbers 1..``own`` lie where ours do (a restart at 1: the plan above draws the stair whole; each
-    number within ``tread_text_pad_m`` of ours, at least ``tread_numbers_share`` of them), or when it numbers only beyond our cut (its lowest
-    number is over ``own`` and its number ``own`` + 1 follows within ``tread_text_pad_m`` of our last). Otherwise it is another stair's flight."""
+    number within ``tread_number_match_m`` of ours, at least ``tread_numbers_share`` of them), or when it numbers only beyond our cut (its lowest
+    number is over ``own`` and its number ``own`` + 1 follows within ``tread_number_match_m`` of our last). Otherwise it is another stair's flight."""
     p = cx.p
     mine, theirs = tread_numbers_at(cx, t), tread_numbers_at(cx, up)
     if not mine or not theirs or own <= 0:
         return False
     move = pin_map(cx, above, t.level)
     theirs = {k: tuple(move(v)) for k, v in theirs.items()}
-    pad = float(p["tread_text_pad_m"])
+    pad = float(p["tread_number_match_m"])
 
     def near(a, b):
         return math.hypot(a[0] - b[0], a[1] - b[1]) <= pad
