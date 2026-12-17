@@ -2708,7 +2708,8 @@ def _plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict],
     refused_sunlit = composition_refusals(cache, [c[0] for c in chosen.values()] + fixed_views, lost_slots)
     for k in range(4):
         if k not in chosen:
-            reason = (f"no sunlit view for this slot: its own view {why_default.get(k) or 'was refused'}; no other sunlit "
+            own_view = (f"its default view (corner {k + 1} A {a0:g} degrees)" if dl is not None else "its own view")
+            reason = (f"no sunlit view for this slot: {own_view} {why_default.get(k) or 'was refused'}; no other sunlit "
                       f"view looks along a different line, and {SHADED_VIEWS_MAX} shaded corner view(s) are allowed "
                       f"(only where one shows a facade no sunlit view shows)")
             lost = {"name": f"ext_{k + 1}", "kind": KIND, "view": "corner", "room_id": None, "level_id": None,
@@ -2724,8 +2725,10 @@ def _plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict],
                                                "status": pb["sun"]["status"], "behind_deg": h_["behind_deg"],
                                                "hours_measured": h_["searched"], "project_sun_share":
                                                (h_.get("project_sun") or {}).get("sunlit_share")}
-                    lost["dropped_reason"] += (f"; best hour tried {h_['clock']} solar time: {share_:.0%} of its building sunlit "
-                                               f"({name_}; {h_['searched']} hour(s) measured, none reaches {SUNLIT_MIN_SHARE:.0%})")
+                    lost["dropped_reason"] += (f"; the best of the slot's {len(own_)} candidate place(s): {name_} at {h_['clock']} "
+                                               f"solar time, {share_:.0%} of its building sunlit ({h_['searched']} hour(s) measured "
+                                               f"there, none reaches {SUNLIT_MIN_SHARE:.0%})")
+                    lost["best_hour_tried"]["places"] = len(own_)
             mine = refused_sunlit.get(k) or []
             if mine:                  # review 1 of round L6: the composition rule lost it, not the sun
                 lost["dropped_reason"] = (f"no sunlit view clean of the neighbours: {len(mine)} sunlit place(s) of any "
@@ -3031,7 +3034,7 @@ def exterior_views_finding(plans: Sequence[dict], dropped: Sequence[dict], cfg: 
     def hour_text(r):         # looks round L9: the best hour tried and its share, named for every slot the sun refused
         b = r.get("best_hour_tried")
         return (f" [best hour tried {b['clock']}, {b['sunlit_share']:.0%} sunlit]" if b and b.get("clock") not in (None, "")
-                and f"best hour tried {b['clock']}" not in r["why"] else "")
+                and f"at {b['clock']} solar time" not in r["why"] else "")
 
     named = "; ".join(f"{r['name']} ({r['view']}{', corner ' + str(r['corner']) if r['corner'] else ''}"
                       f"{', facing ' + '/'.join(map(str, r['sides'])) if r['sides'] else ''}): {r['why']}{hour_text(r)}"

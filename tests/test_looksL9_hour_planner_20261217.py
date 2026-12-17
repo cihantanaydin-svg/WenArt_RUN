@@ -131,14 +131,15 @@ def test_a_slot_that_no_hour_lights_is_dropped_with_the_best_hour_and_its_share_
     for d in lost:
         best = d["best_hour_tried"]
         assert best["clock"] == "12:00" and best["hour"] == 12.0 and best["sunlit_share"] < E.SUNLIT_MIN_SHARE
-        assert f"best hour tried 12:00 solar time: {best['sunlit_share']:.0%}" in d["dropped_reason"]
+        assert f"the best of the slot's {best['places']} candidate place(s): {best['candidate']} at 12:00 solar time, {best['sunlit_share']:.0%} of its building sunlit" in d["dropped_reason"]
+        assert f"its default view (corner {d['corner']} A 30 degrees)" in d["dropped_reason"]       # the first figure is the default view's
         assert "none reaches 50%" in d["dropped_reason"]
     finding = E.exterior_views_finding(plans, dropped, {"exterior_views_min": 6})
     assert finding is not None and finding["kind"] == "exterior_views_short"
     for row in finding["dropped"]:
         if row["view"] == "corner":
             assert row["best_hour_tried"]["clock"] == "12:00"
-    assert "best hour tried 12:00" in finding["reason"]
+    assert "at 12:00 solar time" in finding["reason"]
     assert K.check_exterior_sun(_log) == [] and set(_log["daylight"]["lost"]) == {d["name"] for d in lost}
 
 
@@ -446,7 +447,8 @@ def test_real19_keeps_its_left_front_corner_at_its_own_hour():
     assert ext1["sun"]["status"] == "sunlit" and ext1["sun_hour"]["project_sun"]["sunlit_share"] == pytest.approx(0.2113, abs=0.02)
     assert E.exterior_views_finding(plans, dropped) is None and K.check_exterior_sun(log) == []
     for d in dropped:
-        assert d["best_hour_tried"]["sunlit_share"] < E.SUNLIT_MIN_SHARE and "best hour tried" in d["dropped_reason"]
+        assert d["best_hour_tried"]["sunlit_share"] < E.SUNLIT_MIN_SHARE and "the best of the slot's" in d["dropped_reason"]
+        assert "its default view (corner 3 A 30 degrees)" in d["dropped_reason"] and "17:00 solar time, 42%" in d["dropped_reason"]
 
 
 @pytest.mark.skipif(not (POD / "real13" / "building_built.json").exists(), reason="today's pod run is not here")
