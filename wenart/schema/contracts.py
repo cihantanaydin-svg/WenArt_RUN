@@ -964,6 +964,44 @@ def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     return out
 
 
+def check_roof_storey(rec, where: str = "roof_storey") -> list:
+    """The ``roof_storey`` record of the storeys block (round S17; writer ``sheets.roof_storey.read``, consumers
+    ``ingest.roof_storey.apply`` (builds the level of an ``inferred`` one), the self-check, the report): a status
+    (inferred | from_plan | rejected | roof_space), a reason, evidence entries with a rule and a method, the printed floor mark;
+    an inferred or drawn one also its floor z, rise, level id and the level under it. Returns the problems (empty = holds)."""
+    from wenart.sheets import roof_storey as RSY
+
+    return RSY.check(rec, where)
+
+
+def check_roof_features(recs, where: str = "roof.roof_features") -> list:
+    """The ``roof_features`` list of a roof (round S17; writer ``sheets.exterior.roof_features``, consumers the report and the
+    self-check): each record has a kind (housing | dormer_group), a status (listed | built), a reason and evidence entries with
+    a rule and a method; a built one a footprint. Returns the problems (empty = holds)."""
+    if recs is None:
+        return []
+    if not isinstance(recs, list):
+        return [f"{where}: is {type(recs).__name__}, not a list"]
+    out = []
+    for k, r in enumerate(recs):
+        w = f"{where}[{k}]"
+        if not isinstance(r, dict):
+            out.append(f"{w}: is {type(r).__name__}, not a record")
+            continue
+        if r.get("kind") not in ("housing", "dormer_group"):
+            out.append(f"{w}: kind {r.get('kind')!r} is none of housing, dormer_group")
+        if r.get("status") not in ("listed", "built"):
+            out.append(f"{w}: status {r.get('status')!r} is none of listed, built")
+        if not _text(r.get("reason")):
+            out.append(f"{w}: carries a reason")
+        ev = r.get("evidence")
+        if not (isinstance(ev, list) and ev and all(isinstance(e, dict) and _text(e.get("rule")) and _text(e.get("method")) for e in ev)):
+            out.append(f"{w}: evidence is a list of entries with a rule and a method")
+        if r.get("status") == "built" and not (isinstance(r.get("footprint"), list) and len(r["footprint"]) >= 3):
+            out.append(f"{w}: a built feature carries its footprint (3 points or more)")
+    return out
+
+
 def check_completions(building) -> list:
     """The ``completions`` list of a building (absent = none made) and the completed slabs (``extra_outlines``: rings of
     points; ``completed``: the rule's records)."""

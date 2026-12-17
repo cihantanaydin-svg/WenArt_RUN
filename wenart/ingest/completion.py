@@ -1055,6 +1055,16 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         if made:
             b["level_inference"].setdefault("storeys", {k: v for k, v in rec.items() if k != "ladder"})
             b["level_inference"]["storeys"]["basements_built"] = made
+    if rec and isinstance(rec.get("roof_storey"), dict):
+        # 17 Dec 2026 (round S17, D21 R2): the roof storey a section names at its floor mark and no plan draws: the typical
+        # outline of the storey below with its core, no window (wenart/ingest/roof_storey.py)
+        from wenart.ingest import roof_storey as RSB
+        slab_t = next((float(s["thickness"]) for s in b.get("slabs") or [] if s.get("thickness")), 0.20)
+        made = RSB.apply(build, rec, slab_t)
+        b["level_inference"].setdefault("storeys", {k: v for k, v in rec.items() if k != "ladder"})
+        b["level_inference"]["storeys"]["roof_storey"] = rec["roof_storey"]
+        if made:
+            b["level_inference"]["storeys"]["roof_storey_built"] = made
     wells = _light_wells(build, texts_by_level)
     if wells:
         b["level_inference"]["light_wells"] = wells

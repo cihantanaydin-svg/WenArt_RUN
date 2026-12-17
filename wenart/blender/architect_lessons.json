@@ -9225,6 +9225,28 @@
    "request": "Structure round S18 (17 Dec 2026): real26's two street entrances are short exterior flights (7 numbered treads from street grade -0.55 to the ground floor +0.60) that the reading took for storey stairs to L1: 7 risers of 0.489 m, built 3.17 m tall into the L1 slab (RC16 major, RC17 stair_blocked critical, preflight 'fix before a pod run'). Reader rounds on real26 and real03 refused a stair route on a riser count the other plans contradict, a stair note against a default storey elevation, and a top-storey arrival.",
    "lesson": "A stair's rise comes from what the drawing shows before the storey height: level marks at its foot and head (marks of its own level only), numbered treads times a plausible riser, an entrance threshold; the storey height is the fallback and is labelled inferred. A flight whose evidence rise is under steps_share of its storey (or that arrives on the floor it starts from in the open) is a flight of steps with its own record (stair.rise: kind steps, rise_source, ends, evidence ids), built to that rise from the street grade, never to the storey above; one drawn at an outside door is that entrance's steps and is built once. Every stair check (stair walk, RC16, RC17, L5, the structure loop, preflight, completion) knows steps: never 'arrives nowhere', never critical. The reasoning reader's checks follow the same rule: the riser count is the tread count of every plan that draws the stair (the plan above's numbers when this plan's stop at its cut, named in the check); a drawn stair note's rise corrects an inferred storey elevation and refuses only when both elevations are drawn; on the top storey the upper copy of a stair is its arrival (inferred) when the lower stair is one storey below, the two stand in one place and no roof-plan region draws a stair going on up. Thresholds in defaults.yaml stair_rise (steps_share, arrival_share, riser_min_m, riser_max_m, riser_default_m, door_reach_m, door_axis_dot, mark_reach_m, mark_tol_m, storey_tol_m, mark_kinds) and reading_agent (tread_upper_share, note_sets_elevation, elevation_inferred_sources, top_of_top_storey_arrival), each with the module BUILTIN and a pin test.",
    "question": null
+  },
+  {
+   "id": "UL878",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_section_names_the_roof_storey_at_its_floor_mark",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_plan_title_in_the_section_region_is_no_storey_name",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_mark_above_the_top_storey_with_no_name_is_no_storey",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_flat_is_read_only_from_a_flat_section_top_another_section_that_slopes_gives_pitched",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_named_roof_storey_on_a_floor_line_is_inferred_with_its_floor_and_rise",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_drawn_terrace_level_under_the_mark_is_the_storey_under_it_a_small_rise_builds_nothing",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_the_code_reads_the_yaml_value",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_roof_terrace_name_is_listed_never_a_storey",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_drawn_attic_plan_is_the_storey_even_when_the_section_mark_is_a_lone_one",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_parapet_a_lift_overrun_or_a_canopy_on_a_flat_roof_is_no_sloped_top",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_built_pitch_that_differs_from_the_sections_is_a_listed_conflict_with_both_half_widths"
+   ],
+   "request": "Structure round S17 (17 Dec 2026), diagnosis D21 rows 26-2 and R2: real26's attic storey ('ÇATI A. PİYESİ', floor mark +12.78) under a pitched roof was never built and the roof was stored as flat. Build the roof storey the drawings name (inferred, with a contract) and read a roof flat only from a flat section top. Review pass 1: a roof terrace is no storey, a flat roof with a canopy or a lift overrun is not a hip, a drawn attic plan comes first, the built pitch against the drawn one is listed.",
+   "lesson": "Structure round S17 (17 Dec 2026, D21 R2): a roof storey the drawings name is built, never left out. A section that prints a roof-storey name (also the abbreviated 'CATI A. PIYESI') at a floor mark that stands at least 1.5 m over the top plan storey's floor, with a floor line or the mark printed in both columns, gives an inferred roof storey from the typical outline of the storey below (record storeys.roof_storey with evidence and reason; a drawn plan replaces it). A lone mark, a plan title in a mixed region, a roof-space floor or a small rise over a drawn terrace level is no storey. A roof is flat only from a flat section top: another section with two or more slanted lines of one pitch and a repeated ridge mark over them gives a pitched roof with eaves and ridge heights from the printed marks; dormers and the stair tower are listed as roof features, not built.",
+   "question": null
   }
  ]
 }

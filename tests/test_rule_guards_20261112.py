@@ -81,6 +81,8 @@ def test_every_rule_key_is_asked_by_its_rule():
     src += (ROOT.parent / "blender" / "site.py").read_text(encoding="utf-8")
     # 17 Dec 2026 (round S12, review M2): the drawn columns ask their three keys in their own module
     src += (ROOT / "columns.py").read_text(encoding="utf-8")
+    # 17 Dec 2026 (round S17): the inferred roof storey asks its key in its own module
+    src += (ROOT / "roof_storey.py").read_text(encoding="utf-8")
     asked = set(re.findall(r'RGU?\.(?:blocked|active)\(\s*"([a-z0-9_]+)"', src))
     asked |= {"party_eaves"} if 'staged.get("party_eaves")' in eaves and "RG.STAGED" in src else set()
     asked |= {"stair_box", "stair_typical_copy", "stair_signs"} if "RG.blocked(kind, b" in src else set()
