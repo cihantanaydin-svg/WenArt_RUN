@@ -425,8 +425,15 @@ def _stair_rises(b: dict, marks: list, log: Optional[tuple], changed: Optional[s
             continue
         why = (f"stair {r['id']} on {r['level_id']} is a flight of {rec['risers']} steps of {rec['riser_m']:.3f} m "
                f"({rec['rise_m']:.2f} m), not a stair to the storey above: {rec['reason']}")
-        if not isinstance(f.get("adjusted_by_ai"), dict):
-            f["adjusted_by_ai"] = {"by": "code", "rule": SR.RULE, "reason": why}
+        change = {"kind": [rec.get("previous_kind") or "storey", "steps"], "rise_m": rec["rise_m"], "retired": rec.get("retired")}
+        prior = f.get("adjusted_by_ai")
+        if not isinstance(prior, dict):
+            f["adjusted_by_ai"] = {"by": "code", "rule": SR.RULE, "reason": why, "changed": change}
+        elif prior.get("rule") != SR.RULE:
+            # an earlier label stays; this change is added to it, the earlier record kept in ``previous`` (review M4: never skipped)
+            f["adjusted_by_ai"] = {**prior, "changed": {**(prior.get("changed") or {}), "stair_rise": change},
+                                   "reason": f"{prior.get('reason')}; {why}",
+                                   "previous": list(prior.get("previous") or []) + [{k: v for k, v in prior.items() if k != "previous"}]}
         f.setdefault("evidence", []).append(_evidence(_file_of(b), SR.RULE, why,
                                                       confidence=0.8 if rec["rise_source"] == "marks" else 0.6))
         inferred.append({"item": f"stair {r['id']} kind", "value": "steps", "reason": why})

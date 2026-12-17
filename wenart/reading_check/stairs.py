@@ -27,7 +27,15 @@ NAME = "stair integrity"
 STOREY_M = 3.0                  # a storey's rise where the levels give none (the reader's own assumption)
 SLAB_M = 0.20                   # the slab under the floor above (parametric.STAIR_SLAB_M's role)
 RISER_M = (0.15, 0.22)          # 19 Nov 2026 (review A3, POD-A3-03): a walkable riser's height
-STEPS_RISER_M = (0.10, 0.22)    # 17 Dec 2026 (round S18): an entrance flight's riser (the outdoor lower limit of levels.rules, ``riser_min_outdoor``)
+
+
+def steps_limits() -> tuple:
+    """17 Dec 2026 (round S18, review M2): a drawn flight of steps' riser limits, from ``levels.stair_rise`` and ``levels.rules`` (no copy here)."""
+    from wenart.levels import stair_rise as SR
+
+    return SR.steps_riser_limits()
+
+
 SEVERITY = {"continuous": "major", "overlap": "major", "risers": "major", "opening": "major", "walls": "minor"}
 
 
@@ -89,7 +97,7 @@ def stairs(building: dict) -> list[dict]:
         # 19 Nov 2026 (review A3, POD-A3-03: real10's 7 risers of 0.43 m on a 1.2 m flight read from furnishing lines
         # passed every check): a walkable riser is ``RISER_M`` high
         riser = plan.get("riser_m")
-        lim = STEPS_RISER_M if steps else RISER_M
+        lim = steps_limits() if steps else RISER_M
         if isinstance(riser, (int, float)) and not lim[0] - 1e-9 <= float(riser) <= lim[1] + 1e-9:
             rec["violations"].append({"check": "risers", "message": (
                 f"{plan.get('risers')} risers of {float(riser):.3f} m over {rise:.2f} m: a riser is "

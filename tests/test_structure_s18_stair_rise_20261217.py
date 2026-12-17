@@ -308,3 +308,21 @@ def test_m3_the_door_and_tread_tolerances_are_named_values_the_code_reads(tmp_pa
     monkeypatch.setattr(brief, "DEFAULTS_PATH", path)
     assert SR.params()["door_back_m"] == 0.0
     assert SR.flight_at_door(b, "L0", (9.18, 13.08), (0.0, 1.0)) is None               # the code reads the value
+
+
+def test_m4_an_existing_label_is_kept_and_the_steps_change_is_added_with_the_previous_kind():
+    from wenart.levels import model as M
+
+    f = _piece()
+    f["adjusted_by_ai"] = {"by": "code", "rule": "other_rule", "reason": "an earlier change", "changed": {"size": [1, 2]}}
+    b = {"furniture": [f], "rooms": [], "slabs": [{"id": "sl_L1", "above_level_id": "L1", "openings": [{"furniture_id": "f_L0_007"}]}],
+         "levels": _levels(), "level_marks": [_mark("g", 9.2, 11.0, -1.15, "ground_finished"), _mark("f", 8.9, 13.7, 0.0)]}
+    f["stair"]["rise"] = {"kind": "storey"}                                     # it was read as a storey stair
+    silent = SR.annotate(b, _levels(), b["level_marks"])
+    assert silent and silent[0]["retired"]["openings"] == ["sl_L1"]
+    inferred, warnings, record = [], [], {}
+    new = M._stair_rises(b, b["level_marks"], (inferred, warnings, record), {"f_L0_007"})
+    label = f["adjusted_by_ai"]
+    assert label["rule"] == "other_rule" and label["changed"]["size"] == [1, 2]
+    assert label["changed"]["stair_rise"]["kind"] == ["storey", "steps"] and label["changed"]["stair_rise"]["retired"]["openings"] == ["sl_L1"]
+    assert label["previous"][0]["reason"] == "an earlier change" and warnings

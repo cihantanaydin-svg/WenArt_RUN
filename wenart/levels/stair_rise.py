@@ -44,6 +44,7 @@ PARAMS_BUILTIN = {
     "door_reach_m": 0.6,        # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
     "door_axis_dot": 0.9,       # ... and its direction is this close to the door's outward axis
     "above_share": 0.5,         # a flight is never steps (but with a mark at each end) when a stair of the plan above stands over this share of the smaller footprint: it is that stair's lower part
+    "steps_riser_max_m": 0.22,  # the highest riser a drawn flight of steps may have (its lowest is the outdoor riser of levels.rules, ``riser_min_outdoor``)
     "door_back_m": 0.2,         # a flight of steps may end this far behind an outside door's face (a flight outside the wall)
     "tread_agree_tol_m": 0.05,  # the numbered treads agree with the storey height when it lies within this of their reach
     "riser_slack_m": 0.03,      # a riser may lie this far outside the plausible range and still be the drawn count's riser
@@ -142,6 +143,13 @@ def stair_steps(piece: dict) -> int:
                    + int(st.get("winders") or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def steps_riser_limits() -> tuple:
+    """``(lowest, highest)`` riser of a drawn flight of steps: the outdoor lower limit of ``levels.rules`` and ``steps_riser_max_m`` (one place)."""
+    from wenart.levels import rules as R
+
+    return float(R.level_params()["riser_min_outdoor"]), float(params()["steps_riser_max_m"])
 
 
 def numbered_treads(piece: dict) -> int:
@@ -356,32 +364,44 @@ def annotate(b: dict, levels: list, marks: list) -> list:
         if not data:
             continue
         was_steps = bool((data.get("rise") or {}).get("kind") == "steps") or int(data.get("short_steps") or 0) > 0
-        data.pop("rise", None)
+        before = data.pop("rise", None) or {}
         rec = rise_record(f, by_id[f["level_id"]], levels, marks, b.get("rooms") or [], stairs)
         data["rise"] = rec
         if rec["kind"] != "steps":
             continue
-        retire_storey_records(b, f)
+        retired = retire_storey_records(b, f)
+        # drawn values kept (review M4): what the flight was read as before, and the records that went, stay on its rise record across both passes
+        was = "steps" if was_steps else "storey"
+        rec["previous_kind"] = before.get("previous_kind") or was
+        gone = {k: (before.get("retired") or {}).get(k) or v for k, v in retired.items()}
+        if any(gone.values()):
+            rec["retired"] = gone
         out.append({"id": f.get("id"), "level_id": f.get("level_id"), "rise": rec, "reason": rec["reason"],
-                    "changed": not was_steps})
+                    "changed": not was_steps, "retired": retired})
     return out
 
 
-def retire_storey_records(b: dict, piece: dict) -> None:
+def retire_storey_records(b: dict, piece: dict) -> dict:
     """A flight of steps has no opening in a slab, never "does not stack" and is never blocked: the slab openings it cut
     (``furniture_id``), its ``stairs_not_stacked`` rows and its ``stair_blocked`` flag go (the storey reading wrote them before the
-    rise was known)."""
+    rise was known). Returns what went (``{"openings": [slab ids], "not_stacked": [slab ids], "stair_blocked": bool}``, the log's evidence)."""
     pid = piece.get("id")
-    piece.pop("stair_blocked", None)
+    gone = {"openings": [], "not_stacked": [], "stair_blocked": piece.pop("stair_blocked", None) is not None}
     for s in b.get("slabs") or []:
         if not isinstance(s, dict):
             continue
         if s.get("openings"):
-            s["openings"] = [o for o in s["openings"] if not (isinstance(o, dict) and o.get("furniture_id") == pid)]
+            kept = [o for o in s["openings"] if not (isinstance(o, dict) and o.get("furniture_id") == pid)]
+            if len(kept) != len(s["openings"]):
+                gone["openings"].append(s.get("id"))
+            s["openings"] = kept
         if s.get("stairs_not_stacked"):
+            if any(isinstance(r, dict) and r.get("stair") == pid for r in s["stairs_not_stacked"]):
+                gone["not_stacked"].append(s.get("id"))
             s["stairs_not_stacked"] = [r for r in s["stairs_not_stacked"] if not (isinstance(r, dict) and r.get("stair") == pid)]
             if not s["stairs_not_stacked"]:
                 s.pop("stairs_not_stacked")
+    return gone
 
 
 # --------------------------------------------------------------------------------------------------------------- at a door

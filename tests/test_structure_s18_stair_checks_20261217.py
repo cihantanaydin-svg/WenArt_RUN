@@ -99,3 +99,23 @@ def test_a_drawn_flights_numbers_outside_the_riser_range_are_listed_minor_not_an
 
     found = [v for v in LC.check_levels(real26) if v["check"] == "L5" and v["target"] == "d_L0_004"]
     assert found and all(v["severity"] == "minor" and "as drawn" in v["message"] for v in found)
+
+
+def test_m2_the_flight_of_steps_riser_limits_come_from_the_rules_and_the_stair_rise_block(tmp_path, monkeypatch):
+    import yaml
+    from wenart import brief
+    from wenart.levels import rules as R
+    from wenart.levels import stair_rise as SR2
+    from wenart.reading_check import stairs as RC
+
+    lo, hi = SR2.steps_riser_limits()
+    assert lo == R.level_params()["riser_min_outdoor"] and hi == SR2.PARAMS_BUILTIN["steps_riser_max_m"]
+    assert RC.steps_limits() == (lo, hi) and not hasattr(RC, "STEPS_RISER_M")
+    path = Path(brief.DEFAULTS_PATH)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["stair_rise"]["steps_riser_max_m"] == hi
+    data["stair_rise"]["steps_riser_max_m"] = 0.30
+    p2 = tmp_path / "defaults.yaml"
+    p2.write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", p2)
+    assert RC.steps_limits()[1] == 0.30
