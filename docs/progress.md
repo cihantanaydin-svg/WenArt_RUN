@@ -15963,7 +15963,7 @@ keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the
 
 Pre-flight of real19 (CPU, Blender 5.2.2): `ready`, 486 s, 1215 objects, 20 column solids in the scene manifest (closed, volume > 0), RC17 no finding, stair walk 3 of 3. `top_L0_plan.jpg` shows the columns at the corners; a view with the columns removed looks the same at that scale because the stubs stood there before.
 
-**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL865-UL867 (UL868 after the review).
+**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL870-UL872 (UL873 after review pass 1, UL874 after pass 2).
 
 **Not verified.** The pod render with textures and library models (the pre-flight had no route to the asset hosts: the corners show black patches that also appear with the columns removed). Inferred columns (silent layers) are a guess to review. See the review pass 1 part below for the gates and the open points of the whole branch.
 
@@ -15996,17 +15996,39 @@ Rebased onto d27637e0. Review findings and what was done (one commit per cause, 
 | real09, real10, real11 | 0 (no square drawn) | 0 | 0 | 0 | 0 | not compared with the base | not compared |
 | real02 | 40 (from_documents, layer A-BA, 0.4 x 0.4) | 2 | 16 (bathtub 8, kitchen counter 6, shower 2) | 0 | 0 | 4 / 4 | 47 / 47, 226 / 226 |
 | real04 | 40 (from_documents) | 2 | 16 | 0 | 0 | 4 / 4 | 49 / 49, 226 / 226 |
-| real03 | 52 (inferred `column_set`, 4 per storey x 13, 0.55 x 0.28) | 0 | 0 | 0 | 0 | 0 / 0 | 970 / 970, 2043 / 2043 |
+| real03 | 52 at pass 1 (inferred `column_set`; pass 2 found them to be air-conditioning units, now 0, see below) | 0 | 0 | 0 | 0 | 0 / 0 | 970 / 970, 2043 / 2043 |
 | real13 | 0 (the three inferred squares of the first round were stair hatch boundaries) | 0 | 6 (stairs) | 0 | 0 | 2 / 2 | 161 / 161, 304 / 304 |
 | real19 | 27 (from_documents: 4 x 0.5 square and 2-3 x 0.3 x 0.6 per storey) | 31 | 1 (stair, L3) | 0 | 0 | 0 / 0 | 82 / 82, 45 / 45 |
 | real26 | 17 (from_documents; was 21 before the stair conflicts) | 1 | 8 (the same two squares in the stairs, four storeys) | 0 | 3 wardrobes by 0.16 m (L1-L3) | 4 / 4 | 84 / 84, 104 / 104 |
 | real15 | 2 (from_documents) | 0 | 0 | 0 | 0 | 0 / 0 | 92 / 92, 154 / 154 |
 | real17 | 1 (from_documents) | 0 | 10 (stairs) | 0 | 0 | 1 / 1 | 150 / 150, 135 / 135 |
 
-No measured project gains a major finding or loses an opening or a piece. The real02 and real04 conflicts are fixed equipment (bathtub, counter, shower) that overlaps a drawn 0.4 m square by a corner (0.04 m2): the equipment wins and the square stays unbuilt, for review. real03's columns are `inferred` (a layer with no role): four rectangles at the corners of the plan, aligned, touching a wall; they could be piers.
+No measured project gains a major finding or loses an opening or a piece. The real02 and real04 conflicts are fixed equipment (bathtub, counter, shower) that overlaps a drawn 0.4 m square by a corner (0.04 m2): the equipment wins and the square stays unbuilt, for review. real03's 52 columns were wrong (review pass 2 R1): they are air-conditioning units.
 
 **Not measured.** Fresh readings of real08, real12, real14, real16, real18, real20 and real21 did not finish on the shared machine (a reading took 10-25 min; real12 and real14 hit the 25 min limit). Those projects may draw columns the rule changes. A5: the stored readings of `results/readings/` hold no columns, so the replay checks nothing about them.
 
 **Tests.** `tests/test_structure_s12_20261215.py` has 27 tests. The selection of 149 files ran file by file: all pass except the known base failures (UL330, `test_prepare_the_whole_building`, `test_run_stages::test_code_lists_cover_the_import_closure`, all failing on the base too).
 
 **Gates (code of the last code commit).** `reading_check score --gate`: holds against 381016c0d787 (synthetic overall 98.5). Fuzz gate (seed 20261207, 100 projects): holds against 850329063b84 (mean 94.74). `replay run --projects real19,real13,real26`: ok for all three (vacuous for columns: the stored readings hold none, A5). Pre-flight real26 and real19 (Blender 5.2.2): real19 ready (221 walls, 2 major), real26 fix before a pod run (172 walls, 15 major as stored, 2 stairs open as stored); `preflight gate`: 0 worse. `test_lessons`, `test_m13_contracts`, `test_rule_guards`, the S12 file, the L1 loop file: 105 passed, 1 failed (UL330, known). `test_roundW1_parts_whole::test_real16_ground_floor_is_read_on_its_built_part_only` passes (24 min on the loaded machine).
+
+### S12 review pass 2 (17 Dec 2026)
+
+Pass 2 found real03's 52 inferred "columns" to be air-conditioning units: each square holds the drawn text `klima`, the four inserts of one block stand on balconies outside the facade. Fixed (one commit per cause, each with a test that fails before it):
+
+| finding | fix |
+|---|---|
+| R1 labelled units built as columns | a silent square that holds or touches a drawn text (any text; one that names furniture is said so), or has under `column_inside_min` (0.5) of it in a room or wall band of the storey, is a `candidates` row with its reason. Touching a wall is no tie any more: a set is tied by filled squares or by aligned DISTINCT places (the inserts of one block are one place). A structure-layer square keeps its column even with a tag text. Also a set's squares were put twice on the keep list (hidden by the place dedupe) |
+| R2 a moved piece landed in a door swing | each step of `_clear_pieces` runs `placer.check_all` on the room's pieces (doors, windows, clearances, walkways, wall contact): a move that breaks a check that held is refused and the next step tried; none left: the piece stays, listed under `piece_overlaps` with the reason |
+| M1 conflict drawn twice | one conflict per place (within 1 cm) |
+| M2 structure square over a stair skipped | the conflict comes before the furniture-share skip for a structure-layer square |
+| M3 two thresholds module-only | `column_opening_clear_m` and `column_at_wall_m` in `defaults.yaml: columns` and BUILTIN (pinned); `ground_cut.window_column_clear_m` is gone (the same value) |
+| M4 no switches; overwrite | `column_conflict` and `column_clearance` in `rule_guards`; a move appends to an earlier `adjusted_by_ai` (rule list, reason, changes) and keeps `drawn_footprint` |
+| lessons | S12's UL865-868 are UL870-873 (they collided with main's UL865-867 and the S13 and S14 numbers); UL874 added |
+
+Fresh reading at this head: real03 0 columns (65 squares hold `klima`, 13 lie outside the building: 78 candidates; the inner frames of the blocks are skipped as before); real19 27 columns, unchanged; real26 17 columns, 4 conflicts (8 before the dedupe), 3 wardrobes moved 0.16 m, 0 piece overlaps.
+
+**Open decisions for the user** (all set by the builder or the coordinator, none is a user OK yet):
+1. The three switches `drawn_column`, `footprint_corner`, `column_set` (and `column_conflict`, `column_clearance`) are on by default.
+2. "The drawn stair or fixed equipment wins": a column that overlaps it is not built. real02 and real04 leave 16 drawn structure-layer 0.4 m columns unbuilt each, because a bathtub, counter or shower overlaps them by 0.04 m2, whereas CLAUDE.md shrinks a bathtub drawn a few cm too long.
+3. Moving drawn furniture by up to 0.5 m for a column (`column_piece_move_max_m`), `adjusted_by_ai`, only when the placement checks pass.
+4. Inferred columns on silent layers (`footprint_corner`, `column_set`): built as `inferred` today (a set needs filled squares or 3 aligned distinct places, none holding a text); the other choice is to list them only as candidates.
