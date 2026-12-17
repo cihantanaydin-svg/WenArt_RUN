@@ -33,7 +33,8 @@ wall stubs (24 of them in the four storeys), so the round gives them a typed, ev
 adds no solid there that was missing.
 
 Review S12 (pass 1) additions: a set of silent squares is a column grid only with a structural tie (aligned on an axis line
-and filled / hatched or touching a wall: ``column_set``; else it is listed under ``candidates``, not built); a column over a
+and filled / hatched, or one of at least ``column_set_min`` aligned DISTINCT places (the inserts of one block are one place):
+``column_set``; else it is listed under ``candidates``, not built); a column over a
 drawn stair or fixed equipment is a ``conflict`` (the drawing's own stair wins: not built, listed with both evidences); a drawn
 piece of furniture a column stands in is moved clear by at most ``column_piece_move_max_m`` (``adjusted_by_ai``) or the
 overlap is listed; every kind of column has a switch in ``rule_guards`` (``drawn_column``, ``footprint_corner``,
@@ -71,10 +72,11 @@ BUILTIN = {
     "column_stub_inside_m": 0.03,          # a wall piece inside the square (its band within this of it) is its stub
     "column_inferred_confidence": 0.5,     # the confidence of an inferred column
     "column_drawn_confidence": 0.8,        # ... of a column on a structure layer
+    "column_inside_min": 0.5,              # a silent square needs at least this share of it in a room or a wall's band of the storey
     "column_nested_share": 0.9,            # a square under this share of the area of another that holds it is that one's inner frame
     "column_tol_m": 1e-6,                  # float tolerance at the bounds of column_side_m (a 0.2 m side measures 0.19999999999999973)
     "column_grid_tol_m": 0.05,             # two squares share an axis line when their centres differ by at most this on that axis
-    "column_touch_m": 0.03,                # a square within this of a wall's band touches the wall
+    "column_touch_m": 0.03,                # a drawn text within this of a square is held or touched by it
     "column_stair_overlap_m2": 0.01,       # a column over a drawn stair or fixed equipment by this much is a conflict (the stair wins)
     "column_piece_overlap_m2": 0.01,       # a drawn piece of furniture a column stands in by this much is moved clear
     "column_piece_move_max_m": 0.5,        # ... by at most this (CLAUDE.md: a move of at most 0.5 m)
@@ -269,11 +271,12 @@ def _shares_axis(sq: dict, others: list, tol: float) -> bool:
     return False
 
 
-def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False) -> dict:
+def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False, texts: Optional[list] = None) -> dict:
     """``{"columns", "skipped", "candidates", "conflicts"}`` for one level (pure: the building is not changed, but with
     ``log`` a switched-off rule is written to ``level_inference.guarded``). A column record is ``{square, label, rule,
     reason, ...}`` before ``apply`` turns it into an item. ``candidates``: squares of a would-be set that nothing ties to a
-    structure (not built; listed for review). ``conflicts``: a column over a drawn stair or fixed equipment (the drawing's own
+    structure (not built; listed for review). ``texts``: the level's drawn texts ``[{text, x, y}]`` (building metres): a square
+    that holds or touches one of them is never a column of a silent layer (review pass 2 R1: the "klima" units). ``conflicts``: a column over a drawn stair or fixed equipment (the drawing's own
     stair wins: not built)."""
     th = th or thresholds()
     rej: list = []
@@ -309,6 +312,11 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
     fixed = set(_fixed_types())
     out = []
     bands = [(w, _band(w), _tokens(w)) for w in walls]
+    # the ground the plan holds: the rooms and the walls' bands (a silent square standing outside all of it is no column of the
+    # storey: a unit on a balcony, a planter) and the drawn texts (a square that holds one is a labelled thing)
+    ground = unary_union([p for _r, p in rooms] + [band for _w, band, _t in bands if band is not None])
+    text_pts = [(Point(float(t["x"]), float(t["y"])), str(t.get("text") or "")) for t in texts or []
+                if t.get("x") is not None and t.get("y") is not None and str(t.get("text") or "").strip()]
 
     def where(sq: dict) -> dict:
         return {"entity": sq["id"], "layer": sq["layer"], "level_id": lid,
@@ -342,6 +350,17 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
                                      (f.get("evidence") or [{}])[0]]})
             conflicts.append(row)
             continue
+        if "structure" not in roles:
+            near_txt = [t for pt, t in text_pts if poly.buffer(th["column_touch_m"]).intersects(pt)]
+            if near_txt:
+                from wenart.furniture import names as FN
+
+                named = next((t for t in near_txt if FN.name_type(t)), None)
+                candidates.append(dict(where(sq), rule="drawn_text", text=(named or near_txt[0])[:40], reason=(
+                    f"the square holds or touches the drawn text '{(named or near_txt[0])[:40]}'"
+                    f"{' (it names furniture)' if named else ''}: a labelled thing (unit, cupboard, fixture), not built as a "
+                    f"column, listed for review")))
+                continue
         stubs = [w["id"] for w, band, toks in bands if band is not None and sq["id"] in toks
                  and band.difference(poly.buffer(th["column_stub_inside_m"])).area < 0.02 * band.area]
         others = [band for w, band, toks in bands if band is not None and w["id"] not in stubs
@@ -365,20 +384,26 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
             if off:
                 skipped.append(dict(where(sq), reason=f"the rule {RULE_KEYS[rule]} is switched off ({off})"))
                 continue
-        touches = any(band is not None and band.distance(poly) <= th["column_touch_m"] for w, band, toks in bands)
+        inside = ground.intersection(poly).area / area if not ground.is_empty else 0.0
         out.append({"square": sq, "label": label, "rule": rule, "reason": reason, "stubs": stubs, "cover": cover,
-                    "roles": sorted(roles), "touches": touches})
+                    "roles": sorted(roles), "inside": inside})
     # a grid: equal squares of one layer with no role, free of walls, that a structure ties (aligned on an axis line, and drawn
-    # filled or hatched or touching a wall); a set with no such tie is listed, never built (review S12, M1)
+    # filled or hatched, or a place in an aligned set of distinct places); a set with no such tie is listed, never built (review S12, M1)
+    for c in [c for c in out if c["label"] is None and c["inside"] < th["column_inside_min"]]:
+        candidates.append(dict(where(c["square"]), rule="column_set", reason=(
+            f"only {c['inside']:.0%} of the square lies in a room or a wall of the storey (under {th['column_inside_min']:.0%}): "
+            f"outside the building, not built as a column, listed for review")))
+        c["label"] = "outside"
+    out = [c for c in out if c["label"] != "outside"]
     free = [c for c in out if c["label"] is None and c["cover"] <= th["column_free_cover_max"]]
     keep, done = [], set()
     for c in out:
+        if id(c) in done:
+            continue
         if c["label"] is not None:
             keep.append(c)
             continue
         sq = c["square"]
-        if id(c) in done:
-            continue
         same = [d for d in free if d["square"]["layer"] == sq["layer"]
                 and abs(d["square"]["size"][0] - sq["size"][0]) <= th["column_size_tol"] * max(sq["size"])
                 and abs(d["square"]["size"][1] - sq["size"][1]) <= th["column_size_tol"] * max(sq["size"])]
@@ -390,7 +415,11 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
             done.add(id(d))
         tol = th["column_grid_tol_m"]
         aligned = [d for d in same if _shares_axis(d["square"], [e["square"] for e in same if e is not d], tol)]
-        tied = [d for d in aligned if d["square"]["filled"] or d["touches"]]
+        # a tie: a filled square, or a place in an aligned set of DISTINCT places (the inserts of one block are one place:
+        # they repeat a symbol, they are not a grid); touching a wall ties nothing (cupboards and units touch walls)
+        places = {("block", str(d["square"]["block"])) if d["square"]["block"] else ("stroke", d["square"]["id"])
+                  for d in aligned}
+        tied = list(aligned) if len(places) >= int(th["column_set_min"]) else [d for d in aligned if d["square"]["filled"]]
         label_txt = (f"{len(same)} equal {sq['size'][0]:.2f} x {sq['size'][1]:.2f} m squares free of the walls on one "
                      f"layer ({sq['layer']}), its name says nothing")
         if len(tied) >= int(th["column_set_min"]):
@@ -398,22 +427,22 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False)
             for d in same:
                 if d not in tied:
                     candidates.append(dict(where(d["square"]), rule="column_set", reason=(
-                        f"{label_txt}: this one is not aligned on an axis line with another or is neither filled nor "
-                        f"touching a wall: not built, listed for review")))
+                        f"{label_txt}: this one is not aligned on an axis line with another or is not filled: not built, "
+                        f"listed for review")))
                 elif off:
                     skipped.append(dict(where(d["square"]), reason=f"the rule column_set is switched off ({off})"))
                 else:
                     d["label"], d["rule"] = "inferred", "column_set"
-                    d["reason"] = (f"{label_txt}; {len(tied)} of them are aligned on an axis line and drawn "
-                                   f"{'filled' if all(e['square']['filled'] for e in tied) else 'filled or touching a wall'}"
-                                   f": a column grid (could also be piers)")
+                    d["reason"] = (f"{label_txt}; {len(tied)} of them are aligned on an axis line and in "
+                                   f"{len(places)} distinct places or filled: a column grid (could also be piers)")
                     keep.append(d)
         else:
             for d in same:
                 candidates.append(dict(where(d["square"]), rule="column_set", reason=(
-                    f"{label_txt}: {len(aligned)} aligned on an axis line, {len(tied)} of those filled or touching a wall "
-                    f"(a set needs {int(th['column_set_min'])} of both): nothing ties them to a structure (ducts, "
-                    f"nightstands, symbols look the same): not built, listed for review")))
+                    f"{label_txt}: {len(aligned)} aligned on an axis line in {len(places)} distinct place(s) "
+                    f"(a set needs {int(th['column_set_min'])}; the inserts of one block are one place) and none filled: "
+                    f"nothing ties them to a structure (ducts, nightstands, units, symbols look the same): not built, "
+                    f"listed for review")))
     final = []
     for c in keep:
         if c["cover"] >= th["column_wall_covered_max"]:
@@ -529,7 +558,7 @@ def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
     return moved, left
 
 
-def apply(build, drawn_by_level: dict) -> dict:
+def apply(build, drawn_by_level: dict, texts_by_level: Optional[dict] = None) -> dict:
     """The rule of the module docstring on a building (in place): ``building.columns`` and the record
     ``level_inference.columns``. A level read twice (the same entity on the same place) gets its columns once."""
     b = build.building
@@ -542,7 +571,7 @@ def apply(build, drawn_by_level: dict) -> dict:
         drawn = drawn_by_level[lid]
         if drawn is None or not any(lv["id"] == lid for lv in b.get("levels") or []):
             continue
-        got = read(b, lid, drawn, th, log=True)
+        got = read(b, lid, drawn, th, log=True, texts=(texts_by_level or {}).get(lid))
         got = _inside_footprint(b, lid, got, th)
         rec["skipped"] += got["skipped"]
         rec["candidates"] += got.get("candidates") or []

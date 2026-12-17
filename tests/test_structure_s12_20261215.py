@@ -327,30 +327,57 @@ def _set(layer, ys, x=2.0, side=0.4, fill=None, prefix="D"):
 
 
 def test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built():
-    # three 0.4 m squares on a silent layer, one axis line, beside no wall, not filled: ducts, nightstands, symbols look so
+    # (pass 2 R1) a tie is a filled square or a place in an aligned set of DISTINCT places; touching a wall ties nothing
+    # three 0.4 m squares of ONE block (one symbol inserted three times) on one axis line, beside a wall: one place
     b, d, build = cut_building(layer="KOLON")
-    got = COL.read(b, "L0", with_squares(d, *_set("TESISAT_X", (2.0, 4.0, 6.0))))
+    ins = [square(2.0, y, side=0.4, layer="TESISAT_X", sid=f"INSERT:A/{k}/50", block="TESISAT_BLOK") for k, y in enumerate((2.0, 4.0, 6.0))]
+    got = COL.read(b, "L0", with_squares(d, *ins))
     assert not [c for c in got["columns"] if c["square"]["layer"] == "TESISAT_X"]
     cand = [c for c in got["candidates"] if c["layer"] == "TESISAT_X"]
     assert len(cand) == 3 and all("nothing ties" in c["reason"] and c["rule"] == "column_set" for c in cand)
-    # the same on layer 0, and four nightstand squares
+    # the same three drawn as three strokes: three distinct places on one axis line, a grid (inferred)
     b, d, build = cut_building(layer="KOLON")
-    got = COL.read(b, "L0", with_squares(d, *_set("0", (1.0, 3.0, 5.0, 7.0), x=2.5, side=0.45, prefix="N")))
-    assert not [c for c in got["columns"] if c["square"]["layer"] == "0"] and len(got["candidates"]) == 4
+    got = COL.read(b, "L0", with_squares(d, *_set("TESISAT_X", (2.0, 4.0, 6.0))))
+    assert len([c for c in got["columns"] if c["square"]["layer"] == "TESISAT_X"]) == 3
     # filled and aligned: a grid (inferred)
     b, d, build = cut_building(layer="KOLON")
     got = COL.read(b, "L0", with_squares(d, *_set("0", (2.0, 4.0, 6.0), fill=(0.3, 0.3, 0.3), prefix="F")))
     assert {c["square"]["id"] for c in got["columns"]} >= {"LWPOLYLINE:F0", "LWPOLYLINE:F1", "LWPOLYLINE:F2"}
-    # filled but on no common axis line: not a grid
+    # on no common axis line, not filled: not a grid
     b, d, build = cut_building(layer="KOLON")
-    scatter = [square(1.5, 2.0, 0.4, "0", "LWPOLYLINE:S1", fill=(0.3,) * 3), square(2.4, 4.0, 0.4, "0", "LWPOLYLINE:S2", fill=(0.3,) * 3),
-               square(3.3, 6.0, 0.4, "0", "LWPOLYLINE:S3", fill=(0.3,) * 3)]
+    scatter = [square(1.5, 2.0, 0.4, "0", "LWPOLYLINE:S1"), square(2.4, 4.0, 0.4, "0", "LWPOLYLINE:S2"),
+               square(3.3, 6.0, 0.4, "0", "LWPOLYLINE:S3")]
     got = COL.read(b, "L0", with_squares(d, *scatter))
     assert not [c for c in got["columns"] if c["square"]["id"].startswith("LWPOLYLINE:S")] and len(got["candidates"]) == 3
     # the apply writes the candidates to the record and warns; nothing is built from them
     b, d, build = cut_building(layer="KOLON")
-    COL.apply(build, {"L0": with_squares(d, *_set("TESISAT_X", (2.0, 4.0, 6.0)))})
+    COL.apply(build, {"L0": with_squares(d, *ins)})
     assert len(b["columns"]) == 4 and len(b["level_inference"]["columns"]["candidates"]) == 3
+
+
+def test_pass2_R1_a_square_that_holds_a_text_or_lies_outside_the_building_is_a_candidate_never_a_column():
+    from tests.test_structure_s12_20261215 import _set as mk
+
+    # three aligned squares on layer 0 against a wall, each with the text DOLAP (a cupboard) or klima (a unit) inside
+    for word, named in (("DOLAP", True), ("klima", False)):
+        b, d, build = cut_building(layer="KOLON")
+        sq = mk("0", (1.0, 2.5, 6.5), x=3.7, side=0.4, prefix="K")
+        texts = [{"text": word, "x": 3.7, "y": y, "entity": f"TEXT:{k}"} for k, y in enumerate((1.0, 2.5, 6.5))]
+        rec = COL.apply(build, {"L0": with_squares(d, *sq)}, {"L0": texts})
+        assert not [c for c in b["columns"] if c["evidence"][0]["entity"].startswith("LWPOLYLINE:K")]
+        cand = [c for c in rec["candidates"] if c["entity"].startswith("LWPOLYLINE:K")]
+        assert len(cand) == 3 and all(word in c["reason"] and ("names furniture" in c["reason"]) == named for c in cand)
+        # a structure layer keeps its column even with a tag text inside (the layer is the evidence)
+    b, d, build = cut_building(layer="KOLON")
+    sq = mk("KOLON", (1.0, 2.5, 6.5), x=3.7, side=0.4, prefix="K")
+    COL.apply(build, {"L0": with_squares(d, *sq)}, {"L0": [{"text": "K1", "x": 3.7, "y": 1.0, "entity": "TEXT:1"}]})
+    assert len([c for c in b["columns"] if c["evidence"][0]["entity"].startswith("LWPOLYLINE:K")]) == 3
+    # outside every room and wall: a candidate
+    b, d, build = cut_building(layer="KOLON")
+    out = mk("0", (2.0, 4.0, 6.0), x=-3.0, side=0.4, prefix="O")
+    rec = COL.apply(build, {"L0": with_squares(d, *out)})
+    assert not [c for c in b["columns"] if c["evidence"][0]["entity"].startswith("LWPOLYLINE:O")]
+    assert len([c for c in rec["candidates"] if c["entity"].startswith("LWPOLYLINE:O") and "outside" in c["reason"]]) == 3
 
 
 def test_M2_each_kind_of_column_has_a_switch_in_rule_guards():
