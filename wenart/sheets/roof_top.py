@@ -156,6 +156,12 @@ def sloped_top(section, params_: Optional[dict] = None) -> Optional[dict]:
     if ridge is None:
         return None
     rid = getattr(section.region, "id", None)
+    under = [m for m in marks_above if m["role"] == "other_mark" and m["repeated"] and m["value"] > high_v]
+    margin_note = (f"; the margin is {over:.2f} m"
+                   + (f" (the repeated mark {', '.join(m['text'] for m in under)} stands {min(m['value'] for m in under) - high_v:.2f} m over the run and is under it: "
+                      f"no ridge)" if under else "")
+                   + (f"; the lowest of {len(cands)} ridge candidates is taken, the others listed" if len(cands) > 1 else "")
+                   + " (both are tuned on one project: open user decision)")
     return {"region_id": rid, "pitch_deg": run["pitch_deg"],
             "run": {"low_value": round(low_v, 3), "high_value": round(high_v, 3), "span_m": round(run["span"] * mpu, 2),
                     "line_ids": run["ids"] or list(section.profile_ids or [])[:4], "pieces": run["pieces"], "slant_lines": int(section.roof_lines)},
@@ -163,7 +169,7 @@ def sloped_top(section, params_: Optional[dict] = None) -> Optional[dict]:
             "reason": (f"section {rid} draws {int(section.roof_lines)} slanted lines over its top slab band; a run of "
                        f"{run['pieces']} piece(s) of {run['pitch_deg']:.1f} degrees spans {run['span'] * mpu:.1f} m, rising from "
                        f"{low_v:+.2f} to {high_v:+.2f}, and the mark {ridge['text']} (repeated, no line at it) stands "
-                       f"{ridge['value'] - high_v:.2f} m over its high end: a pitched roof, its ridge at that mark")}
+                       f"{ridge['value'] - high_v:.2f} m over its high end: a pitched roof, its ridge at that mark" + margin_note)}
 
 
 def sloped_top_why(section, p: Optional[dict] = None) -> Optional[str]:
