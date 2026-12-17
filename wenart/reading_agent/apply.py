@@ -257,6 +257,10 @@ def apply_md(res: dict, doc: dict) -> str:
     oc = rr["counts"]
     lines += [f"The ingest ran again with the decisions pinned: building status `{rr['building_status']}`; outcomes "
               + ", ".join(f"{k} {v}" for k, v in oc.items() if v) + ".", ""]
+    reach = [o for o in rr.get("outcomes") or [] if o.get("carried_detail")]
+    if reach:          # round S19: a decision on a drawn level reaches the levels that copy it (``carried`` counts the edits, below the levels each reached)
+        lines += [f"{sum(int(o.get('carried') or 0) for o in reach)} edit(s) were carried from a drawn level to the levels that copy it "
+                  f"(`carried`; the levels each decision reached are in the last column of the table below).", ""]
     b, a = res["self_check_before"], rr["self_check_after"]
     lines += ["| self-check | before (the draft) | after (this run) |", "|---|---|---|",
               f"| verdict | {b.get('verdict')} | {a.get('verdict')} |", f"| findings | {b.get('findings')} | {a.get('findings')} |", ""]

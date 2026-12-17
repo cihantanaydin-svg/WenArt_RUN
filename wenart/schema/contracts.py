@@ -240,6 +240,8 @@ def check_adjusted(rec, where: str) -> list:
         out.append(f"{where}: adjusted_by_ai.changed is {type(rec['changed']).__name__}, not a record")
     if rec.get("previous") is not None and not isinstance(rec["previous"], list):
         out.append(f"{where}: adjusted_by_ai.previous is {type(rec['previous']).__name__}, not a list")
+    if rec.get("carried_from") is not None and not _text(rec["carried_from"]):
+        out.append(f"{where}: adjusted_by_ai.carried_from is {rec['carried_from']!r}, not the id of the level the decision was made on")
     return out
 
 
@@ -435,6 +437,8 @@ def check_evidence_entry(ev, where: str) -> list:
     c = ev.get("confidence")
     if not (_num(c) and 0.0 <= float(c) <= 1.0):
         out.append(f"{where}: confidence {c!r} is not a number from 0 to 1")
+    if ev.get("carried_from") is not None and not _text(ev["carried_from"]):
+        out.append(f"{where}: carried_from is {ev['carried_from']!r}, not the id of the level the decision was made on")
     return out + check_angled_evidence(ev, where)
 
 
@@ -1513,6 +1517,54 @@ def check_glazed_effect(e: dict, where: str) -> list:
             out.append(f"{where}: effect.openings/{k}.fills_line is {o['fills_line']!r}, not true (a tag as wide as its line: the whole line is the opening)")
         if not _text(o.get("tag_id")) or not _text(o.get("tag")):
             out.append(f"{where}: effect.openings/{k} names no tag (tag_id, tag): the evidence of the opening")
+    return out
+
+
+CARRIED_OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found", "own_decision")
+
+
+def check_carried_outcome(row, where: str) -> list:
+    """The outcome row of a decision that reached the levels that copy its level (round S19; writer ``ingest.agent_carry.carry``, readers
+    ``reading_agent.apply`` (report, ``counts.carried``), ``reading_agent.gate`` (table), ``reading_agent.verify.apply_check``): ``reached`` starts with the
+    decision's own level; ``carried`` is the number of ``carried_detail`` entries that were ``applied``; each entry names its ``level`` (never the source),
+    an ``outcome`` of ``CARRIED_OUTCOMES`` and a ``message`` (an ``own_decision`` entry also the ``decision`` that holds the copy). A row without
+    ``carried_detail`` carries nothing (``carried`` and ``carried_detail`` are both absent)."""
+    if not isinstance(row, dict):
+        return [f"{where}: not a record"]
+    if "carried_detail" not in row:
+        return [f"{where}: carried is set without carried_detail"] if "carried" in row else []
+    out = []
+    det, reached = row["carried_detail"], row.get("reached")
+    if not (isinstance(reached, list) and reached and all(_text(x) for x in reached)):
+        return out + [f"{where}: reached is {reached!r}, not the list of levels the decision reached (its own level first)"]
+    if not (isinstance(det, list) and det):
+        return out + [f"{where}: carried_detail is empty or not a list"]
+    seen = set()
+    for i, d in enumerate(det):
+        w = f"{where}/carried_detail/{i}"
+        if not (isinstance(d, dict) and _text(d.get("level")) and _text(d.get("message"))):
+            out.append(f"{w}: needs a level and a message")
+            continue
+        if d["level"] == reached[0] or d["level"] in seen:
+            out.append(f"{w}: level {d['level']!r} is the decision's own level or listed twice")
+        seen.add(d["level"])
+        if d.get("outcome") not in CARRIED_OUTCOMES:
+            out.append(f"{w}: outcome {d.get('outcome')!r} is none of {', '.join(CARRIED_OUTCOMES)}")
+        if d.get("outcome") == "own_decision" and not _text(d.get("decision")):
+            out.append(f"{w}: an own_decision entry names the decision that holds the copy")
+    if row.get("carried") != sum(1 for d in det if isinstance(d, dict) and d.get("outcome") == "applied"):
+        out.append(f"{where}: carried is {row.get('carried')!r}, the applied entries are {sum(1 for d in det if isinstance(d, dict) and d.get('outcome') == 'applied')}")
+    held = [d["level"] for d in det if isinstance(d, dict) and d.get("outcome") in ("applied", "confirmed")]
+    if reached[1:] != held:
+        out.append(f"{where}: reached {reached[1:]!r} is not the levels that took it {held!r}")
+    return out
+
+
+def check_agent_reading_outcomes(rows) -> list:
+    """``building["agent_reading"]["decisions"]``: every row's carried record (``check_carried_outcome``)."""
+    out = []
+    for i, r in enumerate(rows or []):
+        out += check_carried_outcome(r, f"agent_reading/decisions/{i}")
     return out
 
 

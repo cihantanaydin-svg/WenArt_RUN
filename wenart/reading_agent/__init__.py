@@ -66,7 +66,7 @@ BUILTIN = {
     "window_width_min_m": 0.3, "section_marks_min": 1, "schedule_area_texts_min": 4,
     # apply (wenart.ingest.agent_reading)
     "apply_door_height_m": 2.1, "apply_window_height_m": 1.2, "apply_window_sill_m": 0.9, "apply_place_tol_m": 0.35, "apply_pin_box_tol": 0.01,
-    "apply_reach_min_m": 1.0, "line_wall_pad_m": 0.05, "line_wall_confirm_pad_m": 0.03, "line_wall_thickness_min_m": 0.1,
+    "apply_reach_min_m": 1.0, "apply_carry_to_copies": True, "line_wall_pad_m": 0.05, "line_wall_confirm_pad_m": 0.03, "line_wall_thickness_min_m": 0.1,
     "build_wall_thickness_m": 0.2, "build_wall_height_m": 2.8, "build_opening_width_min_m": 0.6, "build_opening_margin_m": 0.2,
     "candidate_rotation_tol_deg": 0.5, "region_mpu_default": 0.01,
     "agent_storey_confidence": 0.55,

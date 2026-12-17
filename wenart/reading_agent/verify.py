@@ -4552,6 +4552,10 @@ def apply_check(cx: Ctx, unp: Optional[Ctx], verdicts: list, n: int, model=None,
         lead = re.match(r"^\[inherited from [^\]]*\] ", v["message"])           # the prefix of a decision of the published file stays
         v["message"] = ((lead.group(0) if lead else "") + f"{v['effect']['level']}: {o['message']} [measured as apply builds it on this commit's draft; the packet's reading differs there: "
                         f"the dry measure on it found {len((v['effect'].get('hull_packet_reading') or {}).get('walls') or [])} wall(s) to close]")
+        if o.get("carried_detail"):            # round S19: the levels that copy this one take the same hull (``agent_carry``)
+            from wenart.ingest import agent_carry as AC
+
+            v["message"] += f" [levels reached: {AC.reached_text(o)}]"
         v["checks"] = list(v.get("checks") or []) + [chk("measured_as_apply_builds_it", True, {"walls": len(mine["walls"]), "rooms": len(mine["rooms"])}, None,
                                                          "apply's own function on the draft built what this verdict says")]
         changed.append(v["id"])

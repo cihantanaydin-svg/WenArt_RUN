@@ -11,7 +11,7 @@ the pipeline's own code:
 | loop findings | the open findings of the project in the latest ``results/loop/<date>/findings.json`` | those still open | ``loop.stale_check``: a finding the new reading's facts contradict, and the packet's reading's did not, is ``stale`` (the loop's own refresh logic) |
 | phase-2 target | | | yes when the loop's open findings fall by more than half (not measured without open findings) |
 | self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
-| decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
+| decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found); `carried n` counts the edits a decision made on the levels that copy its level (round S19), with the levels each decision reached |
 | published state (round R4, cause 8) | the reading the project's PUBLISHED ``accepted.json`` gives at the same commit (``<project>/published_run/``) | the pinned re-run | the self-check's critical count and verdict may not get worse and the loop's open findings may not rise; a round that drops a published decision falls here |
 | fresh-process reading (round R6, cause 1) | the pinned re-run (made inside ``apply``'s process) | the reading the POD's own path gives the same file: the pre-flight's own reading and self-check stages (``python -m wenart.preflight reading``: intake, sheets, pipeline, the committed recognition answers, ``pipeline_final``, the self-check) in a fresh process, the file found as the pipeline finds a published one (``<project>/round<n>/fresh/``) | the critical count may not be higher than the re-run's (plus ``fresh_critical_slack``), and no critical finding may be new against it; publish refuses a file this measure did not hold for |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
@@ -445,6 +445,9 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
     rerun = rdir / "rerun"
     row["decisions"] = {"accepted": row["counts"].get("accepted"), "changes_draft": row["counts"].get("changes_draft"),
                         "outcomes": rr.get("counts") or {}}
+    reached = {o["id"]: o["reached"] for o in rr.get("outcomes") or [] if o.get("carried_detail") and o.get("reached")}
+    if reached:                    # round S19: the levels each decision reached (a decision on a drawn level carried to the levels that copy it)
+        row["decisions"]["reached"] = reached
     if not (rerun / "reading_check" / "reading_check.json").is_file():
         row.update(holds=None, why=["the re-run wrote no reading_check.json: its self-check is not measured, so the round is not judged"])
         return row
@@ -530,8 +533,11 @@ def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, l
     return doc
 
 
-def _counts(c: dict) -> str:
-    return ", ".join(f"{k} {v}" for k, v in (c or {}).items() if v) or "none"
+def _counts(c: dict, reached: Optional[dict] = None) -> str:
+    text = ", ".join(f"{k} {v}" for k, v in (c or {}).items() if v) or "none"
+    if reached:        # ``carried n`` alone does not say where: every decision that reached a copy lists its levels
+        text += " (reached: " + "; ".join(f"{i} {', '.join(lv)}" for i, lv in sorted(reached.items())) + ")"
+    return text
 
 
 def table_md(doc: dict) -> str:
@@ -556,7 +562,7 @@ def table_md(doc: dict) -> str:
                ) if pb.get("evaluated") else "not compared"
         fr = r.get("fresh") or {}
         pub += (f"; fresh process {fr['critical_fresh']} critical vs re-run {fr['critical_applied']}" if fr.get("evaluated") else "")
-        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | {met} | "
+        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'], d.get('reached'))} | {loop} | {met} | "
                      f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | "
                      f"{bs.get('before')} -> {bs.get('after')} | {truth} | {pub} | "
                      f"{'holds' if r['holds'] else 'FALLS: ' + '; '.join(r['why'])} |")
