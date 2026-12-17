@@ -41,6 +41,8 @@ PARAMS_BUILTIN = {
     "riser_default_m": 0.17,    # the riser a flight with no rise drawn takes (the middle of the plausible range; the short run's)
     "steps_share": 0.6,         # a rise under this share of the storey height is a flight of steps, not the storey's stair
     "arrival_share": 0.85,      # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
+    "door_reach_m": 0.6,        # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
+    "door_axis_dot": 0.9,       # ... and its direction is this close to the door's outward axis
     "mark_reach_m": 1.5,        # a level mark within this of a flight's end belongs to that end
     "mark_tol_m": 0.05,         # two heights within this are the same height
     "storey_tol_m": 0.15,       # a rise within this of the storey height is that storey
@@ -331,3 +333,60 @@ def retire_storey_records(b: dict, piece: dict) -> None:
             s["stairs_not_stacked"] = [r for r in s["stairs_not_stacked"] if not (isinstance(r, dict) and r.get("stair") == pid)]
             if not s["stairs_not_stacked"]:
                 s.pop("stairs_not_stacked")
+
+
+# --------------------------------------------------------------------------------------------------------------- at a door
+def _going(piece: dict) -> Optional[float]:
+    """The depth of one tread of the piece's first drawn flight (its drawn spacing, else its length over its lines)."""
+    flights = [f for f in stair_data(piece).get("flights") or [] if isinstance(f, dict)]
+    if not flights:
+        return None
+    f = flights[0]
+    try:
+        if f.get("spacing"):
+            return float(f["spacing"])
+        n = int(f.get("lines") or 0)
+        return math.hypot(f["end"][0] - f["start"][0], f["end"][1] - f["start"][1]) / (n - 1) if n > 1 else None
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None
+
+
+def flight_at_door(b: dict, level_id, face, outward, p: Optional[dict] = None) -> Optional[dict]:
+    """The flight of steps (``annotate``) that stands at an outside door: its upper end within ``door_reach_m`` of the door's ``face``
+    along the ``outward`` axis (a flight outside the wall: the end may lie a little behind the face), the door inside its width, its
+    direction along the axis (``door_axis_dot``); the nearest wins. None when no flight of steps is there (pure)."""
+    p = p or params()
+    best = None
+    for f in b.get("furniture") or []:
+        rec = rise_of(f)
+        if f.get("level_id") != level_id or rec is None or rec.get("kind") != "steps" or int(stair_data(f).get("short_steps") or 0):
+            continue
+        ends = _ends(f)
+        if ends is None:
+            continue
+        axis = (ends[1][0] - ends[0][0], ends[1][1] - ends[0][1])
+        norm = math.hypot(*axis)
+        if norm < 1e-6 or abs((axis[0] * outward[0] + axis[1] * outward[1]) / norm) < float(p["door_axis_dot"]):
+            continue
+        end = min(ends, key=lambda e: abs((e[0] - face[0]) * outward[0] + (e[1] - face[1]) * outward[1]))
+        t = (end[0] - face[0]) * outward[0] + (end[1] - face[1]) * outward[1]
+        if not -0.2 <= t <= float(p["door_reach_m"]):
+            continue
+        if best is None or abs(t) < best[0]:
+            best = (abs(t), f)
+    return None if best is None else best[1]
+
+
+def entrance_numbers(piece: dict, rise: float, door_width: float, handrail_from: float, cheek_from: float) -> Optional[dict]:
+    """The ``steps`` and ``landing`` of a ``site.entrances`` record that takes a drawn flight of steps for its way up (pure): its risers,
+    its drawn tread depth, its width; the top tread is the landing (the flight meets the facade), at least the door wide."""
+    n, tread = steps_risers(piece), _going(piece)
+    flights = [f for f in stair_data(piece).get("flights") or [] if isinstance(f, dict)]
+    if n < 1 or not tread or not flights or rise <= 0:
+        return None
+    width = max(float(flights[0].get("width") or 0.0), float(door_width))
+    riser = rise / n
+    return {"steps": {"count": n, "riser": round(riser, 4), "tread": round(tread, 3), "rule_2r_t": round(2 * riser + tread, 4),
+                      "flights": [n], "intermediate_landings": 0, "width": round(width, 3), "handrails": rise > handrail_from,
+                      "cheek_walls": rise > cheek_from, "run": round((n - 1) * tread, 3), "source": "drawn", "piece": piece.get("id")},
+            "landing": {"width": round(width, 3), "depth": round(tread, 3)}}

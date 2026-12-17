@@ -2386,13 +2386,31 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
                 rec["drawn"] = True
                 rec["reason"] += "; a drawn ramp in front of the door"
         else:
-            st = steps_for(rise, width + float(params["landing_extra_width"]), params)
-            rec["steps"] = st
-            rec["landing"] = {"width": _r(width + float(params["landing_extra_width"])),
-                              "depth": _r(params["landing_depth"]), "z": _r(top)}
-            rec["solution"] = "steps"
-            rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): a landing and {st['count']} riser(s) of "
-                             f"{st['riser']:.3f} m, tread {st['tread']:.2f} m (inferred)")
+            # 17 Dec 2026 (round S18, D21 row 26-3): a drawn flight of steps at the door (``levels.stair_rise``) is the entrance's way
+            # up: its risers, its drawn tread and its width, the top tread the landing; the stair piece is built as these steps
+            from wenart.levels import stair_rise as SR
+            flight = SR.flight_at_door(b, lv["id"], face, outward)
+            drawn = SR.entrance_numbers(flight, rise, width, float(params["handrail_from"]),
+                                        float(params["cheek_wall_from"])) if flight is not None else None
+            if drawn is not None:
+                st = drawn["steps"]
+                rec["steps"] = st
+                rec["landing"] = dict(drawn["landing"], z=_r(top))
+                rec["solution"] = "steps"
+                rec.update(drawn=True, inferred=False, drawn_piece=flight["id"])
+                rec["evidence"] += [dict(e) for e in (flight.get("evidence") or [])[:1]]
+                rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): the drawn flight {flight['id']} of {st['count']} "
+                                 f"steps of {st['riser']:.3f} m, tread {st['tread']:.2f} m is its way up, its top tread the "
+                                 f"landing (from documents)")
+                SR.stair_data(flight)["rise"]["entrance"] = {"door_id": o["id"], "reason": rec["reason"]}
+            else:
+                st = steps_for(rise, width + float(params["landing_extra_width"]), params)
+                rec["steps"] = st
+                rec["landing"] = {"width": _r(width + float(params["landing_extra_width"])),
+                                  "depth": _r(params["landing_depth"]), "z": _r(top)}
+                rec["solution"] = "steps"
+                rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): a landing and {st['count']} riser(s) of "
+                                 f"{st['riser']:.3f} m, tread {st['tread']:.2f} m (inferred)")
             if o["id"] in ramp_doors:
                 rec["ramp"] = ramp_for(rise, params)
                 rec["solution"] = "steps_and_ramp"

@@ -215,3 +215,28 @@ def test_the_mark_reach_is_read_too(tmp_path, monkeypatch):
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
     monkeypatch.setattr(brief, "DEFAULTS_PATH", path)
     assert _rec(_piece(), marks, rooms)["rise_source"] == "treads"          # no mark in reach: the numbered treads
+
+
+# --------------------------------------------------------------------------------------------------------------------- the contract
+def test_the_stair_rise_record_of_the_stored_reading_keeps_its_contract(real26_levels):
+    from wenart.schema import contracts as K
+
+    assert K.check_stair_rise(real26_levels) == []
+    assert not [p for p in K.check_building(real26_levels) if "stair" in p and "rise" in p]
+
+
+def test_a_broken_stair_rise_record_is_named(real26_levels):
+    from wenart.schema import contracts as K
+
+    b = copy.deepcopy(real26_levels)
+    f = next(x for x in b["furniture"] if x["id"] == "f_L0_008")
+    rec = f["stair"]["rise"]
+    rec["risers"], rec["rise_source"], rec["evidence"] = 0, "guess", ["no_such_mark"]
+    f2 = next(x for x in b["furniture"] if x["id"] == "f_L0_007")
+    f2["stair"]["rise"]["entrance"]["door_id"] = "d_L0_001"          # a door whose entrance does not take this flight
+    g = next(x for x in b["furniture"] if x["id"] == "f_L0_006")
+    g["stair"]["rise"].update(risers=17, inferred=False, rise_source="storey_height")
+    problems = " | ".join(K.check_stair_rise(b))
+    for needle in ("risers (an integer of 1 or more)", "rise_source 'guess'", "no_such_mark", "does not take this flight",
+                   "a storey stair has no risers", "inferred, not from documents"):
+        assert needle in problems, needle

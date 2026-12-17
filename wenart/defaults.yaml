@@ -1062,6 +1062,8 @@ stair_rise:
   steps_share: 0.6                 # a rise under this share of the storey height is a flight of steps, not the storey's stair
   arrival_share: 0.85              # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
   mark_reach_m: 1.5                # a level mark within this of a flight's end belongs to that end
+  door_reach_m: 0.6                # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
+  door_axis_dot: 0.9               # ... and its direction is this close to the door's outward axis
   mark_tol_m: 0.05                 # two heights within this are the same height
   storey_tol_m: 0.15               # a rise within this of the storey height is that storey
   storey_default_m: 3.0            # the storey height where the stair's level has no level above
