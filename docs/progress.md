@@ -16340,3 +16340,35 @@ refusal names the path it looked at. The gate prints a timestamped line per phas
 published state, fresh process, verdict): the fresh-process reading stays a rule of the gate and cannot be skipped, a long run (real13 took 75 min) is
 now visible. Tests: `tests/test_roundT1_gate_publish_20261217.py` (gate with `--out` = round folder then publish, summary refusal, `results/` resolved,
 refusal path, help text).
+
+## Structure round S19 (17 Dec 2026)
+
+Problem (reader round 1 of real03, measured at 17b99983). real03 draws one plan (region r1, the ground floor L0); L1 to L12 are copies of it (`typical_of`).
+The reader's decision p032 (`opening_type: door` on gap `gp_L0_055`) was applied on L0 only: L0 held 33 doors, the twelve copies kept the rule
+reader's opening, and the self-check raised 12 new RC12 majors ("L3 (a copy of the drawn floor L0) differs from it: doors 33 on L0 / 32 on L3"). The
+same holds for every decision that edits a drawn level others copy.
+Rule (`wenart/ingest/agent_carry.py`, called by `agent_reading.apply_building`): an applied decision of `CARRY_OPS` (opening_type, line_role, room_add,
+opening_add, opening_merge, outdoor_outline, completion: the hull and the slab rows) is carried out on every level that copies its level (`typical_of`
+followed down, same `region_id`), through the function that edited the source, on a clone of the decision whose level and building ids are moved to
+the copy (`w_L0_028` -> `w_L3_028`; the drawing's own text is never touched). What the clone builds carries the decision's label, id, model, round and
+reason and `carried_from: <source level>` in `adjusted_by_ai` and in the evidence entry. A copy the reader decided for itself (a decision of the same
+op, on the copy's own level, on the same target or within `apply_place_tol_m` of the same place) keeps its own decision; a decision on a copy's level
+carries nowhere; a `confirmed` source carries nothing. The outcome row gets `carried` (copies that took it), `reached` (the source and every copy that
+holds the result) and `carried_detail` (outcome and message per copy, `own_decision` with the deciding id), `counts.carried`; the summary table has a
+"levels reached" column, `apply.md` says how many edits were carried, the gate table's outcomes column shows `carried n`, verify's hull message lists
+the levels reached. The self-check (RC12) needed no change: it runs after `apply_building` and compares the copy with its source after the decisions.
+Not carried: `stair_route` (a route spans two levels, the copy's `to` is another level; open point), `storey`, `region_class`, `repeat_of`,
+`stacking_anchor` (sheets-stage decisions on regions), `finding_verdict`, `keep`, `elevation_feature` (building-wide).
+Measured on real03 (apply of round 1 with the S19 code, `--allow-commit-mismatch` was not offered by `apply`, which does not check the commit; the same
+verdicts.json as published): doors L0 33 / copies 31 before -> 33 / 32 after (the one planned `copy_door_window` change stays); RC12 on L1 to L12: 12 majors
+-> 0 majors, 12 infos ("differs only by the planned copy changes"); advisory majors 13 -> 1; `counts.carried` 12; verdict ready, critical 0, major 4 as before.
+New named value (coordinator decision pending the user's OK): `reading_agent.apply_carry_to_copies: true` (`defaults.yaml`, `BUILTIN`,
+`agent_reading.params()["carry_to_copies"]`; false gives the old drawn-level-only behaviour). Contract `check_carried_outcome` /
+`check_agent_reading_outcomes` (`wenart/schema/contracts.py`; `carried_from` accepted in `check_adjusted` and `check_evidence_entry`); a malformed
+record is said through the warning channel. Tests: `tests/test_structS19_carry_20261217.py` (real03's shape: a gap on L0, two copies, one decision; a
+second decision on one copy; the reverse; other region; copy of a copy; missing item; switch read; yaml equals BUILTIN; ids moved, drawing text kept;
+opening_add and completion carried; reports; contract wrong cases). Lesson UL883.
+Open points: `stair_route` is not carried; a copy that differs only through the reader's own decision still gets RC12's major (the reader decided it:
+a lower severity would be a separate rule); the gate was not run on this round (it would overwrite the published round's records: `gate --work rd8` not
+run), the published `accepted.json` of real03 is unchanged and the carry takes effect when it is applied again (`publish` after a gate on a new round);
+line_role/room_add/hull carries are tested on synthetic shapes and in the hull's existing tests, not yet on a real project with such a decision on a typical floor.
