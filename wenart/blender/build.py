@@ -752,7 +752,7 @@ def _stair_access_rows(out: dict) -> None:
     for row in (out.get("stair_access") or {}).get("stairs") or []:
         status = row.get("status")
         if status not in ("fixed", "open", "arrives_on_floor"):
-            if status not in ("ok", "not judged"):
+            if status not in ("ok", "not judged", "steps"):
                 out["warnings"].append(f"stair access: row of stair {row.get('stair')} has status {status!r}: "
                                        f"not read")
             continue

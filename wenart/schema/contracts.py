@@ -32,7 +32,7 @@ import re
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
-STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged")   # arrives_on_floor: F1 review, a floor of its own
+STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged", "steps")   # arrives_on_floor: F1 review, a floor of its own; steps: round S18, an entrance flight that reaches no floor above
 RECORD_LISTS = ("walls", "openings", "rooms", "furniture", "decor", "levels")   # the lists whose items may carry adjusted_by_ai
 
 
@@ -80,6 +80,8 @@ def check_stair_row(row, where: str = "stair_access") -> list:
         return out
     if not _text(row.get("level_id")):
         out.append(f"{name}: level_id is missing")
+    if status == "steps" and not _text(row.get("found")):
+        out.append(f"{name}: a steps row needs found (text), got {row.get('found')!r}")
     if status in ("fixed", "open", "arrives_on_floor"):
         if not _text(row.get("reason")):
             out.append(f"{name}: a {status} row needs a reason (text), got {row.get('reason')!r}")
@@ -101,9 +103,9 @@ def check_stair_access(result) -> list:
     out = []
     for row in result["stairs"]:
         out += check_stair_row(row)
-    for key in ("fixed", "open", "arrives_on_floor"):
+    for key in ("fixed", "open", "arrives_on_floor", "steps"):
         n = sum(1 for r in result["stairs"] if isinstance(r, dict) and r.get("status") == key)
-        if key == "arrives_on_floor" and key not in result:      # a result of an older writer has no such count
+        if key in ("arrives_on_floor", "steps") and key not in result:      # a result of an older writer has no such count
             continue
         if result.get(key) != n:
             out.append(f"stair_access: {key} is {result.get(key)!r}, the rows hold {n}")
@@ -1264,6 +1266,11 @@ def check_accepted(doc) -> list:
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+        if e["op"] == "stair_route" and e.get("elevation_from_note") is not None:
+            m = e["elevation_from_note"]
+            if not (isinstance(m, dict) and isinstance(m.get("note_rise_m"), (int, float)) and m.get("text")
+                    and (m.get("level") is None or (m.get("level") in (e.get("from"), e.get("to")) and all(isinstance(m.get(k), (int, float)) for k in ("was", "now"))))):
+                out.append(f"{where}: effect.elevation_from_note needs note_rise_m and text, and, when a level moves, the level (the stair's from or to), was and now")
     return out
 
 
@@ -2419,6 +2426,86 @@ def check_storey_cover(building) -> list:
     return out
 
 
+def check_stair_rise(building) -> list:
+    """Round S18 (17 Dec 2026): ``stair["rise"]`` of every stair piece (``levels.stair_rise.rise_record``; written by the levels model, read by
+    ``shell.plan_stairs`` (a flight of steps is built at ``rise_m`` from ``low``), the stair walk, RC16, the sense checks and the entrance
+    planner) and the entrance that takes a flight for its steps. A record has ``kind`` ``storey`` or ``steps``, a positive ``rise_m``, a
+    ``rise_source`` (``marks``, ``treads`` or ``storey_height``), ``inferred`` a boolean (never false with a ``storey_height`` source), a
+    ``reason`` text, ``evidence`` a list of the ids of level marks of the building. A flight of steps has integer ``risers`` >= 1, ``riser_m``
+    = ``rise_m`` / ``risers``, and ``low`` / ``high`` ends (``z`` numbers, ``high`` above ``low``, a ``mark`` that is None or a level mark's
+    id); a storey stair has none of ``risers`` / ``riser_m``. ``entrance`` (a flight an outside door's entrance takes) names a door of the
+    building whose ``site.entrances`` record has ``drawn_piece`` this piece. ``level_inference.stair_rise`` rows name stair pieces."""
+    if not isinstance(building, dict):
+        return []
+    from wenart.levels import stair_rise as SR
+    marks = {m.get("id") for m in building.get("level_marks") or [] if isinstance(m, dict)}
+    doors = {o.get("id") for o in building.get("openings") or [] if isinstance(o, dict)}
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    entrances = {e.get("door_id"): e for e in site.get("entrances") or [] if isinstance(e, dict)}
+    pieces = {f.get("id") for f in building.get("furniture") or [] if isinstance(f, dict)}
+    out = []
+    for f in building.get("furniture") or []:
+        if not isinstance(f, dict) or f.get("type") != "stair":
+            continue
+        rec = SR.stair_data(f).get("rise")
+        if rec is None:
+            continue
+        where = f"furniture {_id(f)} stair.rise"
+        if not isinstance(rec, dict):
+            out.append(f"{where}: is {type(rec).__name__}, not a record")
+            continue
+        kind = rec.get("kind")
+        if kind not in SR.KINDS:
+            out.append(f"{where}: kind {kind!r} is not one of {', '.join(SR.KINDS)}")
+            continue
+        if not _num(rec.get("rise_m")) or rec["rise_m"] <= 0:
+            out.append(f"{where}: rise_m {rec.get('rise_m')!r} is not a positive number")
+        if rec.get("rise_source") not in SR.RISE_SOURCES:
+            out.append(f"{where}: rise_source {rec.get('rise_source')!r} is not one of {', '.join(SR.RISE_SOURCES)}")
+        if not isinstance(rec.get("inferred"), bool):
+            out.append(f"{where}: inferred {rec.get('inferred')!r} is not a boolean")
+        elif rec.get("rise_source") == "storey_height" and rec["inferred"] is not True:
+            out.append(f"{where}: a rise from the storey height is inferred, not from documents")
+        if not _text(rec.get("reason")):
+            out.append(f"{where}: reason is missing")
+        ev = rec.get("evidence")
+        if not isinstance(ev, list) or any(i not in marks for i in ev):
+            out.append(f"{where}: evidence {ev!r} is not a list of level mark ids of the building")
+        if kind == "steps":
+            n, riser = rec.get("risers"), rec.get("riser_m")
+            if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
+                out.append(f"{where}: a flight of steps needs risers (an integer of 1 or more), got {n!r}")
+            elif _num(riser) and _num(rec.get("rise_m")) and abs(riser * n - rec["rise_m"]) > 0.005:
+                out.append(f"{where}: riser_m {riser!r} x {n} risers is not rise_m {rec.get('rise_m')!r}")
+            lo, hi = rec.get("low"), rec.get("high")
+            if not (isinstance(lo, dict) and isinstance(hi, dict) and _num(lo.get("z")) and _num(hi.get("z"))):
+                out.append(f"{where}: a flight of steps needs low and high ends with a z each")
+            else:
+                if hi["z"] <= lo["z"]:
+                    out.append(f"{where}: its upper end {hi['z']!r} is not above its lower end {lo['z']!r}")
+                for end in (lo, hi):
+                    if end.get("mark") is not None and end.get("mark") not in marks:
+                        out.append(f"{where}: end mark {end.get('mark')!r} is no level mark of the building")
+        elif rec.get("risers") is not None or rec.get("riser_m") is not None:
+            out.append(f"{where}: a storey stair has no risers or riser_m (its build decides them)")
+        ent = rec.get("entrance")
+        if ent is not None:
+            if not (isinstance(ent, dict) and ent.get("door_id") in doors and _text(ent.get("reason"))):
+                out.append(f"{where}: entrance {ent!r} needs a door of the building and a reason")
+            elif kind != "steps":
+                out.append(f"{where}: only a flight of steps is an entrance's steps")
+            elif (entrances.get(ent["door_id"]) or {}).get("drawn_piece") != f.get("id"):
+                out.append(f"{where}: door {ent['door_id']}'s entrance record does not take this flight (drawn_piece)")
+    li = building.get("level_inference") if isinstance(building.get("level_inference"), dict) else {}
+    for k, row in enumerate(li.get("stair_rise") or []):
+        if not (isinstance(row, dict) and row.get("stair") in pieces and row.get("kind") in SR.KINDS and _text(row.get("reason"))):
+            out.append(f"level_inference/stair_rise/{k}: needs a stair of the building, a kind and a reason")
+    for door, e in entrances.items():
+        if e.get("drawn_piece") is not None and e["drawn_piece"] not in pieces:
+            out.append(f"site.entrances {door}: drawn_piece {e['drawn_piece']!r} is no piece of the building")
+    return out
+
+
 def check_building(building, live: bool = False) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
@@ -2455,6 +2542,7 @@ def check_building(building, live: bool = False) -> list:
     for i, o in enumerate(building.get("openings") or []):
         out += check_moved_opening(o, f"openings/{i} {_id(o)}")
     out += check_street_storey(building)
+    out += check_stair_rise(building)
     out += check_level_marks_refused(building)
     out += check_elevation_inference(building)
     out += check_storey_cover(building)

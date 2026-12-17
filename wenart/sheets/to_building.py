@@ -204,11 +204,10 @@ STAIR_RISER_MAX_M = 0.19
 
 def short_run(f: dict) -> bool:
     """24 Nov 2026 (the walls round's short steps, UL381): a piece read as a short run of 2-3 risers
-    (``stair.short_steps``) is never a storey's stair: no slab opening, never the stair below an arrival nor one."""
-    try:
-        return int((f.get("stair") or {}).get("short_steps") or 0) > 0
-    except (TypeError, ValueError):
-        return False
+    (``stair.short_steps``) is never a storey's stair: no slab opening, never the stair below an arrival nor one. 17 Dec 2026 (round S18): the
+    same for a flight of steps the reading's rise evidence found (``levels.stair_rise``: an entrance flight from the grade to its floor)."""
+    from wenart.levels import stair_rise as SR       # 17 Dec 2026 (round S18): and a flight the level marks and its treads call steps
+    return SR.is_steps(f)
 
 
 def stair_steps(f: dict) -> int:

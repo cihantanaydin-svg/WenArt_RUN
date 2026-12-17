@@ -1097,6 +1097,51 @@ def correct_treads(building: dict, dec: dict, p: dict, out: dict) -> dict:
     return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + msg, {**(out.get("changed") or {}), **changed})
 
 
+DEFAULT_CEILING_SOURCES = ("assumed_default", "assumed", "default")
+
+
+def note_elevation(building: dict, dec: dict, out: dict) -> dict:
+    """Round S18 (17 Dec 2026): a stair note's rise that corrects the INFERRED elevation of a level (``effect["elevation_from_note"]``, measured
+    by ``verify.note_elevation``): the level's ``elevation`` is set to the note's, labelled ``adjusted_by_ai`` (by the agent, the model, the round,
+    the reason; the elevation before in ``changed``) with an ``elevation_inference`` that names the stair note; the previous ``elevation_inference`` is kept as ``previous`` and ``elevation_source`` is ``stair_note``; the ceiling height of the storey
+    between the ends (the lower level's, a default) follows the new storey height (its before/after in that level's own record). A level whose elevation is drawn is never moved (the verdict refused it). ``level`` None
+    (both ends inferred, neither moved) changes nothing. Only after the stair route itself did not fail."""
+    move = (dec.get("effect") or {}).get("elevation_from_note")
+    if not move or not move.get("level") or out["outcome"] not in ("applied", "confirmed"):
+        return out
+    lv = next((x for x in building.get("levels") or [] if x.get("id") == move["level"]), None)
+    if lv is None or lv.get("elevation") is None:
+        return out
+    was, now = float(lv["elevation"]), float(move["now"])
+    if abs(was - now) < 1e-6:
+        return out
+    lv["elevation"] = round(now, 4)
+    changed = {"elevation": [was, now]}
+    # the storey between the two ends changes by the move; its ceiling is the lower level's record: it follows when it is a default (storey height less the slab)
+    lower_id = (dec.get("effect") or {}).get("from")
+    low = next((x for x in building.get("levels") or [] if x.get("id") == lower_id), None)
+    if low is not None and low.get("ceiling_height_source") in DEFAULT_CEILING_SOURCES and isinstance(low.get("ceiling_height"), (int, float)):
+        storey_change = -(now - was) if move["level"] == lower_id else (now - was)
+        before = float(low["ceiling_height"])
+        source_before = low.get("ceiling_height_source")
+        low["ceiling_height"] = round(before + storey_change, 4)
+        low["ceiling_height_source"] = "stair_note"
+        lprior = low.get("adjusted_by_ai") if isinstance(low.get("adjusted_by_ai"), dict) else {}
+        lchanged = {"ceiling_height": [before, low["ceiling_height"]], "ceiling_height_source": [source_before, "stair_note"]}
+        low["adjusted_by_ai"] = {**lprior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(lprior.get("changed") or {}), **lchanged})}
+        if low is lv:
+            changed.update(lchanged)
+    prev_inf = lv.get("elevation_inference")
+    lv["elevation_inference"] = {"inferred": True, "rule": "stair_note_rise", "model": dec.get("model"), "round": dec.get("round"),
+                                 "note": f"{move.get('text')} (stair {(dec.get('effect') or {}).get('stair')})", "was": was,
+                                 "previous": prev_inf}
+    changed["elevation_source"] = [lv.get("elevation_source"), "stair_note"]
+    lv["elevation_source"] = "stair_note"
+    prior = lv.get("adjusted_by_ai") if isinstance(lv.get("adjusted_by_ai"), dict) else {}
+    lv["adjusted_by_ai"] = {**prior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(prior.get("changed") or {}), **changed})}
+    return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + move.get("text", ""), {**(out.get("changed") or {}), **changed})
+
+
 def top_flight(building: dict, dec: dict, p: dict) -> dict:
     """Round R2 (item 3): ``stair_route`` with ``"to": "none"`` and ``"top_of"``: this stair, drawn on its own plan, is the top flight of
     the stair from the level below. The two records become one stair from the lower level to this level: the upper drawing is not built
@@ -1166,7 +1211,7 @@ def _overlap_share(a: dict, b: dict) -> float:
 def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     if (dec.get("effect") or {}).get("top_of"):
         return top_flight(building, dec, p)
-    return correct_treads(building, dec, p, _turn_stair(building, dec, p, warn))
+    return note_elevation(building, dec, correct_treads(building, dec, p, _turn_stair(building, dec, p, warn)))
 
 
 def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:

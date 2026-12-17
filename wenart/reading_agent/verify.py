@@ -1786,6 +1786,103 @@ def scan_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     return out
 
 
+def stair_over(cx: Ctx, piece: dict, level: Optional[str], poly=None) -> Optional[str]:
+    """The id of a stair of ``level`` that stands over ``tread_upper_share`` of the smaller footprint of it and ``piece`` (the plans of one
+    storey stack in one registration; None without a level or a footprint)."""
+    poly = poly if poly is not None else stair_polygon(piece)
+    if level is None or poly is None or poly.area <= 0:
+        return None
+    for g in cx.src.stairs.values():
+        if g.get("level_id") != level or g.get("id") == piece.get("id"):
+            continue
+        other = stair_polygon(g)
+        if other is not None and other.area > 0 and poly.intersection(other).area / min(poly.area, other.area) >= cx.p["tread_upper_share"]:
+            return g.get("id")
+    return None
+
+
+def tread_numbers_at(cx: Ctx, t: Thing) -> dict:
+    """The numbered treads the drawing shows around a stair: ``{number: (x, y)}`` in the building's metres of its level (the number texts within
+    ``tread_text_pad_m`` of the footprint, positions through the level's frame; a number drawn twice keeps the first). Empty without a drawing."""
+    out: dict = {}
+    if not (t.file and t.box and t.mpu and t.level):
+        return out
+    pad = cx.p["tread_text_pad_m"] / t.mpu
+    for x in cx.src.texts_in(t.file, (t.box[0] - pad, t.box[1] - pad, t.box[2] + pad, t.box[3] + pad), limit=400):
+        m = TREAD_NUMBER_RE.match(x["text"])
+        if not m or not 1 <= int(m.group(1)) <= cx.p["tread_numbers_max"] or int(m.group(1)) in out:
+            continue
+        at = cx.src.to_building(t.level, x["at"])
+        if at is not None:
+            out[int(m.group(1))] = (float(at[0]), float(at[1]))
+    return out
+
+
+def same_stair_numbers(cx: Ctx, t: Thing, up: Thing, above: str, own: int) -> bool:
+    """Round S18 (review pass 3): whether the stair ``up`` the plan above draws is THIS stair, decided by where the tread numbers sit (pure
+    measure, no riser height: one count can fit two storeys). Both read in the building's metres, the upper laid in this level's frame by the
+    file's pins: it is the same stair when its numbers 1..``own`` lie where ours do (a restart at 1: the plan above draws the stair whole; each
+    number within ``tread_number_match_m`` of ours, at least ``tread_numbers_share`` of them), or when it numbers only beyond our cut (its lowest
+    number is over ``own`` and its number ``own`` + 1 follows within ``tread_number_match_m`` of our last). Otherwise it is another stair's flight."""
+    p = cx.p
+    mine, theirs = tread_numbers_at(cx, t), tread_numbers_at(cx, up)
+    if not mine or not theirs or own <= 0:
+        return False
+    move = pin_map(cx, above, t.level)
+    theirs = {k: tuple(move(v)) for k, v in theirs.items()}
+    pad = float(p["tread_number_match_m"])
+
+    def near(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1]) <= pad
+
+    shared = [k for k in range(1, own + 1) if k in mine and k in theirs]
+    if shared and len(shared) / own >= p["tread_numbers_share"] and sum(near(mine[k], theirs[k]) for k in shared) / len(shared) >= p["tread_numbers_share"]:
+        return True
+    last = max(mine)
+    return min(theirs) > own and (last + 1) in theirs and near(mine[last], theirs[last + 1])
+
+
+def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Optional[dict]:
+    """Round S18 (17 Dec 2026, the reader round on real26: ``stair_route`` of a basement stair refused with "3.10 m over 8 risers ... 0.388 m
+    each" while the ground plan draws the same stair whole with 16 numbered treads): a plan draws a stair only up to its cut; the part above
+    the cut is dashed or left to the plan above. When the numbered treads of this plan (``own``) leave the storey's rise outside the riser band,
+    and the plan above draws a stair over the same place (their footprints share ``tread_upper_share`` of the smaller, in the registration the
+    file pins) whose own numbered treads run on beyond ours and put the rise in the band, that is the stair's count: a veto never rests on a
+    count the drawing's own plans contradict. Review S18 R2: not when a stair of the level over that plan stands over it too (a stacked core: the plan
+    above draws the flight that LEAVES this storey, its numbers are another stair's). ``{"risers", "stair", "source"}`` naming the count and why, or None (pure)."""
+    p = cx.p
+    if rise is None or rise <= 0 or own <= 0 or t.level is None:
+        return None
+    if p["riser_min_m"] <= rise / own <= p["riser_max_m"]:
+        return None
+    above = cx.src.next_level(t.level)
+    mine = stair_polygon(t.data)
+    if above is None or mine is None or mine.area <= 0:
+        return None
+    best = None
+    for g in cx.src.stairs.values():
+        if g.get("level_id") != above or g.get("id") == t.data.get("id"):
+            continue
+        n = int(((g.get("stair") or {}).get("steps_drawn")) or 0)
+        poly = stair_polygon(g)
+        if n <= own or poly is None or poly.area <= 0 or not p["riser_min_m"] <= rise / n <= p["riser_max_m"]:
+            continue
+        if stair_over(cx, g, cx.src.next_level(above), poly):
+            continue                      # review R2: a stair goes on up from it, so it is the flight that leaves a stacked core, not ours drawn whole
+        if not same_stair_numbers(cx, t, cx.src.resolve(g["id"]), above, own):
+            continue                      # pass 3: the numbers decide, not the riser height (one count can fit both storeys)
+        poly = pin_geom(cx, poly, above, t.level)
+        share = mine.intersection(poly).area / min(mine.area, poly.area)
+        if share >= p["tread_upper_share"] and (best is None or share > best[0]):
+            best = (share, g, n)
+    if best is None:
+        return None
+    share, g, n = best
+    return {"risers": n, "stair": g.get("id"),
+            "source": (f"the numbered treads 1 to {n} of the same stair drawn on {above} ({g.get('id')}, {share:.0%} of the footprints shared): "
+                       f"this plan numbers {own} before its cut")}
+
+
 def drawn_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     """How many risers a stair has (round R2, item 2), from what the drawing says before what the draft counted: the stair note
     (``n x h = H``: the record's ``formula`` or one found in the drawing), else the numbered treads (winders included: the numbers
@@ -1811,6 +1908,10 @@ def drawn_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
         n = got["note"]
         return dict(base, risers=n["risers"], kind="note", source=n["source"], note_rise_m=r3(float(n["risers"]) * n["riser_m"]))
     held = int(st.get("steps_drawn") or 0)
+    own = max(held, int((got["numbers"] or {}).get("risers") or 0))
+    up = upper_plan_count(cx, t, rise, own)
+    if up is not None:
+        return dict(base, risers=up["risers"], kind="numbers", source=up["source"], upper_stair=up["stair"], own_count=own)
     if got["numbers"] and got["numbers"]["risers"] > held:
         return dict(base, risers=got["numbers"]["risers"], kind="numbers", source=got["numbers"]["source"])
     if held:
@@ -1834,6 +1935,45 @@ def riser_band(cx: Ctx, rise: float, tr: dict) -> tuple:
     counts = [c for c in range(n - p["riser_count_below"], n + p["riser_count_above"] + 1) if c >= 1]
     fits = [c for c in counts if p["riser_min_m"] <= rise / c <= p["riser_max_m"]]
     return bool(fits), h, (f"{rise:.2f} m over {n} risers ({tr['source']}; any of {counts[0]} to {counts[-1]} would do)")
+
+
+def elevation_drawn(cx: Ctx, lid: str) -> bool:
+    """Round S18 (17 Dec 2026): whether a level's elevation is DRAWN (a level mark or a section's marks) and not inferred: it is not when the level
+    records an elevation or storey inference, is built with ``reading_confidence: low`` or takes its elevation from a source in
+    ``elevation_inferred_sources`` (the storey-height default)."""
+    lv = cx.src.levels.get(lid) or {}
+    if (lv.get("elevation_inference") or {}).get("inferred") or (lv.get("storey_inference") or {}).get("inferred") \
+            or lv.get("reading_confidence") == "low":
+        return False
+    return lv.get("elevation_source") not in set(cx.p["elevation_inferred_sources"])
+
+
+def note_elevation(cx: Ctx, fr: str, to: str, e0: float, e1: float, note_rise: float) -> Optional[dict]:
+    """Round S18 (reader round on real03: a stair note of 20 risers of 16 cm = 3.20 m refused because the basement sat at the storey-height
+    default, -4.00 m): a drawn stair note's rise is evidence for the elevation of a level that has no drawn mark. When at least one of the two
+    storeys' elevations is inferred (``elevation_drawn``) the note does not contradict the drawing: it corrects the inferred end, ``{"level",
+    "was", "now", "note_rise_m", "text"}``. One end inferred: that end. Both: the lowest storey of the building when it is the lower end, else
+    the top storey when it is the upper end (nothing hangs on either), else none moves and the route stands (``level`` None). ``None``
+    when both are drawn: then the note contradicts the drawing and the route is refused."""
+    if not cx.p["note_sets_elevation"]:
+        return None
+    d0, d1 = elevation_drawn(cx, fr), elevation_drawn(cx, to)
+    if d0 and d1:
+        return None
+    lid = None
+    if not d0 and d1:
+        lid, now = fr, e1 - note_rise
+    elif d0 and not d1:
+        lid, now = to, e0 + note_rise
+    elif cx.src.level_below(fr) is None:
+        lid, now = fr, e1 - note_rise
+    elif cx.src.next_level(to) is None:
+        lid, now = to, e0 + note_rise
+    was = e0 if lid == fr else e1
+    return {"level": lid, "was": r3(was) if lid else None, "now": r3(now) if lid else None, "note_rise_m": r3(note_rise),
+            "ends_inferred": [x for x, d in ((fr, d0), (to, d1)) if not d],
+            "text": (f"the stair note's rise {note_rise:.2f} m corrects the inferred elevation of {lid} ({was:+.2f} -> {now:+.2f} m)" if lid else
+                     f"the stair note's rise {note_rise:.2f} m is the rise of {fr} to {to}, whose elevations are inferred (neither is moved)")}
 
 
 def v_stair_route(cx: Ctx, rec: dict):
@@ -1878,18 +2018,32 @@ def v_stair_route(cx: Ctx, rec: dict):
     checks.append(chk("goes_up", rise > 0, r3(rise), 0, f"{fr} {e0} m to {to} {e1} m"))
     if rise <= 0:
         return REJECTED, f"{to} stands {rise:.2f} m above {fr}: a stair must climb to a higher storey", checks, effect, True
+    move = None
     if h is not None:
-        okh, _, how = riser_band(cx, rise, tr)
-        checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
+        # review S18 M6: a stair note that contradicts an INFERRED storey rise corrects it first; the riser band is measured on the corrected rise
+        note_rise = float(tr["note_rise_m"]) if tr.get("note_rise_m") else None
+        okn = note_rise is None or abs(note_rise - rise) <= p["rise_note_tol_m"]
+        if not okn:
+            move = note_elevation(cx, fr, to, float(e0), float(e1), note_rise)
+        band_rise = note_rise if move and move.get("level") else rise
+        okh, _, how = riser_band(cx, band_rise, tr)
+        checks.append(chk("riser_height", okh, r3(band_rise / risers if risers else h), [p["riser_min_m"], p["riser_max_m"]], how))
         if not okh:
-            return REJECTED, f"{how} is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m{ignored}", checks, effect, True
-        if tr.get("note_rise_m"):
-            okn = abs(float(tr["note_rise_m"]) - rise) <= p["rise_note_tol_m"]
-            checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(tr["note_rise_m"]), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
-            if not okn:
-                return REJECTED, (f"the stair note rises {float(tr['note_rise_m']):.2f} m, the storey {fr} to {to} {rise:.2f} m "
-                                  f"(more than {p['rise_note_tol_m']} m apart)"), checks, effect, True
+            return REJECTED, f"{how} is {band_rise / risers:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m{ignored}", checks, effect, True
+        if note_rise is not None:
+            checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(note_rise), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
+            if not okn and move is None:
+                return REJECTED, (f"the stair note rises {note_rise:.2f} m, the storey {fr} to {to} {rise:.2f} m "
+                                  f"(more than {p['rise_note_tol_m']} m apart, and both elevations are drawn)"), checks, effect, True
+            if move:
+                checks.append(chk("stair_note_sets_the_inferred_elevation", True, move["note_rise_m"], r3(rise), move["text"]))
+                effect["elevation_from_note"] = move
+                if move.get("level"):
+                    effect["rise_m"], effect["riser_m"] = r3(note_rise), r3(note_rise / risers) if risers else None
     from_documents_side = have_side is not None and not assumed
+    if move and side == have_side and from_documents_side:
+        return INFERRED, (f"{ref}: the drawing's numbered treads climb {side}; {move['text']} ({risers} risers: {tr['source']})"), \
+            checks, effect, True
     if side == have_side and from_documents_side:
         return FROM_DOCUMENTS, (f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers ({risers} risers: "
                                 f"{tr['source']}){ignored}" if h else f"{ref}: the drawing climbs {side}{ignored}"), \
@@ -1898,7 +2052,8 @@ def v_stair_route(cx: Ctx, rec: dict):
         checks.append(chk("direction_read_from_the_drawing", False, have_side, side))
         return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}{ignored}", checks, effect, True
     return INFERRED, (f"{ref}: no up arrow or tread numbers are drawn; {side} is not contradicted"
-                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "") + ignored), checks, effect, True
+                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "")
+                      + (f"; {move['text']}" if move else "") + ignored), checks, effect, True
 
 
 def stair_polygon(f: dict):
@@ -2112,7 +2267,14 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
                    r3(room_share), p["top_of_room_share"], f"rooms of {above} over the footprint" if above else
                    (f"{own} is the top storey: " + (top_cover["how"] if top_cover else "nothing covers the stair"))),
                chk("no_stair_well_above", not over and not voids, {"stairs": over, "wells": voids})]
-    if above is None and not top_cover:
+    arrival = None
+    if above is None and not top_cover and p["top_of_top_storey_arrival"] and not roof_plan_stairs(cx, own or "", pa):
+        arrival = (f"{own} is the top storey: no level above can draw a room over it; {top} of {low.level} arrives where {ref} stands and no "
+                   f"roof-plan region draws a stair going on up: {ref} is the arrival flight of that stair (a flight that goes up to nothing is not built)")
+        effect["top_of_measured"]["top_storey_arrival"] = True
+        checks[-2] = chk("level_above_has_rooms_over_it", True, r3(room_share), p["top_of_room_share"],
+                         f"{own} is the top storey: the arrival of {top} (the stair continues nowhere)")
+    if above is None and not top_cover and arrival is None:
         return REJECTED, (f"{own} is the top storey: no level above draws a room over {ref}, no roof of the planner covers it and it stands in "
                           f"no room of a flat drawn with its own label (a stair hall that goes on up)"
                           + (f"; {'; '.join(cover_why)}" if cover_why else "")), checks, effect, True
@@ -2137,9 +2299,10 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
            + (f", {gap:.2f} m from the foot" if gap is not None else "")
            + ((f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if effect["top_of_measured"]["pinned"].startswith("shift")
                else f", measured with the pinned registration ({effect['top_of_measured']['pinned']})") if effect["top_of_measured"]["pinned"] else "") + "); "
-           + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else f"{own} is the top storey and {top_cover['how']}")
+           + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else
+              (f"{own} is the top storey and {top_cover['how']}" if top_cover else f"{own} is the top storey: the stair has nothing above to go on to"))
            + f": {ref} is the top of the stair from {low.level}")
-    return FROM_DOCUMENTS, msg, checks, effect, True
+    return (INFERRED if arrival else FROM_DOCUMENTS), (f"{msg} ({arrival})" if arrival else msg), checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ completion

@@ -862,6 +862,11 @@ reading_agent:
   tread_numbers_min: 5            # verify stair_route: at least this many distinct tread numbers, starting at 1, make a run
   tread_numbers_max: 40           # verify stair_route: a tread number is at most this
   tread_numbers_share: 0.75       # verify stair_route: at least this share of 1..N must be read for a run of N numbers
+  tread_upper_share: 0.5          # verify stair_route (round S18): the stair the plan above draws over the same place (footprints share this much of the smaller) gives the riser count when this plan's numbers stop at its cut
+  tread_number_match_m: 0.5       # verify stair_route (round S18, review pass 4): the same tread number of two plans lies within this of each other (registration and text placement) for the plans to draw one stair
+  note_sets_elevation: true       # verify stair_route (round S18): a stair note's rise corrects an INFERRED storey elevation (drawn marks are never moved); false = the old refusal
+  elevation_inferred_sources: [assumed, assumed_default, default]   # a level elevation from one of these sources is inferred (with elevation_inference / storey_inference / reading_confidence low)
+  top_of_top_storey_arrival: true # verify top_of (round S18): on the top storey the upper copy of a stair is its arrival when nothing above can draw rooms and no roof-plan region draws a stair going on up
   riser_count_below: 1            # verify stair_route: the draft's riser count may be this many too high ...
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
@@ -1277,3 +1282,25 @@ ground_from_elevation:
   mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
   mark_reach_m: 8.0   # level marks count for a side when they lie on that side of the building within this of it
   frame_reach_m: 0.5  # the frame a side is measured in: the walls of the levels at or this far over the highest drawn ground (the build's ground outline)
+
+# Structure round S18 (17 Dec 2026, diagnosis D21 rows 26-3 and R3 / R6): a stair's rise comes from the drawn evidence (the level marks at
+# its ends, its numbered treads) before the storey height; a flight that never reaches the storey above is a flight of steps
+# (wenart/levels/stair_rise.py; a copy is PARAMS_BUILTIN there, tests/test_structure_s18_stair_rise_20261217.py pins the two).
+stair_rise:
+  riser_min_m: 0.14                # a plausible riser (the lowest the numbered treads of a flight may have)
+  riser_max_m: 0.20                # ... and the highest
+  riser_default_m: 0.17            # the riser a flight with no rise drawn takes (the middle of the plausible range; the short run's)
+  steps_share: 0.6                 # a rise under this share of the storey height is a flight of steps, not the storey's stair
+  arrival_share: 0.85              # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
+  door_reach_m: 0.6                # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
+  door_axis_dot: 0.9               # ... and its direction is this close to the door's outward axis
+  above_share: 0.5                 # a flight is never steps when a stair of the plan above stands over this share of the smaller footprint: it is that stair's lower part
+  steps_riser_max_m: 0.22          # the highest riser a drawn flight of steps may have (its lowest is the outdoor riser of levels.rules, riser_min_outdoor)
+  door_back_m: 0.2                 # a flight of steps may end this far behind an outside door's face (a flight outside the wall)
+  tread_agree_tol_m: 0.05          # the numbered treads agree with the storey height when it lies within this of their reach
+  riser_slack_m: 0.03              # a riser may lie this far outside the plausible range and still be the drawn count's riser
+  mark_reach_m: 1.5                # a level mark within this of a flight's end belongs to that end
+  mark_tol_m: 0.05                 # two heights within this are the same height
+  storey_tol_m: 0.15               # a rise within this of the storey height is that storey
+  storey_default_m: 3.0            # the storey height where the stair's level has no level above
+  mark_kinds: [floor, entrance, ground_finished, threshold]   # the marks that give a walking height

@@ -3007,6 +3007,14 @@ def plan_stairs(building: dict, level: dict, slab_void: bool = False) -> list[di
             # cut no slab opening for it): the build plans none and cuts none either
             out.append({"piece": piece, "plan": None, "reason": STAIR_VISION_ONLY_REASON})
             continue
+        door = entrance_of_steps(building, piece)
+        if door is not None:
+            # 17 Dec 2026 (round S18): a flight of steps at an outside door is that entrance's steps (``site.entrances``: the drawn
+            # risers, tread and width, built by the site with the landing at the door); built once, there
+            out.append({"piece": piece, "plan": None,
+                        "reason": f"a flight of steps built as the entrance steps of door {door['door_id']} (the site's steps, "
+                                  f"from this flight's rise and treads)"})
+            continue
         if short_run(piece):
             out.append(short_run_stair(level, piece, walls))      # 24 Nov 2026: 2-3 risers, never a storey's stair
             continue
@@ -3070,23 +3078,56 @@ SHORT_RUN_RISER_M = 0.17           # 24 Nov 2026 (UL381): a riser of a short run
 SHORT_RUN_SOURCE = "short run of steps: risers x a normal riser (assumed)"
 
 
+def entrance_of_steps(building: dict, piece: dict) -> dict | None:
+    """The ``site.entrances`` record that takes a flight of steps for its way up (``levels.model._entrances``: ``drawn_piece`` the piece,
+    a ``steps`` solution), or None (pure; 17 Dec 2026, round S18)."""
+    from wenart.levels import stair_rise as SR
+    rec = SR.rise_of(piece)
+    ent = (rec or {}).get("entrance")
+    if not isinstance(ent, dict):
+        return None
+    site = building.get("site")
+    for e in (site.get("entrances") if isinstance(site, dict) else None) or []:
+        if isinstance(e, dict) and e.get("door_id") == ent.get("door_id") and e.get("drawn_piece") == piece.get("id") \
+                and e.get("solution") in ("steps", "steps_and_ramp"):
+            return e
+    return None
+
+
 def short_run(piece: dict) -> int:
-    """The risers of a short run of steps (``details.stair.short_steps`` from ``symbols.short_steps``: 2-3 risers
-    at an entrance or a split-level step), 0 for a stair of a storey (pure)."""
-    data = P.stair_data(piece) or {}
-    try:
-        return int(data.get("short_steps") or 0)
-    except (TypeError, ValueError):
-        return 0
+    """The risers of a flight of steps (``details.stair.short_steps`` from ``symbols.short_steps``: 2-3 risers at an entrance or a
+    split-level step; 17 Dec 2026, round S18: also a flight ``levels.stair_rise`` found never to reach the storey above), 0 for a
+    stair of a storey (pure)."""
+    from wenart.levels import stair_rise as SR
+    return SR.steps_risers(piece)
 
 
 def short_run_stair(level: dict, piece: dict, walls: list[dict]) -> dict:
-    """The ``plan_stairs`` item of a short run of steps (pure; 24 Nov 2026, the review of the walls round: the reader's
-    2-3 riser runs were planned as a storey's stair, 4 risers of 0.80 m up to the floor above with a ceiling void).
-    The run climbs only its own risers: the rise is the number of risers ``parametric.stair_plan`` builds from the drawn
-    lines times ``SHORT_RUN_RISER_M``; the ceiling and the shaft cap stay at the level's ceiling, so there is no void,
-    no opening in the floor above and no shaft. The rise is assumed (an ``assumed`` entry and a note)."""
+    """The ``plan_stairs`` item of a flight of steps (pure; 24 Nov 2026, the review of the walls round: the reader's 2-3 riser runs were
+    planned as a storey's stair, 4 risers of 0.80 m up to the floor above with a ceiling void). The run climbs only its own risers; the
+    ceiling and the shaft cap stay at the level's ceiling, so there is no void, no opening in the floor above and no shaft.
+    17 Dec 2026 (round S18): a flight with a ``stair.rise`` record (``levels.stair_rise``: the level marks at its ends, its numbered
+    treads) climbs that rise, from its own lower end (``base_offset_m``: below the floor where it joins the outside grade to the floor),
+    in the rise's own words; a short run with no rise drawn climbs the number of risers ``parametric.stair_plan`` builds from the drawn
+    lines times ``SHORT_RUN_RISER_M`` (assumed: an ``assumed`` entry and a note)."""
+    from wenart.levels import stair_rise as SR
     ceiling = float(level["ceiling_height"])
+    rec = SR.rise_of(piece)
+    if rec is not None and rec.get("kind") == "steps" and isinstance(rec.get("rise_m"), (int, float)) and rec.get("rise_m") > 0:
+        rise = round(float(rec["rise_m"]), 4)
+        source = f"flight of steps, {rec.get('rise_source')}: {rec.get('reason')}"
+        plan = P.stair_plan(piece, rise, ceiling, ceiling, walls, source)
+        risers = int(plan.get("risers") or rec.get("risers") or 1)
+        plan["short_run"] = risers
+        plan["steps"] = {"rise_m": rise, "rise_source": rec.get("rise_source"), "inferred": bool(rec.get("inferred"))}
+        plan["base_offset_m"] = SR.steps_base_offset(piece)
+        plan["assumed"].append({"field": "rise_m", "kind": "stair_steps", "value": rise,
+                                "reason": f"a flight of {risers} steps of {rise / max(risers, 1):.3f} m: it climbs {rise:.2f} m "
+                                          f"({rec.get('rise_source')}; {rec.get('reason')}), not to the floor above (no void, no "
+                                          f"shaft)" + (f"; it starts {-plan['base_offset_m']:.2f} m under the floor"
+                                                       if plan["base_offset_m"] < 0 else "")})
+        plan["notes"].append(f"flight of steps: {risers} risers, {rise:.2f} m (round S18)")
+        return {"piece": piece, "plan": plan, "reason": None}
     trial = P.stair_plan(piece, SHORT_RUN_RISER_M * max(short_run(piece), 1), ceiling, ceiling, walls,
                          SHORT_RUN_SOURCE)
     risers = int(trial.get("risers") or short_run(piece) or 1)
@@ -3627,7 +3668,8 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
         stair_guard_plan(building, level, plan, dict(style, railing=dict(FIRE_STAIR_RAILING)) if fire else style,
                          floor_voids, None if own_shaft else ceiling_voids)
         stair_under_plan(plan, level_walls, plan.get("floor_voids") or ())   # 27 Oct 2026: closed where low
-        verts, faces, slots, parts = stair_mesh(plan, floor_z)
+        base_z = floor_z + float(plan.get("base_offset_m") or 0.0)      # round S18: a flight of steps from the grade to the floor starts under it
+        verts, faces, slots, parts = stair_mesh(plan, base_z)
         name = f"furn_{piece['id']}"
         glass = library.thin_glass()
         timber = slot_material(library, stair_timber_slot(style), unverified=unverified)
@@ -3650,7 +3692,7 @@ def build_stairs(building: dict, level: dict, collection, library, style: dict, 
             "element_id": piece["id"], "room_id": piece.get("room_id"), "type": piece["type"],
             "source": piece.get("source"), "evidence": piece.get("evidence", []), "pass_index": index,
             "assumed": {}, "decor": [],
-            "center": [float(fp["center"][0]), float(fp["center"][1]), floor_z + plan["rise_m"] / 2.0],
+            "center": [float(fp["center"][0]), float(fp["center"][1]), base_z + plan["rise_m"] / 2.0],
             "size": [float(fp["size"][0]), float(fp["size"][1]), round(plan["rise_m"], 4)], "rotation_deg": rot,
             "front_deg": None if piece.get("front_deg") is None else float(piece["front_deg"]),
             "asset": piece.get("asset"), "fit_scale": [1.0, 1.0, 1.0],
