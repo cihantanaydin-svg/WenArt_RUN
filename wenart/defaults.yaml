@@ -1051,3 +1051,18 @@ aerial:
   backdrop_reach_m: 1800.0        # the rising backdrop ring is this wide beyond the ground (the most; narrower where the clip end needs)
   backdrop_min_m: 600.0           # ... and never narrower than this
   camera_allowance_m: 100.0       # how far from the building's centre an exterior camera stands, where the context says nothing
+
+# Structure round S18 (17 Dec 2026, diagnosis D21 rows 26-3 and R3 / R6): a stair's rise comes from the drawn evidence (the level marks at
+# its ends, its numbered treads) before the storey height; a flight that never reaches the storey above is a flight of steps
+# (wenart/levels/stair_rise.py; a copy is PARAMS_BUILTIN there, tests/test_structure_s18_stair_rise_20261217.py pins the two).
+stair_rise:
+  riser_min_m: 0.14                # a plausible riser (the lowest the numbered treads of a flight may have)
+  riser_max_m: 0.20                # ... and the highest
+  riser_default_m: 0.17            # the riser a flight with no rise drawn takes (the middle of the plausible range; the short run's)
+  steps_share: 0.6                 # a rise under this share of the storey height is a flight of steps, not the storey's stair
+  arrival_share: 0.85              # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
+  mark_reach_m: 1.5                # a level mark within this of a flight's end belongs to that end
+  mark_tol_m: 0.05                 # two heights within this are the same height
+  storey_tol_m: 0.15               # a rise within this of the storey height is that storey
+  storey_default_m: 3.0            # the storey height where the stair's level has no level above
+  mark_kinds: [floor, entrance, ground_finished, threshold]   # the marks that give a walking height
