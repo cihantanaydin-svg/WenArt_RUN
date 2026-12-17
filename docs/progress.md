@@ -16075,7 +16075,15 @@ real02 (mansard) and real13 (vault): roof records equal to the base (real02 mans
 mark stands 0.9 m over it; measured from the top level a section names it was 3.6 m and a storey was built. The rise is now measured from the
 top plan level (`roof_storey` record `rejected`, with the reason).
 
-**Tests** (`tests/test_roundS17_roof_storey_20261217.py`, 32; each rule has a wrong-case test that fails on the base): the name in every
+**Review pass 1 (all fixed, one commit each).** R1 a roof-terrace name (`TERAS KATI`, `ROOF TERRACE`, `DACHTERRASSE`, `ÇATI TERASI`) is status
+`roof_terrace`, listed, never built. R2 a sloped run is a roof only from an outer wall or over a share of the width (parapet, lift overrun,
+sloped canopy stay flat). R3 the built pitch (33.2 degrees over the outline's 5.6 m half width) against the section's 24.2 (7.9 m) is an
+assumed conflict row, inferred, with both values and both half widths; registering the section to the plan is the listed follow-up. R4 a
+drawn attic plan is checked first (`from_plan`; real09's L3). M1 one source for the rise; M2 one attic word, second-language tests; M3 the
+attic's ceiling is `assumed_default` with its reason; M4 the reason names the margin and the pick; M5 lesson request and trailing newline;
+M8 evidence file. real26 still reads hip, eaves +12.18, ridge +15.76; real09 reads `from_plan` and lists no dormer groups.
+
+**Tests** (`tests/test_roundS17_roof_storey_20261217.py`, 51; each rule has a wrong-case test that fails on the base): the name in every
 written form; a plan title or a flat's own attic label is no storey name; a mark above the top storey with no name or no floor line is no
 storey; a sloped top with a ridge mark reads pitched, a flat top, a stair flight or no ridge mark does not; flat only from a flat top; the
 thresholds are pinned to `defaults.yaml` and the code reads the yaml value; the record, the contract, the drawn terrace level, the roof
@@ -16084,7 +16092,10 @@ features, the builder (outline of the storey below, core, no window).
 **Open user decisions (new defaults, `defaults.yaml` `roof:`).** `roof_top_slant_lines_min` 2, `roof_top_run_min_m` 3.0,
 `roof_top_run_pitch_tol_deg` 2.0, `roof_top_ridge_over_run_m` 0.75 (chosen so that +15.37, 0.55 over the run, is not the ridge: the ridge
 is the lowest repeated line-less mark at least this far over the run; real26 picks +16.36, +16.71 is listed), `roof_top_eaves_snap_m` 0.50,
-`roof_top_marks_min` 4, `roof_storey_min_rise_m` 1.5. Also a decision: the hip form of a sloped section top is `inferred` (a section
+`roof_top_marks_min` 4, `roof_storey_min_rise_m` 1.5 (now also the one source of the section reader), `roof_top_run_wall_m` 2.5 (the sloped
+run springs from an outer wall within this: real26 B-B's run ends 2.1 m inside its wall; tuned on one section) and `roof_top_run_width_share`
+0.4 (or spans this share of the wall-to-wall width). The ridge margin 0.75 and the lowest-candidate pick rest on real26 alone; the record's
+reason says so. Also a decision: the hip form of a sloped section top is `inferred` (a section
 shows the slope of two sides only). Lesson UL878 states the rules.
 
 **Not verified.** No pod run, no render of the roof: the exterior look of the hip roof over the attic, the eaves overhang against the
@@ -16093,11 +16104,8 @@ width is 5.6 m against the section's 7.8 m (a roof profile of the second section
 span: follow-up); the attic plan awaits S16 (it lives in the mixed region r8); the tower and the dormers are listed only; which of +16.36 /
 +16.71 is the ridge is a rule pick. Known base failures unchanged (UL330, ...). Lesson UL878.
 
-**For the merge with round S16 (coordinator note of 17 Dec 2026).** S16 splits real26's r8 into the attic plan (L4), a roof plan and the
-sections, and reads a hip roof from the roof plan (eaves +12.96, ridge +15.53). S17 takes the roof storey and the pitched roof from the
-section marks alone, so it works with or without the split. At the merge: (1) a read attic plan makes `roof_storey.read` return
-`from_plan` (it looks for a plan level of kind attic or roof_terrace) and the inferred L4 is not built; check that S16's level kind
-matches; (2) the roof plan's heights (+12.96 / +15.53) and the section marks (+12.18 / +15.76) differ by 0.2 to 0.8 m: the roof plan is the
-more direct source and should set the heights, the section's marks listed as the cross-check (S17 writes the roof only when the heights
-section says flat, so a roof read from a plan is not overwritten; verify after the merge); (3) both rounds touch `levels.storey_elevations`
-and `exterior.exterior()`.
+**For the merge with round S16 (coordinator rule).** S16's attic plan level has kind `attic`, so `roof_storey.read` returns `from_plan` (checked
+first) and `ingest.roof_storey.apply` builds nothing. S16's roof-plan heights (eaves +12.96, ridge +15.53) win; the section marks (+12.18 /
++15.76) and `section_pitch_deg` become the listed cross-check, not the roof (S17's reader runs only when the heights section says flat, so a
+plan roof is not overwritten: verify after the merge). Dormer groups are no longer listed when the record is `from_plan` (the plan's openings
+build them). Both rounds touch `levels.storey_elevations(detail=...)` and `exterior.exterior(sections=...)`: merge the signatures.
