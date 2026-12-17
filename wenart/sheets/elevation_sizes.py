@@ -314,7 +314,8 @@ def _carriers(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dic
     return out, (None if out else why)
 
 
-def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id, orient: dict, conflict=None) -> Optional[dict]:
+def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id, orient: dict, conflict=None,
+                   removed: Optional[list] = None) -> Optional[dict]:
     """The opening of a ``missing`` row, built on the one outer wall of its level that can carry it; None (and ``row["not_built"]`` says
     why) when the side was guessed, the opening is too narrow, a door-kind opening is wider than a door, no outer wall or more than one
     carries it. A door-kind opening is built as a door, anything else as a fixed window (a shopfront pane when wide and at the floor)."""
@@ -341,6 +342,11 @@ def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p
     s0, s1 = ax * u[0] + ay * u[1], bx * u[0] + by * u[1]
     f = 0.0 if abs(s1 - s0) < 1e-9 else (x - s0) / (s1 - s0)
     centre = [round(ax + f * (bx - ax), 4), round(ay + f * (by - ay), 4)]
+    for r in removed or []:
+        if r["level"] == row["level_id"] and math.dist(centre, r["place"]) <= float(r["tol"]):
+            row["removed_by"] = {k: r[k] for k in ("decision", "model", "round", "reason")}
+            row["not_built"] = f"removed by the reader's decision {r['decision']}: {r['reason']} (not built again)"
+            return None
     sill, head = float(row["sill"]), float(row["head"])
     shop = row["kind"] == KIND_SHOP
     kind = "door" if door else "window"
@@ -450,7 +456,7 @@ def _north_guess(b: dict, elevs: list, levels: list, p: dict) -> dict:
                             "second_pairs": second[0], "margin": round(top[0] / second[0], 3) if second[0] else None, "guessed": True}}
 
 
-def match(b: dict, next_id=None, p: Optional[dict] = None, conflict=None) -> list:
+def match(b: dict, next_id=None, p: Optional[dict] = None, conflict=None, removed: Optional[list] = None) -> list:
     """The rows of ``level_inference.elevation_openings`` (module docstring, 2); the plan openings change in place."""
     p = p or params()
     rows = []
@@ -510,7 +516,7 @@ def match(b: dict, next_id=None, p: Optional[dict] = None, conflict=None) -> lis
                 m["id"] = f"elm_{len(rows):02d}_{len(row['missing_in_plan']) + 1:03d}"
                 m["orientation"] = orient
                 if p.get("build_missing") and next_id is not None:
-                    made = _build_missing(b, m, walls, u, offset, p, next_id, orient, conflict)
+                    made = _build_missing(b, m, walls, u, offset, p, next_id, orient, conflict, removed)
                     if made is not None:
                         m["built"] = made["id"]
                 elif next_id is None or not p.get("build_missing"):
@@ -523,8 +529,15 @@ def apply(build) -> list:
     """The pipeline's step after the size tags (``completion.complete``): ``match`` on the building, the rows in
     ``level_inference.elevation_openings``, every size or opening it set listed in the warnings and the completions."""
     b = build.building
+    removed = []
     try:
-        rows = match(b, lambda kind, lid: build.ids.next(kind, lid), conflict=getattr(build, "conflict", None))
+        from wenart.ingest import agent_reading as AGR
+
+        removed = AGR.opening_removals(AGR.load(b.get("project"), getattr(build, "out_dir", None), getattr(build, "agent_pins", None), b, None))
+    except Exception as exc:  # noqa: BLE001 - the reader's file never stops the reading
+        build.warn(f"the reasoning reader's removals were not read ({type(exc).__name__}: {str(exc)[:120]})")
+    try:
+        rows = match(b, lambda kind, lid: build.ids.next(kind, lid), conflict=getattr(build, "conflict", None), removed=removed)
     except Exception as exc:  # noqa: BLE001 - logged: the plan's openings stay as read
         build.warn(f"elevation openings not matched to the plan ({type(exc).__name__}: {str(exc)[:160]})")
         return []

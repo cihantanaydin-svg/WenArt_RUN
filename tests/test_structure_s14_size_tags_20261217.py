@@ -728,6 +728,48 @@ def test_an_elevation_question_has_a_typed_answer_and_a_row_with_no_place_is_not
     assert len(rows) == 1 and rows[0]["region_id"] == "r_unknown"
 
 
+def test_closed_on_an_elevation_built_opening_removes_it_and_holds_when_the_reading_runs_again():
+    from wenart.ingest import agent_reading as AGR
+    b = _facade_building()
+    b["level_inference"] = {"elevation_openings": ES.match(b, _Ids().next)}
+    oid = next(o["id"] for o in b["openings"] if o.get("inferred"))
+    ctx, VF, _src = _agent_ctx(b)
+    rec = {"id": "p9", "kind": "opening_type", "points_at": [oid], "answer": {"type": "closed"}, "reason": "no door there", "confidence": 0.8}
+    verdict, _msg, _checks, effect, _ch = VF.v_opening_type(ctx, rec)
+    dec = {"id": "d_p9", "kind": "opening_type", "effect": effect, "model": "m1", "round": 2, "reason": "no door there", "label": "inferred",
+           "decided_by": "agent", "message": "closed"}
+    pins = {"project": "p", "round": 2, "model": "m1", "decisions": [dec]}
+    from wenart.schema import contracts as C
+    assert C.check_accepted(pins) == []
+    outs = AGR.apply_building(b, pins)
+    assert outs[0]["outcome"] == "applied" and not any(o["id"] == oid for o in b["openings"])
+    row = b["level_inference"]["elevation_openings"][0]["missing_in_plan"][0]
+    assert row["built"] is None and row["removed"] == oid and row["removed_by"] == {"decision": "d_p9", "model": "m1", "round": 2, "reason": "no door there"}
+    assert K.check_elevation_openings(b) == []
+    # the reading runs again: the elevation step reads the standing decision and builds nothing there
+    again = _facade_building()
+    removed = AGR.opening_removals(pins)
+    rows = ES.match(again, _Ids().next, removed=removed)
+    row2 = rows[0]["missing_in_plan"][0]
+    assert row2["built"] is None and row2["removed_by"]["decision"] == "d_p9" and "not built again" in row2["not_built"]
+    assert not [o for o in again["openings"] if o.get("inferred")] and K.check_elevation_openings(dict(again, level_inference={"elevation_openings": rows})) == []
+    again["level_inference"] = {"elevation_openings": rows}
+    assert AGR.apply_building(again, pins)[0]["outcome"] == "confirmed"
+    # the pipeline step reads the decision from the build's pins
+    from types import SimpleNamespace
+    third = _facade_building()
+    third["project"] = "p"
+    build = SimpleNamespace(building=third, ids=_Ids(), warn=lambda *a, **k: None, conflict=None, agent_pins=pins, out_dir=None)
+    got = ES.apply(build)
+    assert got[0]["missing_in_plan"][0]["removed_by"]["decision"] == "d_p9" and not [o for o in third["openings"] if o.get("inferred")]
+    # a removed row is no longer asked
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import questions as QS
+    _c, _v, src = _agent_ctx(again)
+    src.regions["r2.south"] = {"id": "r2.south"}
+    assert QS.elevation_rows(src, RAP()) == []
+
+
 def test_the_readers_verdict_record_and_a_not_built_elevation_row_have_contracts():
     b = _building([])
     b["level_inference"] = {"agent_tag_bindings": {"L0:ENT": "c", "L0:ENT2": "notation"}}

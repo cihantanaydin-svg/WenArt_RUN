@@ -1982,7 +1982,7 @@ def check_elevation_openings(building) -> list:
     """``level_inference.elevation_openings`` (round S14, 17 Dec 2026; producer ``elevation_sizes.match``): one row per elevation view:
     ``region_id``, ``side``, ``walls`` (a list), ``plan_openings`` (an int), ``calibrated`` (a bool), ``matched`` / ``missing_in_plan``
     / ``not_drawn`` (lists); a matched entry names its ``opening``; a ``missing_in_plan`` entry has a ``kind`` of ``shopfront`` or
-    ``opening_missing_in_plan``, a width, and the ``built`` opening id when one was made. Every ``size_from_elevation`` of an opening
+    ``opening_missing_in_plan``, a width, and the ``built`` opening id when one was made (or ``removed_by``: the reader's decision that removed it or kept it from being built again). Every ``size_from_elevation`` of an opening
     is a record with a height and a sill (numbers)."""
     out = []
     rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("elevation_openings")
@@ -2007,6 +2007,9 @@ def check_elevation_openings(building) -> list:
                     out.append(f"{w}/missing_in_plan: an entry has an id and the kind shopfront or opening_missing_in_plan")
                 elif m.get("built") is None and not _text(m.get("not_built")):
                     out.append(f"{w}/missing_in_plan/{m.get('id')}: an opening not built says why (not_built)")
+                rb = m.get("removed_by") if isinstance(m, dict) else None
+                if rb is not None and not (isinstance(rb, dict) and _text(rb.get("decision")) and _text(rb.get("reason")) and m.get("built") is None):
+                    out.append(f"{w}/missing_in_plan/{m.get('id')}: removed_by is a reader's decision (decision, model, round, reason) and the row built nothing")
     for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
         sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
         if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):
