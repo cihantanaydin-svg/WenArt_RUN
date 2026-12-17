@@ -14,7 +14,7 @@ answer and the proposal kind that answers it:
 | ``stair`` | a stair with an assumed direction or turn, a finding or a completion | ``stair_route`` |
 | ``completion`` | a completion the build would make (F1) | ``completion`` |
 | ``size_tag`` | a size tag whose binding margin is low, whose width and its opening's drawn gap disagree, or that binds to nothing (round S14: every window tag with no opening, with the level's elevation rows attached) | ``tag_binding`` |
-| ``elevation_opening`` | an opening an elevation draws and the plan has not (built, doubtful, or not built with the reason: a guessed side, two carriers, a door outside the door range; round S14) | any kind that fixes it, or ``question_answer`` |
+| ``elevation_opening`` | an opening an elevation draws and the plan has not (built, doubtful, or not built with the reason: a guessed side, two carriers, a door outside the door range; round S14) | ``opening_type`` on the built opening (door, window, or ``closed`` to remove it), or ``question_answer`` with ``as: keep`` to confirm it |
 | ``region`` | a region class no title and no geometry rule decided | ``region_class`` |
 | ``region_split`` | a region that holds two drawings (two different title texts, apart: a plan and a roof plan in one box) | none: recorded only (round R2) |
 
@@ -43,7 +43,8 @@ from typing import Optional
 from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
-                "region": "region_class", "level_low": "storey", "size_tag": "tag_binding"}
+                "region": "region_class", "level_low": "storey", "size_tag": "tag_binding",
+                "elevation_opening": "opening_type"}
 PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "region_split", "self_check_major", "loop_finding",
             "line_set", "gap", "size_tag", "elevation_opening", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
@@ -230,10 +231,12 @@ def size_tag_rows(src: Source, p: dict) -> list:
 
 def elevation_rows(src: Source, p: dict) -> list:
     """The openings the elevations draw against the plan (round S14; ``level_inference.elevation_openings[].missing_in_plan``), each one
-    asked: built (doubtful) or not built with its reason; at most ``elevation_questions_max``, the built ones first."""
+    asked: built (doubtful) or not built with its reason (a row with nothing built whose region the sheets do not hold has no place to
+    point at and is not asked); at most ``elevation_questions_max``, the built ones first."""
     rows = [dict(m, region_id=m.get("region_id") or r.get("region_id"), view=m.get("view") or r.get("view"))
             for r in (src.building.get("level_inference") or {}).get("elevation_openings") or [] if isinstance(r, dict)
-            for m in r.get("missing_in_plan") or [] if isinstance(m, dict) and m.get("id") and m.get("level_id") in src.levels]
+            for m in r.get("missing_in_plan") or [] if isinstance(m, dict) and m.get("id") and m.get("level_id") in src.levels
+            and (m.get("built") or (m.get("region_id") or r.get("region_id")) in src.regions)]
     rows.sort(key=lambda m: (0 if m.get("built") else 1, m["id"]))
     return rows[:int(p["elevation_questions_max"])]
 

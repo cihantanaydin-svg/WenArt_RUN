@@ -695,6 +695,22 @@ def test_every_window_tag_with_no_opening_and_every_elevation_opening_is_a_reade
     assert all(m["id"] and m["level_id"] == "L0" for m in miss) and "elevation_opening" in QS.PRIORITY
 
 
+def test_an_elevation_question_has_a_typed_answer_and_a_row_with_no_place_is_not_asked():
+    from wenart.reading_agent import params as RAP
+    from wenart.reading_agent import questions as QS
+    assert QS.ANSWER_KINDS["elevation_opening"] == "opening_type"               # keep confirms the built opening, `closed` removes it
+    b = _facade_building()
+    b["facade"]["elevations"][0]["positions_m"][2] = _pos("door", 12.0, 2.4, 0.0, 2.2, "R3")      # a door too wide: nothing built
+    b["facade"]["elevations"][0]["region_id"] = "r_unknown"
+    b["level_inference"] = {"elevation_openings": ES.match(b, _Ids().next)}
+    ctx, _vf, src = _agent_ctx(b)
+    assert b["level_inference"]["elevation_openings"][0]["missing_in_plan"][0]["built"] is None
+    assert "r_unknown" not in src.regions and QS.elevation_rows(src, RAP()) == []                # no built opening, no region: no question
+    src.regions["r_unknown"] = {"id": "r_unknown"}
+    rows = QS.elevation_rows(src, RAP())
+    assert len(rows) == 1 and rows[0]["region_id"] == "r_unknown"
+
+
 def test_the_readers_verdict_record_and_a_not_built_elevation_row_have_contracts():
     b = _building([])
     b["level_inference"] = {"agent_tag_bindings": {"L0:ENT": "c", "L0:ENT2": "notation"}}
