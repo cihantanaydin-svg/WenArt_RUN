@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELEVATION_FEATURES, ELEVATION_ROOF_TYPES, ROOF_SPRING_PARTS, ROOF_SPRING_PREFER
+from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELEVATION_FEATURES, ELEVATION_ROOF_TYPES, ROOF_SPRING_PARTS, ELEVATION_PREFER
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
          "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto", "elevation_feature")
@@ -126,7 +126,7 @@ SPEC = {
     "elevation_feature": ((1, 2), {"feature": _enum(ELEVATION_FEATURES), "level": _idv}),   # round S13: a line or band of a drawn elevation, the level it belongs to (or ``none``)
 }
 OPTIONAL = {"elevation_feature": {"roof_type": _enum(ELEVATION_ROOF_TYPES), "side": _enum(FACADE_SIDES), "part": _enum(ROOF_SPRING_PARTS),
-                         "prefer": _enum(ROOF_SPRING_PREFER)}, "storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
+                         "prefer": _enum(ELEVATION_PREFER)}, "storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
             "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
 
 EXAMPLES = {
@@ -427,8 +427,8 @@ def _answer_cell(kind: str) -> str:
                            '(`keep`: the draft is right)',
         "elevation_feature": '`{"feature": "' + _alt(ELEVATION_FEATURES) + '", "level": "<level id or none>"}` (optional `"roof_type": "'
                              + _alt(ELEVATION_ROOF_TYPES) + '"` for a roof line, `"side": "' + _alt(FACADE_SIDES) + '"`, `"part": "' + _alt(ROOF_SPRING_PARTS)
-                             + '"` for a `roof_spring`: the printed level mark of the vault\'s spring, the eaves or the cornice; `"prefer": "' + _alt(ROOF_SPRING_PREFER)
-                             + '"` decides a roof_spring that contradicts the drawn eaves, `section` keeps the section\'s and is the default); code measures the line or band against the '
+                             + '"` for a `roof_spring`: the printed level mark of the vault\'s spring, the eaves or the cornice; `"prefer": "' + _alt(ELEVATION_PREFER)
+                             + '"` decides a roof_spring that contradicts the drawn eaves (`section`, the default, or `elevation`) or a ground_line that contradicts the plan\'s level marks (`marks`, the default, or `elevation`)); code measures the line or band against the '
                              'drawing\'s lines and level marks',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
                          'every standing decision you do not veto and do not answer again stays, code measures it again)',

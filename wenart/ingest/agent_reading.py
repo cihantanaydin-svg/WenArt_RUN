@@ -738,31 +738,37 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
                                           "note": f"the drawn ground line of the {e['side']} elevation {e.get('view')}"},
                  "rule": GROUND_RULE, "decision": dec["id"], "evidence": e.get("evidence") or [], "decided_by": "agent",
                  "inferred": True, "reason": str(dec.get("reason") or "")[:200], "model": dec.get("model"), "round": dec.get("round")}
-        xs = [float(c[0]) for w in building.get("walls") or [] for c in (w.get("start"), w.get("end")) if c]
-        ys = [float(c[1]) for w in building.get("walls") or [] for c in (w.get("start"), w.get("end")) if c]
-        row = None
-        if xs and ys:                                       # review pass 1 R2: both are drawn; where the marks on this side say otherwise the marks stay
-            north, _src = S.north_deg(building)
-            rows = S.elevation_vs_marks(dict(ground, levels=levels + [entry]), [min(xs), min(ys), max(xs), max(ys)], north)
-            row = next((r for r in rows if r["decision"] == dec["id"]), None)
+        # review pass 2 R2: the side is measured once, in ``site.ground_frame_rect`` (the frame the terrain is built in); verify stored the row in the
+        # effect, the entry stores it again (``marks_check``) and the terrain reads it, it does not measure a second time
+        row = e.get("marks_check") or S.measure_ground_side(building, e["side"], float(e["z_building"]))
+        decided = e.get("prefer") == "elevation"
+        conflicts = building.setdefault("ground_conflicts", [])
+        conflicts[:] = [g for g in conflicts if g.get("decision") != dec["id"]]
+        gaps = building.setdefault("shape_gaps", [])
+        gaps[:] = [g for g in gaps if not (g.get("decision") == dec["id"] and g.get("feature") == "ground_line")]
+        if row is not None:
+            entry["marks_check"] = row
         if row is not None and not row["agrees"]:
-            msg = (f"the {e['side']} elevation {e.get('view')} draws the ground at z {e['z_building']} m; the drawn level marks on that side "
-                   f"{[tuple(round(v, 2) for v in m) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m (more than "
-                   f"{S.ground_from_elevation_params()['mark_tol_m']} m): the marks stay, the side is not replaced")
+            msg = (f"the {e['side']} elevation {e.get('view')} ({e.get('item')}) draws the ground at z {e['z_building']} m; the drawn level marks on that side "
+                   f"{[(round(m['x'], 2), round(m['y'], 2), m['z'], m.get('id')) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m (more than "
+                   f"{row['tol_m']} m)")
             conflict = {"kind": "ground_conflict", "severity": "major", "facade": e["side"], "decision": dec["id"],
-                        "view": e.get("view"), "elevation_z": float(e["z_building"]), "marks": [list(m) for m in row["marks"]],
-                        "worst_m": row["worst_m"], "message": msg, "evidence": e.get("evidence") or []}
-            gap = {"kind": "shape_gap", "severity": "major", "feature": "ground_line", "facade": e["side"], "decision": dec["id"], "message": msg}
+                        "view": e.get("view"), "elevation_id": e.get("item"), "elevation_z": float(e["z_building"]), "marks": row["marks"],
+                        "mark_ids": [m["id"] for m in row["marks"] if m.get("id")], "worst_m": row["worst_m"], "default": "keep_marks",
+                        "decided": decided, "message": msg + ("; the reader decided for the elevation" if decided else
+                                                              ": the marks stay, the side is not replaced (answer prefer elevation to replace them)"),
+                        "evidence": e.get("evidence") or []}
+            gap = {"kind": "shape_gap", "severity": "major", "feature": "ground_line", "facade": e["side"], "decision": dec["id"], "message": conflict["message"]}
             bad = K.check_conflict_rows([conflict], "ground_conflict", "ground_conflicts") + K.check_shape_gaps([gap])
             if bad:
                 return outcome(dec, "failed", bad[0])
-            building.setdefault("ground_conflicts", [])[:] = [g for g in building.get("ground_conflicts") or [] if g.get("decision") != dec["id"]]
-            building["ground_conflicts"].append(conflict)
-            gaps = building.setdefault("shape_gaps", [])
-            gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
-            gaps.append(gap)
-            ch["ground_conflict"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
-            return outcome(dec, "recorded", msg, ch)
+            conflicts.append(conflict)
+            if not decided:
+                gaps.append(gap)
+                ch["ground_conflict"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
+                return outcome(dec, "recorded", conflict["message"], ch)
+            entry["decided"] = True               # the reader decided for the elevation over the marks: the terrain takes this side's drawn ground
+            ch["ground_conflict_decided"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
         bad = K.check_ground_levels([entry])
         if bad:
             return outcome(dec, "failed", bad[0])

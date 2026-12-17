@@ -42,8 +42,8 @@ from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
                 "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class",
-                "elevation_roof_conflict": "elevation_feature"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_region", "region_split",
+                "elevation_roof_conflict": "elevation_feature", "elevation_ground_conflict": "elevation_feature"}
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region", "region_split",
             "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
@@ -340,6 +340,14 @@ def build(src: Source, draft: dict, p: dict) -> list:
             f"line is the floor of which level (`storey_line`), the ground line (`ground_line`), the roof's lines and type (`roof_line`), the parapet, the "
             f"balcony slabs and the cornice bands, the set-backs per storey; point at the ids of `draft.json` `elevations` or a box on the view's pictures",
             region=v["region"], options=["storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band"])
+        gc = v.get("ground_conflict")
+        if gc:                                                  # review S13 pass 2 R1: a ground line that contradicts the plan's marks is the reader's question
+            add("elevation_ground_conflict", None, [gc["elevation_id"]] + gc["mark_ids"][:6], None,
+                {"elevation": {"z": gc["z"], "id": gc["elevation_id"]}, "marks": [{"z": m["z"], "id": m.get("id")} for m in gc["marks"]], "default": "keep_marks"},
+                f"the ground line {gc['elevation_id']} of {v['id']} is at {gc['z']:.2f} m, the plan's level marks on the {gc['axis']} side stand up to "
+                f"{gc['worst_m']:.2f} m away ({', '.join(str(m['z']) for m in gc['marks'])}; more than {gc['tol_m']} m): keep the marks (no answer), or answer "
+                f"`ground_line` at the line with `\"prefer\": \"elevation\"` when the drawing's ground line is right",
+                region=v["region"], options=["keep_marks", "ground_line"])
         eaves = v.get("roof_eaves_drawn")
         for sp in v.get("roof_springs") or []:                  # review S13 pass 1 R3: a spring mark that contradicts the drawn eaves is the reader's question
             if eaves and sp.get("z") is not None and abs(sp["z"] - eaves["value"]) > p["elevation_roof_tol_m"]:

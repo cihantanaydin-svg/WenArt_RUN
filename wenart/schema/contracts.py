@@ -403,7 +403,7 @@ SHAPE_KINDS = ("total_height", "storey_height", "roof", "parapet", "balcony", "s
 SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof", "ground", "band")
 # the features of a drawn elevation the reading agent's ``elevation_feature`` proposals name (round S13; ``reading_agent.schemas``)
 ELEVATION_FEATURES = ("storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band")
-ROOF_SPRING_PREFER = ("section", "elevation")      # review S13 pass 1 R3: which eaves a roof_spring that contradicts the drawn eaves is decided for (default: the section's)
+ELEVATION_PREFER = ("section", "marks", "elevation")      # review S13 pass 1 R3, pass 2 R1: what a conflict of two drawn values is decided for: a roof_spring against the section (section | elevation), a ground_line against the plan marks (marks | elevation); the default is always the drawn mark or section
 ROOF_SPRING_PARTS = ("spring", "eaves", "cornice")      # round S13: what a printed level mark at the roof profile is (``roof_spring``)
 
 
@@ -556,7 +556,7 @@ def check_shape_deltas(rows, where: str = "shape_deltas") -> list:
 
 
 GROUND_FROM_ELEVATION_RULE_NAME = "ground_from_elevation"
-ELEVATION_QUESTION_KINDS = ("elevation_view", "elevation_roof_conflict", "elevation_region")
+ELEVATION_QUESTION_KINDS = ("elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region")
 
 
 def check_ground_levels(levels, where: str = "site.ground.levels") -> list:
@@ -576,6 +576,14 @@ def check_ground_levels(levels, where: str = "site.ground.levels") -> list:
             out.append(f"{w}: z is a record with a numeric value, a method and a confidence in 0..1 ({z!r:.60})")
         if not _text(x.get("decision")) or not isinstance(x.get("evidence"), list) or x.get("inferred") is not True:
             out.append(f"{w}: a drawn ground level carries its decision id, an evidence list and inferred True")
+        mc = x.get("marks_check")
+        if mc is not None and (not isinstance(mc, dict) or not isinstance(mc.get("agrees"), bool) or not _num(mc.get("worst_m")) or not isinstance(mc.get("marks"), list)
+                               or not isinstance(mc.get("rect"), list)):
+            out.append(f"{w}: marks_check is the one measurement of the side against the marks (rect, marks, worst_m, agrees)")
+        if "decided" in x and not isinstance(x["decided"], bool):
+            out.append(f"{w}: decided is not a bool")
+        if x.get("decided") and (not _text(x.get("model")) or not _text(x.get("reason")) or not _num(x.get("round")) or (mc or {}).get("agrees") is not False):
+            out.append(f"{w}: a decided ground level (the reader chose it over contradicting marks) carries its model, round and reason and a marks_check that disagrees")
     return out
 
 
@@ -626,7 +634,9 @@ def check_conflict_rows(rows, kind: str, where: str) -> list:
         ok = isinstance(r, dict) and r.get("kind") == kind and r.get("severity") in ("major", "minor") and _text(r.get("decision")) \
             and _text(r.get("message")) and _num(r.get("elevation_z"))
         if ok and kind == "ground_conflict":
-            ok = _num(r.get("worst_m")) and isinstance(r.get("marks"), list) and _text(r.get("facade"))
+            ok = _num(r.get("worst_m")) and _text(r.get("facade")) and _text(r.get("elevation_id")) and r.get("default") == "keep_marks" \
+                and isinstance(r.get("decided"), bool) and isinstance(r.get("mark_ids"), list) \
+                and isinstance(r.get("marks"), list) and all(isinstance(m, dict) and _num(m.get("x")) and _num(m.get("y")) and _num(m.get("z")) for m in r["marks"])
         if ok and kind == "roof_eaves_conflict":
             ok = _num(r.get("section_z")) and isinstance(r.get("section_ids"), list) and r.get("default") == "keep_section"
         if not ok:
@@ -652,6 +662,10 @@ def check_elevation_rows(rows, where: str = "draft.elevations") -> list:
             out.append(f"{w}: marks rows need an id and a value")
         if not all(isinstance(m, dict) and _text(m.get("id")) and (m.get("z") is None or _num(m["z"])) for m in r.get("roof_springs") or []):
             out.append(f"{w}: roof_springs rows need an id and a z")
+        gcf = r.get("ground_conflict")
+        if gcf is not None and not (isinstance(gcf, dict) and _text(gcf.get("elevation_id")) and _num(gcf.get("z")) and isinstance(gcf.get("marks"), list)
+                                    and isinstance(gcf.get("mark_ids"), list) and gcf.get("default") == "keep_marks"):
+            out.append(f"{w}: ground_conflict is None or a record with the elevation id, z, the marks, their ids and the default keep_marks")
         e = r.get("roof_eaves_drawn")
         if e is not None and not (isinstance(e, dict) and _num(e.get("value")) and isinstance(e.get("ids"), list)):
             out.append(f"{w}: roof_eaves_drawn is None or a record with a value and an ids list")
@@ -677,6 +691,13 @@ def check_elevation_questions(qs, where: str = "questions") -> list:
                 out.append(f"{w}: a roof conflict question carries both heights, both ids and the default keep_section")
             if "roof_spring" not in q["options"]:
                 out.append(f"{w}: a roof conflict question offers roof_spring")
+        elif q["kind"] == "elevation_ground_conflict":
+            da = q["draft_answer"]
+            if da.get("default") != "keep_marks" or not _num((da.get("elevation") or {}).get("z")) or not _text((da.get("elevation") or {}).get("id")) \
+                    or not isinstance(da.get("marks"), list) or not all(isinstance(m, dict) and _num(m.get("z")) for m in da["marks"]):
+                out.append(f"{w}: a ground conflict question carries the elevation's height and id, the marks' heights and ids and the default keep_marks")
+            if "ground_line" not in q["options"] or q["points_at"][0] != (da.get("elevation") or {}).get("id"):
+                out.append(f"{w}: a ground conflict question points first at the elevation's ground line and offers ground_line")
         elif q["kind"] == "elevation_view" and "roof_spring" not in q["options"]:
             out.append(f"{w}: an elevation_view question offers roof_spring")
     return out

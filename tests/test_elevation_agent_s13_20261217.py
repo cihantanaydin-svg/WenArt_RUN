@@ -330,14 +330,15 @@ def test_the_ground_rule_numbers_are_pinned_to_the_defaults():
 
 
 def _ground_building(marks):
-    return {"levels": [], "walls": [{"id": "w1", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "start": [10, 0], "end": [10, 10]},
-                                    {"id": "w3", "start": [10, 10], "end": [0, 10]}, {"id": "w4", "start": [0, 10], "end": [0, 0]}],
+    walls = [{"id": "w1", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "start": [10, 0], "end": [10, 10]},
+             {"id": "w3", "start": [10, 10], "end": [0, 10]}, {"id": "w4", "start": [0, 10], "end": [0, 0]}]
+    return {"levels": [{"id": "L0", "order": 0, "elevation": -3.0}], "walls": [dict(w, level_id="L0") for w in walls],
             "site": {"ground": {"surface": {"kind": "tin", "points": [list(m) for m in marks]}}}}
 
 
 def _ground_decision(side, z, pid=None):
     e = {"op": "elevation_feature", "feature": "ground_line", "side": side, "view": f"es_r2_{side}", "z_building": z, "plinth_top": -3.0,
-         "evidence": [], "region": "r2"}
+         "evidence": [], "region": "r2", "item": f"es_r2_{side}_ground_001"}
     return {"id": pid or f"g_{side}", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1, "reason": "r", "label": "from_documents"}
 
 
@@ -539,3 +540,99 @@ def test_a_decided_vault_eaves_squeeze_the_profile_toward_its_apex_and_keep_its_
     assert abs(min(zs) - 11.7) < 1e-9 and abs(max(zs) - 13.45) < 1e-9 and zs[:4] == sorted(zs[:4]) and "apex" in text
     same, note = R.vault_profile_eaves(prof, 13.4)               # at the apex: not built
     assert same == prof and "not built" in note
+
+
+def _south_conflict_source(tmp_path):
+    """A source whose drawn ground line (z 0.0) is contradicted by a plan mark on the south side (z -1.9, entity TEXT:ABC)."""
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    for lv in src.building["levels"]:
+        lv["base_level_id"] = None
+    for rec in src.elevations().values():
+        rec["side"] = "south"                                                                    # the synthetic drawing's title names no facade
+    src.building["walls"] = [dict(w, level_id="L0") for w in
+                             ({"id": "w1", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "start": [10, 0], "end": [10, 10]},
+                              {"id": "w3", "start": [10, 10], "end": [0, 10]}, {"id": "w4", "start": [0, 10], "end": [0, 0]})]
+    src.building["site"]["ground"] = {"points": [{"x": 5.0, "y": -3.0, "z": -1.9, "kind": "ground_mark", "mark_id": "lm_1",
+                                                  "evidence": [{"entity": "TEXT:ABC", "method": "vector"}]}]}
+    return src
+
+
+def test_a_ground_conflict_is_a_reader_question_decided_by_prefer(tmp_path):
+    """Review S13 pass 2 R1: asked (both candidates as ids), verified (prefer is elevation or marks), applied only when decided."""
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import questions as QS
+    from wenart.schema import contracts as K
+
+    src = _south_conflict_source(tmp_path)
+    rows = DR.elevation_rows(src)
+    gc = rows[0]["ground_conflict"]
+    assert gc and gc["elevation_id"] == rows[0]["ground"]["id"] and gc["mark_ids"] == ["TEXT:ABC"] and gc["default"] == "keep_marks" and gc["worst_m"] > 1.8
+    draft = {"elevations": rows, "regions": [{"id": "r1", "class": "elevation", "features": {"entities": 99}}], "self_check": {"findings": []},
+             "loop_findings": {"rows": []}, "per_level": {}, "levels": [], "stairs": [], "completions": []}
+    q = next(x for x in QS.build(src, draft, agent_params()) if x["kind"] == "elevation_ground_conflict")
+    assert q["points_at"][:2] == [gc["elevation_id"], "TEXT:ABC"] and q["draft_answer"]["default"] == "keep_marks" and q["answer_kind"] == "elevation_feature"
+    assert K.check_elevation_questions([q]) == [] and "ground_line" in q["options"]
+    cx = _ctx(src)
+    gid = rows[0]["ground"]["id"]
+    undecided = V.verdict_of(cx, _prop("g1", [gid], "ground_line", "none", side="south"))
+    assert undecided["verdict"] != V.REJECTED and not undecided["effect"]["marks_check"]["agrees"] and "conflict" in undecided["message"]
+    assert V.verdict_of(cx, _prop("g2", [gid], "ground_line", "none", side="south", prefer="section"))["verdict"] == V.REJECTED
+    decided = V.verdict_of(cx, _prop("g3", [gid], "ground_line", "none", side="south", prefer="elevation"))
+    assert decided["verdict"] != V.REJECTED and decided["effect"]["prefer"] == "elevation"
+    for verdict, did in ((undecided, "g1"), (decided, "g3")):
+        verdict["id"] = did
+    # undecided: the marks stay, nothing is written for the terrain, the conflict row names both ids
+    b = {"levels": src.building["levels"], "walls": src.building["walls"], "site": {"ground": json.loads(json.dumps(src.building["site"]["ground"]))}}
+    dec = {"id": "g1", "kind": "elevation_feature", "effect": undecided["effect"], "label": "inferred", "model": "m-test", "round": 3, "reason": "r"}
+    assert AGR.apply_elevation(b, dec, agent_params())["outcome"] == "recorded"
+    assert not b["site"]["ground"].get("levels") and b["ground_conflicts"][0]["mark_ids"] == ["TEXT:ABC"] and b["ground_conflicts"][0]["elevation_id"] == gid
+    assert b["ground_conflicts"][0]["default"] == "keep_marks" and K.check_conflict_rows(b["ground_conflicts"], "ground_conflict", "gc") == []
+    # decided: the terrain takes this side's elevation ground, labelled with the model, round and reason
+    b2 = {"levels": src.building["levels"], "walls": src.building["walls"], "site": {"ground": json.loads(json.dumps(src.building["site"]["ground"]))}}
+    dec2 = {"id": "g3", "kind": "elevation_feature", "effect": decided["effect"], "label": "inferred", "model": "m-test", "round": 3, "reason": "the line is the drawn ground"}
+    assert AGR.apply_elevation(b2, dec2, agent_params())["outcome"] == "applied"
+    ent = b2["site"]["ground"]["levels"][0]
+    assert ent["decided"] and ent["model"] == "m-test" and ent["round"] == 3 and ent["reason"] and K.check_ground_levels([ent]) == []
+    assert b2["ground_conflicts"][0]["decided"] is True
+    rows2 = S.elevation_vs_marks(b2["site"]["ground"], [0, 0, 10, 10])
+    assert rows2[0]["agrees"] and rows2[0]["decided"]
+
+
+def test_apply_and_terrain_never_measure_a_side_twice(tmp_path):
+    """Review S13 pass 2 R2 (UL747; real13's west passed apply and was kept by the terrain): one measurement, in ``site.ground_frame_rect``, stored on
+    the entry; the terrain reads it whatever outline it is built around."""
+    import random
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+
+    rnd = random.Random(7)
+    for n in range(40):
+        walls = [{"id": "w", "level_id": "L0", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "level_id": "L0", "start": [10, 10], "end": [0, 10]},
+                 {"id": "w3", "level_id": "B", "start": [-5, -5], "end": [15, 15]}]                  # a basement wider than the ground floor
+        marks = [[rnd.uniform(-12, 22), rnd.uniform(-12, 22), rnd.uniform(-5, -1)] for _ in range(4)]
+        b = {"levels": [{"id": "L0", "elevation": -3.0}, {"id": "B", "elevation": -6.0}], "walls": walls,
+             "site": {"ground": {"surface": {"kind": "tin", "points": marks}}}}
+        side = rnd.choice(("north", "south", "east", "west"))
+        z = rnd.uniform(-5, -1)
+        out = AGR.apply_elevation(b, _ground_decision(side, z, "g"), agent_params())
+        conflict = bool(b.get("ground_conflicts"))
+        assert (out["outcome"] == "recorded") == conflict
+        for outline in ([[0, 0], [10, 0], [10, 10], [0, 10]], [[-5, -5], [15, -5], [15, 15], [-5, 15]], [[2, 2], [4, 2], [4, 4], [2, 4]]):
+            rows = S.elevation_vs_marks(b["site"]["ground"], S.ground_frame_rect(b) and [min(x for x, _ in outline), min(y for _, y in outline),
+                                                                                      max(x for x, _ in outline), max(y for _, y in outline)])
+            if not conflict and rows:
+                assert rows[0]["agrees"] and rows[0]["frame"] == "ground_frame_rect"             # the stored verdict, not a second measurement
+    # a mark that sits on the west side in the all-walls box and in reach, but out of reach of a smaller terrain outline
+    b = _ground_building([(-9.0, 5.0, -5.0), (-9.0, 8.0, -5.0), (-9.0, 2.0, -5.0)])
+    b["levels"].append({"id": "B", "order": -1, "elevation": -6.0})
+    b["walls"].append({"id": "wb", "level_id": "B", "start": [-5, -5], "end": [15, 15]})
+    assert AGR.apply_elevation(b, _ground_decision("west", -3.0, "gw"), agent_params())["outcome"] == "recorded"       # in the basement frame the mark is 4 m away: it disagrees
+    b["site"]["ground"].setdefault("levels", []).append({"side": "west", "z": {"value": -3.0, "method": "derived"}, "rule": "ground_from_elevation",
+                                                         "decision": "gw", "marks_check": S.measure_ground_side(b, "west", -3.0)})
+    outline = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    assert S.measure_ground_side(b, "west", -3.0, rect=[0, 0, 10, 10])["agrees"]                # re-measured in the smaller outline: out of reach, agrees
+    t = S.terrain_model(b, outline)
+    assert t["ground_conflicts"] and t["ground_conflicts"][0]["frame"] == "ground_frame_rect"    # the terrain keeps the stored verdict
+

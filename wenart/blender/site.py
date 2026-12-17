@@ -371,17 +371,40 @@ GROUND_FROM_ELEVATION = "ground_from_elevation"      # ``ingest.agent_reading.GR
 # (Blender's Python has no PyYAML; tests/test_elevation_agent_s13_20261217.py pins the two): ``sides_min`` sides of drawn ground win over a terrain
 # surface of level marks; a side's drawn ground agrees with the marks it passes within ``mark_tol_m`` (marks on that side of the building within
 # ``mark_reach_m`` of it), else the marks stay on that side and the conflict is listed.
-GROUND_FROM_ELEVATION_RULE = {"sides_min": 2, "mark_tol_m": 1.0, "mark_reach_m": 8.0}
+GROUND_FROM_ELEVATION_RULE = {"sides_min": 2, "mark_tol_m": 1.0, "mark_reach_m": 8.0, "frame_reach_m": 0.5}
 GROUND_FROM_ELEVATION_SIDES_MIN = GROUND_FROM_ELEVATION_RULE["sides_min"]
+_RULE_YAML: dict = {}
+
+
+def _yaml_rule() -> dict:
+    """The ``ground_from_elevation:`` block of wenart/defaults.yaml where PyYAML and the file are there (a CPU run), else ``{}`` (Blender's Python:
+    ``GROUND_FROM_ELEVATION_RULE`` is the copy); read once."""
+    if "v" not in _RULE_YAML:
+        try:
+            import yaml
+            from wenart.brief import DEFAULTS_PATH
+
+            _RULE_YAML["v"] = dict((yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("ground_from_elevation") or {})
+        except (ImportError, OSError, ValueError):
+            _RULE_YAML["v"] = {}
+    return _RULE_YAML["v"]
 
 
 def ground_from_elevation_params(overrides: Optional[dict] = None) -> dict:
-    """The one accessor of the rule's numbers (``GROUND_FROM_ELEVATION_RULE`` with the caller's overrides)."""
-    return dict(GROUND_FROM_ELEVATION_RULE, **(overrides or {}))
+    """The one accessor of the rule's numbers: the defaults.yaml block on a CPU run, else the copy ``GROUND_FROM_ELEVATION_RULE``, then the caller's
+    overrides (review S13 pass 2 M3)."""
+    return {**GROUND_FROM_ELEVATION_RULE, **_yaml_rule(), **(overrides or {})}
 
 
 def ground_marks(ground: dict) -> list:
-    """The drawn ground marks of the building JSON as ``(x, y, z)``: the terrain surface's points and ``ground.points`` (each once)."""
+    """The drawn ground marks of the building JSON as ``{x, y, z, id}``: the terrain surface's points and ``ground.points`` (each once). ``id`` is the
+    entity of the mark's evidence (or its mark id) where ``ground.points`` names it, so a conflict can point at the drawn mark (review S13 pass 2 R1)."""
+    ground = ground if isinstance(ground, dict) else {}
+    names = {}
+    for q in ground.get("points") or []:
+        if isinstance(q, dict) and all(isinstance(q.get(k), (int, float)) for k in ("x", "y", "z")):
+            ev = next((e.get("entity") for e in q.get("evidence") or [] if isinstance(e, dict) and e.get("entity")), None)
+            names[tuple(round(float(q[k]), 3) for k in ("x", "y", "z"))] = str(ev or q.get("mark_id") or "") or None
     out, seen = [], set()
     pts = list((ground.get("surface") or {}).get("points") or []) if isinstance(ground.get("surface"), dict) else []
     pts += list(ground.get("points") or [])
@@ -393,7 +416,7 @@ def ground_marks(ground: dict) -> list:
         key = tuple(round(v, 3) for v in t)
         if key not in seen:
             seen.add(key)
-            out.append(t)
+            out.append({"x": t[0], "y": t[1], "z": t[2], "id": names.get(key)})
     return out
 
 
@@ -405,32 +428,89 @@ def side_axis(side: Optional[str], north: float = 0.0) -> Optional[str]:
     return None
 
 
-def elevation_vs_marks(ground: dict, rect: Sequence[float], north: float = 0.0, params: Optional[dict] = None) -> list:
-    """Each drawn elevation ground level (rule ``ground_from_elevation``) against the drawn level marks on its side of the building (pure): a row
-    ``{side, axis, z, marks: [(x, y, z)], agrees, worst_m}``; ``agrees`` is False when a mark within ``mark_reach_m`` of the building on that
-    side differs from the side's level by more than ``mark_tol_m`` (both are drawn: the mark stays, the conflict is listed)."""
+def ground_frame_rect(building: dict, params: Optional[dict] = None) -> Optional[list]:
+    """``[x0, y0, x1, y1]``: the one frame a side's drawn ground is measured against its marks in (review S13 pass 2 R2, UL747). The terrain is cut around
+    the largest outline of the levels at or just under the highest drawn ground level (``build.ground_outline``); this is the bounding box of
+    the walls of those levels, taken from the building JSON so that apply and the build see the same rectangle. The highest ground level is
+    the highest the plan marks and the plinth give (the elevations' own levels do not take part: no circle); with none, the lowest level.
+    None when no wall is drawn."""
     q = ground_from_elevation_params(params)
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    ground = site.get("ground") if isinstance(site.get("ground"), dict) else {}
+    zs = [_value(g.get("z")) for g in ground.get("levels") or [] if isinstance(g, dict) and g.get("rule") != GROUND_FROM_ELEVATION]
+    zs += [m["z"] for m in ground_marks(ground)]
+    zs = [z for z in zs if z is not None]
+    if not zs and isinstance(site.get("plinth"), dict) and isinstance(site["plinth"].get("top_z"), (int, float)):
+        zs = [float(site["plinth"]["top_z"])]
+    levels = sorted((lv for lv in building.get("levels") or [] if isinstance(lv.get("elevation"), (int, float))), key=lambda lv: float(lv["elevation"]))
+    if not levels:
+        return None
+    top = max(zs) if zs else float(levels[0]["elevation"])
+    touching = [lv for lv in levels if float(lv["elevation"]) <= top + q["frame_reach_m"]] or levels[:1]
+    best = None
+    for lv in touching:
+        pts = [c for w in building.get("walls") or [] if w.get("level_id") == lv["id"] for c in (w.get("start"), w.get("end")) if c]
+        if not pts:
+            continue
+        r = [min(float(c[0]) for c in pts), min(float(c[1]) for c in pts), max(float(c[0]) for c in pts), max(float(c[1]) for c in pts)]
+        if best is None or (r[2] - r[0]) * (r[3] - r[1]) > (best[2] - best[0]) * (best[3] - best[1]):
+            best = r
+    return best
+
+
+def measure_ground_side(building: dict, side: str, z: float, rect: Optional[Sequence[float]] = None, params: Optional[dict] = None,
+                        north: Optional[float] = None) -> Optional[dict]:
+    """The one measurement of a side's drawn ground ``z`` against the plan's level marks on that side (pure; review S13 pass 2 R2): the row
+    ``{side, axis, z, rect, frame, marks: [{x, y, z, id}], worst_m, agrees, tol_m, reach_m}``. ``agrees`` is False when a mark on that side of the
+    ``rect`` (default ``ground_frame_rect``) within ``mark_reach_m`` of it differs by more than ``mark_tol_m``; a side with no mark in reach agrees
+    by default (nothing contradicts it: ``marks`` is empty and the warning says so). None when no frame or no axis can be named."""
+    q = ground_from_elevation_params(params)
+    rect = list(rect) if rect is not None else ground_frame_rect(building, q)
+    if north is None:
+        north, _src = north_deg(building)
+    axis = side_axis(side, north)
+    if rect is None or axis is None:
+        return None
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
     mid = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
-    marks = ground_marks(ground)
+    on_side = []
+    for m in ground_marks(site.get("ground") if isinstance(site.get("ground"), dict) else {}):
+        if nearest_axis((m["x"] - mid[0], m["y"] - mid[1])) != axis:
+            continue
+        dx = max(rect[0] - m["x"], 0.0, m["x"] - rect[2])
+        dy = max(rect[1] - m["y"], 0.0, m["y"] - rect[3])
+        if math.hypot(dx, dy) <= q["mark_reach_m"]:
+            on_side.append(m)
+    worst = max((abs(m["z"] - z) for m in on_side), default=0.0)
+    return {"side": side, "axis": axis, "z": round(float(z), 3), "rect": [round(v, 3) for v in rect], "frame": "ground_frame_rect", "marks": on_side,
+            "worst_m": round(worst, 3), "agrees": worst <= q["mark_tol_m"], "tol_m": q["mark_tol_m"], "reach_m": q["mark_reach_m"]}
+
+
+def elevation_vs_marks(ground: dict, rect: Sequence[float], north: float = 0.0, params: Optional[dict] = None) -> list:
+    """Each drawn elevation ground level (rule ``ground_from_elevation``) against the drawn level marks on its side (pure): the row of
+    ``measure_ground_side`` (``agrees`` also True when the reader decided for the elevation, ``decided``). The verdict the entry stores
+    (``marks_check``, measured once at apply in ``ground_frame_rect``) is used as it is; only an entry without one (a reading stored before) is
+    measured here, in the ``rect`` given (the build's outline), with ``frame`` ``outline``."""
+    q = ground_from_elevation_params(params)
     rows = []
     for e in (ground or {}).get("levels") or []:
         if not isinstance(e, dict) or e.get("rule") != GROUND_FROM_ELEVATION:
             continue
         z = _value(e.get("z"))
-        axis = side_axis(e.get("side"), north)
-        if z is None or axis is None:
+        if z is None:
             continue
-        on_side = []
-        for x, y, mz in marks:
-            if nearest_axis((x - mid[0], y - mid[1])) != axis:
+        chk = e.get("marks_check") if isinstance(e.get("marks_check"), dict) else None
+        if chk is None:
+            row = measure_ground_side({"site": {"ground": ground}}, str(e.get("side")), z, rect, q, north)
+            if row is None:
                 continue
-            dx = max(rect[0] - x, 0.0, x - rect[2])
-            dy = max(rect[1] - y, 0.0, y - rect[3])
-            if math.hypot(dx, dy) <= q["mark_reach_m"]:
-                on_side.append((x, y, mz))
-        worst = max((abs(mz - z) for _x, _y, mz in on_side), default=0.0)
-        rows.append({"side": e.get("side"), "axis": axis, "z": round(z, 3), "marks": on_side, "worst_m": round(worst, 3),
-                     "agrees": worst <= q["mark_tol_m"], "decision": e.get("decision")})
+            row["frame"] = "outline"
+        else:
+            row = dict(chk, z=round(z, 3))
+        row["decided"] = bool(e.get("decided"))
+        row["agrees"] = bool(row["agrees"]) or row["decided"]
+        row["decision"] = e.get("decision")
+        rows.append(row)
     return rows
 
 
@@ -438,7 +518,7 @@ def drawn_ground_wins(ground: dict, rect: Optional[Sequence[float]] = None, nort
     """Round S13 (review D20 R3: real13's terrain was a TIN of two ramp marks and a door pin, the elevations draw the grade): the ground levels
     the drawn elevations gave (rule ``ground_from_elevation``, verified against the level marks) of at least ``sides_min`` sides win over a
     terrain surface of level marks (pure). Review pass 1 R2: with the building's ``rect`` only the sides whose level agrees with the marks they
-    pass count (``elevation_vs_marks``)."""
+    pass (or that the reader decided for) count (``elevation_vs_marks``)."""
     q = ground_from_elevation_params(params)
     if rect is None:
         sides = {x.get("side") for x in (ground or {}).get("levels") or [] if isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION}
@@ -474,8 +554,8 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
             surface = None
         for r in conflicts:
             warnings.append(f"ground conflict, {r['side']} ({r['axis']}): the drawn elevation's ground z {r['z']:+.2f} m differs by up to {r['worst_m']:.2f} m "
-                            f"from the drawn level marks on that side {[tuple(round(v, 2) for v in m) for m in r['marks']]}: the marks stay, "
-                            f"the side is not replaced")
+                            f"from the drawn level marks on that side {[(round(m['x'], 2), round(m['y'], 2), m['z'], m.get('id')) for m in r['marks']]}: the marks "
+                            f"stay (answer prefer elevation to the question to replace them), the side is not replaced")
         if surface is not None:
             warnings.append("the drawn elevations' ground (rule ground_from_elevation) holds on too few sides against the level marks: "
                             "the terrain surface of the marks is kept")
@@ -549,7 +629,7 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
             assumed.append({"field": "ground", "value": z, "reason": "no ground level drawn: the ground is flat at "
                                                                       f"z {z:.2f} (the lowest level above ground)"})
         return {"kind": "flat", "z": {k: z for k in AXES}, "rect": rect, "sides": sides, "assumed": assumed,
-                "warnings": warnings, "north_deg": north, "north_source": north_src, "changes": changes}
+                "warnings": warnings, "north_deg": north, "north_source": north_src, "changes": changes, "ground_conflicts": conflicts}
     zs = {k: sum(v) / len(v) for k, v in by_axis.items()}
     mean = sum(zs.values()) / len(zs)
     for k in AXES:

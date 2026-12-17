@@ -1150,3 +1150,4 @@ ground_from_elevation:
   sides_min: 2        # the drawn ground of at least this many sides (each agreeing with its marks) wins over a terrain surface of level marks
   mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
   mark_reach_m: 8.0   # level marks count for a side when they lie on that side of the building within this of it
+  frame_reach_m: 0.5  # the frame a side is measured in: the walls of the levels at or this far over the highest drawn ground (the build's ground outline)

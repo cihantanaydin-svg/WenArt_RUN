@@ -156,6 +156,22 @@ def drawn_eaves(building: dict) -> Optional[dict]:
     return None
 
 
+def ground_conflict(src, rec: dict) -> Optional[dict]:
+    """The row of a view whose ground line contradicts the plan's level marks on its side (review S13 pass 2 R1; ``site.measure_ground_side``, the one
+    measurement, in the terrain's frame), or None: ``{side, axis, z, elevation_id, marks: [{x, y, z, id}], mark_ids, worst_m, tol_m, default}``."""
+    from wenart.blender import site as SITE
+
+    ground = rec.get("ground")
+    d = datum(src, rec)[0]
+    if not ground or d is None or rec.get("side") in (None, "all", "cut"):
+        return None
+    row = SITE.measure_ground_side(src.building, rec["side"], round(ground["z"] - d, 3))
+    if row is None or row["agrees"]:
+        return None
+    return {"side": rec["side"], "axis": row["axis"], "z": row["z"], "elevation_id": ground["id"], "marks": row["marks"],
+            "mark_ids": [m["id"] for m in row["marks"] if m.get("id")], "worst_m": row["worst_m"], "tol_m": row["tol_m"], "default": "keep_marks"}
+
+
 def spring_candidates(src, rec: dict, p: dict) -> list:
     """The level marks of a view that could print the roof's spring, eaves or cornice (review S13 pass 1 R3): a mark above the top floor line (by more
     than ``elevation_roof_tol_m``) and below the ridge (by more than it) at whose height a drawn horizontal line stands; ``[{"id", "text", "printed",
@@ -206,6 +222,7 @@ def view_table(rec: dict, src=None) -> dict:
             "roof": dict(rec["roof"], eaves_z=z(rec["roof"].get("eaves_z")), ridge_z=z(rec["roof"].get("ridge_z"))),
             "parapet": rec.get("parapet"), "balconies": rec.get("balconies") or [], "bands": rec.get("bands") or [],
             "silhouette": rec.get("silhouette") or [], "openings": len(rec.get("openings") or []), "marks": marks,
+            "ground_conflict": None if src is None else ground_conflict(src, rec),
             "roof_springs": [] if src is None else spring_candidates(src, rec, params_of(src)),
             "roof_eaves_drawn": None if src is None else drawn_eaves(src.building)}
 

@@ -3674,7 +3674,22 @@ def v_elevation_feature(cx: Ctx, rec: dict):
             confirm.append(mark)
         checks.append(chk("ground_mark_confirms", bool(confirm) or bool(near_plan), len(confirm) + len(near_plan), p["elevation_ground_tol_m"],
                           note="a ground mark of the view, a level mark that is not the pointed text, or a plan ground point stands at the height"))
+        prefer = ans.get("prefer")
+        if prefer not in (None, "elevation", "marks"):
+            raise Reject(f"prefer {prefer!r} of a ground_line is elevation or marks (section is for a roof_spring)")
+        from wenart.blender import site as SITE
+
+        row = SITE.measure_ground_side(src.building, view.get("side") or "", zb)         # review pass 2 R2: measured once, in the terrain's frame, stored in the effect
+        if row is not None:
+            base["marks_check"] = row
+            base["prefer"] = prefer
+            checks.append(chk("agrees_with_the_plan_marks", row["agrees"], row["worst_m"], row["tol_m"],
+                              note=(f"{len(row['marks'])} plan mark(s) on the {row['axis']} side within {row['reach_m']} m" if row["marks"]
+                                    else f"no plan mark on the {row['axis']} side within {row['reach_m']} m: nothing contradicts the line")))
         msg = f"the ground of {view['id']} is at z {zb} m"
+        if row is not None and not row["agrees"]:
+            msg += (f"; the plan's marks {[m.get('id') or (round(m['x'], 1), round(m['y'], 1)) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m: "
+                    + ("the reader decides for the elevation" if prefer == "elevation" else "a conflict, the marks stay unless the reader decides for the elevation (`prefer`)"))
         if ref is not None:
             msg += f"; the reading's {ref_name} is {float(ref):.2f} m ({zb - float(ref):+.2f} m)"
         return (FROM_DOCUMENTS if (confirm or near_plan) else INFERRED), msg, checks, base, True
@@ -3696,6 +3711,8 @@ def v_elevation_feature(cx: Ctx, rec: dict):
                     top_floor_z=None if top is None or d is None else round(top - d, 3))
         drawn = SH.drawn_eaves(src.building)                 # review S13 pass 1 R3: a section's or plan's drawn eaves are not silently overridden
         if drawn is not None and zb is not None and part in ("spring", "eaves") and abs(zb - drawn["value"]) > p["elevation_roof_tol_m"]:
+            if ans.get("prefer") == "marks":
+                raise Reject("prefer marks is for a ground_line; a roof_spring is decided for section or elevation")
             decided = ans.get("prefer") == "elevation"
             checks.append(chk("agrees_with_the_drawn_eaves", False, zb, drawn["value"], note=f"the roof's {drawn['source']} ({', '.join(drawn['ids']) or 'no id'})"))
             base["conflict"] = {"section_z": drawn["value"], "section_ids": drawn["ids"], "section_source": drawn["source"], "elevation_z": zb,
