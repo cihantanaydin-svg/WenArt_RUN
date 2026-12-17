@@ -396,6 +396,131 @@ ROOF_SPAN_AXES = ("x", "y", None)
 REPLAY_READING_ENV = "WENART_REPLAY_READING"     # set to 1 by ``wenart.replay`` (and inherited by its stage processes): the reading is a stored one
 
 
+ELEVATION_ROOF_TYPES = ("none", "flat", "pitched", "curved")
+ELEVATION_CLASSES = ("section", "elevation")
+SHAPE_KINDS = ("total_height", "storey_height", "roof", "parapet", "balcony", "setback", "overhang", "openings", "ground", "body_width",
+               "elevation_missing", "elevation_view", "datum", "elevation_error")
+SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof")
+
+
+def check_drawn_elevation(rec, where: str = "drawn_elevation") -> list:
+    """One ``drawn_elevation`` record (round S13, ``wenart.sheets.elevation_shape.read_region``; consumers: the comparison
+    ``reading_check.elevation`` (RC19), the reading agent's draft rows and its verify of the elevation kinds, the storey pitch the
+    heights take where no section gives them). Holds: ``id``, ``region``, a ``class`` section or elevation, a ``side`` (a text
+    or None), ``mpu`` a number over 0, ``frame.offset`` and ``body.width_m`` numbers (the printed frame and the body's width),
+    ``storey_lines`` rows with ``id``, ``z``, ``x0`` <= ``x1`` and evidence entities, ``floors`` ids of those rows, ``silhouette`` rows with
+    ``z0`` < ``z1`` and ``x0`` <= ``x1``, a ``roof`` with a known type (a curved or pitched roof carries eaves and ridge numbers,
+    eaves not above ridge), ``balconies`` and ``openings`` rows with an id and their numbers, every item an id that is unique in the
+    record; a record the agent wrote carries a model and a reason in its evidence."""
+    if not isinstance(rec, dict):
+        return [f"{where}: a drawn elevation is {type(rec).__name__}, not a record"]
+    name = f"{where} {rec.get('id')}"
+    out = []
+    for k in ("id", "region"):
+        if not _text(rec.get(k)):
+            out.append(f"{name}: {k} is {rec.get(k)!r}, not a text")
+    if rec.get("class") not in ELEVATION_CLASSES:
+        out.append(f"{name}: class {rec.get('class')!r} is not section or elevation")
+    if rec.get("side") is not None and not _text(rec.get("side")):
+        out.append(f"{name}: side is {rec.get('side')!r}, a text or None")
+    if not (_num(rec.get("mpu")) and rec["mpu"] > 0):
+        out.append(f"{name}: mpu is {rec.get('mpu')!r}, a number over 0")
+    if not (isinstance(rec.get("frame"), dict) and _num(rec["frame"].get("offset"))):
+        out.append(f"{name}: frame.offset is not a number")
+    if not (isinstance(rec.get("body"), dict) and _num(rec["body"].get("width_m")) and rec["body"]["width_m"] > 0):
+        out.append(f"{name}: body.width_m is not a number over 0")
+    seen = set()
+
+    def item(row, key, nums, ev_needed=True, label=""):
+        w = f"{name}/{key} {row.get('id') if isinstance(row, dict) else row!r}"
+        if not isinstance(row, dict):
+            out.append(f"{w}: a row is {type(row).__name__}")
+            return
+        if not _text(row.get("id")):
+            out.append(f"{w}: id is not a text")
+        elif row["id"] in seen:
+            out.append(f"{w}: id used twice in the record")
+        seen.add(row.get("id"))
+        for n in nums:
+            if not _num(row.get(n)):
+                out.append(f"{w}: {n} is {row.get(n)!r}, not a number")
+        if ev_needed and not isinstance(row.get("evidence"), list):
+            out.append(f"{w}: evidence is not a list")
+
+    ids = []
+    for r in rec.get("storey_lines") or []:
+        item(r, "storey_lines", ("z", "x0", "x1"))
+        if isinstance(r, dict):
+            ids.append(r.get("id"))
+            if _num(r.get("x0")) and _num(r.get("x1")) and r["x0"] > r["x1"]:
+                out.append(f"{name}/storey_lines {r.get('id')}: x0 is over x1")
+    if not isinstance(rec.get("storey_lines"), list):
+        out.append(f"{name}: storey_lines is not a list")
+    for f in rec.get("floors") or []:
+        if f not in ids:
+            out.append(f"{name}: floors names {f!r}, no storey line of the record")
+    for r in rec.get("silhouette") or []:
+        if not (isinstance(r, dict) and all(_num(r.get(k)) for k in ("z0", "z1", "x0", "x1")) and r["z0"] < r["z1"] and r["x0"] <= r["x1"]):
+            out.append(f"{name}/silhouette: a band needs numbers with z0 under z1 and x0 not over x1 ({r!r})")
+    roof = rec.get("roof")
+    if not isinstance(roof, dict) or roof.get("type") not in ELEVATION_ROOF_TYPES:
+        out.append(f"{name}: roof.type {roof.get('type') if isinstance(roof, dict) else roof!r} is none of {', '.join(ELEVATION_ROOF_TYPES)}")
+    elif roof["type"] in ("curved", "pitched"):
+        if not (_num(roof.get("eaves_z")) and _num(roof.get("ridge_z"))):
+            out.append(f"{name}: a {roof['type']} roof carries eaves_z and ridge_z numbers")
+        elif roof["eaves_z"] > roof["ridge_z"]:
+            out.append(f"{name}: roof eaves_z is above ridge_z")
+    for r in rec.get("balconies") or []:
+        item(r, "balconies", ("storey_z", "x0", "x1", "width_m"))
+    for r in rec.get("openings") or []:
+        item(r, "openings", ("x", "width", "sill", "head"), ev_needed=False)
+    par = rec.get("parapet")
+    if par is not None:
+        item(par, "parapet", ("top_z",), ev_needed=False)
+    if rec.get("method") not in ("rule_reader", "agent"):
+        out.append(f"{name}: method {rec.get('method')!r} is rule_reader or agent")
+    return out
+
+
+def check_shape_findings(found, where: str = "shape findings") -> list:
+    """The ``elevation_shape`` findings of the reading check (RC19; consumers: the report, the reading agent's gate, the
+    completion's ``shape_deltas``): a ``claim`` elevation_shape, a ``kind`` of ``SHAPE_KINDS``, a ``severity`` major, minor or
+    info, a message, and for a measured kind (not ``elevation_missing``, ``elevation_view``, ``datum``, ``elevation_error``) the
+    ``drawn`` and ``built`` values, a ``delta`` (None where a count or a type is the difference) and a ``facade`` and ``region``."""
+    out = []
+    for i, f in enumerate(found or []):
+        w = f"{where}[{i}]"
+        if not isinstance(f, dict):
+            out.append(f"{w}: a finding is {type(f).__name__}")
+            continue
+        if f.get("claim") != "elevation_shape":
+            out.append(f"{w}: claim {f.get('claim')!r} is not elevation_shape")
+        if f.get("kind") not in SHAPE_KINDS:
+            out.append(f"{w}: kind {f.get('kind')!r} is none of {', '.join(SHAPE_KINDS)}")
+        if f.get("severity") not in ("major", "minor", "info"):
+            out.append(f"{w}: severity {f.get('severity')!r} is major, minor or info")
+        if not _text(f.get("message")):
+            out.append(f"{w}: message is not a text")
+        if f.get("kind") in ("total_height", "storey_height", "roof", "parapet", "balcony", "setback", "overhang", "openings", "ground", "body_width"):
+            if "drawn" not in f or "built" not in f or "delta" not in f:
+                out.append(f"{w}: a measured finding carries drawn, built and delta")
+            if not _text(f.get("facade")) or not _text(f.get("region")):
+                out.append(f"{w}: a measured finding names its facade and region")
+    return out
+
+
+def check_shape_deltas(rows, where: str = "shape_deltas") -> list:
+    """The ``shape_deltas`` of a reading (what the drawn elevation gives and the model lacks; the next round's build reads them): rows
+    with a ``kind`` of ``SHAPE_DELTA_KINDS``, a ``facade``, a ``message`` and an ``evidence`` list."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or r.get("kind") not in SHAPE_DELTA_KINDS or not _text(r.get("message")) \
+                or not isinstance(r.get("evidence"), list):
+            out.append(f"{w}: a row needs a kind of {', '.join(SHAPE_DELTA_KINDS)}, a message and an evidence list ({r!r:.80})")
+    return out
+
+
 def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
     roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of

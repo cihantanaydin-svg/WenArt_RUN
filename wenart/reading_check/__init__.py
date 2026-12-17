@@ -1397,6 +1397,22 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
     for f in regulations:
         f["advisory"] = True
     findings += regulations
+    # 17 Dec 2026 (round S13, user: "focus on structure shape"): the drawn elevations' shape against the built model, RC19
+    # (``wenart.reading_check.elevation``), ADVISORY and counted apart (``counts["shape"]``)
+    shape_notes: list = []
+    try:
+        from wenart.reading_check import elevation as EL
+        built, built_from = EL.built_model(out_dir, building)
+        shape, drawn_shapes = EL.findings(out_dir, built, sheets, shape_notes)
+        shape_deltas = EL.shape_deltas(shape)
+    except Exception as exc:  # noqa: BLE001 - an advisory check never stops the reading check
+        shape, drawn_shapes, shape_deltas, built_from = [{"check": "RC19", "name": "elevation shape", "severity": "info", "level_id": None,
+                                                          "kind": "elevation_error", "claim": "elevation_shape", "element_ids": [],
+                                                          "message": f"the elevation shape check did not run: {type(exc).__name__}: {str(exc)[:200]}"}], [], [], None
+    for f in shape:
+        f["advisory"] = True
+        f["built_from"] = built_from
+    findings += shape
     names = storey_label_findings(building)                   # round S4: room names from other storeys that need a look
     names += level_elevation_findings(building)               # round S11: a default elevation against a drawn mark
     for f in names:
@@ -1408,6 +1424,7 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
               for s in ("critical", "major", "minor")}
     counts["advisory"] = {s: sum(1 for f in advisory if f["severity"] == s and f.get("status") != AGENT_STATUS)
                           for s in ("major", "minor", "info")}
+    counts["shape"] = {s: sum(1 for f in shape if f["severity"] == s and f.get("status") != AGENT_STATUS) for s in ("major", "minor", "info")}
     counts["regulations"] = {s: sum(1 for f in regulations if f["severity"] == s and f.get("status") != AGENT_STATUS) for s in ("minor", "info")}
     if refuted["rows"]:
         counts["refuted_by_agent"] = len(refuted["matched"])
@@ -1426,7 +1443,8 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
             "unnamed": list(sl.get("unnamed") or [])}
     return {"project": (building.get("project") or {}).get("id"), "levels_checked": checked, "reference": ref,
             "conventions": conv, "inferred": inferred,
-            "findings": findings, "counts": counts, "notes": notes, "agent_verdicts": refuted,
+            "findings": findings, "counts": counts, "notes": notes + shape_notes, "agent_verdicts": refuted,
+            "drawn_elevation": drawn_shapes, "shape_deltas": shape_deltas, "shape_built_from": built_from,
             "verdict": "ready" if not counts["critical"] else "fix before a pod run",
             "levels": [lv["id"] for lv in building.get("levels") or []],
             "levels_left_out": [lo.get("label") for lo in building.get("levels_left_out") or []]}
@@ -1600,6 +1618,11 @@ def write(out_dir, result: dict) -> Path:
                 f"structural checks RC17, "
                 f"advisory: {adv.get('major', 0)} major, {adv.get('minor', 0)} minor, {adv.get('info', 0)} info (not "
                 f"in the verdict)." if adv else "")
+    shp = (result.get("counts") or {}).get("shape") or {}
+    if shp:
+        adv_text += (f" Elevation shape RC19 (the drawn sections and elevations against the model built from "
+                     f"{result.get('shape_built_from')}), advisory: {shp.get('major', 0)} major, {shp.get('minor', 0)} minor, "
+                     f"{shp.get('info', 0)} info (not in the verdict).")
     reg = (result.get("counts") or {}).get("regulations") or {}
     if reg:
         adv_text += (f" Turkish regulation checks RC18 (PAİY, BYKHY), advisory: {reg.get('minor', 0)} minor, "

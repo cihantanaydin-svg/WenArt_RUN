@@ -1049,3 +1049,65 @@ aerial:
   backdrop_reach_m: 1800.0        # the rising backdrop ring is this wide beyond the ground (the most; narrower where the clip end needs)
   backdrop_min_m: 600.0           # ... and never narrower than this
   camera_allowance_m: 100.0       # how far from the building's centre an exterior camera stands, where the context says nothing
+
+# Structure round S13 (17 Dec 2026): the shape a section or an elevation draws, and its comparison with the built model (copies:
+# wenart/sheets/elevation_shape.py BUILTIN and wenart/reading_check/elevation.py BUILTIN; tests/test_elevation_shape_s13_20261217.py pins them)
+elevation:
+  horizontal_tol_deg: 0.5                     # a straight piece within this of the horizontal (or vertical) is horizontal (vertical)
+  merge_gap_m: 0.15                           # collinear horizontal pieces this close are one line
+  line_z_cluster_m: 0.05                      # horizontal lines this close in z are one height
+  stroke_min_m: 0.8                           # a piece shorter than this does not shape the silhouette (marks, leaves, window bars)
+  body_width_max_m: 60.0                      # a body wider than this is a sheet or a frame, no building view
+  view_gap_m: 3.0                             # views of one region: at least this far apart (else one view)
+  body_edge_min_m: 3.0                        # a vertical line of the body's edge is at least this long ...
+  body_edge_total_m: 6.0                      # ... and the lines of that x add up to this much
+  body_edge_cluster_m: 0.10                   # vertical lines this close in x are one edge
+  frame_height_share: 0.97                    # a vertical line longer than this share of the marks' z range plus the margin is a drawing frame
+  frame_margin_m: 2.0                         
+  storey_line_share: 0.7                      # a horizontal line is a storey line when it covers this share of the body's width
+  storey_pitch_m: [2.2, 4.5]                  # storeys of a chain stand this far apart
+  storey_chain_min: 3                         # a chain of storey lines has at least this many lines
+  projection_max_m: 3.0                       # strokes this far outside the body still count to its silhouette (balconies, eaves)
+  ground_span_share: 1.05                     # a ground line is a horizontal line this wide (of the body) or wider
+  balcony_len_m: [0.8, 8.0]                   # a balcony band's length
+  balcony_band_m: [0.08, 0.40]                # its two lines are this far apart (the slab's thickness on the drawing)
+  balcony_floor_tol_m: 0.45                   # a band stands within this under a storey's line
+  balcony_overlap_share: 0.7                  # the two lines of a band overlap along x by this share
+  railing_len_min_m: 2.5                      # a railing: a horizontal line this long ...
+  railing_height_m: [0.85, 1.30]              # ... this far over a storey line (a window's sill line is shorter)
+  balcony_merge_m: 0.3                        # bands of one storey this close along x are one balcony
+  column_m: 0.25                              # the top profile's column width
+  top_run_share: 0.2                          # the top edge is at least this share of the body wide (a chimney is no top)
+  roof_rise_min_m: 0.30                       # a top edge this much above the eaves is a roof, below it flat
+  roof_line_share: 0.25                       # a roof line spans at least this share of the body's width
+  roof_seed_m: 0.30                           # a roof line reaches the ridge within this (the lines of a roof's thickness differ by it)
+  roof_join_m: 0.05                           # roof lines whose ends meet within this are one roof line
+  roof_slope_max_deg: 60.0                    # a line steeper than this is no roof line
+  roof_curve_share: 0.62                      # a roof whose quarter points stand above this share of the rise is curved
+  parapet_m: [0.30, 1.50]                     # a flat roof's parapet: its top this far over the last storey line
+  opening_x_tol_m: 0.35                       # an opening of the plan and one of the elevation this close along the facade are one
+  mark_reach_m: 0.5                           # a level mark's word is searched this far (of its text height x 12)
+  classify_storey_lines_min: 3                # an untitled region with this many storey lines at a storey pitch ...
+  classify_marks_min: 3                       # ... and this many level marks ...
+  classify_room_labels_max: 0                 # ... and at most this many room labels is an elevation (or a section)
+  classify_edge_share: 0.25                   # a level mark counts when it stands in this share of the width at the left or right edge
+  classify_confidence: 0.7                    
+  levels_tol_m: 0.15                          # a drawn storey line this close to a built floor is that floor
+  datum_votes_min: 2                          # printed marks of the drawing matching built floors needed to find the datum
+  minor_m: 0.15                               # a height differs from the drawn one by this much: minor
+  major_m: 0.50                               # ... by this much: major
+  shape_minor_m: 0.30                         # a width, a set-back, a balcony's width: minor from this
+  shape_major_m: 1.00                         # ... major from this
+  facade_angle_deg: 30.0                      # a wall faces a side when its outward normal is within this of the side's normal
+  side_reach_m: 0.30                          # a balcony is on a side when its outward edge is within this of the facade's walls
+  storey_search_m: 1.0                        # a built floor looks for a drawn storey line this far
+  body_width_tol_m: 1.0                       # drawn and built body width agree within this (else x is not compared)
+  balcony_width_tol_m: 0.6                    # a drawn and a built balcony of one storey differ in width by more than this: a finding
+  openings_major_share: 0.34                  # a count of openings off by this share of the larger: major
+  openings_major_min: 2                       # ... and by at least this many
+  parapet_major_m: 0.60                       # a drawn parapet this high that the model lacks: major
+  wall_parapet_min_m: 0.2                     # a built wall on the top level lower than this is no parapet
+  ground_tol_m: 0.5                           # a storey whose floor is this far under the ground line or more is below ground
+  openings_may_be_major: false                # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
+  pitch_min_floors: 3                         # floors the drawn elevation must give for a storey pitch
+  pitch_spread_m: 0.15                        # ... whose steps differ by at most this from their median

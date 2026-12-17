@@ -1,0 +1,165 @@
+"""Structure round S13 (17 Dec 2026): the shape a section or an elevation draws against the built model (RC19).
+
+A synthetic DXF elevation (``wenart.synthetic.elevation``) of 4 storeys, a parapet, two balconies; a building JSON that misses the
+parapet and one balcony and has a wrong storey height: the findings name each delta. A matching building gives none. A region
+with no title but storey lines is an elevation. real13: the check runs on its stored reading's drawing (skipped without the DWG
+converter).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from wenart.reading_check import elevation as EL
+from wenart.schema import contracts as K
+from wenart.sheets import elevation_shape as ES
+from wenart.synthetic import elevation as SE
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = {"floors": [0.0, 3.0, 6.0, 9.0], "top": 12.0, "parapet": 1.0, "balconies": [(1, 0.5, 3.0), (2, 8.5, 3.0)], "slab_overhang": 0.0}
+
+
+def _region(tmp_path, spec=None, name="e.dxf", cls="elevation"):
+    path = SE.draw_elevation(tmp_path / name, dict(SPEC, **(spec or {})))
+    return ES.region_from_dxf(path, name, cls=cls)
+
+
+def _building(floors=(0.0, 3.0, 6.0, 9.0), parapet=True, balconies=2, windows=True) -> dict:
+    levels = [{"id": f"L{i}", "order": i, "elevation": z, "ceiling_height": 3.0} for i, z in enumerate(floors)]
+    walls, openings = [], []
+    for lv in levels:
+        for k, (a, b) in enumerate((((0, 0), (12, 0)), ((12, 0), (12, 8)), ((12, 8), (0, 8)), ((0, 8), (0, 0)))):
+            walls.append({"id": f"w_{lv['id']}_{k}", "level_id": lv["id"], "start": list(a), "end": list(b), "thickness": 0.25,
+                          "height": 2.8, "exterior": True})
+        if windows:
+            for j, x in enumerate((2.1, 5.6, 9.1)):
+                openings.append({"id": f"win_{lv['id']}_{j}", "type": "window", "level_id": lv["id"], "wall_id": f"w_{lv['id']}_0",
+                                 "center": [x, 0.0], "width": 1.2, "height": 1.2, "sill_height": 0.9})
+    top = levels[-1]["id"]
+    if parapet:
+        for k in range(4):
+            walls.append({"id": f"w_par_{k}", "level_id": top, "start": [0, 0], "end": [12, 0], "thickness": 0.2, "height": 1.0,
+                          "exterior": True, "parapet": True})
+    spaces = []
+    for n, (lid, x0) in enumerate((("L1", 0.5), ("L2", 8.5))[:balconies]):
+        spaces.append({"id": f"os_{n}", "kind": "balcony", "level_id": lid,
+                       "polygon": [[x0, -1.2], [x0 + 3.0, -1.2], [x0 + 3.0, 0.0], [x0, 0.0]]})
+    return {"levels": levels, "walls": walls, "openings": openings, "slabs": [], "site": {"outdoor_spaces": spaces}, "roof": None}
+
+
+def _record(tmp_path, spec=None):
+    recs = ES.read_region(_region(tmp_path, spec))
+    assert len(recs) == 1
+    return recs[0]
+
+
+def test_the_elevation_params_are_the_defaults_block():
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["elevation"]
+    both = dict(ES.BUILTIN, **EL.BUILTIN)
+    assert block == both
+    assert ES.params()["storey_line_share"] == block["storey_line_share"]
+
+
+def test_the_reader_finds_the_drawn_shape(tmp_path):
+    rec = _record(tmp_path)
+    assert rec["side"] == "south" and rec["scale"] == 50 and rec["body"]["width_m"] == 12.0
+    assert [s["z"] for s in rec["storey_lines"] if s["id"] in rec["floors"]] == [0.0, 3.0, 6.0, 9.0, 12.0][:4] or \
+        [s["z"] for s in rec["storey_lines"]][:4] == [0.0, 3.0, 6.0, 9.0]
+    assert rec["ground"]["z"] == 0.0
+    assert rec["roof"]["type"] == "flat" and rec["parapet"]["height_m"] == 1.0 and rec["top_z"] == 13.0
+    assert sorted((b["storey_z"], b["x0"], b["width_m"]) for b in rec["balconies"]) == [(3.0, 0.5, 3.0), (6.0, 8.5, 3.0)]
+    assert len(rec["openings"]) == 12 and all(o["kind"] == "window" for o in rec["openings"])
+    assert K.check_drawn_elevation(rec) == []
+
+
+def test_a_pitched_roof_is_read_with_its_eaves_and_ridge(tmp_path):
+    rec = _record(tmp_path, {"parapet": 0.0, "roof": "pitched", "ridge": 15.0, "balconies": []})
+    assert rec["roof"]["type"] == "pitched" and rec["roof"]["eaves_z"] == 12.0 and rec["roof"]["ridge_z"] == 15.0
+    assert rec["parapet"] is None
+
+
+def test_the_findings_name_every_delta(tmp_path):
+    rec = _record(tmp_path)
+    bad = _building(floors=(0.0, 3.0, 6.0, 8.4), parapet=False, balconies=1)
+    found, _ = EL.findings(tmp_path, bad, {}, records=[rec])
+    by = {(f["kind"], f.get("level_id")): f for f in found}
+    sh = by[("storey_height", "L3")]
+    assert sh["severity"] == "major" and sh["drawn"] == 9.0 and sh["built"] == 8.4 and abs(sh["delta"] - 0.6) < 1e-6
+    par = by[("parapet", None)]
+    assert par["drawn"] == 1.0 and par["built"] == 0.0 and par["severity"] == "major"
+    bal = by[("balcony", "L2")]
+    assert bal["drawn"] == 1 and bal["built"] == 0 and bal["delta"] == 1 and bal["severity"] == "major"
+    assert ("total_height", None) in by
+    assert all(f["facade"] == "south" and f["region"] == "r1" and f["claim"] == "elevation_shape" for f in found if f["kind"] != "datum")
+    assert K.check_shape_findings(found) == []
+    assert K.check_shape_deltas(EL.shape_deltas(found)) == []
+    assert {d["kind"] for d in EL.shape_deltas(found)} >= {"parapet", "balcony"}
+
+
+def test_a_matching_building_gives_no_finding(tmp_path):
+    rec = _record(tmp_path)
+    found, _ = EL.findings(tmp_path, _building(), {}, records=[rec])
+    assert [f for f in found if f["severity"] != "info"] == [], [f["message"] for f in found]
+
+
+def test_no_elevation_is_one_info_line(tmp_path):
+    found, recs = EL.findings(tmp_path, _building(), {"regions": []}, records=[])
+    assert recs == [] and len(found) == 1 and found[0]["kind"] == "elevation_missing" and found[0]["severity"] == "info"
+    assert "plans only" in found[0]["message"]
+
+
+def test_a_region_with_no_title_but_storey_lines_is_an_elevation(tmp_path):
+    reg = _region(tmp_path, {"title_text": False}, name="u.dxf", cls="other")
+    c = ES.classify_region(reg.ents, reg.texts, reg.metres_per_unit, 0)
+    assert c is not None and c["class"] == "elevation" and len(c["reasons"]) == 4
+    recs = ES.read_region(reg)
+    assert len(recs) == 1 and recs[0]["inferred_class"] is True and recs[0]["side"] is None
+    assert ES.classify_region(reg.ents, reg.texts, reg.metres_per_unit, 3) is None        # room labels: a plan
+    plain = _region(tmp_path, {"title_text": False, "marks": False}, name="v.dxf", cls="other")
+    assert ES.classify_region(plain.ents, plain.texts, plain.metres_per_unit, 0) is None   # no level marks, no frame
+
+
+def test_the_storey_pitch_is_the_drawn_floors_median(tmp_path):
+    rec = _record(tmp_path)
+    got = EL.storey_pitch([rec])
+    assert got["pitch_m"] == 3.0 and got["floors"] >= 4 and got["evidence"]
+    assert EL.storey_pitch([]) is None
+
+
+def test_the_contract_refuses_a_broken_record(tmp_path):
+    rec = _record(tmp_path)
+    bad = json.loads(json.dumps(rec))
+    bad["floors"].append("nope")
+    bad["roof"] = {"type": "curved", "eaves_z": 5.0, "ridge_z": 4.0}
+    bad["body"]["width_m"] = 0
+    probs = K.check_drawn_elevation(bad)
+    assert any("no storey line" in p for p in probs) and any("above ridge_z" in p for p in probs) and any("body.width_m" in p for p in probs)
+
+
+@pytest.mark.skipif(not (ROOT / "results" / "readings" / "real13.sheets.json.gz").is_file(), reason="no stored reading")
+def test_real13_north_facade_is_read_from_the_stored_reading(tmp_path):
+    import gzip
+
+    from wenart.ingest import dwg
+    dwg_path = ROOT / "projects" / "real13" / "real13.dwg"
+    if not dwg_path.is_file() or not dwg.available_converters():
+        pytest.skip("no DWG or no converter")
+    sheets = json.loads(gzip.open(ROOT / "results" / "readings" / "real13.sheets.json.gz").read())
+    building = json.loads(gzip.open(ROOT / "results" / "readings" / "real13.json.gz").read())
+    out = tmp_path / "real13"
+    (out / "converted").mkdir(parents=True)
+    dxf, _ = dwg.dwg_to_dxf(dwg_path, out / "converted")
+    assert Path(dxf).is_file()
+    (out / "sheets.json").write_text(json.dumps(sheets), encoding="utf-8")
+    (out / "building.json").write_text(json.dumps(building), encoding="utf-8")
+    notes: list = []
+    found, recs = EL.findings(out, building, sheets, notes)
+    sides = {r["side"]: r for r in recs}
+    assert {"north", "south", "east", "west"} <= set(sides), (sorted(sides), notes)
+    north = sides["north"]
+    assert north["roof"]["type"] == "curved" and abs(north["roof"]["eaves_z"] - 13.3) < 0.05 and abs(north["roof"]["ridge_z"] - 16.05) < 0.2
+    assert [s["z"] for s in north["storey_lines"] if s["id"] in north["floors"]][-4:] == [5.2, 7.9, 10.6, 13.3]
+    assert any(f["facade"] == "north" for f in found if f.get("facade"))
