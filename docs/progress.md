@@ -15945,14 +15945,14 @@ real19). Focus: the shape of the structure, not the look of the renders.
 
 **R5, an outdoor space is the outline the drawing draws.** Causes found on real13 (west balconies 3.44 / 1.74 m² against 5.70 m²
 printed, entrance canopy 2.94 m²): the facade the closing passes lean on lacks the west wing, so no pass closes the balcony and a
-rectangle scaled to the printed area (and cut by the building) is built; the canopy outline is an open U on a furnishing layer that
+rectangle scaled to the printed area (and cut by the building) is built; the canopy outline is an open U on a room-name layer (MAHAL) that
 no pass reads and falls back to the 1.5 m default depth. New pass `drawn_rectangle` (`levels/outdoor.py`): the rectangle that the
 lines of every non-annotation layer (the strokes the wall mask consumed too) and the building's outline draw round the label; four
-sides drawn (three when a printed area within 10 % verifies it and two are strokes), outdoors, leaning on the facade; with a printed
+sides drawn (a side is drawn when strokes cover 75 % of it or their pieces reach both its ends; three sides are listed as a candidate for the reader and never built, the open fourth side is never fitted to the printed number), outdoors, leaning on the facade; with a printed
 area the candidate nearest to it within `outdoor_area_tol` 0.10; with none only balcony, porch and canopy (typical-size window) and
-never two parallel wall-layer lines (a wall, no railing). Lines on object layers (doors, windows, furniture, sanitary, site) count
-only with a printed area or for a canopy. A drawn outline is never scaled to a number. Every built space with a printed area carries
-`outdoor_area` (`holds` / `off`, both values, `from: drawn | built`), a model warning and a major RC17 line when off by more than the
+never two parallel wall-layer lines (a wall, no railing). Annotation layers (dimension, hatch, text, axis, section, level mark, Defpoints) draw no edge, and object layers (doors, windows, furniture, sanitary, site) count
+only with a printed area; both classes come from the shared layer table (any language), `rect_object_unstated_kinds` (none) is an open decision. A drawn outline is never scaled to a number. Every built space with a printed area carries
+`outdoor_area` (`holds` / `off`, both values, `from: drawn | inferred`), a model warning and a major RC17 line when off by more than the
 tolerance; the drawn outline is kept and the finding says so (real19's corner balcony: drawn 3.20 m², printed 4.27 m², 25.1 % off,
 kept and reported). Contracts: `check_drawn_rectangle`, `check_outdoor_space`.
 
@@ -15960,11 +15960,11 @@ kept and reported). Contracts: `check_drawn_rectangle`, `check_outdoor_space`.
 |---|---|---|---|
 | west balconies L0 / L1 / L2 / L3 | 1.74 / 3.44 / 3.44 / 3.41 | 5.73 / 5.72 / 5.72 / 5.68 | 5.70 |
 | east balconies (unchanged, MERDIVEN pass) | 5.99 / 5.99 / 5.99 / 5.80 | same | 5.70 |
-| entrance canopy L0 | 2.94 (default 2.0 x 1.5 m) | 4.11 (its drawn outline, `inferred`) | none printed |
+| entrance canopy L0 | 2.94 (default 2.0 x 1.5 m) | 4.10 (its drawn outline, `inferred`, entity ids kept in the outline record) | none printed |
 | terraces L4 | 15.2 / 6.11 / 5.90 | same | 15.2 / 6.0 / 6.0 |
 
 real19: 15 balcony spaces, 9 hold (0.3 to 0.5 % off the printed area), 3 have no printed area, the 3 corner balconies are 25.1 % off (drawn 3.20 m² kept, finding). The canopy
-is built inside the existing S7 roof-slab model from its drawn outline; no new `COMPLETION_KINDS` entry `canopy` was added.
+is inferred from its drawn outline (the MAHAL U plus the facade) inside the existing S7 roof-slab model; no new `COMPLETION_KINDS` entry `canopy` was added.
 
 **R4, blocks are buildings, not storeys.** S1 already matched plans to blocks and built one. Added (`sheets/blocks.py`): the outline
 area against the block table within 2 % (`outline_match`, used only where the code's other two signals disagree or none speaks);
@@ -15990,12 +15990,12 @@ true` puts the same entries into `needs_review`. Proposal, pending the user's OK
 `from_documents`, up to 35 % = `inferred` with a finding, beyond = rejected; never a coordinate) and `region_block` (points at a
 region; answer the block tag; confirmed when the outline area is an entry of that block's table within 2 % and no title says
 otherwise). `room_add` of a balcony or porch box falls back to the rectangle of drawn lines plus the facade when no closed strip face
-exists (printed area in the box within tolerance, depth at most `strip_depth_max_m`). The packet lists both kinds, the outdoor
+exists (printed area in the box within tolerance, depth at most `strip_depth_max_m`); the reader's real13 proposals p041 to p044 re-run at the round-7 packet: 1 of 4 accepted (p044, 5.59 m², no printed area in its box); p041 to p043 are refused (the box holds no area text, so four drawn sides are needed). The fresh reading already builds all four west balconies (5.68 to 5.73 m²), so p044 would duplicate a space. The packet lists both kinds, the outdoor
 candidates with their crop boxes, and the block table; `python -m wenart.reading_agent check` accepts them. Contracts: ACCEPTED_OPS,
 `check_blocks`.
 
 New named values (all proposals pending the user's OK; `levels:` keys are reading-time keys a brief cannot change): `outdoor_area_tol`
-0.10, `rect_side_cover` 0.75, `rect_sides_min` 4, `rect_sides_min_stated` 3, `rect_stroke_sides_min` 2, `rect_snap_m` 0.03,
+0.10, `rect_side_cover` 0.75, `rect_sides_min` 4, `rect_sides_min_candidate` 3, `rect_object_unstated_kinds` [] (open decision), `rect_snap_m` 0.03,
 `rect_axis_tol` 0.02, `rect_facade_overlap_max` 0.05, `rect_coords_max` 30, `rect_finish_max` 400, `rect_short_lines_max` 5,
 `rect_min_side_m` 0.6, `rect_max_side_m` 15, `rect_lean_m` 0.35, `outline_candidate_band` 0.35, `outline_candidates_max` 4,
 `rect_unstated_m2`; `block_reading:` `outline_match` 0.02, `list_in_review` false; `reading_agent:` `outdoor_outline_tol` 0.10,
@@ -16003,6 +16003,6 @@ New named values (all proposals pending the user's OK; `levels:` keys are readin
 
 **Not verified.** The reading and the pre-flight verdicts only (real13 ready, 0 critical, 22 major as stored; real19 ready, 0
 critical, 2 major as stored); no pod run, no render: the model view of the new west balconies and the canopy was not looked at. The
-candidate crops of the outdoor spaces are boxes in the packet, not drawn images. A second block is never built (its site parcel is
-not read). The canopy's printed area was not found in the drawing (the diagnosis quoted about 5.4 m²; the drawn outline is 4.11
-m²). Gates ran under shared load, results in the commit message of the docs commit.
+candidate crops of the outdoor spaces are boxes in the packet, not drawn images. The rectangle is checked against the facade outline only, never against the level's rooms (that outline can lack a wing, the very cause on real13); `agent_outdoor.apply` leaves a space's roof and steps on the old outline. A second block is never built (its site parcel is
+not read). The canopy's printed area was not found in the drawing (the diagnosis quoted about 5.4 m²; the drawn outline is 4.10
+m²). Lessons UL873 to UL875. Gates ran under shared load, results in the commit message of the docs commit.
