@@ -85,7 +85,12 @@ RULES = {
     "footprint_corner": (("S12-COLUMN",), "a square of column size at a corner of a drawn closed footprint outline, on a "
                                           "layer that says nothing, is an inferred column"),
     "column_set": (("S12-COLUMN",), "three or more equal squares on one silent layer, aligned on an axis line and filled "
-                                    "or touching a wall, are an inferred column grid"),
+                                    "or in distinct places, are an inferred column grid"),
+    # 17 Dec 2026 (S12 review pass 2, M4)
+    "column_conflict": (("S12-COLUMN",), "a drawn column over a drawn stair or fixed equipment is a conflict of two drawn things: "
+                                         "the stair or equipment wins, the column is not built (listed)"),
+    "column_clearance": (("S12-COLUMN",), "a drawn piece of furniture a column stands in is moved clear by at most 0.5 m along "
+                                          "its axes when the placement checks pass (adjusted_by_ai, drawn footprint kept)"),
     "entrance_hall": (("R43",), "an inferred ground floor whose core reaches no street gets an entrance hall from the "
                                 "street facade into the core"),
     "copy_door_window": (("R10",), "a door of a copied storey from a room to the true outside becomes a window of its "

@@ -258,6 +258,10 @@ def _switched_off(key: str, b: dict, log: bool, item: dict) -> Optional[str]:
         return RG.blocked("drawn_column", b, item)
     if key == "footprint_corner":
         return RG.blocked("footprint_corner", b, item)
+    if key == "column_conflict":
+        return RG.blocked("column_conflict", b, item)
+    if key == "column_clearance":
+        return RG.blocked("column_clearance", b, item)
     return RG.blocked("column_set", b, item)
 
 
@@ -340,6 +344,8 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False,
         if why:
             skipped.append(dict(where(sq), reason=why))
             continue
+        if hit and _switched_off("column_conflict", b, log, {"level_id": lid, "entity": sq["id"], "why": "conflict"}):
+            hit = []                         # the conflict rule is off: the square is read as if nothing drawn stood there
         if hit:
             f, ov = max(hit, key=lambda x: x[1])
             if any(c["with"] == f.get("id") and math.dist(c["center"], (sq["center"][0], sq["center"][1])) <= 0.01
@@ -567,6 +573,12 @@ def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
         hit = [(c, cp) for c, cp in cps if poly.intersection(cp).area >= th["column_piece_overlap_m2"]]
         if not hit:
             continue
+        off = _switched_off("column_clearance", b, True, {"level_id": lid, "piece": f.get("id"), "why": "move"})
+        if off:
+            left.append({"piece": f["id"], "type": f.get("type"), "level_id": lid, "columns": [c["id"] for c, _ in hit],
+                         "overlap_m2": round(sum(poly.intersection(cp).area for _c, cp in hit), 3),
+                         "reason": f"the rule column_clearance is switched off ({off}): the drawn piece stays where it is drawn"})
+            continue
         fp = f["footprint"]
         ang = math.radians(float(fp.get("rotation_deg") or 0.0))
         axes = [(math.cos(ang), math.sin(ang)), (-math.sin(ang), math.cos(ang))]
@@ -607,10 +619,19 @@ def _clear_pieces(b: dict, lid: str, cols: list, th: dict) -> tuple:
                                 "rotation_deg": fp.get("rotation_deg")}}
         D.keep_drawn(f, "footprint", copy.deepcopy(fp))
         fp["center"] = [round(fp["center"][0] + dx, 4), round(fp["center"][1] + dy, 4)]
-        f["adjusted_by_ai"] = {"by": "code", "rule": "column_clearance", "changed": before,
-                               "reason": (f"the drawn {f.get('type')} {f.get('id')} stood {poly.intersection(hit[0][1]).area:.2f} "
-                                          f"m2 in the drawn column {names}: moved {t:.2f} m clear of it, inside its room "
-                                          f"(at most {th['column_piece_move_max_m']:g} m)")}
+        mine = {"by": "code", "rule": "column_clearance", "changed": before,
+                "reason": (f"the drawn {f.get('type')} {f.get('id')} stood {poly.intersection(hit[0][1]).area:.2f} "
+                           f"m2 in the drawn column {names}: moved {t:.2f} m clear of it, inside its room "
+                           f"(at most {th['column_piece_move_max_m']:g} m)")}
+        earlier = f.get("adjusted_by_ai")
+        if isinstance(earlier, dict) and earlier:
+            # an earlier adjustment of the piece stays: its record keeps its rule and changes, ours is appended (pass 2 M4)
+            changed = dict(mine["changed"], **(earlier.get("changed") if isinstance(earlier.get("changed"), dict) else {}))
+            f["adjusted_by_ai"] = dict(earlier, changed=changed,
+                                       rules=list(earlier.get("rules") or [earlier.get("rule")]) + [mine["rule"]],
+                                       reason=f"{earlier.get('reason') or ''}; {mine['reason']}".lstrip("; "))
+        else:
+            f["adjusted_by_ai"] = mine
         moved.append({"piece": f["id"], "type": f.get("type"), "level_id": lid, "columns": [c["id"] for c, _ in hit],
                       "moved_m": round(t, 3), "from": before["footprint"]["center"], "to": fp["center"]})
     return moved, left

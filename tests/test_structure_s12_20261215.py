@@ -641,3 +641,31 @@ def test_pass2_M2_a_structure_square_mostly_over_a_stair_is_a_conflict_not_a_ski
     row = next(c for c in rec["conflicts"] if c["entity"] == "LWPOLYLINE:IN")
     assert row["with_type"] == "stair" and len(row["evidence"]) == 2
     assert not any(s["entity"] == "LWPOLYLINE:IN" for s in rec["skipped"])
+
+
+def test_pass2_M4_the_move_and_the_conflict_have_switches_and_a_move_keeps_an_earlier_adjustment():
+    from wenart.ingest import rule_guards as RG
+
+    assert {"column_conflict", "column_clearance"} <= set(RG.RULES)
+    # conflict off: the square over a stair is built
+    b, d, build = cut_building(layer="KOLON", extra=(square(6.0, 3.0, layer="KOLON", sid="LWPOLYLINE:S"),))
+    b["furniture"].append(dict(stair_piece((6.0, 3.0)), room_id="r_L0_hall"))
+    b["level_inference"]["rules_off"] = ["column_conflict"]
+    rec = COL.apply(build, {"L0": d})
+    assert not rec["conflicts"] and any(c["footprint"]["center"] == [6.0, 3.0] for c in b["columns"])
+    assert any(g["rule"] == "column_conflict" for g in b["level_inference"]["guarded"])
+    # clearance off: the dresser stays and is listed
+    b, d, build = _dresser_case()
+    b["level_inference"]["rules_off"] = ["column_clearance"]
+    rec = COL.apply(build, {"L0": d})
+    f = next(x for x in b["furniture"] if x["id"] == "f_dresser")
+    assert not rec["moved_pieces"] and f["footprint"]["center"] == [3.25, 3.3]
+    assert "switched off" in rec["piece_overlaps"][0]["reason"]
+    # an earlier adjustment is kept: its rule and changes stay, ours is appended
+    b, d, build = _dresser_case()
+    f = next(x for x in b["furniture"] if x["id"] == "f_dresser")
+    f["adjusted_by_ai"] = {"by": "code", "rule": "snap_size", "reason": "size snapped", "changed": {"size": [1.0, 0.2]}}
+    COL.apply(build, {"L0": d})
+    a = f["adjusted_by_ai"]
+    assert a["rule"] == "snap_size" and a["rules"] == ["snap_size", "column_clearance"] and "size snapped" in a["reason"]
+    assert "moved" in a["reason"] and set(a["changed"]) == {"size", "footprint"} and f["drawn_footprint"]["center"] == [3.25, 3.3]
