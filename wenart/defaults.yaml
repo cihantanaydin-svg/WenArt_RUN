@@ -838,6 +838,7 @@ reading_agent:
   tread_numbers_min: 5            # verify stair_route: at least this many distinct tread numbers, starting at 1, make a run
   tread_numbers_max: 40           # verify stair_route: a tread number is at most this
   tread_numbers_share: 0.75       # verify stair_route: at least this share of 1..N must be read for a run of N numbers
+  tread_upper_share: 0.5          # verify stair_route (round S18): the stair the plan above draws over the same place (footprints share this much of the smaller) gives the riser count when this plan's numbers stop at its cut
   riser_count_below: 1            # verify stair_route: the draft's riser count may be this many too high ...
   riser_count_above: 2            # ... or this many too low (a flight of L lines has L-1 to L+2 risers); a drawn count has no band
   rise_note_tol_m: 0.25           # verify stair_route: the stair note's rise (n x h) and the storey's rise are the same within this
@@ -1061,9 +1062,9 @@ stair_rise:
   riser_default_m: 0.17            # the riser a flight with no rise drawn takes (the middle of the plausible range; the short run's)
   steps_share: 0.6                 # a rise under this share of the storey height is a flight of steps, not the storey's stair
   arrival_share: 0.85              # a flight in the open that ends on its own floor from below is steps only under this share of the storey (a flight of a whole storey is the stair of the storey below)
-  mark_reach_m: 1.5                # a level mark within this of a flight's end belongs to that end
   door_reach_m: 0.6                # a flight of steps whose upper end is within this of an outside door's face (along the door's outward axis) is that entrance's flight
   door_axis_dot: 0.9               # ... and its direction is this close to the door's outward axis
+  mark_reach_m: 1.5                # a level mark within this of a flight's end belongs to that end
   mark_tol_m: 0.05                 # two heights within this are the same height
   storey_tol_m: 0.15               # a rise within this of the storey height is that storey
   storey_default_m: 3.0            # the storey height where the stair's level has no level above

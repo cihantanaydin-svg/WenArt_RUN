@@ -1,0 +1,64 @@
+"""Round S18 (17 Dec 2026), the reader round on real26: the riser count of ``stair_route`` is the tread count of all the plans that draw the stair.
+
+A plan draws a stair only up to its cut. A basement stair numbered 1 to 8 before its cut, whose storey is 3.10 m, was refused with "0.388 m each; a
+riser is 0.14-0.22 m" while the plan above draws the same stair whole with 16 numbered treads. No pod, no model, no network.
+"""
+from __future__ import annotations
+
+import pytest
+import yaml
+
+from wenart import brief
+from wenart.reading_agent import verify as VF
+from wenart.reading_agent import BUILTIN
+from wenart.reading_agent.source import Source
+
+
+def _stair(sid, lid, c, drawn):
+    return {"id": sid, "level_id": lid, "type": "stair", "footprint": {"center": list(c), "size": [2.6, 2.6], "rotation_deg": 0.0},
+            "stair": {"flights": [{"start": [c[0], c[1] - 1.0], "end": [c[0], c[1] + 1.0], "width": 1.2, "lines": drawn, "spacing": 0.25}],
+                      "direction": [0.0, 1.0], "direction_assumed": False, "steps_drawn": drawn}}
+
+
+def _cx(upper=16, upper_center=(5.0, 5.0), rise=3.1):
+    furniture = [_stair("f_L0_001", "L0", (5.0, 5.0), 8)]
+    if upper:
+        furniture.append(_stair("f_L1_001", "L1", upper_center, upper))
+    building = {"levels": [{"id": "L0", "order": 0, "elevation": 0.0}, {"id": "L1", "order": 1, "elevation": rise}],
+                "walls": [], "openings": [], "rooms": [], "level_marks": [], "documents": [], "furniture": furniture}
+    return VF.Ctx(Source("p", building, {}), {}, [], VF.params())
+
+
+def _route(cx):
+    return VF.v_stair_route(cx, {"id": "s", "kind": "stair_route", "points_at": ["f_L0_001"],
+                                 "answer": {"from": "L0", "to": "L1", "direction": "up"}})
+
+
+def test_numbers_that_stop_at_the_cut_take_the_count_of_the_plan_above_that_draws_the_stair_whole():
+    cx = _cx()
+    got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+    assert got["risers"] == 16 and got["kind"] == "numbers" and got["upper_stair"] == "f_L1_001" and got["own_count"] == 8
+    assert "16" in got["source"] and "8" in got["source"]                         # the count used and why are named
+    verdict, msg, checks, effect, changes = _route(cx)
+    assert verdict != VF.REJECTED, msg
+    rb = next(c for c in checks if c["name"] == "riser_height")
+    assert rb["ok"] and rb["value"] == pytest.approx(3.1 / 16, abs=0.001)
+
+
+def test_without_a_stair_over_the_same_place_or_with_a_count_that_does_not_fit_the_veto_stands():
+    for cx in (_cx(upper=0), _cx(upper_center=(20.0, 20.0)), _cx(upper=10)):       # none above, elsewhere, 0.31 m each
+        got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+        assert "upper_stair" not in got and got["risers"] != 16
+        assert _route(cx)[0] == VF.REJECTED
+
+
+def test_the_share_is_a_named_value_read_by_the_code_and_pinned(monkeypatch, tmp_path):
+    yml = yaml.safe_load(open(brief.DEFAULTS_PATH))["reading_agent"]
+    assert yml["tread_upper_share"] == BUILTIN["tread_upper_share"] == 0.5
+    p = tmp_path / "d.yaml"
+    d = yaml.safe_load(open(brief.DEFAULTS_PATH))
+    d["reading_agent"]["tread_upper_share"] = 1.01                                  # no footprint shares that much
+    p.write_text(yaml.safe_dump(d))
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
+    cx = _cx()
+    assert "upper_stair" not in VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)

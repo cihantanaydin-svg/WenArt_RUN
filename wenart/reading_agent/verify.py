@@ -1767,6 +1767,42 @@ def scan_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     return out
 
 
+def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Optional[dict]:
+    """Round S18 (17 Dec 2026, the reader round on real26: ``stair_route`` of a basement stair refused with "3.10 m over 8 risers ... 0.388 m
+    each" while the ground plan draws the same stair whole with 16 numbered treads): a plan draws a stair only up to its cut; the part above
+    the cut is dashed or left to the plan above. When the numbered treads of this plan (``own``) leave the storey's rise outside the riser band,
+    and the plan above draws a stair over the same place (their footprints share ``tread_upper_share`` of the smaller, in the registration the
+    file pins) whose own numbered treads run on beyond ours and put the rise in the band, that is the stair's count: a veto never rests on a
+    count the drawing's own plans contradict. ``{"risers", "stair", "source"}`` naming the count and why, or None (pure)."""
+    p = cx.p
+    if rise is None or rise <= 0 or own <= 0 or t.level is None:
+        return None
+    if p["riser_min_m"] <= rise / own <= p["riser_max_m"]:
+        return None
+    above = cx.src.next_level(t.level)
+    mine = stair_polygon(t.data)
+    if above is None or mine is None or mine.area <= 0:
+        return None
+    best = None
+    for g in cx.src.stairs.values():
+        if g.get("level_id") != above or g.get("id") == t.data.get("id"):
+            continue
+        n = int(((g.get("stair") or {}).get("steps_drawn")) or 0)
+        poly = stair_polygon(g)
+        if n <= own or poly is None or poly.area <= 0 or not p["riser_min_m"] <= rise / n <= p["riser_max_m"]:
+            continue
+        poly = pin_geom(cx, poly, above, t.level)
+        share = mine.intersection(poly).area / min(mine.area, poly.area)
+        if share >= p["tread_upper_share"] and (best is None or share > best[0]):
+            best = (share, g, n)
+    if best is None:
+        return None
+    share, g, n = best
+    return {"risers": n, "stair": g.get("id"),
+            "source": (f"the numbered treads 1 to {n} of the same stair drawn on {above} ({g.get('id')}, {share:.0%} of the footprints shared): "
+                       f"this plan numbers {own} before its cut")}
+
+
 def drawn_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     """How many risers a stair has (round R2, item 2), from what the drawing says before what the draft counted: the stair note
     (``n x h = H``: the record's ``formula`` or one found in the drawing), else the numbered treads (winders included: the numbers
@@ -1792,6 +1828,10 @@ def drawn_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
         n = got["note"]
         return dict(base, risers=n["risers"], kind="note", source=n["source"], note_rise_m=r3(float(n["risers"]) * n["riser_m"]))
     held = int(st.get("steps_drawn") or 0)
+    own = max(held, int((got["numbers"] or {}).get("risers") or 0))
+    up = upper_plan_count(cx, t, rise, own)
+    if up is not None:
+        return dict(base, risers=up["risers"], kind="numbers", source=up["source"], upper_stair=up["stair"], own_count=own)
     if got["numbers"] and got["numbers"]["risers"] > held:
         return dict(base, risers=got["numbers"]["risers"], kind="numbers", source=got["numbers"]["source"])
     if held:
