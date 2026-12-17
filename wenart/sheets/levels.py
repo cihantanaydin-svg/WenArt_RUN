@@ -27,7 +27,9 @@ from wenart import building as B
 # 27 Nov 2026 (audit fix round 4b, defect 1): 'DUBLEKS ÜST KAT' is no attic word: a duplex's upper floor is a storey
 # (a ground-floor duplex's upper floor is the 1st floor, normal flats above it); its order comes from its number or
 # from the free place between the titled storeys
-ATTIC_PLAN_RE_TEXT = r"(?<![A-Z])C\s*\.\s*A\s*\.\s*P\b\.?|\bCATI\s+ARASI\s+PIYES(?:I|LERI)\b"
+# 17 Dec 2026 (round S17): the section's own name of the same storey abbreviates the middle word, 'ÇATI A. PİYESİ'
+ATTIC_PLAN_RE_TEXT = (r"(?<![A-Z])C\s*\.\s*A\s*\.\s*P\b\.?|\bCATI\s+ARASI\s+PIYES(?:I|LERI)\b|"
+                      r"\bCATI\s+A\s*\.\s*PIYES(?:I|LERI)\b")
 ATTIC_PLAN_RE = re.compile(ATTIC_PLAN_RE_TEXT)
 # Level words (§3.1 item 3): (order or "top", kind, label, pattern, language).
 LEVEL_WORDS: list[tuple[object, str, str, str, str]] = [
@@ -217,6 +219,19 @@ def _by_floor_marks(untitled: list, warnings: list) -> bool:
     return True
 
 
+def storey_name_of(text: str) -> Optional[LevelWord]:
+    """The storey a text of a SECTION names (17 Dec 2026, round S17): ``level_of`` unless the text titles a plan
+    (``titles.is_plan_title``: 'ÇATI KATI PLANI', '1. KAT PLANI'). A region that holds several drawings (real26's section
+    region holds the attic plan, the roof plan and the section) carries the plan's title near its sheet's foot; read as a
+    storey name on the section's mark line it named the top storey at the ground floor's mark. Pure."""
+    lw = level_of(text)
+    if lw is None:
+        return None
+    from wenart.sheets import titles as T
+
+    return None if T.is_plan_title(text) else lw
+
+
 def storey_words(regions: list) -> dict[int, str]:
     """The storeys the sections name (real10: ``2. BODRUM KAT`` ... ``ZEMİN KAT``, ``1. NORMAL KAT`` ... ``6. NORMAL
     KAT`` beside the slab bands): order -> label, from the level words of the regions' texts (a typical-floor word
@@ -224,7 +239,7 @@ def storey_words(regions: list) -> dict[int, str]:
     out: dict[int, str] = {}
     for r in regions:
         for t in getattr(r, "texts", None) or []:
-            lw = level_of(t.text)
+            lw = storey_name_of(t.text)
             if lw is not None and lw.order is not None and not lw.typical:
                 out.setdefault(lw.order, lw.label)
     return dict(sorted(out.items()))
@@ -391,7 +406,7 @@ def storey_elevations(regions: list, notes: Optional[list] = None) -> dict:
         names = []
         roof_space = []
         for t in texts:
-            lw = level_of(t.text)
+            lw = storey_name_of(t.text)
             if lw is None and SECTION_TOP_RE.search(_fold(t.text)):
                 roof_space.append((alpha + beta * t.point[1], "top"))
                 continue
@@ -403,13 +418,17 @@ def storey_elevations(regions: list, notes: Optional[list] = None) -> dict:
         plain: dict = {}
         found: dict = {}
         floor_below = None
-        for here, key in sorted(names, key=lambda n: n[0]):
+        # round S17: the roof storey's names come after the numbered storeys (a flat's own attic label low on a mixed region
+        # names no storey of the section), and its mark stands at least ``SECTION_STOREY_MIN_M`` over the storey below's
+        for here, key in sorted(names, key=lambda n: (n[1] == "top", n[0])):
             below = [v for v in vals if v <= here + STOREY_MARK_TOL_M]
             if not below or key in found:
                 continue
             raw = max(below)
-            plain.setdefault(key, raw)
             got = _storey_mark(raw, ev, vals, floor_below)
+            if key == "top" and floor_below is not None and got < floor_below + SECTION_STOREY_MIN_M:
+                continue
+            plain.setdefault(key, raw)
             if floor_below is not None and got <= floor_below + 1e-6:
                 continue                               # the storey below's mark: no mark from this section
             found[key] = got
@@ -439,7 +458,7 @@ def roof_terrace_heights(regions: list) -> Optional[dict]:
         marks = [(t, round(v, 2)) for t, v in UC.mark_texts(texts)]
         values.update(v for _, v in marks)
         for t in texts:
-            lw = level_of(t.text)
+            lw = storey_name_of(t.text)
             if lw is None or lw.order is None or lw.typical or not marks:
                 continue
             reach = 3.0 * max(getattr(t, "height", 0.0) or 0.0, 1e-9)
