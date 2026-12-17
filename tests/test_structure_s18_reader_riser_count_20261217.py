@@ -62,3 +62,12 @@ def test_the_share_is_a_named_value_read_by_the_code_and_pinned(monkeypatch, tmp
     monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
     cx = _cx()
     assert "upper_stair" not in VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+
+
+def test_r2_in_a_stacked_core_the_next_flight_up_is_another_stair_and_the_veto_stands():
+    cx = _cx()
+    cx.src.stairs["f_L2_001"] = _stair("f_L2_001", "L2", (5.0, 5.0), 17)             # the core goes on up from L1: L1's stair is the flight that leaves L0
+    cx.src.levels["L2"] = {"id": "L2", "order": 2, "elevation": 6.2}
+    got = VF.drawn_treads(cx, cx.src.resolve("f_L0_001"), 3.1)
+    assert "upper_stair" not in got and got["risers"] != 16
+    assert _route(cx)[0] == VF.REJECTED

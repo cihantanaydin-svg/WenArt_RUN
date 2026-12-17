@@ -1767,13 +1767,29 @@ def scan_treads(cx: Ctx, t: Thing, rise: Optional[float] = None) -> dict:
     return out
 
 
+def stair_over(cx: Ctx, piece: dict, level: Optional[str], poly=None) -> Optional[str]:
+    """The id of a stair of ``level`` that stands over ``tread_upper_share`` of the smaller footprint of it and ``piece`` (the plans of one
+    storey stack in one registration; None without a level or a footprint)."""
+    poly = poly if poly is not None else stair_polygon(piece)
+    if level is None or poly is None or poly.area <= 0:
+        return None
+    for g in cx.src.stairs.values():
+        if g.get("level_id") != level or g.get("id") == piece.get("id"):
+            continue
+        other = stair_polygon(g)
+        if other is not None and other.area > 0 and poly.intersection(other).area / min(poly.area, other.area) >= cx.p["tread_upper_share"]:
+            return g.get("id")
+    return None
+
+
 def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Optional[dict]:
     """Round S18 (17 Dec 2026, the reader round on real26: ``stair_route`` of a basement stair refused with "3.10 m over 8 risers ... 0.388 m
     each" while the ground plan draws the same stair whole with 16 numbered treads): a plan draws a stair only up to its cut; the part above
     the cut is dashed or left to the plan above. When the numbered treads of this plan (``own``) leave the storey's rise outside the riser band,
     and the plan above draws a stair over the same place (their footprints share ``tread_upper_share`` of the smaller, in the registration the
     file pins) whose own numbered treads run on beyond ours and put the rise in the band, that is the stair's count: a veto never rests on a
-    count the drawing's own plans contradict. ``{"risers", "stair", "source"}`` naming the count and why, or None (pure)."""
+    count the drawing's own plans contradict. Review S18 R2: not when a stair of the level over that plan stands over it too (a stacked core: the plan
+    above draws the flight that LEAVES this storey, its numbers are another stair's). ``{"risers", "stair", "source"}`` naming the count and why, or None (pure)."""
     p = cx.p
     if rise is None or rise <= 0 or own <= 0 or t.level is None:
         return None
@@ -1791,6 +1807,8 @@ def upper_plan_count(cx: Ctx, t: Thing, rise: Optional[float], own: int) -> Opti
         poly = stair_polygon(g)
         if n <= own or poly is None or poly.area <= 0 or not p["riser_min_m"] <= rise / n <= p["riser_max_m"]:
             continue
+        if stair_over(cx, g, cx.src.next_level(above), poly):
+            continue                      # review R2: a stair goes on up from it, so it is the flight that leaves a stacked core, not ours drawn whole
         poly = pin_geom(cx, poly, above, t.level)
         share = mine.intersection(poly).area / min(mine.area, poly.area)
         if share >= p["tread_upper_share"] and (best is None or share > best[0]):
