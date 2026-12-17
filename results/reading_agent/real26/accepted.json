@@ -1,0 +1,6609 @@
+{
+ "version": 1,
+ "project": "real26",
+ "round": 1,
+ "model": "Claude Opus 5.5",
+ "reading_commit": "17b99983",
+ "documents": {
+  "real26.dwg": "23719990e568ab4a6a2a3d8d14e7ad7fb89fa83d46df84968e476d9a8da1e67a",
+  "brief.yaml": "f157641537d393cdb7d339d388bb3bd18133a1a33a41f4798d883e25c3c51648"
+ },
+ "packet_source": "fresh",
+ "decided_by": "agent",
+ "decisions": [
+  {
+   "id": "p001",
+   "kind": "question_answer",
+   "points_at": [
+    "r12"
+   ],
+   "answer": {
+    "question": "q114",
+    "as": "keep"
+   },
+   "reason": "r12 is mainly the site and sewer plan VAZIYET VE KANAL PLANI at 1/200 with the plot and level marks; it also holds a manhole and sewer detail and a title block.",
+   "message": "the draft's answer to q114 stands (region r12: class site_plan by geometry (confidence 0.7)) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.8,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q114",
+    "pointed": {
+     "r12": {
+      "kind": "region",
+      "level": null,
+      "file": "real26.dwg",
+      "at": [
+       44877.209,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 38.752
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p002",
+   "kind": "question_answer",
+   "points_at": [
+    "r14"
+   ],
+   "answer": {
+    "question": "q115",
+    "as": "keep"
+   },
+   "reason": "r14 holds a copy of the site and sewer plan with the plot, beside approval forms, the parking and title deed tables and a sewer detail; no building plan, section or elevation.",
+   "message": "the draft's answer to q115 stands (region r14: class site_plan by geometry (confidence 0.7)) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q115",
+    "pointed": {
+     "r14": {
+      "kind": "region",
+      "level": null,
+      "file": "real26.dwg",
+      "at": [
+       60573.869,
+       41799.34
+      ],
+      "mpu": 0.01,
+      "extent_m": 57.241
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p003",
+   "kind": "region_class",
+   "points_at": [
+    "r8"
+   ],
+   "answer": {
+    "class": "section"
+   },
+   "reason": "r8 is titled A-A KESITI and its right frame is section A-A, but it also holds two other framed drawings: the attic floor plan CATI KATI PLANI with nine rooms and a terrace, and the tiled roof plan with dormers and the stair-lift tower.",
+   "message": "r8 is section: the draft reads it the same (title, confidence 0.99)",
+   "confidence": 0.55,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "region_class",
+    "region": "r8",
+    "class": "section",
+    "was": "section",
+    "pin": {
+     "box": [
+      30492.353,
+      40426.636,
+      36716.152,
+      43426.636
+     ],
+     "title": "A-A KESİTİ",
+     "file": "real26.dwg"
+    },
+    "pointed": {
+     "r8": {
+      "kind": "region",
+      "level": null,
+      "file": "real26.dwg",
+      "at": [
+       33604.253,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 69.091
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p006",
+   "kind": "stair_route",
+   "points_at": [
+    "f_L0_006"
+   ],
+   "answer": {
+    "from": "L0",
+    "to": "L1",
+    "direction": "up"
+   },
+   "reason": "the common stair in the hall is numbered one to nineteen in a U with winders, which fits the ground to first storey rise.",
+   "message": "f_L0_006: the drawing's numbered treads climb up; L0 to L1 fits 0.180 m risers (19 risers: the numbered treads (1 to 19, 4 winders and 15 straight lines among them))",
+   "confidence": 0.8,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "stair_route",
+    "stair": "f_L0_006",
+    "level": "L0",
+    "from": "L0",
+    "to": "L1",
+    "climbs_toward": "up",
+    "was": "up",
+    "was_assumed": false,
+    "place": [
+     5.223,
+     16.662
+    ],
+    "rise_m": 3.42,
+    "riser_m": 0.18,
+    "risers": {
+     "risers": 19,
+     "kind": "numbers",
+     "source": "the numbered treads (1 to 19, 4 winders and 15 straight lines among them)",
+     "draft_count": 21,
+     "steps_drawn": 19,
+     "winders": 4,
+     "note_rise_m": null,
+     "ignored_notes": []
+    },
+    "pointed": {
+     "f_L0_006": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22448.685,
+       42092.786
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.223,
+       16.662
+      ],
+      "extent_m": 4.659
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p007",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_007"
+   ],
+   "answer": {
+    "question": "q009",
+    "as": "keep"
+   },
+   "reason": "no kind fits: this is the DUKKAN GIRISI entrance flight of seven steps (7/27/17) from the street up to the shop floor at +0.60, not a storey stair to L1.",
+   "message": "the draft's answer to q009 stands (a self-check finding names it; its status is unverified) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.4,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q009",
+    "pointed": {
+     "f_L0_007": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22844.205,
+       41648.376
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.178,
+       12.217
+      ],
+      "extent_m": 2.148
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p008",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_008"
+   ],
+   "answer": {
+    "question": "q010",
+    "as": "keep"
+   },
+   "reason": "no kind fits: this is the BINA GIRISI entrance flight of seven steps (7/27/17) from the street up to the hall at +0.60, not a storey stair to L1.",
+   "message": "the draft's answer to q010 stands (a self-check finding names it; its status is unverified) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.4,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q010",
+    "pointed": {
+     "f_L0_008": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22410.775,
+       41665.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.843,
+       12.389
+      ],
+      "extent_m": 2.313
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p009",
+   "kind": "stair_route",
+   "points_at": [
+    "f_L1_011"
+   ],
+   "answer": {
+    "from": "L1",
+    "to": "L2",
+    "direction": "left"
+   },
+   "reason": "the core stair is numbered one to seventeen with winders and repeats on every typical floor, climbing to the next storey.",
+   "message": "f_L1_011: the drawing's numbered treads climb left; L1 to L2 fits 0.172 m risers (17 risers: the numbered treads (1 to 17, 10 winders and 7 straight lines among them))",
+   "confidence": 0.75,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "stair_route",
+    "stair": "f_L1_011",
+    "level": "L1",
+    "from": "L1",
+    "to": "L2",
+    "climbs_toward": "left",
+    "was": "left",
+    "was_assumed": false,
+    "place": [
+     5.14,
+     16.866
+    ],
+    "rise_m": 2.92,
+    "riser_m": 0.172,
+    "risers": {
+     "risers": 17,
+     "kind": "numbers",
+     "source": "the numbered treads (1 to 17, 10 winders and 7 straight lines among them)",
+     "draft_count": 19,
+     "steps_drawn": 17,
+     "winders": 10,
+     "note_rise_m": null,
+     "ignored_notes": []
+    },
+    "pointed": {
+     "f_L1_011": {
+      "kind": "stair",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24571.453,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p010",
+   "kind": "stair_route",
+   "points_at": [
+    "f_L2_011"
+   ],
+   "answer": {
+    "from": "L2",
+    "to": "L3",
+    "direction": "left"
+   },
+   "reason": "the core stair is numbered one to seventeen with winders and repeats on every typical floor, climbing to the next storey.",
+   "message": "f_L2_011: the drawing's numbered treads climb left; L2 to L3 fits 0.172 m risers (17 risers: the numbered treads (1 to 17, 10 winders and 7 straight lines among them))",
+   "confidence": 0.75,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "stair_route",
+    "stair": "f_L2_011",
+    "level": "L2",
+    "from": "L2",
+    "to": "L3",
+    "climbs_toward": "left",
+    "was": "left",
+    "was_assumed": false,
+    "place": [
+     5.14,
+     16.866
+    ],
+    "rise_m": 2.92,
+    "riser_m": 0.172,
+    "risers": {
+     "risers": 17,
+     "kind": "numbers",
+     "source": "the numbered treads (1 to 17, 10 winders and 7 straight lines among them)",
+     "draft_count": 19,
+     "steps_drawn": 17,
+     "winders": 10,
+     "note_rise_m": null,
+     "ignored_notes": []
+    },
+    "pointed": {
+     "f_L2_011": {
+      "kind": "stair",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26717.389,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p011",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L3_001"
+   ],
+   "answer": {
+    "question": "q013",
+    "as": "keep"
+   },
+   "reason": "the private stair of flat three climbs from L3 to the attic room CATI A. PIYESI, whose plan is drawn inside r8 and not read as a level.",
+   "message": "the draft's answer to q013 stands (a self-check finding names it; its status is unverified) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q013",
+    "pointed": {
+     "f_L3_001": {
+      "kind": "stair",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29556.494,
+       42319.552
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.072,
+       18.922
+      ],
+      "extent_m": 3.36
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p012",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L3_013"
+   ],
+   "answer": {
+    "question": "q014",
+    "as": "keep"
+   },
+   "reason": "the core stair goes on up from L3 to the attic and the stair and lift tower ASANSOR VE MERDIVEN KULESI of the roof plan in r8, a storey the reading has not read.",
+   "message": "the draft's answer to q014 stands (its status is unverified) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.55,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q014",
+    "pointed": {
+     "f_L3_013": {
+      "kind": "stair",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       28863.344,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p015",
+   "kind": "question_answer",
+   "points_at": [
+    "sl_L1"
+   ],
+   "answer": {
+    "question": "q005",
+    "as": "keep"
+   },
+   "reason": "the ground floor WC at the back corner has open air above it beside the L1 balcony, so it needs its own roof slab.",
+   "message": "the draft's answer to q005 stands (no storey above this part of L0: its roof (6.2 m2 of L0 outside L1 and outside t) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q005",
+    "pointed": {
+     "sl_L1": {
+      "kind": "slab",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25125.244,
+       41881.017
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       10.678,
+       14.537
+      ],
+      "extent_m": 17.233
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p016",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L0_002"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "the side shop entrance has a drawn door leaf and swing tagged 100/210 above four outside steps.",
+   "message": "gp_L0_002 is a door in the draft (unclassified, margin -0.109)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L0_002",
+    "level": "L0",
+    "type": "door",
+    "place": [
+     15.144,
+     19.301
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L0_002": {
+      "kind": "gap",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23440.795,
+       42356.696
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       15.144,
+       19.301
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p017",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L1_001"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the bedroom.",
+   "message": "gp_L1_001 is a door in the draft (unclassified, margin -0.424)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L1_001",
+    "level": "L1",
+    "type": "door",
+    "place": [
+     7.898,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L1_001": {
+      "kind": "gap",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24847.203,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.898,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p018",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L1_002"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the children's room.",
+   "message": "gp_L1_002 is a door in the draft (unclassified, margin -0.416)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L1_002",
+    "level": "L1",
+    "type": "door",
+    "place": [
+     8.998,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L1_002": {
+      "kind": "gap",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24957.203,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.998,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p019",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L2_001"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the bedroom, as on L1.",
+   "message": "gp_L2_001 is a door in the draft (unclassified, margin -0.419)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L2_001",
+    "level": "L2",
+    "type": "door",
+    "place": [
+     7.898,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L2_001": {
+      "kind": "gap",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26993.169,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.898,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p020",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L2_002"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the children's room, as on L1.",
+   "message": "gp_L2_002 is a door in the draft (unclassified, margin -0.42)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L2_002",
+    "level": "L2",
+    "type": "door",
+    "place": [
+     8.998,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L2_002": {
+      "kind": "gap",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27103.169,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.998,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p021",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L3_001"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the bedroom, as on L1.",
+   "message": "gp_L3_001 is a door in the draft (unclassified, margin -0.424)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L3_001",
+    "level": "L3",
+    "type": "door",
+    "place": [
+     7.897,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L3_001": {
+      "kind": "gap",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29139.054,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.897,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p022",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L3_002"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing into the second room, as on L1.",
+   "message": "gp_L3_002 is a door in the draft (unclassified, margin -0.416)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L3_002",
+    "level": "L3",
+    "type": "door",
+    "place": [
+     8.997,
+     13.893
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L3_002": {
+      "kind": "gap",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29249.054,
+       41816.632
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.997,
+       13.893
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p023",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L3_007"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing from the hall into the bedroom.",
+   "message": "gp_L3_007 is a door in the draft (unclassified, margin -0.318)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L3_007",
+    "level": "L3",
+    "type": "door",
+    "place": [
+     12.297,
+     16.055
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L3_007": {
+      "kind": "gap",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29578.994,
+       42032.842
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.297,
+       16.055
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p024",
+   "kind": "opening_type",
+   "points_at": [
+    "gp_L3_008"
+   ],
+   "answer": {
+    "type": "door"
+   },
+   "reason": "a 90/210 door leaf and swing from the hall into the living room.",
+   "message": "gp_L3_008 is a door in the draft (unclassified, margin -0.424)",
+   "confidence": 0.85,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "opening_type",
+    "target": "gp_L3_008",
+    "level": "L3",
+    "type": "door",
+    "place": [
+     12.297,
+     17.155
+    ],
+    "was": "door",
+    "pointed": {
+     "gp_L3_008": {
+      "kind": "gap",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29578.994,
+       42142.842
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.297,
+       17.155
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p025",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_002"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_002",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D5",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_002": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21501.654,
+       40507.785
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.245,
+       0.807
+      ],
+      "extent_m": 0.05
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p026",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_003"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_003",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D5",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_003": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21495.604,
+       40516.505
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.184,
+       0.895
+      ],
+      "extent_m": 0.073
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p027",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_004"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_004",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D5",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_004": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21487.604,
+       40530.165
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.104,
+       1.031
+      ],
+      "extent_m": 0.067
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p028",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_006"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_006",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D5",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_006": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21480.904,
+       40518.67
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.037,
+       0.916
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p029",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_011"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_011",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D5",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_011": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21474.064,
+       40508.84
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.969,
+       0.818
+      ],
+      "extent_m": 0.052
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p030",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_016"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_016",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D0",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_016": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21449.344,
+       40546.365
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.722,
+       1.193
+      ],
+      "extent_m": 0.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p031",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_018"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_018",
+    "level": "L-1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2D0+LWPOLYLINE:A2D4",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L-1_018": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21434.104,
+       40531.86
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.569,
+       1.048
+      ],
+      "extent_m": 0.595
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p032",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L-1_055"
+   ],
+   "answer": {
+    "role": "wall"
+   },
+   "reason": "the hatched concrete wall on the str_conc layer closes the lift shaft on its shop or kitchen side; no wall of the reading stands on it.",
+   "message": "ls_L-1_055: bounds a room over 100%, layer str_conc; nothing against a wall",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L-1_055",
+    "level": "L-1",
+    "role": "wall",
+    "was": "notation",
+    "entities": "INSERT:A8D3/9",
+    "layer": "str_conc",
+    "pointed": {
+     "ls_L-1_055": {
+      "kind": "line_set",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20643.494,
+       42177.68
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.663,
+       17.506
+      ],
+      "extent_m": 1.896
+     }
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p033",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_001"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_001",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E0",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_001": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23615.48,
+       40564.586
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.89,
+       1.379
+      ],
+      "extent_m": 0.045
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p034",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_002"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_002",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_002": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23629.735,
+       40507.786
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.033,
+       0.811
+      ],
+      "extent_m": 0.05
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p035",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_003"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_003",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_003": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23623.685,
+       40516.506
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.973,
+       0.899
+      ],
+      "extent_m": 0.074
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p036",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_004"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_004",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_004": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23615.685,
+       40530.171
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.892,
+       1.035
+      ],
+      "extent_m": 0.067
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p037",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_005"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_005",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_005": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23602.375,
+       40536.736
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.759,
+       1.101
+      ],
+      "extent_m": 0.064
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p038",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_006"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_006",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_006": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23608.985,
+       40518.676
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.826,
+       0.92
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p039",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_007"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_007",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_007": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23592.245,
+       40514.206
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.658,
+       0.876
+      ],
+      "extent_m": 0.036
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p040",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_008"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_008",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_008": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23592.245,
+       40523.771
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.658,
+       0.971
+      ],
+      "extent_m": 0.048
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p041",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_009"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_009",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_009": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23597.455,
+       40532.326
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.71,
+       1.057
+      ],
+      "extent_m": 0.024
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p042",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_010"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_010",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_010": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23590.735,
+       40528.661
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.643,
+       1.02
+      ],
+      "extent_m": 0.049
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p043",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_011"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_011",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_011": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23602.145,
+       40508.846
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.757,
+       0.822
+      ],
+      "extent_m": 0.052
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p044",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_012"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_012",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_012": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23587.435,
+       40518.676
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.61,
+       0.92
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p045",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_013"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_013",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E0+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_013": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23578.775,
+       40498.411
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.523,
+       0.718
+      ],
+      "extent_m": 0.021
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p046",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_014"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_014",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_014": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23584.295,
+       40506.786
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.579,
+       0.801
+      ],
+      "extent_m": 0.093
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p047",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_015"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_015",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E0+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_015": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23575.775,
+       40500.841
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.493,
+       0.742
+      ],
+      "extent_m": 0.025
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p048",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_016"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_016",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_016": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23577.425,
+       40546.366
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.51,
+       1.197
+      ],
+      "extent_m": 0.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p049",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_017"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_017",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E0",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_017": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23568.905,
+       40565.806
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.425,
+       1.392
+      ],
+      "extent_m": 0.084
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p050",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_018"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_018",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E0",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_018": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23562.185,
+       40531.861
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.358,
+       1.052
+      ],
+      "extent_m": 0.595
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p051",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_019"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_019",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_019": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23615.96,
+       40505.176
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.895,
+       0.785
+      ],
+      "extent_m": 0.064
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p052",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L0_020"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L0_020",
+    "level": "L0",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2DC+LWPOLYLINE:A2E1",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L0_020": {
+      "kind": "line_set",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23621.23,
+       40498.061
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.948,
+       0.714
+      ],
+      "extent_m": 0.022
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p053",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_002"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_002",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2ED",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_002": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25775.683,
+       40507.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.182,
+       0.804
+      ],
+      "extent_m": 0.05
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p054",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_003"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_003",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2ED",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_003": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25769.633,
+       40516.507
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.122,
+       0.892
+      ],
+      "extent_m": 0.073
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p055",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_004"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_004",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2ED",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_004": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25761.623,
+       40530.167
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.042,
+       1.028
+      ],
+      "extent_m": 0.067
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p056",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_006"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_006",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2ED",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_006": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25754.923,
+       40518.672
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.975,
+       0.913
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p057",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_011"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_011",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2ED",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_011": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25748.093,
+       40508.842
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.907,
+       0.815
+      ],
+      "extent_m": 0.052
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p058",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_016"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_016",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E8",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_016": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25723.373,
+       40546.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.659,
+       1.19
+      ],
+      "extent_m": 0.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p059",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_018"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_018",
+    "level": "L1",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2E8+LWPOLYLINE:A2EC",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L1_018": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25708.133,
+       40531.862
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.507,
+       1.045
+      ],
+      "extent_m": 0.595
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p060",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L1_964"
+   ],
+   "answer": {
+    "role": "wall"
+   },
+   "reason": "the hatched concrete wall on the str_conc layer closes the lift shaft on its shop or kitchen side; no wall of the reading stands on it.",
+   "message": "ls_L1_964: bounds a room over 100%, layer str_conc; nothing against a wall",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L1_964",
+    "level": "L1",
+    "role": "wall",
+    "was": "notation",
+    "entities": "INSERT:CBC3/9",
+    "layer": "str_conc",
+    "pointed": {
+     "ls_L1_964": {
+      "kind": "line_set",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24899.658,
+       42177.682
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.422,
+       17.503
+      ],
+      "extent_m": 1.896
+     }
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p061",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_002"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_002",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:1515D",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_002": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27921.629,
+       40507.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.182,
+       0.804
+      ],
+      "extent_m": 0.05
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p062",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_003"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_003",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:1515D",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_003": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27915.579,
+       40516.507
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.122,
+       0.892
+      ],
+      "extent_m": 0.073
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p063",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_004"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_004",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:1515D",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_004": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27907.569,
+       40530.167
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.042,
+       1.028
+      ],
+      "extent_m": 0.067
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p064",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_006"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_006",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:1515D",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_006": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27900.869,
+       40518.672
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.975,
+       0.913
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p065",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_011"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_011",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:1515D",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_011": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27894.039,
+       40508.842
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.907,
+       0.815
+      ],
+      "extent_m": 0.052
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p066",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_016"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_016",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:15158",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_016": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27869.319,
+       40546.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.659,
+       1.19
+      ],
+      "extent_m": 0.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p067",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_018"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_018",
+    "level": "L2",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:15158+LWPOLYLINE:1515C",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L2_018": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27854.079,
+       40531.862
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.507,
+       1.045
+      ],
+      "extent_m": 0.595
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p068",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L2_960"
+   ],
+   "answer": {
+    "role": "wall"
+   },
+   "reason": "the hatched concrete wall on the str_conc layer closes the lift shaft on its shop or kitchen side; no wall of the reading stands on it.",
+   "message": "ls_L2_960: bounds a room over 100%, layer str_conc; nothing against a wall",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L2_960",
+    "level": "L2",
+    "role": "wall",
+    "was": "notation",
+    "entities": "INSERT:15315/9",
+    "layer": "str_conc",
+    "pointed": {
+     "ls_L2_960": {
+      "kind": "line_set",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27045.604,
+       42177.682
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.422,
+       17.503
+      ],
+      "extent_m": 1.896
+     }
+    }
+   },
+   "changes_draft": true,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p069",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_002"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_002",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F9",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_002": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30067.574,
+       40507.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.182,
+       0.804
+      ],
+      "extent_m": 0.05
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p070",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_003"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_003",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F9",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_003": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30061.524,
+       40516.507
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.122,
+       0.892
+      ],
+      "extent_m": 0.073
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p071",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_004"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_004",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F9",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_004": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30053.514,
+       40530.167
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.042,
+       1.028
+      ],
+      "extent_m": 0.067
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p072",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_006"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_006",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F9",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_006": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30046.814,
+       40518.672
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.975,
+       0.913
+      ],
+      "extent_m": 0.053
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p073",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_011"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_011",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F9",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_011": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30039.984,
+       40508.842
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.907,
+       0.815
+      ],
+      "extent_m": 0.052
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p074",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_016"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_016",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F4",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_016": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30015.264,
+       40546.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.659,
+       1.19
+      ],
+      "extent_m": 0.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p075",
+   "kind": "line_role",
+   "points_at": [
+    "ls_L3_018"
+   ],
+   "answer": {
+    "role": "notation"
+   },
+   "reason": "a short stroke of the architect's logo in the title block, far from the plan.",
+   "message": "the reader says notation, the draft reads notation (notation_layer)",
+   "confidence": 0.9,
+   "label": "from_documents",
+   "verdict": "accepted_from_documents",
+   "effect": {
+    "op": "line_role",
+    "target": "ls_L3_018",
+    "level": "L3",
+    "role": "notation",
+    "was": "notation",
+    "entities": "LWPOLYLINE:A2F4+LWPOLYLINE:A2F8",
+    "layer": "text_material",
+    "pointed": {
+     "ls_L3_018": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30000.024,
+       40531.862
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.507,
+       1.045
+      ],
+      "extent_m": 0.595
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p076",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_007",
+    "r_L1_cocuk_odasi"
+   ],
+   "answer": {
+    "question": "q001",
+    "as": "keep"
+   },
+   "reason": "the finding stands: f_L0_007 is an entrance flight to +0.60, not a stair to L1.",
+   "message": "the draft's answer to q001 stands (stair f_L0_007: the level above (L1) cannot be reached by this stair: its openin) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q001",
+    "pointed": {
+     "f_L0_007": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22844.205,
+       41648.376
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.178,
+       12.217
+      ],
+      "extent_m": 2.148
+     },
+     "r_L1_cocuk_odasi": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25117.651,
+       41587.962
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       10.602,
+       11.606
+      ],
+      "extent_m": 4.981
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p077",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_008",
+    "r_L1_yatak_odasi"
+   ],
+   "answer": {
+    "question": "q002",
+    "as": "keep"
+   },
+   "reason": "the finding stands: f_L0_008 is an entrance flight to +0.60, not a stair to L1.",
+   "message": "the draft's answer to q002 stands (stair f_L0_008: the level above (L1) cannot be reached by this stair: its openin) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q002",
+    "pointed": {
+     "f_L0_008": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22410.775,
+       41665.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.843,
+       12.389
+      ],
+      "extent_m": 2.313
+     },
+     "r_L1_yatak_odasi": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24623.4,
+       41588.297
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.66,
+       11.61
+      ],
+      "extent_m": 5.44
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p078",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L-1_001"
+   ],
+   "answer": {
+    "question": "q015",
+    "as": "keep"
+   },
+   "reason": "the finding stands: only the eight cut treads were read; the stair has sixteen risers, its upper treads dashed here and drawn whole on L0.",
+   "message": "the draft's answer to q015 stands (stair f_L-1_001: 8 risers of 0.388 m over 3.10 m: a riser is 0.15-0.22 m high (n) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q015",
+    "pointed": {
+     "f_L-1_001": {
+      "kind": "stair",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20562.774,
+       41899.69
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.856,
+       14.726
+      ],
+      "extent_m": 2.479
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p079",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L-1_002"
+   ],
+   "answer": {
+    "question": "q017",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the basement window band is tagged 490/50 and the opening built is narrower.",
+   "message": "the draft's answer to q017 stands (L-1: size tag '490/50' (4.90 x 0.50 m) at (16.65, 14.10) has no opening 4.90 m w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q017",
+    "pointed": {
+     "win_L-1_002": {
+      "kind": "opening",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       21422.044,
+       41718.02
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.449,
+       12.91
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p080",
+   "kind": "question_answer",
+   "points_at": [
+    "L0"
+   ],
+   "answer": {
+    "question": "q021",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 100/210 entrance door at the head of the BINA GIRISI steps is drawn but not read.",
+   "message": "the draft's answer to q021 stands (the door block '*U22' (INSERT:146D3) at (5.05, 14.25) m has no door or opening o) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q021",
+    "pointed": {
+     "L0": {
+      "kind": "level",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22990.476,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.781
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p081",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_001"
+   ],
+   "answer": {
+    "question": "q026",
+    "as": "keep"
+   },
+   "reason": "the finding stands as a misreading: f_L0_001 is the basement shop stair drawn from above, not a stair to L1.",
+   "message": "the draft's answer to q026 stands (stair f_L0_001: flight 2 tread 1 rises 0.428 m from turn 1 (riser 0.214 m)) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q026",
+    "pointed": {
+     "f_L0_001": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22757.235,
+       41901.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.308,
+       14.749
+      ],
+      "extent_m": 4.305
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p082",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_007"
+   ],
+   "answer": {
+    "question": "q027",
+    "as": "keep"
+   },
+   "reason": "the finding stands: seven steps of about 0.17 m are an entrance flight to the street, not a storey stair.",
+   "message": "the draft's answer to q027 stands (stair f_L0_007: 7 risers of 0.489 m over 3.42 m: a riser is 0.15-0.22 m high (no) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q027",
+    "pointed": {
+     "f_L0_007": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22844.205,
+       41648.376
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.178,
+       12.217
+      ],
+      "extent_m": 2.148
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p083",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L0_008"
+   ],
+   "answer": {
+    "question": "q028",
+    "as": "keep"
+   },
+   "reason": "the finding stands: seven steps of about 0.17 m are an entrance flight to the street, not a storey stair.",
+   "message": "the draft's answer to q028 stands (stair f_L0_008: 7 risers of 0.489 m over 3.42 m: a riser is 0.15-0.22 m high (no) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q028",
+    "pointed": {
+     "f_L0_008": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22410.775,
+       41665.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.843,
+       12.389
+      ],
+      "extent_m": 2.313
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p084",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L0_hol"
+   ],
+   "answer": {
+    "question": "q029",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the hall is printed 7.33 m2.",
+   "message": "the draft's answer to q029 stands (Hol (r_L0_hol): the drawing says 7.33 m2, the model has 4.8 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q029",
+    "pointed": {
+     "r_L0_hol": {
+      "kind": "room",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22480.061,
+       41952.347
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.536,
+       15.257
+      ],
+      "extent_m": 3.789
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p085",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L0_001"
+   ],
+   "answer": {
+    "question": "q032",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the shopfront is tagged 241/312 and is a full-height glazing.",
+   "message": "the draft's answer to q032 stands (L0: size tag '241/312' (2.41 x 3.12 m) at (7.03, 11.39) has no opening 2.41 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q032",
+    "pointed": {
+     "win_L0_001": {
+      "kind": "opening",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22565.885,
+       41588.926
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.394,
+       11.623
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p086",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L0_004"
+   ],
+   "answer": {
+    "question": "q033",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the shopfront is tagged 490/312 and is a full-height glazing.",
+   "message": "the draft's answer to q033 stands (L0: size tag '490/312' (4.90 x 3.12 m) at (16.44, 14.11) has no opening 4.90 m w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q033",
+    "pointed": {
+     "win_L0_004": {
+      "kind": "opening",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23550.205,
+       41717.706
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.238,
+       12.911
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p087",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L0_006"
+   ],
+   "answer": {
+    "question": "q034",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the shopfront is tagged 180/312 and is a full-height glazing.",
+   "message": "the draft's answer to q034 stands (L0: size tag '180/312' (1.80 x 3.12 m) at (16.44, 17.78) has no opening 1.80 m w) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q034",
+    "pointed": {
+     "win_L0_006": {
+      "kind": "opening",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23549.955,
+       42155.436
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.235,
+       17.288
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p088",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L1_011"
+   ],
+   "answer": {
+    "question": "q036",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the winder treads of the core stair were not all read.",
+   "message": "the draft's answer to q036 stands (stair f_L1_011: 1.056 m open between flight 1 tread 3 and flight 2 tread 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q036",
+    "pointed": {
+     "f_L1_011": {
+      "kind": "stair",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24571.453,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p089",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L1_011"
+   ],
+   "answer": {
+    "question": "q037",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the winder treads of the core stair were not all read.",
+   "message": "the draft's answer to q037 stands (stair f_L1_011: flight 2 tread 1 rises 2.061 m from flight 1 tread 3 (riser 0.17) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q037",
+    "pointed": {
+     "f_L1_011": {
+      "kind": "stair",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24571.453,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p090",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L1_hol_2"
+   ],
+   "answer": {
+    "question": "q038",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the hall is printed 3.70 m2.",
+   "message": "the draft's answer to q038 stands (Hol (r_L1_hol_2): the drawing says 3.70 m2, the model has 2.2 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q038",
+    "pointed": {
+     "r_L1_hol_2": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24651.813,
+       42120.291
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.944,
+       16.93
+      ],
+      "extent_m": 5.544
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p091",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L1_wc"
+   ],
+   "answer": {
+    "question": "q039",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the WC is printed 1.62 m2; the ventilation shaft H.B. beside it was merged into it.",
+   "message": "the draft's answer to q039 stands (WC (r_L1_wc): the drawing says 1.62 m2, the model has 2.7 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q039",
+    "pointed": {
+     "r_L1_wc": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24624.243,
+       41871.734
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.668,
+       14.444
+      ],
+      "extent_m": 2.629
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p092",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L1_005"
+   ],
+   "answer": {
+    "question": "q041",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the balcony door is tagged 150/220.",
+   "message": "the draft's answer to q041 stands (L1: size tag '150/220' (1.50 x 2.20 m) at (8.24, 19.23) has no opening 1.50 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q041",
+    "pointed": {
+     "win_L1_005": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24909.023,
+       42317.432
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.516,
+       18.901
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p093",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L2_011"
+   ],
+   "answer": {
+    "question": "q042",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the winder treads of the core stair were not all read.",
+   "message": "the draft's answer to q042 stands (stair f_L2_011: 1.056 m open between flight 1 tread 3 and flight 2 tread 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q042",
+    "pointed": {
+     "f_L2_011": {
+      "kind": "stair",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26717.389,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p094",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L2_011"
+   ],
+   "answer": {
+    "question": "q043",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the winder treads of the core stair were not all read.",
+   "message": "the draft's answer to q043 stands (stair f_L2_011: flight 2 tread 1 rises 2.061 m from flight 1 tread 3 (riser 0.17) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q043",
+    "pointed": {
+     "f_L2_011": {
+      "kind": "stair",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26717.389,
+       42113.942
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.14,
+       16.866
+      ],
+      "extent_m": 4.222
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p095",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L2_hol_2"
+   ],
+   "answer": {
+    "question": "q044",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the hall is printed 3.70 m2.",
+   "message": "the draft's answer to q044 stands (Hol (r_L2_hol_2): the drawing says 3.70 m2, the model has 2.2 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q044",
+    "pointed": {
+     "r_L2_hol_2": {
+      "kind": "room",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26797.777,
+       42120.29
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.944,
+       16.93
+      ],
+      "extent_m": 5.544
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p096",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L2_wc"
+   ],
+   "answer": {
+    "question": "q045",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the WC is printed 1.62 m2; the ventilation shaft beside it was merged into it.",
+   "message": "the draft's answer to q045 stands (WC (r_L2_wc): the drawing says 1.62 m2, the model has 2.7 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q045",
+    "pointed": {
+     "r_L2_wc": {
+      "kind": "room",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26770.079,
+       41871.734
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.667,
+       14.444
+      ],
+      "extent_m": 2.627
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p097",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L2_005"
+   ],
+   "answer": {
+    "question": "q047",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the balcony door is tagged 150/220.",
+   "message": "the draft's answer to q047 stands (L2: size tag '150/220' (1.50 x 2.20 m) at (8.24, 19.23) has no opening 1.50 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q047",
+    "pointed": {
+     "win_L2_005": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27055.019,
+       42317.432
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.516,
+       18.901
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p098",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L3_001"
+   ],
+   "answer": {
+    "question": "q048",
+    "as": "keep"
+   },
+   "reason": "the finding stands: a small gap between the winders and the upper flight.",
+   "message": "the draft's answer to q048 stands (stair f_L3_001: 0.045 m open between landing winder 4 and flight 2 tread 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q048",
+    "pointed": {
+     "f_L3_001": {
+      "kind": "stair",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29556.494,
+       42319.552
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.072,
+       18.922
+      ],
+      "extent_m": 3.36
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p099",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L3_hol"
+   ],
+   "answer": {
+    "question": "q049",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the hall is printed 8.91 m2.",
+   "message": "the draft's answer to q049 stands (Hol (r_L3_hol): the drawing says 8.91 m2, the model has 7.8 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q049",
+    "pointed": {
+     "r_L3_hol": {
+      "kind": "room",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29293.058,
+       41952.259
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.437,
+       15.249
+      ],
+      "extent_m": 5.678
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p100",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L3_hol_2"
+   ],
+   "answer": {
+    "question": "q050",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the hall is printed 5.29 m2.",
+   "message": "the draft's answer to q050 stands (Hol (r_L3_hol_2): the drawing says 5.29 m2, the model has 7.7 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q050",
+    "pointed": {
+     "r_L3_hol_2": {
+      "kind": "room",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       28847.255,
+       42160.486
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.979,
+       17.332
+      ],
+      "extent_m": 4.043
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p101",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L3_wc"
+   ],
+   "answer": {
+    "question": "q051",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the WC is printed 1.62 m2.",
+   "message": "the draft's answer to q051 stands (WC (r_L3_wc): the drawing says 1.62 m2, the model has 2.7 m2) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q051",
+    "pointed": {
+     "r_L3_wc": {
+      "kind": "room",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       28931.354,
+       41866.717
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.82,
+       14.394
+      ],
+      "extent_m": 2.629
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p102",
+   "kind": "question_answer",
+   "points_at": [
+    "r8"
+   ],
+   "answer": {
+    "question": "q053",
+    "as": "keep"
+   },
+   "reason": "the finding stands: r8 holds the attic plan and the roof plan beside section A-A, which draws every slab with marks +4.02 to +12.78.",
+   "message": "the draft's answer to q053 stands (sheets.json sc_003: section r8 draws 3 slab bands, the plans 5 levels (bands map) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q053",
+    "pointed": {
+     "r8": {
+      "kind": "region",
+      "level": null,
+      "file": "real26.dwg",
+      "at": [
+       33604.253,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 69.091
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p103",
+   "kind": "question_answer",
+   "points_at": [
+    "L-1",
+    "L0",
+    "f_L-1_001"
+   ],
+   "answer": {
+    "question": "q116",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the basement stair has sixteen risers, its upper half dashed beyond the cut.",
+   "message": "the draft's answer to q116 stands (L0 stands 3.10 m above L-1 (section), but no stair of L-1 climbs that at 0.15-0.) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q116",
+    "pointed": {
+     "L-1": {
+      "kind": "level",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20862.395,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.781
+     },
+     "L0": {
+      "kind": "level",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22990.476,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.781
+     },
+     "f_L-1_001": {
+      "kind": "stair",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20562.774,
+       41899.69
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.856,
+       14.726
+      ],
+      "extent_m": 2.479
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p104",
+   "kind": "question_answer",
+   "points_at": [
+    "L1"
+   ],
+   "answer": {
+    "question": "q154",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q154 stands (L1: size tag '50/50' (0.50 x 0.50 m) at (11.61, 14.20) has no opening 0.50 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q154",
+    "pointed": {
+     "L1": {
+      "kind": "level",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25127.489,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p105",
+   "kind": "question_answer",
+   "points_at": [
+    "L1"
+   ],
+   "answer": {
+    "question": "q155",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q155 stands (L1: size tag '50/50' (0.50 x 0.50 m) at (5.00, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q155",
+    "pointed": {
+     "L1": {
+      "kind": "level",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25127.489,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p106",
+   "kind": "question_answer",
+   "points_at": [
+    "L1"
+   ],
+   "answer": {
+    "question": "q156",
+    "as": "keep"
+   },
+   "reason": "the finding stands: a drawn 80/210 door is not built.",
+   "message": "the draft's answer to q156 stands (L1: size tag '80/210' (0.80 x 2.10 m) at (4.18, 14.17) has no opening 0.80 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q156",
+    "pointed": {
+     "L1": {
+      "kind": "level",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25127.489,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p107",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L1_005"
+   ],
+   "answer": {
+    "question": "q157",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q157 stands (L1: size tag '50/50' (0.50 x 0.50 m) at (5.82, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q157",
+    "pointed": {
+     "d_L1_005": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24773.003,
+       41861.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.156,
+       14.345
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p108",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L1_008",
+    "d_L1_010"
+   ],
+   "answer": {
+    "question": "q158",
+    "as": "keep"
+   },
+   "reason": "the finding stands: one door stretch is read twice.",
+   "message": "the draft's answer to q158 stands (the door d_L1_008 (1.76 m) and the door d_L1_010 (1.00 m) of one wall cover the ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q158",
+    "pointed": {
+     "d_L1_008": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24824.203,
+       42085.102
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.668,
+       16.578
+      ]
+     },
+     "d_L1_010": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24912.163,
+       42075.102
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.547,
+       16.478
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p109",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L1_009"
+   ],
+   "answer": {
+    "question": "q159",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the door is tagged 90/210.",
+   "message": "the draft's answer to q159 stands (L1: size tag '90/210' (0.90 x 2.10 m) at (11.44, 16.93) has no opening 0.90 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q159",
+    "pointed": {
+     "d_L1_009": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25224.703,
+       42087.802
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.673,
+       16.605
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p110",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L1_balkon_1",
+    "win_L1_005"
+   ],
+   "answer": {
+    "question": "q161",
+    "as": "keep"
+   },
+   "reason": "the finding stands: win_L1_005 is the 150/220 balcony door.",
+   "message": "the draft's answer to q161 stands (outdoor space os_L1_balkon_1 (BALKON): no door or opening of L1 reaches it; the ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q161",
+    "pointed": {
+     "os_L1_balkon_1": {
+      "kind": "outdoor_space",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24871.609,
+       42374.369
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.142,
+       19.47
+      ],
+      "extent_m": 2.634
+     },
+     "win_L1_005": {
+      "kind": "opening",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24909.023,
+       42317.432
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.516,
+       18.901
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p111",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L1_balkon_2"
+   ],
+   "answer": {
+    "question": "q162",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the corner balcony is reached through a French window of the living room.",
+   "message": "the draft's answer to q162 stands (outdoor space os_L1_balkon_2 (BALKON): no door or opening of L1 reaches it) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q162",
+    "pointed": {
+     "os_L1_balkon_2": {
+      "kind": "outdoor_space",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       25712.49,
+       41486.177
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.55,
+       10.588
+      ],
+      "extent_m": 2.097
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p112",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L1_ebeveyn_banyo"
+   ],
+   "answer": {
+    "question": "q163",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the en-suite is printed 1.62 m2.",
+   "message": "the draft's answer to q163 stands (r_L1_ebeveyn_banyo 'Ebeveyn Banyo' (type bathroom) is 0.96 m2 (drawn area text 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q163",
+    "pointed": {
+     "r_L1_ebeveyn_banyo": {
+      "kind": "room",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24495.753,
+       41879.302
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.383,
+       14.52
+      ],
+      "extent_m": 1.476
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p113",
+   "kind": "question_answer",
+   "points_at": [
+    "L2"
+   ],
+   "answer": {
+    "question": "q169",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q169 stands (L2: size tag '50/50' (0.50 x 0.50 m) at (11.61, 14.20) has no opening 0.50 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q169",
+    "pointed": {
+     "L2": {
+      "kind": "level",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27273.434,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p114",
+   "kind": "question_answer",
+   "points_at": [
+    "L2"
+   ],
+   "answer": {
+    "question": "q170",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q170 stands (L2: size tag '50/50' (0.50 x 0.50 m) at (5.00, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q170",
+    "pointed": {
+     "L2": {
+      "kind": "level",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27273.434,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p115",
+   "kind": "question_answer",
+   "points_at": [
+    "L2"
+   ],
+   "answer": {
+    "question": "q171",
+    "as": "keep"
+   },
+   "reason": "the finding stands: a drawn 80/210 door is not built.",
+   "message": "the draft's answer to q171 stands (L2: size tag '80/210' (0.80 x 2.10 m) at (4.18, 14.17) has no opening 0.80 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q171",
+    "pointed": {
+     "L2": {
+      "kind": "level",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27273.434,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p116",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L2_005"
+   ],
+   "answer": {
+    "question": "q172",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q172 stands (L2: size tag '50/50' (0.50 x 0.50 m) at (5.82, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q172",
+    "pointed": {
+     "d_L2_005": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26918.799,
+       41861.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.154,
+       14.345
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p117",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L2_008",
+    "d_L2_010"
+   ],
+   "answer": {
+    "question": "q173",
+    "as": "keep"
+   },
+   "reason": "the finding stands: one door stretch is read twice.",
+   "message": "the draft's answer to q173 stands (the door d_L2_008 (1.76 m) and the door d_L2_010 (1.00 m) of one wall cover the ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q173",
+    "pointed": {
+     "d_L2_008": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26970.199,
+       42085.102
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.668,
+       16.578
+      ]
+     },
+     "d_L2_010": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27058.099,
+       42075.102
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.547,
+       16.478
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p118",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L2_009"
+   ],
+   "answer": {
+    "question": "q174",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the door is tagged 90/210.",
+   "message": "the draft's answer to q174 stands (L2: size tag '90/210' (0.90 x 2.10 m) at (11.44, 16.93) has no opening 0.90 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q174",
+    "pointed": {
+     "d_L2_009": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27370.699,
+       42087.802
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.673,
+       16.605
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p119",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L2_balkon_1",
+    "win_L2_005"
+   ],
+   "answer": {
+    "question": "q176",
+    "as": "keep"
+   },
+   "reason": "the finding stands: win_L2_005 is the 150/220 balcony door.",
+   "message": "the draft's answer to q176 stands (outdoor space os_L2_balkon_1 (BALKON): no door or opening of L2 reaches it; the ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q176",
+    "pointed": {
+     "os_L2_balkon_1": {
+      "kind": "outdoor_space",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27018.944,
+       42362.499
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.156,
+       19.352
+      ],
+      "extent_m": 2.634
+     },
+     "win_L2_005": {
+      "kind": "opening",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27055.019,
+       42317.432
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.516,
+       18.901
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p120",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L2_balkon_2"
+   ],
+   "answer": {
+    "question": "q177",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the corner balcony is reached through a French window of the living room.",
+   "message": "the draft's answer to q177 stands (outdoor space os_L2_balkon_2 (BALKON): no door or opening of L2 reaches it) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q177",
+    "pointed": {
+     "os_L2_balkon_2": {
+      "kind": "outdoor_space",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       27858.434,
+       41486.177
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.55,
+       10.588
+      ],
+      "extent_m": 2.097
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p121",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L2_ebeveyn_banyo"
+   ],
+   "answer": {
+    "question": "q178",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the en-suite is printed 1.62 m2.",
+   "message": "the draft's answer to q178 stands (r_L2_ebeveyn_banyo 'Ebeveyn Banyo' (type bathroom) is 0.96 m2 (drawn area text 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q178",
+    "pointed": {
+     "r_L2_ebeveyn_banyo": {
+      "kind": "room",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26641.719,
+       41879.302
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.383,
+       14.52
+      ],
+      "extent_m": 1.477
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p122",
+   "kind": "question_answer",
+   "points_at": [
+    "L3"
+   ],
+   "answer": {
+    "question": "q184",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q184 stands (L3: size tag '50/50' (0.50 x 0.50 m) at (11.37, 14.20) has no opening 0.50 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q184",
+    "pointed": {
+     "L3": {
+      "kind": "level",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29419.38,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p123",
+   "kind": "question_answer",
+   "points_at": [
+    "L3"
+   ],
+   "answer": {
+    "question": "q185",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q185 stands (L3: size tag '50/50' (0.50 x 0.50 m) at (5.00, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q185",
+    "pointed": {
+     "L3": {
+      "kind": "level",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29419.38,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p124",
+   "kind": "question_answer",
+   "points_at": [
+    "L3"
+   ],
+   "answer": {
+    "question": "q186",
+    "as": "keep"
+   },
+   "reason": "the finding stands: a drawn 80/210 door is not built.",
+   "message": "the draft's answer to q186 stands (L3: size tag '80/210' (0.80 x 2.10 m) at (4.20, 14.17) has no opening 0.80 m wid) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q186",
+    "pointed": {
+     "L3": {
+      "kind": "level",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29419.38,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 36.885
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p125",
+   "kind": "question_answer",
+   "points_at": [
+    "d_L3_004"
+   ],
+   "answer": {
+    "question": "q187",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the 50/50 tag is the vent of the ventilation shaft, not built.",
+   "message": "the draft's answer to q187 stands (L3: size tag '50/50' (0.50 x 0.50 m) at (5.82, 14.93) has no opening 0.50 m wide) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q187",
+    "pointed": {
+     "d_L3_004": {
+      "kind": "opening",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29064.804,
+       41861.782
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.155,
+       14.345
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p126",
+   "kind": "question_answer",
+   "points_at": [
+    "f_L3_001"
+   ],
+   "answer": {
+    "question": "q190",
+    "as": "keep"
+   },
+   "reason": "the finding stands: f_L3_001 is the private stair of flat three up to the attic room, a storey drawn in r8 and not read.",
+   "message": "the draft's answer to q190 stands (the top drawn storey L3 '3. Normal Kat' has a stair (f_L3_001) that no stair of ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q190",
+    "pointed": {
+     "f_L3_001": {
+      "kind": "stair",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29556.494,
+       42319.552
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.072,
+       18.922
+      ],
+      "extent_m": 3.36
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p127",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L3_balkon_1",
+    "win_L3_005"
+   ],
+   "answer": {
+    "question": "q191",
+    "as": "keep"
+   },
+   "reason": "the finding stands: win_L3_005 is the 165/220 balcony door.",
+   "message": "the draft's answer to q191 stands (outdoor space os_L3_balkon_1 (BALKON): no door or opening of L3 reaches it; the ) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q191",
+    "pointed": {
+     "os_L3_balkon_1": {
+      "kind": "outdoor_space",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29151.1,
+       42359.183
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.018,
+       19.319
+      ],
+      "extent_m": 2.634
+     },
+     "win_L3_005": {
+      "kind": "opening",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29199.204,
+       42354.542
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.499,
+       19.272
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p128",
+   "kind": "question_answer",
+   "points_at": [
+    "os_L3_balkon_2"
+   ],
+   "answer": {
+    "question": "q192",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the corner balcony is reached through a French window of the living room.",
+   "message": "the draft's answer to q192 stands (outdoor space os_L3_balkon_2 (BALKON): no door or opening of L3 reaches it) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q192",
+    "pointed": {
+     "os_L3_balkon_2": {
+      "kind": "outdoor_space",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       30004.381,
+       41486.177
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.55,
+       10.588
+      ],
+      "extent_m": 2.097
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p129",
+   "kind": "question_answer",
+   "points_at": [
+    "r_L3_ebeveyn_banyo"
+   ],
+   "answer": {
+    "question": "q193",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the en-suite is printed 1.62 m2.",
+   "message": "the draft's answer to q193 stands (r_L3_ebeveyn_banyo 'Ebeveyn Banyo' (type bathroom) is 0.96 m2 (drawn area text 1) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q193",
+    "pointed": {
+     "r_L3_ebeveyn_banyo": {
+      "kind": "room",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       28787.599,
+       41879.302
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.383,
+       14.52
+      ],
+      "extent_m": 1.476
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p130",
+   "kind": "question_answer",
+   "points_at": [
+    "win_L3_005"
+   ],
+   "answer": {
+    "question": "q200",
+    "as": "keep"
+   },
+   "reason": "the finding stands: the balcony door is tagged 165/220.",
+   "message": "the draft's answer to q200 stands (L3: size tag '165/220' (1.65 x 2.20 m) at (8.24, 19.23) has no opening 1.65 m wi) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q200",
+    "pointed": {
+     "win_L3_005": {
+      "kind": "opening",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29199.204,
+       42354.542
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.499,
+       19.272
+      ]
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p131",
+   "kind": "question_answer",
+   "points_at": [
+    "r10"
+   ],
+   "answer": {
+    "question": "q201",
+    "as": "keep"
+   },
+   "reason": "the finding stands: those openings are the attic storey's windows and dormers above +12.78, a storey the reading lacks.",
+   "message": "the draft's answer to q201 stands (front elevation r10 ('ÖN GÖRÜNÜŞ'): 8 of its 17 openings stand at no level's hei) [accepted, not applied in this round (recorded)]",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "keep",
+    "question": "q201",
+    "pointed": {
+     "r10": {
+      "kind": "region",
+      "level": null,
+      "file": "real26.dwg",
+      "at": [
+       39275.318,
+       41926.636
+      ],
+      "mpu": 0.01,
+      "extent_m": 35.645
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p132",
+   "kind": "finding_verdict",
+   "points_at": [
+    "f_L0_001",
+    "TEXT:1321C",
+    "TEXT:13235"
+   ],
+   "answer": {
+    "finding": "sc004",
+    "verdict": "false",
+    "because": "numbered treads of a real stair"
+   },
+   "reason": "the basement plan numbers treads one to eight and the ground plan draws the same stair whole with sixteen numbered treads: a real stair, not a tile grid; its footprint runs on beyond the cut.",
+   "message": "sc004 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.8,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc004",
+    "finding": "sc004",
+    "verdict": "false",
+    "because": "numbered treads of a real stair",
+    "evidence": [
+     "f_L0_001",
+     "TEXT:1321C",
+     "TEXT:13235"
+    ],
+    "source": "self_check",
+    "level": "L-1",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc004",
+     "check": "RC14",
+     "level": "L-1",
+     "message": "stair f_L-1_001: its footprint is 1.56 m2 (a stair needs 1.8 m2): no stair can be there (a tile grid or a pattern read as treads) [rule precision 1.00 on 23 judged findings]",
+     "element_ids": [
+      "f_L-1_001",
+      "r_L-1_dukkan_a_ait_eklenti"
+     ],
+     "place": [
+      7.86,
+      14.73
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "f_L0_001": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22757.235,
+       41901.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.308,
+       14.749
+      ],
+      "extent_m": 4.305
+     },
+     "TEXT:1321C": {
+      "kind": "text",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20483.236,
+       41922.957
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.061,
+       14.959
+      ],
+      "extent_m": 0.815
+     },
+     "TEXT:13235": {
+      "kind": "text",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20623.236,
+       41923.039
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.461,
+       14.96
+      ],
+      "extent_m": 0.815
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p133",
+   "kind": "finding_verdict",
+   "points_at": [
+    "f_L-1_001",
+    "TEXT:1321C"
+   ],
+   "answer": {
+    "finding": "sc009",
+    "verdict": "false",
+    "because": "a stair is drawn on L-1"
+   },
+   "reason": "the basement draws the shop stair with numbered treads under the ground floor shop, so L0 is reached from L-1.",
+   "message": "sc009 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.75,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc009",
+    "finding": "sc009",
+    "verdict": "false",
+    "because": "a stair is drawn on L-1",
+    "evidence": [
+     "f_L-1_001",
+     "TEXT:1321C"
+    ],
+    "source": "self_check",
+    "level": "L0",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc009",
+     "check": "RC14",
+     "level": "L0",
+     "message": "L0 Zemin Kat cannot be reached from L-1 Bodrum Kat by a stair: no stair is read on L-1 [rule precision 0.93 on 29 judged findings]",
+     "element_ids": [
+      "f_L0_001",
+      "f_L0_006",
+      "f_L0_007",
+      "f_L0_008"
+     ],
+     "place": [
+      8.31,
+      14.75
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "f_L-1_001": {
+      "kind": "stair",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20562.774,
+       41899.69
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.856,
+       14.726
+      ],
+      "extent_m": 2.479
+     },
+     "TEXT:1321C": {
+      "kind": "text",
+      "level": "L-1",
+      "file": "real26.dwg",
+      "at": [
+       20483.236,
+       41922.957
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       7.061,
+       14.959
+      ],
+      "extent_m": 0.815
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p137",
+   "kind": "finding_verdict",
+   "points_at": [
+    "d_L0_001",
+    "TEXT:1BB8F",
+    "MTEXT:1BB8E"
+   ],
+   "answer": {
+    "finding": "sc014",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps"
+   },
+   "reason": "this is the side shop entrance recess with four drawn steps 4/27/17 under the storey above, not open sky and no wall left out.",
+   "message": "sc014 is of kind RC17, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc014",
+    "finding": "sc014",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps",
+    "evidence": [
+     "d_L0_001",
+     "TEXT:1BB8F",
+     "MTEXT:1BB8E"
+    ],
+    "source": "self_check",
+    "level": "L0",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc014",
+     "check": "RC17",
+     "level": "L0",
+     "message": "the floor slab under L0 is open to the sky inside L0's own walls (1.3 m2 near (15.78, 19.29) m, within the hull of its walls, no balcony or terrace there): its walls stop short and the slab sticks out past them (a storey wall left out or not closed)",
+     "element_ids": [],
+     "place": [
+      15.78,
+      19.29
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "d_L0_001": {
+      "kind": "opening",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23440.795,
+       42356.636
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       15.144,
+       19.3
+      ]
+     },
+     "TEXT:1BB8F": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23494.421,
+       42314.59
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       15.68,
+       18.88
+      ],
+      "extent_m": 2.546
+     },
+     "MTEXT:1BB8E": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23668.481,
+       42346.766
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       17.42,
+       19.201
+      ],
+      "extent_m": 1.864
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p138",
+   "kind": "finding_verdict",
+   "points_at": [
+    "f_L0_007",
+    "TEXT:1BB8D",
+    "MTEXT:1A05E"
+   ],
+   "answer": {
+    "finding": "sc015",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps"
+   },
+   "reason": "this is the front shop entrance recess with seven drawn steps 7/27/17 under the storey above, not open sky and no wall left out.",
+   "message": "sc015 is of kind RC17, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc015",
+    "finding": "sc015",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps",
+    "evidence": [
+     "f_L0_007",
+     "TEXT:1BB8D",
+     "MTEXT:1A05E"
+    ],
+    "source": "self_check",
+    "level": "L0",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc015",
+     "check": "RC17",
+     "level": "L0",
+     "message": "the floor slab under L0 is open to the sky inside L0's own walls (1.9 m2 near (9.18, 12.25) m, within the hull of its walls, no balcony or terrace there): its walls stop short and the slab sticks out past them (a storey wall left out or not closed)",
+     "element_ids": [],
+     "place": [
+      9.18,
+      12.25
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "f_L0_007": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22844.205,
+       41648.376
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.178,
+       12.217
+      ],
+      "extent_m": 2.148
+     },
+     "TEXT:1BB8D": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22801.419,
+       41614.034
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       8.75,
+       11.874
+      ],
+      "extent_m": 2.546
+     },
+     "MTEXT:1A05E": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22856.617,
+       41545.817
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       9.302,
+       11.192
+      ],
+      "extent_m": 1.864
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p139",
+   "kind": "finding_verdict",
+   "points_at": [
+    "f_L0_008",
+    "TEXT:1BB8C",
+    "MTEXT:1A05D"
+   ],
+   "answer": {
+    "finding": "sc016",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps"
+   },
+   "reason": "this is the building entrance recess with seven drawn steps 7/27/17 under the storey above, not open sky and no wall left out.",
+   "message": "sc016 is of kind RC17, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc016",
+    "finding": "sc016",
+    "verdict": "false",
+    "because": "an entrance recess with drawn steps",
+    "evidence": [
+     "f_L0_008",
+     "TEXT:1BB8C",
+     "MTEXT:1A05D"
+    ],
+    "source": "self_check",
+    "level": "L0",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc016",
+     "check": "RC17",
+     "level": "L0",
+     "message": "the floor slab under L0 is open to the sky inside L0's own walls (2.9 m2 near (4.83, 12.97) m, within the hull of its walls, no balcony or terrace there): its walls stop short and the slab sticks out past them (a storey wall left out or not closed)",
+     "element_ids": [],
+     "place": [
+      4.83,
+      12.97
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "f_L0_008": {
+      "kind": "stair",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22410.775,
+       41665.546
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       4.843,
+       12.389
+      ],
+      "extent_m": 2.313
+     },
+     "TEXT:1BB8C": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22436.407,
+       41645.965
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.1,
+       12.193
+      ],
+      "extent_m": 2.546
+     },
+     "MTEXT:1A05D": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       22445.508,
+       41538.214
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       5.191,
+       11.116
+      ],
+      "extent_m": 1.864
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p140",
+   "kind": "finding_verdict",
+   "points_at": [
+    "TEXT:1BB8F",
+    "MTEXT:1BA7F"
+   ],
+   "answer": {
+    "finding": "sc041",
+    "verdict": "by_design",
+    "because": "four drawn steps bridge the mark and the door"
+   },
+   "reason": "the outside landing is marked +0.05 and four drawn steps 4/27/17 rise to the shop door at the floor level: the step is drawn.",
+   "message": "sc041 is of kind RC9, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.6,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc041",
+    "finding": "sc041",
+    "verdict": "by_design",
+    "because": "four drawn steps bridge the mark and the door",
+    "evidence": [
+     "TEXT:1BB8F",
+     "MTEXT:1BA7F"
+    ],
+    "source": "self_check",
+    "level": null,
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc041",
+     "check": "RC9",
+     "level": null,
+     "message": "d_L0_001: the landing mark +0.05(78.05) (-0.55 m) and the door's floor (+0.00 m) differ (the landing at the mark, a step at the door)",
+     "element_ids": [
+      "d_L0_001",
+      "lm_008"
+     ],
+     "place": null
+    },
+    "fit_rule": null,
+    "pointed": {
+     "TEXT:1BB8F": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23494.421,
+       42314.59
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       15.68,
+       18.88
+      ],
+      "extent_m": 2.546
+     },
+     "MTEXT:1BA7F": {
+      "kind": "text",
+      "level": "L0",
+      "file": "real26.dwg",
+      "at": [
+       23534.317,
+       42463.446
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       16.079,
+       20.368
+      ],
+      "extent_m": 2.605
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p141",
+   "kind": "finding_verdict",
+   "points_at": [
+    "MTEXT:AAF3",
+    "TEXT:AA3B"
+   ],
+   "answer": {
+    "finding": "sc114",
+    "verdict": "false",
+    "because": "a WC with its label, area and door"
+   },
+   "reason": "the room is labelled WC with 1.62 m2 and has an 80/210 door; the H.B. shaft is a small vent beside it, not the room.",
+   "message": "sc114 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc114",
+    "finding": "sc114",
+    "verdict": "false",
+    "because": "a WC with its label, area and door",
+    "evidence": [
+     "MTEXT:AAF3",
+     "TEXT:AA3B"
+    ],
+    "source": "self_check",
+    "level": "L1",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc114",
+     "check": "RC14",
+     "level": "L1",
+     "message": "r_L1_wc 'WC' (wc) holds 'H.B.': a light well read as a room (an open-air void through the storeys, never furnished) [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L1_wc"
+     ],
+     "place": [
+      6.43,
+      14.24
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "MTEXT:AAF3": {
+      "kind": "text",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24757.356,
+       41892.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.999,
+       14.65
+      ],
+      "extent_m": 1.867
+     },
+     "TEXT:AA3B": {
+      "kind": "text",
+      "level": "L1",
+      "file": "real26.dwg",
+      "at": [
+       24732.97,
+       41823.525
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.755,
+       13.962
+      ],
+      "extent_m": 1.584
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p142",
+   "kind": "finding_verdict",
+   "points_at": [
+    "MTEXT:152E1",
+    "TEXT:15229"
+   ],
+   "answer": {
+    "finding": "sc118",
+    "verdict": "false",
+    "because": "a WC with its label, area and door"
+   },
+   "reason": "the room is labelled WC with 1.62 m2 and has an 80/210 door; the H.B. shaft is a small vent beside it, not the room.",
+   "message": "sc118 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc118",
+    "finding": "sc118",
+    "verdict": "false",
+    "because": "a WC with its label, area and door",
+    "evidence": [
+     "MTEXT:152E1",
+     "TEXT:15229"
+    ],
+    "source": "self_check",
+    "level": "L2",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc118",
+     "check": "RC14",
+     "level": "L2",
+     "message": "r_L2_wc 'WC' (wc) holds 'H.B.': a light well read as a room (an open-air void through the storeys, never furnished) [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L2_wc"
+     ],
+     "place": [
+      6.43,
+      14.24
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "MTEXT:152E1": {
+      "kind": "text",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26903.301,
+       41892.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.999,
+       14.65
+      ],
+      "extent_m": 1.867
+     },
+     "TEXT:15229": {
+      "kind": "text",
+      "level": "L2",
+      "file": "real26.dwg",
+      "at": [
+       26878.916,
+       41823.525
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.755,
+       13.962
+      ],
+      "extent_m": 1.584
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p143",
+   "kind": "finding_verdict",
+   "points_at": [
+    "MTEXT:A680",
+    "TEXT:A765"
+   ],
+   "answer": {
+    "finding": "sc124",
+    "verdict": "false",
+    "because": "a WC with its label, area and door"
+   },
+   "reason": "the room is labelled WC with 1.62 m2 and has an 80/210 door; the H.B. shaft is a small vent beside it, not the room.",
+   "message": "sc124 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.7,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc124",
+    "finding": "sc124",
+    "verdict": "false",
+    "because": "a WC with its label, area and door",
+    "evidence": [
+     "MTEXT:A680",
+     "TEXT:A765"
+    ],
+    "source": "self_check",
+    "level": "L3",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc124",
+     "check": "RC14",
+     "level": "L3",
+     "message": "r_L3_wc 'WC' (wc) holds 'H.B.': a light well read as a room (an open-air void through the storeys, never furnished) [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "r_L3_wc"
+     ],
+     "place": [
+      6.43,
+      14.24
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "MTEXT:A680": {
+      "kind": "text",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29049.247,
+       41892.367
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.999,
+       14.65
+      ],
+      "extent_m": 1.867
+     },
+     "TEXT:A765": {
+      "kind": "text",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29024.861,
+       41823.525
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       6.755,
+       13.962
+      ],
+      "extent_m": 1.584
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p144",
+   "kind": "finding_verdict",
+   "points_at": [
+    "ls_L3_176"
+   ],
+   "answer": {
+    "finding": "sc125",
+    "verdict": "false",
+    "because": "a drawn partition on the wall layer"
+   },
+   "reason": "the stair to the attic runs between two drawn 10 cm partitions on the wall layer, the kitchen wall on this side.",
+   "message": "sc125 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc125",
+    "finding": "sc125",
+    "verdict": "false",
+    "because": "a drawn partition on the wall layer",
+    "evidence": [
+     "ls_L3_176"
+    ],
+    "source": "self_check",
+    "level": "L3",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc125",
+     "check": "RC14",
+     "level": "L3",
+     "message": "wall w_L3_032 (0.10 m) runs along the side of the flight of f_L3_001 over 1.55 of its 1.55 m with an unlabelled room r_L3_oda behind the flight and r_L3_mutfak beyond: the flight's open side (stringer and balustrade) read as a wall [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "w_L3_032",
+      "f_L3_001",
+      "r_L3_oda"
+     ],
+     "place": [
+      11.2,
+      18.51
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "ls_L3_176": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29469.084,
+       42266.307
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.197,
+       18.39
+      ],
+      "extent_m": 3.469
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  },
+  {
+   "id": "p145",
+   "kind": "finding_verdict",
+   "points_at": [
+    "ls_L3_158",
+    "ls_L3_229"
+   ],
+   "answer": {
+    "finding": "sc126",
+    "verdict": "false",
+    "because": "a drawn partition on the wall layer"
+   },
+   "reason": "the stair to the attic runs between two drawn 10 cm partitions on the wall layer, the bedroom wall on this side.",
+   "message": "sc126 is of kind RC14, which has no fit rule for evidence: the verdict is recorded only, it refutes nothing (rules: RC14:core_continuity, RC14:mirror_twins, RC14:no_entrance, RC14:room_without_window, RC17:core_space_unbuilt, RC4, RC6:label_outside, RC7:label_in_no_face, RC9, RC9:section_unused, RC9:storey_height, balcony_missing, balcony_no_door, entrance_missing, habitable_no_window, kitchen_no_window, lift_door_into_flat, lift_missing, mirror_twin_missing, plan_not_read, room_missing, stair_missing, stair_no_landing_door)",
+   "confidence": 0.65,
+   "label": "inferred",
+   "verdict": "accepted_inferred",
+   "effect": {
+    "op": "finding_verdict",
+    "target": "sc126",
+    "finding": "sc126",
+    "verdict": "false",
+    "because": "a drawn partition on the wall layer",
+    "evidence": [
+     "ls_L3_158",
+     "ls_L3_229"
+    ],
+    "source": "self_check",
+    "level": "L3",
+    "fingerprint": {
+     "source": "self_check",
+     "id": "sc126",
+     "check": "RC14",
+     "level": "L3",
+     "message": "wall w_L3_034 (0.10 m) runs along the side of the flight of f_L3_001 over 1.55 of its 1.55 m with an unlabelled room r_L3_oda behind the flight and r_L3_yatak_odasi_2 beyond: the flight's open side (stringer and balustrade) read as a wall [info only: this rule is not calibrated yet]",
+     "element_ids": [
+      "w_L3_034",
+      "f_L3_001",
+      "r_L3_oda"
+     ],
+     "place": [
+      12.3,
+      18.51
+     ]
+    },
+    "fit_rule": null,
+    "pointed": {
+     "ls_L3_158": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29454.224,
+       41957.872
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       11.049,
+       15.305
+      ],
+      "extent_m": 2.397
+     },
+     "ls_L3_229": {
+      "kind": "line_set",
+      "level": "L3",
+      "file": "real26.dwg",
+      "at": [
+       29579.084,
+       41975.372
+      ],
+      "mpu": 0.01,
+      "at_m": [
+       12.297,
+       15.48
+      ],
+      "extent_m": 0.25
+     }
+    }
+   },
+   "changes_draft": false,
+   "decided_by": "agent",
+   "model": "Claude Opus 5.5",
+   "round": 1
+  }
+ ],
+ "rejected": [
+  {
+   "id": "p004",
+   "kind": "stair_route",
+   "message": "3.10 m over 8 risers (the numbered treads (1 to 8, 0 winders and 8 straight lines among them)) is 0.388 m each; a riser is 0.14-0.22 m"
+  },
+  {
+   "id": "p005",
+   "kind": "stair_route",
+   "message": "the lower stair f_L-1_001: 3.10 m over 8 risers (the numbered treads (1 to 8, 0 winders and 8 straight lines among them)) is 0.388 m each; it cannot be the stair that arrives on L0"
+  },
+  {
+   "id": "p013",
+   "kind": "question_answer",
+   "message": "a veto of stair_continues at f_L-1_001 is refused: f_L-1_001 arrives on L0 in r_L0_dukkan, on the foot of f_L0_001: a pocket (the arrival does not reach the main floor, or still lies on the next stair, in the registration the file pins)"
+  },
+  {
+   "id": "p014",
+   "kind": "question_answer",
+   "message": "o_L1_f1_1: no region, level, wall, opening, stair, room, outdoor space, site item, level mark, line set, gap, text or entity of real26 has this id"
+  },
+  {
+   "id": "p134",
+   "kind": "finding_verdict",
+   "message": "0 of the evidence ids fit sc022 (RC6:label_outside; it needs 1): MTEXT:1A05D: no room labelled 'BİNA GİRİŞİ' has an outline that holds (4.97, 11.13) | it is a text, not a door; f_L0_008: it is a stair, not a room or the label's text | it is a stair, not a door"
+  },
+  {
+   "id": "p135",
+   "kind": "finding_verdict",
+   "message": "0 of the evidence ids fit sc020 (RC6:label_outside; it needs 1): MTEXT:1BB8E: no room labelled 'DÜKKAN GİRİŞİ' has an outline that holds (17.33, 19.21) | it is a text, not a door; d_L0_001: it is a opening, not a room or the label's text | it lies 0.9 m inside the plan's outline: no door of the outer wall"
+  },
+  {
+   "id": "p136",
+   "kind": "finding_verdict",
+   "message": "0 of the evidence ids fit sc021 (RC6:label_outside; it needs 1): MTEXT:1A05E: no room labelled 'DÜKKAN GİRİŞİ' has an outline that holds (9.21, 11.20) | it is a text, not a door; f_L0_007: it is a stair, not a room or the label's text | it is a stair, not a door"
+  }
+ ],
+ "vetoed": [],
+ "dropped_inherited": [],
+ "counts": {
+  "accepted": 138,
+  "from_documents": 61,
+  "inferred": 77,
+  "inherited": 0,
+  "vetoed": 0,
+  "dropped_inherited": 0,
+  "changes_draft": 3,
+  "rejected": 7
+ }
+}
