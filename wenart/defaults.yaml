@@ -1148,9 +1148,9 @@ elevation:
 # (Blender has no PyYAML); tests/test_elevation_agent_s13_20261217.py pins the two. A coordinator decision, not a user OK (listed in progress.md).
 ground_from_elevation:
   # Three states of a side's drawn ground against the plan's level marks (review S13 pass 4; "hypothesise, then verify"; an open user decision):
-  #   agrees    a drawn mark on that side within mark_reach_m, each within mark_tol_m: the line is confirmed, from_documents, applied to its side
+  #   agrees    a drawn mark on that side within mark_reach_m, each within mark_tol_m: the line is confirmed, from_documents, written to its side
   #   no_marks  no drawn mark within reach: nothing contradicts the line, so it is accepted as inferred ("no drawn mark within reach; from the
-  #             elevation's ground line only") and applied to its side; it does NOT count toward sides_min (it confirms nothing)
+  #             elevation's ground line only") and written to its side; it does NOT count toward sides_min (it confirms nothing)
   #   conflict  a mark differs by more than mark_tol_m: the marks stay, a ground_conflicts row is written and the reader is asked (elevation_ground_conflict)
   # Written vs built: a side's drawn ground is WRITTEN to the record in every state but conflict (from_documents / inferred, apply's outcome "recorded");
   # it is BUILT into the terrain only when the plan has no mark surface or once sides_min sides are confirmed (apply's outcome "applied").

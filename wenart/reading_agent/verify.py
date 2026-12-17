@@ -4105,6 +4105,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
     hull_second_pass(cx, done)
+    elevation_changes_pass(cx, done)
     undry(cx)
     if not mirrored:
         mirror_pairs(cx, done)
@@ -4112,6 +4113,23 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     pair_rotations(cx, done)
     supersede_inherited(cx, done)                   # round R9 (cause 3): a shift-only anchor of two upper storeys that the mirrors to the lower storey contradict
     return done
+
+
+def elevation_changes_pass(cx: Ctx, done: dict) -> None:
+    """Review S13 pass 6: ``changes_draft`` of an accepted ``elevation_feature`` is True only for a decision that changes the reading (apply's own
+    function builds it: outcome ``applied``); one that apply only records (a band, a balcony, a roof line, a ground or a spring that is written but
+    not built) leaves the draft as it is. Measured on a copy of the packet's reading with the elevation decisions of this file, in the file's order."""
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import apply as AP
+
+    todo = [v for _i, v in sorted(done.items()) if v.get("kind") == "elevation_feature" and v.get("verdict") != REJECTED and isinstance(v.get("effect"), dict)]
+    if not todo:
+        return
+    rows = AP.decisions_of({"verdicts": todo, "round": getattr(cx, "round", 0) or 0, "model": "reader"})
+    outs = {o["id"]: o for o in AR.apply_building(copy.deepcopy(cx.src.building), {"decisions": rows, "model": "reader", "round": getattr(cx, "round", 0) or 0}, None, None)}
+    for v in todo:
+        o = outs.get(v["id"])
+        v["changes_draft"] = bool(o is not None and o["outcome"] == "applied")
 
 
 def repin(cx: Ctx, done: dict) -> None:

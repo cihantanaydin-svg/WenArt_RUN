@@ -801,3 +801,21 @@ def test_verify_labels_a_side_without_marks_inferred(tmp_path):
     src.building["site"]["ground"] = {"points": [{"x": 5.0, "y": 30.0, "z": 0.0, "kind": "ground_mark"}]}      # only a mark far on another side
     bare = V.verdict_of(_ctx(src), _prop("c2", [gid], "ground_line", "none", side="south"))
     assert bare["verdict"] == V.INFERRED and bare["effect"]["marks_check"]["state"] == "no_marks" and "no drawn mark within reach" in bare["message"]
+
+
+def test_changes_draft_is_set_only_for_a_decision_that_changes_the_reading(tmp_path):
+    """Review S13 pass 6: a ground line apply only writes (the plan has a mark surface and one confirmed side) does not change the draft; the same
+    line on a plan without a mark surface is built, so it does."""
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    for rec in src.elevations().values():
+        rec["side"] = "south"
+    src.building["walls"] = [dict(w, level_id="L0") for w in
+                             ({"id": "w1", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "start": [10, 0], "end": [10, 10]},
+                              {"id": "w3", "start": [10, 10], "end": [0, 10]}, {"id": "w4", "start": [0, 10], "end": [0, 0]})]
+    gid = next(iter(src.elevations().values()))["ground"]["id"]
+    prop = _prop("gc1", [gid], "ground_line", "none", side="south")
+    built = V.verify_all(_ctx(src), [prop])[0]
+    assert built["verdict"] != V.REJECTED and built["changes_draft"] is True                      # no mark surface: built
+    src.building["site"]["ground"] = {"surface": {"kind": "tin", "points": [[5, -3, 0.0], [13, 5, 0.0], [5, 13, 0.0]]}}
+    written = V.verify_all(_ctx(src), [dict(prop, id="gc2")])[0]
+    assert written["verdict"] != V.REJECTED and written["changes_draft"] is False                 # written, not built: one confirmed side
