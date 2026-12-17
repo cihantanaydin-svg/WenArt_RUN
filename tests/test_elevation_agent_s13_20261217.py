@@ -208,7 +208,7 @@ def test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it():
     from wenart.blender import site as S
     from wenart.ingest import agent_reading as AGR
 
-    building = {"levels": [], "site": {"ground": {"surface": {"kind": "tin", "points": [[0, 0, -2.6], [5, 0, -2.7], [0, 5, -2.7]]}}}}
+    building = {"levels": [], "site": {"ground": {"surface": {"kind": "tin", "points": [[0, 0, -2.6], [5, 0, -2.7], [0, 5, -2.7], [13, 5, -2.7]]}}}}
     for side, z in (("south", -2.5), ("east", -2.7)):
         e = {"op": "elevation_feature", "feature": "ground_line", "side": side, "view": f"es_r2_{side}", "z_building": z, "plinth_top": -3.0,
              "evidence": [], "region": "r2"}
@@ -746,3 +746,54 @@ def test_an_inferred_point_is_no_drawn_mark():
                                       {"x": 5.0, "y": -3.5, "z": -3.0, "kind": "ground_mark", "evidence": [{"entity": "TEXT:A"}]}]}
     assert [m["id"] for m in S.ground_marks(b["site"]["ground"])] == ["TEXT:A"]
     assert S.measure_ground_side(b, "south", -3.0)["agrees"]
+
+
+def test_a_side_is_confirmed_inferred_or_in_conflict_and_only_confirmed_sides_unlock_the_terrain():
+    """Review S13 pass 4: three states of a side's ground against the plan's marks. ``agrees`` (a mark within reach, within the tolerance):
+    from_documents, counted; ``no_marks`` (no mark within reach): inferred with the stated reason, applied to its side, not counted toward
+    ``sides_min``; ``conflict``: the marks stay."""
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+    from wenart.schema import contracts as K
+
+    marks = [(5, -3, -2.6), (13, 5, -2.7), (5, 13, -3.1)]                      # south, east, north; the west side has none
+    b = _ground_building(marks)
+    for side, z in (("south", -2.5), ("east", -2.7), ("north", -6.0), ("west", -3.2)):
+        out = AGR.apply_elevation(b, _ground_decision(side, z, f"d_{side}"), agent_params())
+        assert out["outcome"] == ("recorded" if side == "north" else "applied"), (side, out)
+    ents = {e["side"]: e for e in b["site"]["ground"]["levels"]}
+    assert set(ents) == {"south", "east", "west"}                               # the conflict side wrote no entry: the marks stay
+    for side in ("south", "east"):
+        assert ents[side]["state"] == "agrees" and ents[side]["inferred"] is False
+    assert ents["west"]["state"] == "no_marks" and ents["west"]["inferred"] is True
+    assert ents["west"]["reason"] == "no drawn mark within reach; from the elevation's ground line only"
+    assert K.check_ground_levels(list(ents.values())) == []
+    assert b["ground_conflicts"][0]["facade"] == "north"
+    rows = {r["side"]: r for r in S.elevation_vs_marks(b["site"]["ground"], [0, 0, 10, 10])}
+    assert rows["west"]["agrees"] and not rows["west"]["confirmed"] and rows["south"]["confirmed"]
+    t = S.terrain_model(b, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    west = next(r for r in t["sides"] if r["side"] == "west")
+    assert west["inferred"] and west["state"] == "no_marks" and abs(west["z"] - -3.2) < 1e-6        # built on its side (two confirmed sides unlock the terrain)
+    assert next(a for a in t["assumed"] if a["field"] == "ground:-x")["reason"].endswith("no drawn mark within reach; from the elevation's ground line only")
+    assert not any(a["field"] == "ground:-y" for a in t["assumed"])             # a confirmed side is from the documents, no assumption
+    # one confirmed side and one without marks: nothing unlocks, the marks' surface is kept
+    b2 = _ground_building(marks)
+    for side, z in (("south", -2.5), ("west", -3.2)):
+        assert AGR.apply_elevation(b2, _ground_decision(side, z, f"d_{side}"), agent_params())["outcome"] == "applied"
+    assert not S.drawn_ground_wins(b2["site"]["ground"], [0, 0, 10, 10])
+    assert S.terrain_model(b2, [[0, 0], [10, 0], [10, 10], [0, 10]])["kind"] == "tin"
+
+
+def test_verify_labels_a_side_without_marks_inferred(tmp_path):
+    """Review S13 pass 4: a ground line with no drawn mark in reach on its side is accepted ``inferred``, never ``from_documents``."""
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    for rec in src.elevations().values():
+        rec["side"] = "south"
+    src.building["walls"] = [{"id": "w1", "level_id": "L0", "start": [0, 0], "end": [10, 0]}, {"id": "w2", "level_id": "L0", "start": [10, 0], "end": [10, 10]}]
+    src.building["site"]["ground"] = {"points": [{"x": 5.0, "y": -3.0, "z": 0.0, "kind": "ground_mark", "evidence": [{"entity": "TEXT:A"}]}]}
+    gid = next(iter(src.elevations().values()))["ground"]["id"]
+    confirmed = V.verdict_of(_ctx(src), _prop("c1", [gid], "ground_line", "none", side="south"))
+    assert confirmed["verdict"] == V.FROM_DOCUMENTS and confirmed["effect"]["marks_check"]["state"] == "agrees"
+    src.building["site"]["ground"] = {"points": [{"x": 5.0, "y": 30.0, "z": 0.0, "kind": "ground_mark"}]}      # only a mark far on another side
+    bare = V.verdict_of(_ctx(src), _prop("c2", [gid], "ground_line", "none", side="south"))
+    assert bare["verdict"] == V.INFERRED and bare["effect"]["marks_check"]["state"] == "no_marks" and "no drawn mark within reach" in bare["message"]

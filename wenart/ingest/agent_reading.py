@@ -748,6 +748,12 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
         gaps[:] = [g for g in gaps if not (g.get("decision") == dec["id"] and g.get("feature") == "ground_line")]
         if row is not None:
             entry["marks_check"] = row
+            entry["state"] = row["state"] if row["agrees"] else "conflict"
+            if row["state"] == "agrees":          # review S13 pass 4: the plan's marks confirm the line: from the documents, not inferred
+                entry["inferred"] = False
+                entry["reason"] = f"the drawn level marks on the {e['side']} side agree with the line (worst {row['worst_m']} m)"
+            elif row["state"] == "no_marks":      # nothing contradicts it and nothing confirms it: inferred, and it confirms no side for the terrain
+                entry["reason"] = "no drawn mark within reach; from the elevation's ground line only"
         if row is not None and not row["agrees"]:
             msg = (f"the {e['side']} elevation {e.get('view')} ({e.get('item')}) draws the ground at z {e['z_building']} m; the drawn level marks on that side "
                    f"{[(round(m['x'], 2), round(m['y'], 2), m['z'], m.get('id')) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m (more than "
@@ -767,7 +773,8 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
                 gaps.append(gap)
                 ch["ground_conflict"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
                 return outcome(dec, "recorded", conflict["message"], ch)
-            entry["decided"] = True               # the reader decided for the elevation over the marks: the terrain takes this side's drawn ground
+            entry["decided"] = True
+            entry["state"] = "decided"            # the reader decided for the elevation over the marks: the terrain takes this side's drawn ground
             ch["ground_conflict_decided"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
         bad = K.check_ground_levels([entry])
         if bad:

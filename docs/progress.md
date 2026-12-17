@@ -16000,14 +16000,19 @@ the commits after the first six.
 proposals written by the builder, not by the open-weight agent). Floors L0-L4, the four ground lines (east -2.70, west -3.20,
 south -2.47, north -3.15 against the plinth -3.00), four bands, two roof lines and one balcony are accepted `from_documents`; a
 "flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: 2 applied (east and west ground
-levels), 16 recorded. At the build (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
-measurement, review pass 3) two sides replace the TIN of the plan's level marks: east -2.70 (one mark, -2.50, 0.20 m off) and west -3.20
-(no mark on the side within reach, so nothing contradicts it); the TIN `+x -2.62, -x -3.81, +y -3.23, -y -3.41` becomes `+x -2.70, -x
--3.20, +y -3.23, -y -3.41` (the north and south sides keep the marks). The other two drawn grounds conflict with their marks and stay
-undecided: south -2.47 against the marks -3.86 and -4.25 (`ATTRIB:9C55CF`, `ATTRIB:9C59D6`: 1.78 m) and north -3.15 against a 0.0 mark
-(`ATTRIB:9A3724`: 3.15 m); two `ground_conflicts` rows are listed (they are the reader question `elevation_ground_conflict`, default
-keep the marks) and the terrain record lists them with the apply's rows. (Pass 2 text said west was 1.05 m off its marks: that was the
-two-frame state, the two corner marks at (1.21, -3.09) and (1.21, -2.92) lie on the south side in the one frame.) Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
+levels), 16 recorded. A side's drawn ground has three states against the plan's level marks (review pass 4, **open user decision**:
+the coordinator's rule, "hypothesise, then verify"): `agrees` (a drawn mark on the side within reach, each within 1.0 m: confirmed,
+`from_documents`), `no_marks` (no drawn mark within 8 m: nothing contradicts it, accepted `inferred` with the reason "no drawn mark
+within reach; from the elevation's ground line only", applied to its side, but it does not count toward `sides_min`) and `conflict`
+(the marks stay, a `ground_conflicts` row, the reader question `elevation_ground_conflict`, default keep the marks); an inferred point
+(an entrance pin) is no drawn mark. On real13 (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
+measurement): east -2.70 is confirmed (one mark, -2.50, 0.20 m off), west -3.20 is inferred (no mark on the side within reach; the two
+corner marks at (1.21, -3.09) and (1.21, -2.92) lie on the south side), south -2.47 conflicts with the marks -3.86 and -4.25
+(`ATTRIB:9C55CF`, `ATTRIB:9C59D6`: 1.78 m) and north -3.15 with a 0.0 mark (`ATTRIB:9A3724`: 3.15 m). Only one side is confirmed
+(2 are needed), so the terrain does NOT change: the TIN of the plan's level marks stays (`+x -2.62, -x -3.81, +y -3.23, -y -3.41`) and
+its warning says the drawn grounds hold on too few sides; the east and west entries are written (west `inferred`) and are used when a
+second side is confirmed or the reader decides for the south or north line. The two conflicts are listed in the terrain record. (The
+pass 3 text said east and west replace the TIN: that counted the no-mark west as agreeing.) Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
 (10.80, `ARC:9A5318`, `TEXT:9B1467`) by 0.90 m: two `roof_conflicts`, the build is unchanged (eaves 10.80, ridge 13.45); decided for
 the elevation (`prefer: elevation`), the vault builds eaves 11.70 and keeps the ridge 13.45. Whether the +14.20 mark is the vault's
 spring or only the cornice top is the open question (`elevation_roof_conflict`), not decided by code. The earlier terrain figures of

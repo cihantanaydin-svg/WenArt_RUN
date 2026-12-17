@@ -574,8 +574,12 @@ def check_ground_levels(levels, where: str = "site.ground.levels") -> list:
         if not isinstance(z, dict) or not _num(z.get("value")) or not _text(z.get("method")) or not _num(z.get("confidence")) \
                 or not 0.0 <= z["confidence"] <= 1.0:
             out.append(f"{w}: z is a record with a numeric value, a method and a confidence in 0..1 ({z!r:.60})")
-        if not _text(x.get("decision")) or not isinstance(x.get("evidence"), list) or x.get("inferred") is not True:
-            out.append(f"{w}: a drawn ground level carries its decision id, an evidence list and inferred True")
+        state = x.get("state")
+        if not _text(x.get("decision")) or not isinstance(x.get("evidence"), list) or not isinstance(x.get("inferred"), bool) \
+                or x["inferred"] == (state == "agrees"):
+            out.append(f"{w}: a drawn ground level carries its decision id, an evidence list and inferred (True unless its marks confirm it: state agrees)")
+        if state is not None and state not in ("agrees", "no_marks", "decided", "conflict"):
+            out.append(f"{w}: state {state!r} is agrees, no_marks, decided or conflict")
         mc = x.get("marks_check")
         if mc is not None and (not isinstance(mc, dict) or not isinstance(mc.get("agrees"), bool) or not _num(mc.get("worst_m")) or not isinstance(mc.get("marks"), list)
                                or not isinstance(mc.get("rect"), list)):

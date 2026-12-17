@@ -465,9 +465,11 @@ def ground_frame_rect(building: dict, params: Optional[dict] = None) -> Optional
 def measure_ground_side(building: dict, side: str, z: float, rect: Optional[Sequence[float]] = None, params: Optional[dict] = None,
                         north: Optional[float] = None) -> Optional[dict]:
     """The one measurement of a side's drawn ground ``z`` against the plan's level marks on that side (pure; review S13 pass 2 R2): the row
-    ``{side, axis, z, rect, frame, marks: [{x, y, z, id}], worst_m, agrees, tol_m, reach_m}``. ``agrees`` is False when a mark on that side of the
-    ``rect`` (default ``ground_frame_rect``) within ``mark_reach_m`` of it differs by more than ``mark_tol_m``; a side with no mark in reach agrees
-    by default (nothing contradicts it: ``marks`` is empty and the warning says so). None when no frame or no axis can be named."""
+    ``{side, axis, z, rect, frame, marks: [{x, y, z, id}], worst_m, agrees, tol_m, reach_m, state}``. ``state`` is one of three (review S13 pass 4):
+    ``agrees`` (a mark on that side of the ``rect`` (default ``ground_frame_rect``) within ``mark_reach_m`` of it, each within ``mark_tol_m``: the
+    line is confirmed, ``from_documents``), ``conflict`` (a mark differs by more: the marks stay and the reader is asked) and ``no_marks`` (no
+    mark in reach: nothing contradicts the line, it is built ``inferred``, and it does not count toward ``sides_min``). ``agrees`` is False only
+    for a conflict. None when no frame or no axis can be named."""
     q = ground_from_elevation_params(params)
     rect = list(rect) if rect is not None else ground_frame_rect(building, q)
     if north is None:
@@ -487,7 +489,8 @@ def measure_ground_side(building: dict, side: str, z: float, rect: Optional[Sequ
             on_side.append(m)
     worst = max((abs(m["z"] - z) for m in on_side), default=0.0)
     return {"side": side, "axis": axis, "z": round(float(z), 3), "rect": [round(v, 3) for v in rect], "frame": "ground_frame_rect", "marks": on_side,
-            "worst_m": round(worst, 3), "agrees": worst <= q["mark_tol_m"], "tol_m": q["mark_tol_m"], "reach_m": q["mark_reach_m"]}
+            "worst_m": round(worst, 3), "agrees": worst <= q["mark_tol_m"], "tol_m": q["mark_tol_m"], "reach_m": q["mark_reach_m"],
+            "state": ("no_marks" if not on_side else "agrees" if worst <= q["mark_tol_m"] else "conflict")}
 
 
 def elevation_vs_marks(ground: dict, rect: Sequence[float], north: float = 0.0, params: Optional[dict] = None) -> list:
@@ -513,6 +516,8 @@ def elevation_vs_marks(ground: dict, rect: Sequence[float], north: float = 0.0, 
             row = dict(chk, z=round(z, 3))
         row["decided"] = bool(e.get("decided"))
         row["agrees"] = bool(row["agrees"]) or row["decided"]
+        row["state"] = "decided" if row["decided"] else row.get("state") or ("agrees" if row["agrees"] else "conflict")
+        row["confirmed"] = row["state"] in ("agrees", "decided")      # a side with no mark in reach (no_marks) is built, but confirms nothing
         row["decision"] = e.get("decision")
         rows.append(row)
     return rows
@@ -527,7 +532,7 @@ def drawn_ground_wins(ground: dict, rect: Optional[Sequence[float]] = None, nort
     if rect is None:
         sides = {x.get("side") for x in (ground or {}).get("levels") or [] if isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION}
         return len(sides) >= q["sides_min"]
-    return sum(1 for r in elevation_vs_marks(ground, rect, north, q) if r["agrees"]) >= q["sides_min"]
+    return sum(1 for r in elevation_vs_marks(ground, rect, north, q) if r["confirmed"]) >= q["sides_min"]
 
 
 def recorded_ground_conflicts(building: dict, north: float = 0.0, listed: Sequence[str] = ()) -> list:
@@ -631,13 +636,15 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
         row = {"side": name, "axis": axis, "z": z, "method": method}
         if entry.get("rule") == GROUND_FROM_ELEVATION:
             # review S13 pass 3 R2: the reader's side keeps its labels (inferred, the decision, the model, the round, the reason; decided over the marks)
-            row.update({k: entry[k] for k in ("inferred", "decided", "decision", "model", "round", "reason") if entry.get(k) not in (None, "")})
+            row.update({k: entry[k] for k in ("inferred", "decided", "decision", "model", "round", "reason", "state") if entry.get(k) not in (None, "")})
             from_drawn.add(axis)
-            assumed.append({"field": f"ground:{axis}", "value": round(z, 4), "inferred": True, "decision": entry.get("decision"),
-                            "model": entry.get("model"), "round": entry.get("round"), "decided": bool(entry.get("decided")),
-                            "reason": f"the drawn elevation's ground line of the {name} side"
-                                      + (", decided over the plan's level marks" if entry.get("decided") else ", it agrees with the plan's level marks")
-                                      + (f": {entry['reason']}" if entry.get("reason") else "")})
+            if entry.get("inferred"):
+                why = ("decided over the plan's level marks" if entry.get("decided") else
+                       "no drawn mark within reach; from the elevation's ground line only" if entry.get("state") == "no_marks" else
+                       "the drawn elevation's ground line of the side")
+                assumed.append({"field": f"ground:{axis}", "value": round(z, 4), "inferred": True, "decision": entry.get("decision"),
+                                "model": entry.get("model"), "round": entry.get("round"), "decided": bool(entry.get("decided")),
+                                "state": entry.get("state"), "reason": f"{name} side: {why}" + (f" ({entry['reason']})" if entry.get("reason") and entry.get("state") != "no_marks" else "")})
         sides.append(row)
     if kept_surface is not None:
         before = {k: LT.surface_z(kept_surface, *pt) for k, pt in probe.items()}

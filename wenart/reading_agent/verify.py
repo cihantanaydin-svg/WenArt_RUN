@@ -3692,6 +3692,8 @@ def v_elevation_feature(cx: Ctx, rec: dict):
                     + ("the reader decides for the elevation" if prefer == "elevation" else "a conflict, the marks stay unless the reader decides for the elevation (`prefer`)"))
         if ref is not None:
             msg += f"; the reading's {ref_name} is {float(ref):.2f} m ({zb - float(ref):+.2f} m)"
+        if row is not None and row["state"] == "no_marks":
+            return INFERRED, msg + "; no drawn mark within reach; from the elevation's ground line only (inferred, it confirms no side)", checks, base, True
         return (FROM_DOCUMENTS if (confirm or near_plan) else INFERRED), msg, checks, base, True
 
     if feature == "roof_spring":

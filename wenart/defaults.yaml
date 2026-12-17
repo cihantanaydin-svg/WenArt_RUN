@@ -1147,7 +1147,13 @@ elevation:
 # Round S13 (review pass 1 R2): the drawn elevations' ground against the drawn level marks. A copy is wenart/blender/site.py GROUND_FROM_ELEVATION_RULE
 # (Blender has no PyYAML); tests/test_elevation_agent_s13_20261217.py pins the two. A coordinator decision, not a user OK (listed in progress.md).
 ground_from_elevation:
-  sides_min: 2        # the drawn ground of at least this many sides (each agreeing with its marks) wins over a terrain surface of level marks
+  # Three states of a side's drawn ground against the plan's level marks (review S13 pass 4; "hypothesise, then verify"; an open user decision):
+  #   agrees    a drawn mark on that side within mark_reach_m, each within mark_tol_m: the line is confirmed, from_documents, applied to its side
+  #   no_marks  no drawn mark within reach: nothing contradicts the line, so it is accepted as inferred ("no drawn mark within reach; from the
+  #             elevation's ground line only") and applied to its side; it does NOT count toward sides_min (it confirms nothing)
+  #   conflict  a mark differs by more than mark_tol_m: the marks stay, a ground_conflicts row is written and the reader is asked (elevation_ground_conflict)
+  # Inferred points (an entrance pin) are no drawn marks.
+  sides_min: 2        # the drawn ground of at least this many CONFIRMED sides (state agrees, or decided by the reader) wins over a terrain surface of level marks
   mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
   mark_reach_m: 8.0   # level marks count for a side when they lie on that side of the building within this of it
   frame_reach_m: 0.5  # the frame a side is measured in: the walls of the levels at or this far over the highest drawn ground (the build's ground outline)
