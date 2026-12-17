@@ -55,6 +55,7 @@ BUILTIN = {
     "balcony_band_m": [0.08, 0.40],   # its two lines are this far apart (the slab's thickness on the drawing)
     "balcony_floor_tol_m": 0.45,      # a band stands within this under a storey's line
     "balcony_overlap_share": 0.7,     # the two lines of a band overlap along x by this share
+    "railing_panel_min_m": 1.0,       # a horizontal line this long (and shorter than railing_len_min_m) at a railing's height is a railing panel: no balcony by itself, but a drawn 0 balconies there is not sure (review S13 A1)
     "railing_len_min_m": 2.5,         # a railing: a horizontal line this long ...
     "railing_height_m": [0.85, 1.30], # ... this far over a storey line (a window's sill line is shorter)
     "balcony_merge_m": 0.3,           # bands of one storey this close along x are one balcony
@@ -493,6 +494,7 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
                        "height_m": round(m["value"] - chain[-1], 3) if chain else None,
                        "evidence": [{"entity": m["id"], "method": "vector", "rule": "parapet_mark", "region_id": region_id, "text": m["text"]}]}
     balconies = balcony_bands(lines, chain, bx0, bx1, mpu, offset, vid, region_id, p, ev)
+    panels = railing_panels(lines, chain, bx0, bx1, mpu, offset, p)
     roof["id"] = f"es_{vid}_roof_001"
     bands = band_rows(lines, marks, chain, roof, bx0, bx1, mpu, offset, vid, region_id, p, ev)
     openings = []
@@ -508,7 +510,7 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
                     "y0_units": round(min((q[1] for st in strokes for q in st.pts), default=0.0), 3),
                     "y1_units": round(max((q[1] for st in strokes for q in st.pts), default=0.0), 3)},
            "ground": ground, "storey_lines": storey_lines, "floors": [s["id"] for s in floors], "silhouette": sil,
-           "roof": roof, "top_z": top_z, "parapet": parapet, "balconies": balconies, "bands": bands, "openings": openings,
+           "roof": roof, "top_z": top_z, "parapet": parapet, "balconies": balconies, "railing_panels": panels, "bands": bands, "openings": openings,
            "marks": [{k: m[k] for k in ("id", "text", "value", "kind", "word")} for m in marks],
            "method": "rule_reader", "evidence": [{"entity": s["evidence"][0]["entity"], "rule": RULE, "region_id": region_id}
                                                   for s in storey_lines[:1] if s["evidence"]]}
@@ -553,6 +555,25 @@ def band_rows(lines, marks, chain, roof, bx0, bx1, mpu, offset, vid, region_id, 
     for i, b in enumerate(merged):
         b["id"] = f"es_{vid}_band_{i + 1:03d}"
     return merged
+
+
+def railing_panels(lines, chain, bx0, bx1, mpu, offset, p) -> list:
+    """The horizontal lines at a railing's height over a storey line that are shorter than a railing (``railing_len_min_m``) but at least
+    ``railing_panel_min_m``: ``[{"storey_z", "x0", "x1", "width_m", "ids"}]`` (building-independent, in the drawing's x units). A glass railing
+    of a narrow balcony is drawn so; a window sill line looks the same, so a panel is never a balcony, only a doubt on the count of drawn 0."""
+    z = lambda y: y * mpu + offset
+    rl, rh = p["railing_height_m"]
+    out = []
+    for ln in lines:
+        length = (ln["x1"] - ln["x0"]) * mpu
+        if not p["railing_panel_min_m"] <= length < p["railing_len_min_m"] or ln["x0"] < bx0 - p["projection_max_m"] / mpu \
+                or ln["x1"] > bx1 + p["projection_max_m"] / mpu:
+            continue
+        storey = next((c for c in chain if rl <= z(ln["y"]) - c <= rh), None)
+        if storey is not None:
+            out.append({"storey_z": storey, "x0": round((ln["x0"] - bx0) * mpu, 3), "x1": round((ln["x1"] - bx0) * mpu, 3),
+                        "width_m": round(length, 3), "ids": ln["ids"][:2]})
+    return out
 
 
 def balcony_bands(lines, chain, bx0, bx1, mpu, offset, vid, region_id, p, ev) -> list:

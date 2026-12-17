@@ -231,3 +231,27 @@ def test_the_cornice_band_is_read_from_the_drawing(tmp_path):
     assert K.check_drawn_elevation(rec) == []
     found, _ = EL.findings(tmp_path, _building(parapet=False), {}, records=[rec])
     assert any(f["kind"] == "band" and f["severity"] == "major" for f in found), [f["message"] for f in found]
+
+
+def test_a_drawn_zero_balconies_with_a_short_railing_line_there_is_not_sure(tmp_path):
+    """Review S13 A1 (real13 east: a glass railing is drawn as a line shorter than a railing): the drawn count is 0, the model has one balcony, and
+    railing-height lines of panel length stand at that storey: minor with the panels named, never major. M4: the check leaves its input records unchanged."""
+    from wenart.sheets import elevation_shape as ESH
+
+    rec = _record(tmp_path, {"balconies": []})
+    assert rec["balconies"] == [] and "railing_panels" in rec
+    rec = dict(rec, railing_panels=[])
+    plain, _ = EL.findings(tmp_path, _building(balconies=1), {}, records=[rec])
+    major = next(f for f in plain if f["kind"] == "balcony" and f["level_id"] == "L1")
+    assert major["severity"] == "major" and "railing" not in major["message"]
+    assert "datum_printed" not in rec                                       # review M4: the cached record is not mutated
+    rec2 = dict(rec, railing_panels=[{"storey_z": 3.0, "x0": 0.5, "x1": 2.0, "width_m": 1.5, "ids": ["LINE:1"]}])
+    found, out = EL.findings(tmp_path, _building(balconies=1), {}, records=[rec2])
+    minor = next(f for f in found if f["kind"] == "balcony" and f["level_id"] == "L1")
+    assert minor["severity"] == "minor" and "railing" in minor["message"] and "datum_printed" not in rec2 and out[0]["datum_printed"]
+    assert K.check_shape_findings(found) == []
+    # the panel finder: a line 1.5 m long at a railing's height over a storey line is a panel, a 3 m one is a railing, a 0.5 m one is nothing
+    p = ESH.params()
+    mk = lambda x0, x1, y: {"x0": x0, "x1": x1, "y": y, "ids": ["L"]}
+    got = ESH.railing_panels([mk(1, 2.5, 4.0), mk(1, 4.0, 4.0), mk(1, 1.5, 4.0)], [3.0], 0.0, 20.0, 1.0, 0.0, p)
+    assert [q["width_m"] for q in got] == [1.5] and p["railing_panel_min_m"] == 1.0

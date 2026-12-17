@@ -503,3 +503,26 @@ def test_a_broken_shape_gap_is_a_finding_of_the_reading_check():
     from wenart import reading_check as RC
     src = inspect.getsource(RC)
     assert "check_shape_findings(shape)" in src and "check_shape_gaps(building.get(\"shape_gaps\"))" in src
+
+
+def test_a_roof_spring_mark_with_no_drawn_line_at_its_height_is_rejected(tmp_path):
+    """Review S13 pass 1 R7: a printed height with no drawn horizontal line standing at it is no spring, however well it fits the profile."""
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section", spec={"parapet": 0.0, "cornice": (0.6, 1.0)})
+    rec = next(iter(src.elevations().values()))
+    rec["marks"].append({"id": "TEXT:FEED", "text": "+12.60", "value": 12.6, "kind": None, "word": None})   # printed, but no line is drawn there
+    v = V.verdict_of(_ctx(src), _prop("n1", ["TEXT:FEED"], "roof_spring", "none"))
+    assert v["verdict"] == V.REJECTED and "no drawn horizontal line" in v["message"]
+    assert any(c["name"] == "drawn_line_at_the_mark" and not c["ok"] for c in v["checks"])
+
+
+def test_an_elevation_with_a_block_word_and_typical_floor_labels_stays_an_elevation(tmp_path):
+    """Review S13 pass 1 R7: "A BLOK" in a title and "NORMAL KAT" storey labels are two words of the block-area table, but no area texts: not a site sheet."""
+    src = _source(tmp_path)
+    cx = _ctx(src)
+    cx.texts_of_region = lambda rid, limit=3000: [{"text": "A BLOK KUZEY CEPHESI"}, {"text": "NORMAL KAT +3.00"}, {"text": "NORMAL KAT +6.00"},
+                                                  {"text": "OTURUM +0.00"}, {"text": "172 M2"}]
+    assert T.site_area_sheet(cx.texts_of_region("r1"), *V._site_area_params()) is None      # one area text only
+    ok = V.verdict_of(cx, {"id": "p1", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "elevation"}, "reason": "t", "confidence": 0.9})
+    assert ok["verdict"] != V.REJECTED, ok["message"]
+    bad = V.verdict_of(cx, {"id": "p2", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "site_plan"}, "reason": "t", "confidence": 0.9})
+    assert bad["verdict"] != V.FROM_DOCUMENTS                                  # the table does not confirm a site sheet

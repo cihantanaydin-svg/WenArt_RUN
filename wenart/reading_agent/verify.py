@@ -3598,8 +3598,9 @@ def v_elevation_feature(cx: Ctx, rec: dict):
         delta = round(zb - built, 3)
         base.update(order=lv.get("order"), was=built, delta_m=delta)
         floors = [s for s in view["storey_lines"] if s["id"] in (view.get("floors") or [])]
-        checks.append(chk("on_a_floor_chain", loc["how"] == "box" or item.get("id") in (view.get("floors") or []), item.get("id"),
-                          note=f"{len(floors)} floors of the view stand at a storey pitch"))
+        on_chain = loc["how"] == "box" or item.get("id") in (view.get("floors") or [])
+        checks.append(chk("on_a_floor_chain_note", True, on_chain, note=f"a note, not a test: " + (f"the line is one of the {len(floors)} floors of the view that stand at a storey pitch"
+                                                                                                    if on_chain else "the line is no floor of the view's storey chain (the rule reader's chain may miss it)")))
         for other in cx.src.levels.values():                      # the order of the storeys against every level a drawing measured
             if other["id"] == lid or not SH.is_measured(other) or other.get("order") is None or lv.get("order") is None:
                 continue
@@ -3713,7 +3714,8 @@ def v_elevation_feature(cx: Ctx, rec: dict):
             ok = roof.get("type") == want
             checks.append(chk("roof_type_agrees", ok, roof.get("type"), want))
             if not ok:
-                return REJECTED, f"the drawn roof of {view['id']} reads {roof.get('type')} (eaves {roof.get('eaves_z')}, ridge {roof.get('ridge_z')}), not {want}", \
+                bz = lambda v: None if v is None or d is None else round(v - d, 3)       # building heights, as the accepted messages (review M6)
+                return REJECTED, f"the drawn roof of {view['id']} reads {roof.get('type')} (eaves {bz(roof.get('eaves_z'))}, ridge {bz(roof.get('ridge_z'))}), not {want}", \
                     checks, None, True
         base.update(roof_type=roof.get("type"), eaves_z=None if roof.get("eaves_z") is None or d is None else round(roof["eaves_z"] - d, 3),
                     ridge_z=None if roof.get("ridge_z") is None or d is None else round(roof["ridge_z"] - d, 3))

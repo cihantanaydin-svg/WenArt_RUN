@@ -1089,6 +1089,7 @@ elevation:
   balcony_band_m: [0.08, 0.40]                # its two lines are this far apart (the slab's thickness on the drawing)
   balcony_floor_tol_m: 0.45                   # a band stands within this under a storey's line
   balcony_overlap_share: 0.7                  # the two lines of a band overlap along x by this share
+  railing_panel_min_m: 1.0                    # a horizontal line this long (shorter than a railing) at a railing's height is a railing panel: no balcony, but a drawn 0 balconies there is not sure (review S13 A1)
   railing_len_min_m: 2.5                      # a railing: a horizontal line this long ...
   railing_height_m: [0.85, 1.30]              # ... this far over a storey line (a window's sill line is shorter)
   balcony_merge_m: 0.3                        # bands of one storey this close along x are one balcony

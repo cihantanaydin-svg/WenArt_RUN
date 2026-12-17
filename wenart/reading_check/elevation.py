@@ -338,7 +338,7 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
                                 evidence=_ev_ids(rec.get("storey_lines") or [])[:2] + [rec["id"]], **base))
     btype = str((broof or {}).get("type") or "flat")
     kind_b = "curved" if btype == "vault" else ("flat" if btype == "flat" else "pitched")
-    if droof.get("type") in ("curved", "pitched") or (kind_b != "flat" and droof.get("type") == "flat" and False):
+    if droof.get("type") in ("curved", "pitched"):
         if droof["type"] != kind_b:
             out.append(_finding("roof", "major", None, f"{where}: the drawing shows a {droof['type']} roof (rise {droof.get('rise_m')} m), "
                                 f"the model has a {btype} roof", drawn=droof["type"], built=btype, delta=None, **base))
@@ -433,9 +433,13 @@ def compare(rec: dict, built: dict, datum: float, p: dict) -> list:
             continue
         if len(dr) != len(bl):
             sev = "major" if (dr and not bl) or (bl and not dr) else "minor"
+            panels = [q for q in rec.get("railing_panels") or [] if abs(q["storey_z"] - datum - r["floor"]) <= p["levels_tol_m"] + p["balcony_storey_tol_m"]]
+            note = ""
+            if not dr and bl and panels:                       # review S13 A1: a drawn 0 with railing-height lines of panel length is not sure
+                sev, note = "minor", f"; {len(panels)} short line(s) at a railing's height stand there (a glass railing panel is drawn shorter than a railing)"
             out.append(_finding("balcony", sev, r["level"], f"{where}, {r['level']}: {len(dr)} balcony band(s) drawn, {len(bl)} built "
-                                f"({len(dr) - len(bl):+d})", drawn=len(dr), built=len(bl), delta=len(dr) - len(bl),
-                                evidence=_ev_ids(dr), **base))
+                                f"({len(dr) - len(bl):+d}){note}", drawn=len(dr), built=len(bl), delta=len(dr) - len(bl),
+                                evidence=_ev_ids(dr) + [i for q in panels for i in q["ids"]][:4], **base))
         elif aligned:
             for d, b in zip(sorted(dr, key=lambda t: t["x0"]), sorted(bl, key=lambda t: t["u0"])):
                 dwid, bwid = d["width_m"], b["u1"] - b["u0"]
@@ -482,6 +486,7 @@ def findings(out_dir, building: dict, sheets: dict, notes: Optional[list] = None
     p = p or params()
     notes = notes if notes is not None else []
     recs = records if records is not None else drawn_records(out_dir, building, sheets, notes, p)
+    recs = [dict(r) for r in recs]          # the ``datum_printed`` below is set on copies: a record from a cache (``reading_agent.Source``) is never mutated
     out = []
     if not recs:
         out.append(_finding("elevation_missing", "info", None, "no section or elevation is drawn (or none could be read): the building's "
