@@ -15964,7 +15964,7 @@ the leader fix below.
 **real13, fresh reading** (base e750c4d0 against this branch tip): windows with a tag size 12 of 79 -> 59 of 83; window glass area
 155 m2 -> 238 m2; binding rows 0 -> 72 (42 bound, 10 width conflicts, 3 kept gaps, 4 bays, 13 tags with no opening, all asked);
 15 openings whose tag height stood over their wall were capped (rows `size_tag_vs_wall`); the four west bays of L0-L3 are built 3.35 m by
-2.70 m at the floor (were a wall). The elevations are placed on north 0 deg by the hypothesis (25 pairs, second best 12; margin 2.08,
+2.50 m at the floor (the tag's 2.70 m capped at the wall, a `size_tag_vs_wall` row; were a wall). The elevations are placed on north 0 deg by the hypothesis (25 pairs, second best 12; margin 2.08,
 a guess) and list 7 east and 9 south openings that the plan has not; none was built: the side is a guess, so every row says so and is
 a question. The four east L-1 shop-front rows (sill 0.5 m, over the 0.3 m shop sill limit) are found as `opening_missing_in_plan`,
 not built. A first version bound 55 of the 72 rows "by leader": the stroke it took for a leader was each tag's own slash between its
@@ -15981,6 +15981,13 @@ real13` ok. At the branch tip: `score --gate` holds against 381016c0d787 (synthe
 `ceiling_default_m`, `top_band_extra_m`, `door_min_w_m`, `missing_door_max_w_m`, `confidence_size`, `confidence_missing`;
 `reading_agent:` keeps `size_tag_questions_max` and `elevation_questions_max` (40). A test moves the accessor and sees the
 behaviour change.
+
+**Review pass 2:** an elevation opening is carried only by the first outer wall the view sees at its place (a courtyard wall behind
+it never; a front wall with a plan opening there means a question and nothing built; a true set-back wall that is the first seen
+still carries it, `carrier_depth_tol_m` 0.3); the cap keeps the drawn sill and cuts the height (an opening of 2.0 m or more reaches
+the floor, `door_size_min_h_m`) and the row names the source of the wall height (real13's 2.50 m is `assumed_default`, so a reader may
+confirm it); a leader that takes a stacked tag past a nearer opening is doubtful and asked; a doubtful tag gives nothing, so an
+elevation may size its window.
 
 **Not verified:** a three-number tag (width, height, sill) is not read; the bay needs a wall on the glazing lines (the reader's);
 a real leader line is read through `Drawn` but no real13 tag is bound by one, so the leader path runs only on a synthetic plan;
