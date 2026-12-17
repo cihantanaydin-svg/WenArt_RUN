@@ -16032,3 +16032,20 @@ Fresh reading at this head: real03 0 columns (65 squares hold `klima`, 13 lie ou
 2. "The drawn stair or fixed equipment wins": a column that overlaps it is not built. real02 and real04 leave 16 drawn structure-layer 0.4 m columns unbuilt each, because a bathtub, counter or shower overlaps them by 0.04 m2, whereas CLAUDE.md shrinks a bathtub drawn a few cm too long.
 3. Moving drawn furniture by up to 0.5 m for a column (`column_piece_move_max_m`), `adjusted_by_ai`, only when the placement checks pass.
 4. Inferred columns on silent layers (`footprint_corner`, `column_set`): built as `inferred` today (a set needs filled squares or 3 aligned distinct places, none holding a text); the other choice is to list them only as candidates.
+
+### S12 review pass 3 (17 Dec 2026)
+
+- **R1 (one answer).** The ground cut (`_column_polygons`: the moved windows and the inferred entrance door of R43) read the squares without the level's texts, so it kept the door away from labelled units that the column stage lists as candidates, and the entrance door was lost (three `klima` squares at the street facade). The cut now passes the level's texts to the same reader (`columns.read`) that the column stage uses. The cut runs before the stage writes `level_inference.columns` (the stage needs the cut's footprint), so it cannot take the stage's record; the reader and its inputs are the one source, and a test checks that both agree (`test_pass3_R1_...`).
+- **M2.** The pass-2 text-rule test calls the rule through a shim, so at the old commit it fails on behaviour (built columns), not on the signature.
+- **A1.** `columns.thresholds()` parses `defaults.yaml` once per file state (path and modification time), returns copies.
+- **Re-measured after the pass-2 and pass-3 rules** (fresh reading at 985b2dff against the base d27637e0; RC17 majors counted from `reading_check.json`, the same way on both):
+
+| project | columns | conflicts | candidates | RC17 majors head / base | openings, furniture head / base |
+|---|---|---|---|---|---|
+| real02 | 40 from_documents | 16 | 0 | 4 / 4 | 47 / 47, 226 / 226 |
+| real04 | 40 from_documents | 16 | 0 | 4 / 4 | 49 / 49, 226 / 226 |
+| real13 | 0 | 6 (stairs) | 4 | 11 / 11 | 161 / 161, 304 / 304 |
+| real15 | 2 from_documents | 0 | 1 | 34 / 34 | 92 / 92, 154 / 154 |
+| real17 | 1 from_documents | 5 (stairs; 10 before the dedupe) | 0 | 2 / 2 | 150 / 150, 135 / 135 |
+
+The "16 unbuilt" of open decision 2 holds at this head (real02 and real04: 16 conflicts each, all fixed equipment on a 0.4 m square). The RC17 counts of the pass-1 table used another count and are replaced by this table. Open decision 4: a real column grid drawn as inserts of one block on a silent layer, unfilled, is a candidate (the inserts of one block are one place); it is listed, not built.
