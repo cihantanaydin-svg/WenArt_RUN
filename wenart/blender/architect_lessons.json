@@ -8996,6 +8996,16 @@
    "request": "User, 17 Dec 2026, on the before/after sheets of the pod run 20261217-061333-full: \"Not very different before and after requires bigger improvements fast\".",
    "lesson": "A correct building rendered the same way looks the same: after the geometry rounds the renders must change visibly, so every looks round carries a measured meter on the image (shadow contrast, sky colour, foreground content, facade detail) and a before/after sheet from the manifests, and the AI polish pass (round P1) runs as soon as the user allows its pod; rounds L11 (hard sun, clear sky, contrast), L12 (glass and PBR facades), L13 (street foreground, no inferred fence in the frame, entourage) come from this request.",
    "question": null
+  },
+  {
+   "id": "UL866",
+   "date": "2026-12-17",
+   "area": "process",
+   "status": "open",
+   "checks": [],
+   "request": "User, 17 Dec 2026: \"focus on structure shape not the render quality\"; \"all those polish you can ignore at the moment we need to focus on structure shape more we need to improve it massively\".",
+   "lesson": "The render-quality rounds (L10 vegetation look, L11 hard sun, L13 street foreground) and the AI polish pod are set aside; the work is the built shape against the drawings: every section and elevation region is read for its shape (storey lines, heights, parapets, balconies, overhangs, set-backs, roof lines, openings per storey) and compared with the built model by code (round S13, findings `elevation_shape`), unclassified regions are classified, and each measured shape delta becomes a completion or reading rule; every structure round carries a measured shape meter and a before/after of the model's elevations, not of the renders.",
+   "question": null
   }
  ]
 }
