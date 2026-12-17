@@ -81,8 +81,8 @@ LIFT_MIN_SIDE_M = 1.0           # ... and one under this a side is a duct named 
 SAMPLE_M = 0.10                 # a wall is probed every this many metres
 PROBE_M = 0.25                  # ... this far beyond each face
 EDGE_M = 0.30                   # a window keeps this far from a corner and from another opening
-COLUMN_OPENING_CLEAR_M = 0.10   # an inferred door or window keeps this far from a drawn column (S12 review M4; as the moved window's)
-COLUMN_AT_WALL_M = 0.30         # a drawn column whose outline is this near a wall's band stands at that wall (S12 review M4: openings keep clear)
+# an inferred door or window keeps ``columns.column_opening_clear_m`` from a drawn column that stands within
+# ``columns.column_at_wall_m`` of the wall's band (S12 review M4, pass 2 M3: both are keys of ``defaults.yaml: columns``)
 from wenart.levels.rules import BUILTIN_PARAMS as _LR  # noqa: E402  (round S3: the level rules, one source with defaults.yaml `levels:`)
 BALCONY_EDGE_M = _LR["balcony_door_edge_m"]   # a balcony door keeps this far from the corner its face ends in (round S3)
 MIN_FACE_M = 0.80               # a face shorter than this takes no window
@@ -407,7 +407,9 @@ class Level:
         """The stretches of ``wall`` that a drawn column (``building.columns``) or a polygon in ``avoid`` stands at (within
         ``COLUMN_AT_WALL_M`` of the wall's band), as ``[(t0, t1)]`` along the wall (S12 review M4)."""
         a, u, length = _axis(wall)
-        reach = float(wall.get("thickness") or 0.2) / 2.0 + COLUMN_AT_WALL_M
+        from wenart.ingest import columns as COL
+
+        reach = float(wall.get("thickness") or 0.2) / 2.0 + COL.thresholds()["column_at_wall_m"]
         seg = LineString([a, (a[0] + u[0] * length, a[1] + u[1] * length)])
         out = []
         for p in list(self.columns) + list(self.avoid):
@@ -422,7 +424,10 @@ class Level:
         ``BALCONY_EDGE_M`` for the ends: round S3)."""
         wall = self.walls[face["wall_id"]]
         pieces = [(face["t0"] + end_m, face["t1"] - end_m)]
-        for (s0, s1), gap in [(x, EDGE_M) for x in self.taken(wall)] + [(x, COLUMN_OPENING_CLEAR_M)
+        from wenart.ingest import columns as COL
+
+        clear = COL.thresholds()["column_opening_clear_m"]
+        for (s0, s1), gap in [(x, EDGE_M) for x in self.taken(wall)] + [(x, clear)
                                                                        for x in self.column_stretches(wall)]:
             nxt = []
             for p0, p1 in pieces:

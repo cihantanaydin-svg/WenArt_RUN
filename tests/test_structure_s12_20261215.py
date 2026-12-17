@@ -230,7 +230,7 @@ def test_the_windows_of_the_removed_band_stand_on_the_new_facade_and_one_with_no
         assert o["width"] in (1.0, 1.2, 1.4) and o["sill_height"] == 0.9 and o["height"] == 1.3     # width and sill kept
     # window a stood 0.8 m along a facade whose corner column fills 0 - 0.5 m: it keeps 0.10 m from it, jambs inside
     assert moved["win_L0_a"]["moved_m"] >= 0.29 and \
-        new[moved["win_L0_a"]["to"]]["center"][0] >= 0.5 + GF.WINDOW_COLUMN_CLEAR_M + 0.5 - 1e-6
+        new[moved["win_L0_a"]["to"]]["center"][0] >= 0.5 + COL.thresholds()["column_opening_clear_m"] + 0.5 - 1e-6
     assert moved["win_L0_c"]["moved_m"] == 0 and abs(new[moved["win_L0_c"]["to"]]["center"][0] - 10.0) < 1e-6
     dropped = cut["openings_dropped"]
     assert [d["id"] for d in dropped] == ["win_L0_d"] and "room" in dropped[0]["reason"]
@@ -568,10 +568,14 @@ def test_A3_the_ground_cut_block_is_read_at_run_time(monkeypatch, tmp_path):
     from wenart import brief
 
     f = tmp_path / "d.yaml"
-    f.write_text(yaml.safe_dump({"ground_cut": {"window_column_clear_m": 0.4, "band_room_m2": 9.0}}), encoding="utf-8")
+    f.write_text(yaml.safe_dump({"ground_cut": {"band_furniture_share": 0.4, "band_room_m2": 9.0}, "columns": {"column_opening_clear_m": 0.4}}), encoding="utf-8")
     monkeypatch.setattr(brief, "DEFAULTS_PATH", f)
     p = GF.params()
-    assert p["window_column_clear_m"] == 0.4 and p["band_room_m2"] == 9.0 and p["band_furniture_share"] == 0.5
+    assert p["band_furniture_share"] == 0.4 and p["band_room_m2"] == 9.0
+    from wenart.ingest import completion as CP
+
+    assert COL.thresholds()["column_opening_clear_m"] == 0.4 and not hasattr(CP, "COLUMN_OPENING_CLEAR_M")      # pass 2 M3: one key
+    assert not hasattr(CP, "COLUMN_AT_WALL_M") and "window_column_clear_m" not in GF.CUT_BUILTIN
     b, d, build = cut_building(layer="KOLON")
     assert GF._column_polygons(b, "L0", Polygon([(0, 0), (12, 0), (12, 8.5), (0, 8.5)]), d)[0].bounds[2] - 0.75 > 0.39
 

@@ -72,6 +72,8 @@ BUILTIN = {
     "column_stub_inside_m": 0.03,          # a wall piece inside the square (its band within this of it) is its stub
     "column_inferred_confidence": 0.5,     # the confidence of an inferred column
     "column_drawn_confidence": 0.8,        # ... of a column on a structure layer
+    "column_opening_clear_m": 0.10,        # an inferred door or window, and a window moved onto a cut facade, keeps this far from a drawn column
+    "column_at_wall_m": 0.30,              # a drawn column whose outline is this near a wall's band stands at that wall (openings keep clear)
     "column_inside_min": 0.5,              # a silent square needs at least this share of it in a room or a wall's band of the storey
     "column_nested_share": 0.9,            # a square under this share of the area of another that holds it is that one's inner frame
     "column_tol_m": 1e-6,                  # float tolerance at the bounds of column_side_m (a 0.2 m side measures 0.19999999999999973)

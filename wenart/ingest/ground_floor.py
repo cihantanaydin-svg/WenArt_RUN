@@ -67,11 +67,9 @@ PIT_WIDTH_M = 0.30              # a piece of the footprint past the slab above w
 PIT_MIN_M2 = 0.5                # ... and larger than this: the slab above covers it
 # S12 (review pass 1, A3): the ``ground_cut:`` block of defaults.yaml over this copy, read at run time by ``params()``
 CUT_BUILTIN = {
-    "window_column_clear_m": 0.10,   # a window moved onto the new facade keeps this far from a drawn column
     "band_furniture_share": 0.5,     # a piece with less than this share of its footprint inside the footprint is of the removed band
     "band_room_m2": 0.05,            # a room left with more than this outside the footprint is a survivor of the removed band
 }
-WINDOW_COLUMN_CLEAR_M = CUT_BUILTIN["window_column_clear_m"]
 BAND_FURNITURE_SHARE = CUT_BUILTIN["band_furniture_share"]
 BAND_ROOM_M2 = CUT_BUILTIN["band_room_m2"]
 
@@ -580,7 +578,7 @@ def _dropped(o: dict, reason: str) -> dict:
 
 def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
     """The drawn columns of the plan that stand at the footprint (the squares ``ingest.columns`` reads as columns of this
-    storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``window_column_clear_m``: the
+    storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``columns.column_opening_clear_m``: the
     places a moved window keeps away from (pure; none without strokes)."""
     if drawn is None:
         return []
@@ -590,7 +588,7 @@ def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
         th = COL.thresholds()
         got = COL.read(b, lid, drawn, th)
         zone = poly.buffer(th["column_corner_m"])
-        return [c["square"]["polygon"].buffer(params()["window_column_clear_m"], join_style=2) for c in got["columns"]
+        return [c["square"]["polygon"].buffer(th["column_opening_clear_m"], join_style=2) for c in got["columns"]
                 if zone.contains(Point(c["square"]["center"]))]
     except Exception:  # noqa: BLE001 - a page whose strokes the column rule cannot read has no columns to keep away from
         return []
@@ -626,7 +624,7 @@ def _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axe
 
     The new wall is the one of the same side (parallel to the wall the window stood on, its outward normal the same way);
     the window keeps its width, height and sill and its place along the facade where the room has a stretch of the new wall
-    for it (a jamb from each end, ``window_column_clear_m`` from a drawn column), else it slides to the nearest free place
+    for it (a jamb from each end, ``columns.column_opening_clear_m`` from a drawn column), else it slides to the nearest free place
     in the room's stretch. It is the drawn window, moved: ``adjusted_by_ai`` (by code) with ``drawn_footprint`` of the
     original, its evidence kept and one entry added. None when no room lies behind it, no new wall of its side stands in
     front of the room, or the stretch is shorter than the window and what it must keep away from."""
