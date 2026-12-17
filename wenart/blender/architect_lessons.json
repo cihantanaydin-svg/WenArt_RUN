@@ -9035,7 +9035,7 @@
     "test:tests/test_structure_s18_stair_rise_20261217.py::test_real26_two_entrance_flights_are_steps_of_a_normal_riser_and_not_blocked",
     "test:tests/test_structure_s18_steps_build_20261217.py::test_a_flight_at_an_outside_door_is_that_entrances_steps_built_once_by_the_site",
     "test:tests/test_structure_s18_stair_checks_20261217.py::test_rc17_finds_no_blocked_stair_where_the_flights_are_steps",
-    "test:tests/test_structure_s18_reader_riser_count_20261217.py::test_numbers_that_stop_at_the_cut_take_the_count_of_the_plan_above_that_draws_the_stair_whole",
+    "test:tests/test_structure_s18_reader_riser_count_20261217.py::test_a_restart_over_our_numbers_takes_the_count_of_the_plan_above_that_draws_the_stair_whole",
     "test:tests/test_structure_s18_reader_elevation_20261217.py::test_a_stair_note_corrects_the_inferred_basement_elevation_and_the_route_is_accepted",
     "test:tests/test_structure_s18_reader_toparrival_20261217.py::test_on_the_top_storey_the_upper_copy_of_a_stair_is_its_arrival"
    ],
