@@ -512,18 +512,17 @@ def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, l
     doc = {"version": 1, "work": work.as_posix(), "projects": rows,
            "falls": [r["project"] for r in rows if r.get("holds") is False],
            "holds": [r["project"] for r in rows if r.get("holds")], "not_measured": [r["project"] for r in rows if r.get("holds") is None]}
-    records = {}
     for r in rows:
         if r.get("round"):
-            records[(work / r["project"] / f"round{r['round']}" / GATE_NAME).resolve()] = r
             write_json(work / r["project"] / f"round{r['round']}" / GATE_NAME, r)       # what ``apply.publish`` reads
     dest = Path(out) if out else work
     dest.mkdir(parents=True, exist_ok=True)
     write_json(dest / SUMMARY_NAME, doc)
     # UL877: the summary is ``gate.json`` of the out folder only where that is not a per-project record: ``--out`` pointing at a round folder
     # (W/<p>/round<n>) once overwrote the record and ``publish`` then read the summary. The summary is always ``gate_summary.json`` too.
-    if (dest / GATE_NAME).resolve() in records:
-        say(f"--out {dest.as_posix()} is a round folder: its gate.json stays the record of {records[(dest / GATE_NAME).resolve()]['project']}; "
+    held = read_json_or_none(dest / GATE_NAME) if (dest / GATE_NAME).is_file() else None
+    if isinstance(held, dict) and "project" in held and "projects" not in held:             # ANY per-project record, whatever project or round
+        say(f"--out {dest.as_posix()} holds the gate record of {held.get('project')} round {held.get('round')}: its gate.json stays; "
             f"the summary is {SUMMARY_NAME} (use a folder of its own for --out)")
     else:
         write_json(dest / GATE_NAME, doc)

@@ -31,11 +31,28 @@ def test_gate_out_equal_to_the_round_folder_keeps_the_record_and_publish_works(p
     summ = json.loads((rdir / GT.SUMMARY_NAME).read_text(encoding="utf-8"))
     assert summ["holds"] == [PROJECT] and summ["projects"]
     err = capsys.readouterr().err
-    assert "is a round folder" in err and "gate: " in err
+    assert "its gate.json stays" in err and "gate: " in err
     for phase in ("apply.json read", "unpinned baseline", "published-state comparison", "fresh-process", "holds"):
         assert phase in err, phase                                                                                      # a timestamped line per phase
     assert AP.publish(w, PROJECT, 2, results_dir=results)["published"] == (results / PROJECT / "accepted.json").as_posix()
     assert doc["holds"] == [PROJECT]
+
+
+def test_gate_out_never_overwrites_any_existing_record_of_another_round_or_project(packet, tmp_path):
+    w, folder, _ = _holding_round(packet, tmp_path)
+    GT.gate(w, round_n=2)
+    other = tmp_path / "W" / "other" / "round6"                     # another project's / another round's record, not gated in this run
+    other.mkdir(parents=True)
+    rec = {"project": "other", "round": 6, "holds": True, "accepted_sha256": "abc"}
+    (other / "gate.json").write_text(json.dumps(rec), encoding="utf-8")
+    GT.gate(w, round_n=2, out=other)
+    assert json.loads((other / "gate.json").read_text(encoding="utf-8")) == rec
+    assert json.loads((other / GT.SUMMARY_NAME).read_text(encoding="utf-8"))["holds"] == [PROJECT]
+    sumdir = tmp_path / "S"                                         # an older summary is replaced
+    sumdir.mkdir()
+    (sumdir / "gate.json").write_text(json.dumps({"projects": [], "holds": []}), encoding="utf-8")
+    GT.gate(w, round_n=2, out=sumdir)
+    assert json.loads((sumdir / "gate.json").read_text(encoding="utf-8"))["holds"] == [PROJECT]
 
 
 def test_gate_out_in_a_folder_of_its_own_writes_both_names(packet, tmp_path):
@@ -62,8 +79,7 @@ def test_results_dir_naming_results_is_resolved_and_a_refusal_names_the_path(pac
     results = tmp_path / "results"
     pub = results / "reading_agent"
     (pub / PROJECT).mkdir(parents=True)
-    old = tmp_path / "old_accepted.json"
-    # a published file is there at the gate, then results/ is given to publish: resolved to the child, not "not the one the gate compared with"
+    # the published folder is empty at the gate (the gate compares with "none"); results/ is then given to publish: resolved to the child
     GT.gate(w, round_n=2, results_dir=results)                                      # gate and publish resolve alike
     folder_, note = ST.resolve_results_dir(PROJECT, results)
     assert folder_ == pub and "resolved to" in note
@@ -77,7 +93,6 @@ def test_results_dir_naming_results_is_resolved_and_a_refusal_names_the_path(pac
     with pytest.raises(ValueError) as exc:
         AP.publish(w, PROJECT, 2, results_dir=results)
     assert (pub / PROJECT / "accepted.json").as_posix() in str(exc.value) and "results/reading_agent" in str(exc.value)
-    assert old.exists() is False
 
 
 def test_the_help_and_the_packet_text_name_the_folder_exactly(packet, capsys):

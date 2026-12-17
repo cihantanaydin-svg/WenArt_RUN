@@ -16033,10 +16033,10 @@ for the project, not for the best number of sunlit slots: real19 ext_3 might hav
 Two defects found while publishing reader round 7 of real13, both of the reading agent's commands (lesson UL877).
 (1) `gate --out <round folder>` wrote its summary (`holds` a list) over the round's per-project record `W/<p>/round<n>/gate.json` (`holds` a bool); `publish`
 then read the summary and said "FALLS". The summary now has its own name, `gate_summary.json`, always written to `--out`; `gate.json` is written there only
-when that path is not a per-project record (the gate says so on stderr when `--out` is a round folder); `publish` recognises a summary document in the
+when that folder holds no per-project record of any project or round (the gate says so on stderr); `publish` recognises a summary document in the
 record's place and says so. (2) `publish --results-dir results/` looked at `results/<p>/accepted.json` and refused with "not the one the gate compared
 with". `standing.resolve_results_dir` resolves a folder that holds `reading_agent/` and no `<p>/accepted.json` to that child (logged, printed by
-`publish`), `gate` takes the same `--results-dir`, the help, `tools.md` and the module text name the folder exactly (`results/reading_agent`), and the
+`publish`), `gate` takes the same `--results-dir` (the packet's standing, `standing_doc`/`load`, resolves it the same way, since `published_path` does), the help, `tools.md` and the module text name the folder exactly (`results/reading_agent`), and the
 refusal names the path it looked at. The gate prints a timestamped line per phase on stderr (apply.json read, unpinned baseline, self-check compare,
 published state, fresh process, verdict): the fresh-process reading stays a rule of the gate and cannot be skipped, a long run (real13 took 75 min) is
 now visible. Tests: `tests/test_roundT1_gate_publish_20261217.py` (gate with `--out` = round folder then publish, summary refusal, `results/` resolved,
