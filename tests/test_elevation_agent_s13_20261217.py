@@ -697,3 +697,52 @@ def test_the_view_pad_is_metres_of_the_drawing_not_drawing_units(tmp_path):
     assert SH.view_of_box(src, out, p) is not None
     assert SH.view_of_box(src, _Box(b["x0_units"] - 0.5 / mpu, y), p) is None         # 50 cm off: another view or none
     assert SH.view_of_box(src, out, dict(p, elevation_view_pad_m=0.0)) is None        # the number is read
+
+
+def test_the_terrain_carries_the_readers_labels_and_lists_only_what_it_replaced(tmp_path):
+    """Review S13 pass 3 R2 and M2: a side the reader's decision built keeps ``inferred``, ``decided``, the decision, the model, the round and the
+    reason on the terrain's side row and in ``assumed``; the replacement warning names the replaced sides only; an undecided conflict that apply
+    recorded is in the terrain's ``ground_conflicts`` although it never became a level entry."""
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+
+    src = _south_conflict_source(tmp_path)
+    gid = next(iter(src.elevations().values()))["ground"]["id"]
+    ground0 = json.loads(json.dumps(src.building["site"]["ground"]))
+    outline = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    verdict = V.verdict_of(_ctx(src), _prop("g3", [gid], "ground_line", "none", side="south", prefer="elevation"))
+    b = {"levels": src.building["levels"], "walls": src.building["walls"], "site": {"ground": json.loads(json.dumps(ground0))}}
+    dec = {"id": "g3", "kind": "elevation_feature", "effect": verdict["effect"], "label": "inferred", "model": "m-test", "round": 3, "reason": "the line is the drawn ground"}
+    assert AGR.apply_elevation(b, dec, agent_params())["outcome"] == "applied"
+    t = S.terrain_model(b, outline)
+    row = next(r for r in t["sides"] if r["side"] == "south")
+    assert row["inferred"] and row["decided"] and row["decision"] == "g3" and row["model"] == "m-test" and row["round"] == 3 and row["reason"]
+    item = next(a for a in t["assumed"] if a["field"] == "ground:-y")
+    assert item["inferred"] and item["decided"] and item["model"] == "m-test" and "decided over the plan's level marks" in item["reason"]
+    # undecided: nothing is built for the side, apply's conflict is on the terrain record
+    undecided = V.verdict_of(_ctx(src), _prop("g1", [gid], "ground_line", "none", side="south"))
+    b2 = {"levels": src.building["levels"], "walls": src.building["walls"], "site": {"ground": json.loads(json.dumps(ground0))}}
+    assert AGR.apply_elevation(b2, {"id": "g1", "kind": "elevation_feature", "effect": undecided["effect"], "label": "inferred", "model": "m", "round": 1,
+                                    "reason": "r"}, agent_params())["outcome"] == "recorded"
+    t2 = S.terrain_model(b2, outline)
+    assert [r["side"] for r in t2["ground_conflicts"]] == ["south"] and t2["ground_conflicts"][0]["worst_m"] > 1.8
+    assert any("ground conflict, south" in w for w in t2["warnings"]) and not t2["sides"]
+    # the replacement warning: the replaced sides only (a TIN of marks, two agreeing sides replace it, the other two keep the marks)
+    marks = [(5, -3, -2.6), (13, 5, -2.7), (5, 13, -3.1), (-3, 5, -3.3)]
+    b3 = _ground_building(marks)
+    for side, z in (("south", -2.5), ("east", -2.7)):
+        assert AGR.apply_elevation(b3, _ground_decision(side, z, f"d_{side}"), agent_params())["outcome"] == "applied"
+    t3 = S.terrain_model(b3, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    text = next(w for w in t3["warnings"] if "replaces the terrain surface" in w)
+    assert "-y" in text and "+x" in text and "+y" not in text and "-x" not in text.split(": ", 1)[1]
+
+
+def test_an_inferred_point_is_no_drawn_mark():
+    """Review S13 pass 3 M1: an entrance pin (``inferred``) cannot contradict a drawn ground line."""
+    from wenart.blender import site as S
+
+    b = _ground_building([])
+    b["site"]["ground"] = {"points": [{"x": 5.0, "y": -3.0, "z": -0.5, "kind": "ground_mark", "inferred": True, "mark_id": "pin_d_1"},
+                                      {"x": 5.0, "y": -3.5, "z": -3.0, "kind": "ground_mark", "evidence": [{"entity": "TEXT:A"}]}]}
+    assert [m["id"] for m in S.ground_marks(b["site"]["ground"])] == ["TEXT:A"]
+    assert S.measure_ground_side(b, "south", -3.0)["agrees"]
