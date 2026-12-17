@@ -209,13 +209,75 @@ def test_a_set_with_views_that_have_no_sun_behind_them_is_planned_again_at_the_t
     assert len(calls) == 2 and len(passes) == 2 and passes[1]["turn_deg"] == 90.0 and [x["kept"] for x in passes].count(True) == 1
     kept = next(x for x in passes if x["kept"])
     assert {p["sun_hour"]["north_turn_deg"] for p in plans} == {kept["turn_deg"]} == {log["daylight"]["north_turn_deg"]}
-    assert (passes[1]["views"], passes[1]["feasible"]) > (passes[0]["views"], passes[0]["feasible"]) or not passes[1]["kept"]
+    assert passes[1]["kept"] is E.second_pass_wins(passes[0], passes[1])
     assert K.check_exterior_sun(log) == []
     # a project whose views all have the sun behind them, and a drawn north, are planned once
     calls.clear()
     monkeypatch.setattr(DL, "best_turn", real)
     _plans1, _d1, log1 = _plan(box, 225.0, _day(b, {"sun_behind_camera_max_deg": 180.0}))
     assert "passes" not in log1["daylight"] or len(log1["daylight"]["passes"]) == 1
+
+
+@pytest.mark.parametrize("one,two,wins", [
+    ({"views": 5, "feasible": 5}, {"views": 6, "feasible": 3}, False),      # more views, fewer with the sun behind: not kept
+    ({"views": 5, "feasible": 4}, {"views": 5, "feasible": 5}, True),       # as many views, one more with the sun behind: kept
+    ({"views": 5, "feasible": 4}, {"views": 4, "feasible": 6}, False),      # fewer views: not kept, however many suns behind
+    ({"views": 5, "feasible": 4}, {"views": 5, "feasible": 4}, False),      # nothing gained
+    ({"views": 5, "feasible": 4}, {"views": 7, "feasible": 5}, True),
+])
+def test_the_second_pass_is_kept_only_with_no_fewer_views_and_strictly_more_suns_behind_the_camera(one, two, wins):
+    assert E.second_pass_wins(one, two) is wins
+
+
+def _relax_street_and_two_passes(monkeypatch, second_feasible):
+    """The L8 street with a house that one pass relaxes; the second pass (forced by ``best_turn``) starts from the original street
+    (``neighbour_unrelax``, as every ``_plan_exterior`` does) and relaxes nothing. Returns the model and the log."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_looksL8_neighbour_relax_20261215 import _model as street_model, _try as try_view
+    from wenart.blender import sunny as SU
+
+    m = street_model()
+    calls = []
+
+    def fake(model, building, levels, plot, variant, sun, main, log, daylight):
+        calls.append(daylight.get("turn_deg"))
+        model.neighbour_unrelax()
+        if len(calls) == 1:
+            try_view(model, relax=True)                       # the first pass relaxes the inferred neighbour for ext_1
+        hour = {"feasible": len(calls) == 2 and second_feasible, "north_turn_deg": float(daylight.get("turn_deg") or 0.0)}
+        if log is not None:
+            log["daylight"] = {"north_turn_deg": hour["north_turn_deg"]}
+        return [{"name": "ext_1", "view": "corner", "sun_hour": hour, "position": [0, -30, 1.6], "target": [5, 5, 4]}], []
+
+    monkeypatch.setattr(E, "_plan_exterior", fake)
+    monkeypatch.setattr(DL, "best_turn", lambda *a, **k: (90.0, 90.0))
+    monkeypatch.setattr(SU, "view_facades", lambda model, plan: [])
+    day = {"applied": True, "latitude_deg": 50.0, "north_deg": 0.0, "north_drawn": False, "cfg": DL.cfg_of(None)}
+    log = {}
+    E.plan_exterior(m, {}, [], [], sun=_sun(225.0), log=log, daylight=day)
+    assert calls == [None, 90.0]
+    return m, log
+
+
+def test_the_street_of_the_pass_that_is_kept_stays_in_the_model(monkeypatch):
+    """Review R1: the second pass starts by undoing the relaxes the first pass kept; when the first pass wins its street comes back."""
+    m, log = _relax_street_and_two_passes(monkeypatch, second_feasible=False)
+    site = m.neighbour_site
+    assert [p["kept"] for p in log["daylight"]["passes"]] == [True, False]
+    assert len(m.relax_log) == 1 and site["relaxed"] == m.relax_log                       # the first pass's relax, not the original street
+    h = site["houses"][0] if site["houses"] else None
+    assert (h is not None and h["relaxed"]) or site["skipped"][0]["relaxed"]
+    assert all(r["status"] in ("kept", "undone") for r in m.relax_tries) and any(r["status"] == "kept" for r in m.relax_tries)
+    assert not [r for r in m.relax_tries if "second planning pass was not kept" in r["reason"] and r["status"] == "kept"]
+
+
+def test_when_the_second_pass_is_kept_the_first_passs_tries_are_undone(monkeypatch):
+    m, log = _relax_street_and_two_passes(monkeypatch, second_feasible=True)
+    assert [p["kept"] for p in log["daylight"]["passes"]] == [False, True]
+    assert m.relax_log == [] and "relaxed" not in m.neighbour_site                       # the second pass relaxed nothing
+    rows = [r for r in m.relax_tries]
+    assert rows and all(r["status"] != "kept" for r in rows)
+    assert any("first planning pass was not kept" in r["reason"] for r in rows)
 
 
 # ---------------------------------------------------------------------------------------------------- round L7 takes the hour

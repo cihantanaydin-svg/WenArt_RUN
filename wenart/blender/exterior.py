@@ -593,6 +593,32 @@ class ExteriorModel:
                 "assumed": copy.deepcopy(self.site_assumed) if self.site_assumed is not None else None,
                 "relaxed": copy.deepcopy(site.get("relaxed") or [])}
 
+    def street_state(self) -> dict:
+        """The street as it stands after a planning pass (looks round L9, review R1): ``neighbour_snapshot`` plus the kept relaxes
+        (``relax_log``), the originals they were made from (``site.relax_original``) and how many ``relax_tries`` rows exist."""
+        import copy
+
+        site = self.neighbour_site or {}
+        return {"street": self.neighbour_snapshot(), "relax_log": copy.deepcopy(self.relax_log),
+                "relax_original": copy.deepcopy(site.get("relax_original")), "tries": len(self.relax_tries)}
+
+    def restore_street(self, state: dict) -> None:
+        """Put the street back as ``street_state`` found it (the other planning pass's houses, relaxes and ``relax_original`` go)."""
+        self.neighbour_restore(state["street"])
+        self.relax_log[:] = state["relax_log"]
+        site = self.neighbour_site
+        if site is not None:
+            if state["relax_original"] is None:
+                site.pop("relax_original", None)
+            else:
+                site["relax_original"] = state["relax_original"]
+
+    def undo_try_rows(self, start: int, stop: Optional[int], why: str) -> None:
+        """The kept rows of ``relax_tries[start:stop]`` are ``undone`` now with ``why`` (a planning pass that was not kept)."""
+        for row in self.relax_tries[start:stop]:
+            if row["status"] == "kept":
+                row.update(status="undone", reason=f"{row['reason']}; undone afterwards: {why}")
+
     def neighbour_restore(self, snap: dict) -> None:
         """Put the neighbours back as ``neighbour_snapshot`` found them (the lists change in place: the site plan's own)."""
         site = self.neighbour_site
@@ -2096,6 +2122,13 @@ def sun_hour_search(model: "ExteriorModel", plan: dict, path: Sequence[dict], fr
     return rec, row
 
 
+def second_pass_wins(one: dict, two: dict) -> bool:
+    """Looks round L9 (pure): the second planning pass (another sun-path turn) is kept only when it keeps no fewer views AND
+    strictly more of its views have an hour with the sun behind the camera (the tallies of ``plan_exterior``: ``views``,
+    ``feasible``). More views with fewer suns behind the camera, or the same number of both, is not kept."""
+    return two["views"] >= one["views"] and two["feasible"] > one["feasible"]
+
+
 def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], plot: Sequence = (),
                   variant: Optional[str] = None, sun: Optional[dict] = None, main: Optional[dict] = None,
                   log: Optional[dict] = None, daylight: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
@@ -2105,7 +2138,9 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
     views (``ensure_turn``), the set that comes out may hold other views (a slot moved round the corner, a replaced corner). Where
     a view of that set has no hour with the sun behind the camera at that turn and ``daylight.best_turn`` on the set's own views
     names another turn, the set is planned once more at that turn (``daylight["turn_deg"]``); the second pass is kept only when it
-    keeps no fewer views and more of them have the sun behind the camera. The log's ``daylight.passes`` says both."""
+    keeps no fewer views and strictly more of them have the sun behind the camera (``second_pass_wins``). The street the first pass
+    left (the neighbour relaxes it kept) is put back when it is the one kept, and the tries of the pass that was not kept are marked
+    ``undone`` (review R1). The log's ``daylight.passes`` says both."""
     dl_in = daylight if (daylight and daylight.get("applied") and sun is not None and hour_search_params()["enabled"]) else None
     first_log: dict = {} if log is not None else None
     plans, dropped = _plan_exterior(model, building, levels, plot, variant, sun, main, first_log, daylight)
@@ -2132,13 +2167,18 @@ def plan_exterior(model: ExteriorModel, building: dict, levels: Sequence[dict], 
                   for p in plans if p.get("sun_hour")}
         turn2, _off2 = DL.best_turn(views_, float(dl_in.get("north_deg", 0.0)), False, path, cfg)
         if abs(turn2 - one["turn_deg"]) > 1e-6:
+            street1 = model.street_state()
             second_log: dict = {} if log is not None else None
             plans2, dropped2 = _plan_exterior(model, building, levels, plot, variant, sun, main, second_log,
                                               dict(dl_in, turn_deg=turn2))
             two = tally(plans2)
             passes.append(two)
-            if (two["views"], two["feasible"]) > (one["views"], one["feasible"]):
+            if second_pass_wins(one, two):
                 chosen, which = (plans2, dropped2, second_log), 1
+                model.undo_try_rows(0, street1["tries"], "the first planning pass was not kept (the set was planned again at another turn)")
+            else:
+                model.restore_street(street1)
+                model.undo_try_rows(street1["tries"], None, "the second planning pass was not kept")
     plans, dropped, chosen_log = chosen
     if log is not None:
         log.update(chosen_log or {})
