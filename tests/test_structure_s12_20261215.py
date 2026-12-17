@@ -698,3 +698,23 @@ def test_pass3_R1_the_cut_and_the_column_stage_agree_labelled_units_at_the_stree
     # the cut's polygons are the column stage's own: the labelled units are in neither
     assert not [p for p in GF._column_polygons(b1, "L0", Polygon([(0, 0), (12, 0), (12, 8.5), (0, 8.5)]), d1, texts)
                 if p.intersects(Point(6.0, 8.0))]
+
+
+def test_pass3_A1_the_thresholds_are_parsed_once_per_file_state_and_a_changed_file_is_read_again(monkeypatch, tmp_path):
+    import yaml
+    from wenart import brief
+
+    f = tmp_path / "d.yaml"
+    f.write_text(yaml.safe_dump({"columns": {"column_opening_clear_m": 0.2}}), encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", f)
+    calls = []
+    real = yaml.safe_load
+    monkeypatch.setattr(yaml, "safe_load", lambda *a, **k: calls.append(1) or real(*a, **k))
+    first = COL.thresholds()
+    first["column_side_m"].append(9.9)                                   # a caller's change does not reach the cache
+    assert COL.thresholds()["column_opening_clear_m"] == 0.2 and COL.thresholds()["column_side_m"] == [0.2, 0.8]
+    assert len(calls) == 1
+    f.write_text(yaml.safe_dump({"columns": {"column_opening_clear_m": 0.3}}), encoding="utf-8")
+    import os
+    os.utime(f, ns=(1, 2 * 10 ** 18))
+    assert COL.thresholds()["column_opening_clear_m"] == 0.3 and len(calls) == 2

@@ -97,8 +97,20 @@ COLUMN_PASS_TYPES = ("rug", "wall_cabinet", "curtain", "mirror", "picture", "pai
 
 
 
+_CACHE: dict = {}
+
+
 def thresholds() -> dict:
-    """``BUILTIN`` over the ``columns:`` block of ``defaults.yaml`` (where PyYAML and the file are there)."""
+    """``BUILTIN`` over the ``columns:`` block of ``defaults.yaml`` (where PyYAML and the file are there). Parsed once per file
+    state (path and modification time): the block is read per face by the opening rules (review pass 3, 90 ms a call)."""
+    try:
+        from wenart.brief import DEFAULTS_PATH
+
+        key = (str(DEFAULTS_PATH), DEFAULTS_PATH.stat().st_mtime_ns)
+    except (ImportError, OSError):
+        key = None
+    if key is not None and key in _CACHE:
+        return {k: (list(v) if isinstance(v, list) else v) for k, v in _CACHE[key].items()}
     out = dict(BUILTIN)
     try:
         import yaml
@@ -110,6 +122,9 @@ def thresholds() -> dict:
                 out[k] = list(v) if isinstance(v, (list, tuple)) else (int(v) if isinstance(BUILTIN[k], int) else float(v))
     except (ImportError, OSError, ValueError, TypeError):
         pass
+    if key is not None:
+        _CACHE.clear()
+        _CACHE[key] = {k: (list(v) if isinstance(v, list) else v) for k, v in out.items()}
     return out
 
 
