@@ -15944,8 +15944,8 @@ Window sizes of real13 (D20 diagnosis rule R2). Cause: the plan writes a window 
 circled mark; the text records that reached the binding step had no height and rotation, so the joiner never ran, and 12 of the
 79 windows had a tag size; the west glazed bay (P4 355/270) has no opening (the reasoning reader builds its wall on the glazing
 lines after the binding); the four elevations of one region were read as one view and, with no north arrow, never placed on the plan.
-Five commits on branch `struct-S14` (from e750c4d0), one cause each, each with its test
-(`tests/test_structure_s14_size_tags_20261217.py`, 30 tests):
+Six code commits on branch `struct-S14` (from e750c4d0), one cause each, each with its test
+(`tests/test_structure_s14_size_tags_20261217.py`, 30 tests; commit 1 holds the stacks and binding, 2 and 2b the elevations, 3 the reader, 4 and 4b the bay):
 
 | Commit | Change |
 |---|---|
