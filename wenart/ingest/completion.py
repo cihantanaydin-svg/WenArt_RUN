@@ -1042,7 +1042,7 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         verdicts = {}
     if verdicts:
         b["level_inference"]["agent_tag_bindings"] = verdicts
-    bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level)
+    bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level, build.ids.next)
     if bound:
         b["level_inference"]["size_tags_bound"] = bound
     # round S14: the openings the elevations draw against the plan's openings of each facade (height, sill, the missing ones)

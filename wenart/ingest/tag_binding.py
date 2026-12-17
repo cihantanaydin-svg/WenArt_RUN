@@ -372,7 +372,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
         ops = [o for o in b.get("openings") or [] if o.get("level_id") == lid and not o.get("virtual")
                and o.get("type") in ("door", "window", "opening") and o.get("center") and o.get("wall_id") in walls
                and not o.get("lift_door")]
-        if not ops:
+        if not ops and not tags:
             continue
         # 1. the pieces of one window a tag spans
         for t, tg in tags:
@@ -489,11 +489,22 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
         for i, (t, tg) in enumerate(tags):
             if i in won:
                 continue
-            if tg.says_door or tg.h_cm >= DOOR_HIGH_CM:
+            if tg.says_door or (tg.h_cm >= DOOR_HIGH_CM and not tg.says_window):
                 continue
-            rows.append(_row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), None, None, None, sp,
-                             by="agent" if pinned_of.get(i) == "notation" else None,
-                             notation=pinned_of.get(i) == "notation"))
+            bay = None
+            if not cand_of.get(i) and pinned_of.get(i) != "notation":
+                if level is None:
+                    level = CP.Level(b, lid, lvl_texts)
+                bay = _glazed_bay(b, lid, t, tg, walls, level, sp, next_id, len(rows) + 1)
+                if bay is not None:
+                    out.append({"opening": bay["id"], "tag": tg.text, "set": ["glazed bay"], "level_id": lid})
+                    if warn:
+                        warn(f"size tags: {bay['adjusted_by_ai']['reason']}")
+            row = _row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), bay["id"] if bay else None, None, {"set": ["glazed bay"]} if bay else None, sp,
+                       by="agent" if pinned_of.get(i) == "notation" else None, notation=pinned_of.get(i) == "notation")
+            if bay:
+                row["status"] = "bay"
+            rows.append(row)
         if not bound:
             continue
         if level is None:
@@ -520,6 +531,70 @@ def _tag_wins_height(o: dict, tg: TG.SizeTag, t: dict, w: float, window_tag: boo
         return False
     lo, hi = (float(x) for x in p["conflict_ratio"])
     return lo <= tg.w / w <= hi
+
+
+def _glazed_bay(b: dict, lid: str, t: dict, tg: TG.SizeTag, walls: dict, level, sp: dict, next_id: Optional[Callable], n: int) -> Optional[dict]:
+    """Round S14: a window size tag that binds to no opening, as wide as an outer wall's run (``bay_wall_share`` of it, at most
+    ``bay_overhang_m`` more, at most ``bay_max_w_cm``) and standing at it, is a glazed bay: the run is drawn as glazing lines
+    between its piers and the reading made it a wall. The bay is one fixed window of the run's width and the tag's height, at the floor
+    from ``FULL_GLASS_M``, ``inferred`` with the tag as evidence, ``adjusted_by_ai`` rule ``size_tag_bay`` (None when nothing fits)."""
+    from wenart.ingest import completion as CP
+
+    if tg.says_door or not tg.says_window or tg.w_cm > float(sp["bay_max_w_cm"]):
+        return None
+    at = (float(t["x"]), float(t["y"]))
+    best = None
+    for w in walls.values():
+        axis = _axis(w)
+        if axis is None:
+            continue
+        s_t, n_t = _local(at, axis)
+        s0, _ = _local(w["start"][:2], axis)
+        s1, _ = _local(w["end"][:2], axis)
+        if abs(n_t) > float(w.get("thickness") or 0.2) / 2.0 + float(sp["bind_reach_m"]) or not min(s0, s1) - float(sp["bind_reach_m"]) <= s_t <= max(s0, s1) + float(sp["bind_reach_m"]):
+            continue
+        ids, (lo, hi) = wall_run(walls, w)
+        if not lo - float(sp["bind_reach_m"]) <= s_t <= hi + float(sp["bind_reach_m"]):
+            continue
+        run = hi - lo
+        if not (float(sp["bay_wall_share"]) * run <= tg.w <= run + float(sp["bay_overhang_m"])):
+            continue
+        if best is None or abs(n_t) < best[0]:
+            best = (abs(n_t), w, axis, ids, lo, hi)
+    if best is None:
+        return None
+    _d, w, axis, ids, lo, hi = best
+    covered = [o for o in b.get("openings") or [] if o.get("level_id") == lid and o.get("wall_id") in ids and o.get("center")
+               and lo - 1e-6 <= _local(o["center"][:2], axis)[0] <= hi + 1e-6]
+    if covered:
+        return None                                      # the run carries an opening already: the tag labels that, not a bay
+    (ax, ay), (ux, uy), _l = axis
+    mid = (lo + hi) / 2.0
+    c = (ax + ux * mid, ay + uy * mid)
+    kinds = [level.kind_at((c[0] + k * (-uy) * (float(w.get("thickness") or 0.2) / 2.0 + CP.PROBE_M), c[1] + k * ux * (float(w.get("thickness") or 0.2) / 2.0 + CP.PROBE_M)), "")
+             for k in (1, -1)]
+    if not (kinds.count("room") == 1 and any(k in FACADE_SIDES or k is None for k in kinds)):
+        return None                                      # not a facade: a room on one side only
+    width = round(min(tg.w, hi - lo), 3)
+    height = round(tg.h, 3)
+    floor_level = tg.floor_level or tg.h >= FULL_GLASS_M
+    sill = 0.0 if floor_level else round(max(0.0, WINDOW_HEAD_M - tg.h), 3)
+    oid = next_id("window", lid) if next_id else f"win_{lid}_tag{n:03d}"
+    reason = (f"the size tag '{tg.text}' ({tg.w:.2f} x {tg.h:.2f} m) stands at the wall run {w['id']} ({hi - lo:.2f} m, {', '.join(sorted(map(str, ids)))}) "
+              f"that holds no opening: the run is a glazed bay of the tag's size ({width:.2f} m wide, {height:.2f} m high, sill {sill:.2f} m), fixed glazing between its piers")
+    o = {"id": oid, "type": "window", "level_id": lid, "wall_id": w["id"], "center": [round(c[0], 4), round(c[1], 4)], "width": width,
+         "height": height, "sill_height": sill, "swing_side": None, "status": "unverified", "inferred": True, "glazed_bay": True,
+         "operation": "fixed", "operation_source": "size_tag", "assumed": [], "height_source": f"size tag '{tg.text}'",
+         "sill_height_source": f"size tag '{tg.text}'",
+         "size_tag": dict(tg.as_dict(), entity=t.get("entity"), distance=0.0),
+         "size_from_tag": {"width": round(tg.w, 3), "height": height, "sill": sill, "text": tg.text, "entities": list(t.get("entities") or [t.get("entity")]),
+                           "mark": (t.get("mark") or {}).get("text"), "distance": 0.0, "margin": None, "stack": bool(t.get("stack")),
+                           "rule": "size_tag_bay", "applied": ["glazed bay"], "width_from": "wall run" if width < tg.w - 0.005 else "tag"},
+         "evidence": [{"file": _ev_file(w) or "tag", "method": "inferred", "confidence": 0.6, "rule": "size_tag_bay", "entity": t.get("entity"), "tag": tg.text,
+                       "note": reason}],
+         "adjusted_by_ai": {"by": "code", "rule": "size_tag_bay", "reason": reason, "changed": {"added": [None, oid]}}}
+    b.setdefault("openings", []).append(o)
+    return o
 
 
 def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[str], margin: Optional[float], rec: Optional[dict],

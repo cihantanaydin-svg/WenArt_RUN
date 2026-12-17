@@ -316,6 +316,62 @@ def test_the_agent_thresholds_match_defaults_yaml_and_the_contract_knows_the_op(
 
 
 # ----------------------------------------------------------------------------------------------- the glazed bay (C4)
+def _bay_building(openings=(), room=True):
+    b = _building(list(openings))
+    b["walls"] = [_wall("w_s", (0.0, 0.0), (12.0, 0.0)), _wall("w_n", (0.0, 10.0), (12.0, 10.0)), _wall("w_e", (12.0, 0.0), (12.0, 10.0)),
+                  _wall("a1", (0.64, 2.7), (0.64, 4.4), 0.2), _wall("a2", (0.64, 4.4), (0.64, 6.1), 0.2),
+                  _wall("w_w", (0.0, 0.0), (0.0, 2.7)), _wall("w_w2", (0.0, 6.1), (0.0, 10.0))]
+    for w in b["walls"]:
+        w["exterior"] = w["id"] in ("w_s", "w_n", "w_e")
+    if room:
+        b["rooms"] = [{"id": "r1", "level_id": "L0", "name": "hall", "type": "living", "area": 60.0,
+                       "polygon": [[0.74, 0.1], [11.9, 0.1], [11.9, 9.9], [0.74, 9.9]]}]
+    return b
+
+
+def test_a_window_tag_wide_as_a_wall_run_that_holds_no_opening_is_a_glazed_bay_of_its_size():
+    b = _bay_building()
+    TBN.bind(b, {"L0": _stack(340, 270, 0.1, 4.4, "P4", rot=90.0)}, next_id=lambda kind, lid: "win_L0_900")
+    bays = [o for o in b["openings"] if o.get("glazed_bay")]
+    assert len(bays) == 1
+    o = bays[0]
+    assert o["id"] == "win_L0_900" and o["wall_id"] in ("a1", "a2") and o["inferred"] is True
+    assert o["width"] == pytest.approx(3.4, abs=0.01) and o["height"] == pytest.approx(2.7) and o["sill_height"] == pytest.approx(0.0)
+    assert o["adjusted_by_ai"]["rule"] == "size_tag_bay" and o["size_from_tag"]["rule"] == "size_tag_bay"
+    assert o["height_source"].startswith("size tag") and "P4" in o["adjusted_by_ai"]["reason"]
+    rows = b["level_inference"]["size_tag_bindings"]
+    assert [r["status"] for r in rows] == ["bay"] and rows[0]["opening"] == "win_L0_900" and K.check_size_tag_bindings(b) == []
+
+
+def test_no_bay_is_built_where_the_run_has_an_opening_or_the_tag_is_far_wider_or_no_window_tag():
+    b = _bay_building([_win("held", "a1", (0.64, 4.4), 3.0, assumed=[])])
+    TBN.bind(b, {"L0": _stack(340, 270, 0.1, 4.4, "P4", rot=90.0)})
+    assert not [o for o in b["openings"] if o.get("glazed_bay")]
+    wide = _bay_building()
+    TBN.bind(wide, {"L0": _stack(590, 270, 0.1, 4.4, "P4", rot=90.0)})                    # wider than the run plus the overhang
+    assert not [o for o in wide["openings"] if o.get("glazed_bay")]
+    door = _bay_building()
+    TBN.bind(door, {"L0": _stack(340, 270, 0.1, 4.4, "K4", rot=90.0)})                    # the code says door
+    assert not [o for o in door["openings"] if o.get("glazed_bay")]
+
+
+def test_a_bay_parameters_match_defaults_yaml():
+    p = SS.params()
+    assert (p["bay_wall_share"], p["bay_overhang_m"], p["bay_max_w_cm"]) == (0.8, 0.3, 600)
+
+
+def test_the_build_rules_keep_a_size_that_a_tag_or_an_elevation_gave_and_may_change_an_assumed_one():
+    from wenart.blender import architect_actions as AA
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (6.0, 0.0), 1.2)])
+    TBN.bind(b, {"L0": _stack(120, 150, 2.0, -0.45, "P2")})
+    tagged, plain = b["openings"]
+    assert "size tag" in AA.heights_given(b, tagged) and AA.heights_given(b, plain) is None
+    eb = _facade_building()
+    ES.match(eb, lambda kind, lid: "win_x")
+    got = [o for o in eb["openings"] if (o.get("size_from_elevation") or {}).get("height")]
+    assert got and all(AA.heights_given(eb, o) for o in got)
+
+
 def test_the_elevation_rows_and_sizes_pass_their_contract_and_a_broken_row_does_not():
     eb = _facade_building()
     rows = ES.match(eb, lambda kind, lid: "win_x")
