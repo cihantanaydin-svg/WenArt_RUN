@@ -781,8 +781,16 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
             return outcome(dec, "failed", bad[0])
         levels.append(entry)
         ch["ground_level"] = {"side": e["side"], "z": e["z_building"]}
-        return outcome(dec, "applied", f"the {e['side']} ground is drawn at z {e['z_building']} m ({e.get('view')}); "
-                                       f"{'the reading had the plinth at ' + str(e.get('plinth_top')) if e.get('plinth_top') is not None else 'no plinth known'}", ch)
+        # review S13 pass 5: the side's drawn ground is WRITTEN to the record (state, label) here; the terrain BUILDS it only when the plan has no mark
+        # surface or once ``sides_min`` sides are confirmed (``site.drawn_ground_wins``): "applied" says it is built, "recorded" that it is only written
+        surface = ground.get("surface") if isinstance(ground.get("surface"), dict) else None
+        built = surface is None or len(surface.get("points") or []) < 3 or S.drawn_ground_wins(ground, S.ground_frame_rect(building))
+        what = (f"the {e['side']} ground is drawn at z {e['z_building']} m ({e.get('view')}), {entry['state'] if 'state' in entry else 'written'}; "
+                f"{'the reading had the plinth at ' + str(e.get('plinth_top')) if e.get('plinth_top') is not None else 'no plinth known'}")
+        if not built:
+            return outcome(dec, "recorded", what + f"; written to the record, not built: the terrain takes the drawn ground only once "
+                                                   f"{S.ground_from_elevation_params()['sides_min']} sides are confirmed against the plan's level marks", ch)
+        return outcome(dec, "applied", what + "; built into the terrain", ch)
     if feat == "roof_spring" and e.get("part", "spring") in ("spring", "eaves") and e.get("z_building") is not None \
             and isinstance(building.get("roof"), dict):
         conflict = e.get("conflict")

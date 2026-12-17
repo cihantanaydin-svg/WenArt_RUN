@@ -214,7 +214,7 @@ def test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it():
              "evidence": [], "region": "r2"}
         out = AGR.apply_elevation(building, {"id": f"g_{side}", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1,
                                              "reason": "r", "label": "from_documents"}, agent_params())
-        assert out["outcome"] == "applied"
+        assert out["outcome"] == ("recorded" if side == "south" else "applied")     # written at once, built from the second confirmed side
     assert S.drawn_ground_wins(building["site"]["ground"])
     t = S.terrain_model(building, [[0, 0], [10, 0], [10, 10], [0, 10]])
     assert t["kind"] == "sides" and abs(t["z"]["-y"] - -2.5) < 1e-6 and abs(t["z"]["+x"] - -2.7) < 1e-6
@@ -352,7 +352,8 @@ def test_the_terrain_keeps_the_marks_of_a_side_the_drawn_ground_contradicts():
     outs = {}
     for side, z in (("south", -2.5), ("east", -2.7), ("north", -3.2), ("west", -6.5)):    # the west line is 3.2 m from its mark
         outs[side] = AGR.apply_elevation(building, _ground_decision(side, z), agent_params())
-    assert outs["south"]["outcome"] == "applied" and outs["west"]["outcome"] == "recorded"
+    assert outs["south"]["outcome"] == "recorded" and "ground_level" in outs["south"]["changed"]     # written, not built: one confirmed side only
+    assert outs["east"]["outcome"] == "applied" and outs["west"]["outcome"] == "recorded"           # the second confirmed side builds both
     assert building["ground_conflicts"][0]["facade"] == "west" and building["ground_conflicts"][0]["worst_m"] > 3.0
     assert any(g["feature"] == "ground_line" and g["facade"] == "west" for g in building["shape_gaps"])
     assert [x["side"] for x in building["site"]["ground"]["levels"]] == ["south", "east", "north"]
@@ -618,7 +619,7 @@ def test_apply_and_terrain_never_measure_a_side_twice(tmp_path):
         z = rnd.uniform(-5, -1)
         out = AGR.apply_elevation(b, _ground_decision(side, z, "g"), agent_params())
         conflict = bool(b.get("ground_conflicts"))
-        assert (out["outcome"] == "recorded") == conflict
+        assert ("ground_level" not in (out.get("changed") or {})) == conflict
         for outline in ([[0, 0], [10, 0], [10, 10], [0, 10]], [[-5, -5], [15, -5], [15, 15], [-5, 15]], [[2, 2], [4, 2], [4, 4], [2, 4]]):
             rows = S.elevation_vs_marks(b["site"]["ground"], S.ground_frame_rect(b) and [min(x for x, _ in outline), min(y for _, y in outline),
                                                                                       max(x for x, _ in outline), max(y for _, y in outline)])
@@ -671,7 +672,7 @@ def test_the_ground_numbers_change_the_result_not_only_the_pin(tmp_path, monkeyp
     # elevation_ground_confidence and elevation_line_tol_m reach the apply
     out_p = dict(agent_params(), elevation_ground_confidence=0.42)
     b2 = _ground_building([(5, -3, -3.0), (13, 5, -3.0), (5, 13, -3.0)])
-    assert AGR.apply_elevation(b2, _ground_decision("south", -3.0, "gc"), out_p)["outcome"] == "applied"
+    assert "ground_level" in AGR.apply_elevation(b2, _ground_decision("south", -3.0, "gc"), out_p)["changed"]
     assert b2["site"]["ground"]["levels"][0]["z"]["confidence"] == 0.42
 
 
@@ -731,7 +732,7 @@ def test_the_terrain_carries_the_readers_labels_and_lists_only_what_it_replaced(
     marks = [(5, -3, -2.6), (13, 5, -2.7), (5, 13, -3.1), (-3, 5, -3.3)]
     b3 = _ground_building(marks)
     for side, z in (("south", -2.5), ("east", -2.7)):
-        assert AGR.apply_elevation(b3, _ground_decision(side, z, f"d_{side}"), agent_params())["outcome"] == "applied"
+        assert "ground_level" in AGR.apply_elevation(b3, _ground_decision(side, z, f"d_{side}"), agent_params())["changed"]
     t3 = S.terrain_model(b3, [[0, 0], [10, 0], [10, 10], [0, 10]])
     text = next(w for w in t3["warnings"] if "replaces the terrain surface" in w)
     assert "-y" in text and "+x" in text and "+y" not in text and "-x" not in text.split(": ", 1)[1]
@@ -760,7 +761,9 @@ def test_a_side_is_confirmed_inferred_or_in_conflict_and_only_confirmed_sides_un
     b = _ground_building(marks)
     for side, z in (("south", -2.5), ("east", -2.7), ("north", -6.0), ("west", -3.2)):
         out = AGR.apply_elevation(b, _ground_decision(side, z, f"d_{side}"), agent_params())
-        assert out["outcome"] == ("recorded" if side == "north" else "applied"), (side, out)
+        want = {"south": "recorded", "east": "applied", "north": "recorded", "west": "applied"}[side]      # written at once; built from the second confirmed side
+        assert out["outcome"] == want, (side, out)
+        assert ("ground_level" in out["changed"]) == (side != "north")
     ents = {e["side"]: e for e in b["site"]["ground"]["levels"]}
     assert set(ents) == {"south", "east", "west"}                               # the conflict side wrote no entry: the marks stay
     for side in ("south", "east"):
@@ -779,7 +782,8 @@ def test_a_side_is_confirmed_inferred_or_in_conflict_and_only_confirmed_sides_un
     # one confirmed side and one without marks: nothing unlocks, the marks' surface is kept
     b2 = _ground_building(marks)
     for side, z in (("south", -2.5), ("west", -3.2)):
-        assert AGR.apply_elevation(b2, _ground_decision(side, z, f"d_{side}"), agent_params())["outcome"] == "applied"
+        out = AGR.apply_elevation(b2, _ground_decision(side, z, f"d_{side}"), agent_params())
+        assert out["outcome"] == "recorded" and "ground_level" in out["changed"] and "not built" in out["message"]     # written, not built
     assert not S.drawn_ground_wins(b2["site"]["ground"], [0, 0, 10, 10])
     assert S.terrain_model(b2, [[0, 0], [10, 0], [10, 10], [0, 10]])["kind"] == "tin"
 

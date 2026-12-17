@@ -15999,13 +15999,12 @@ the commits after the first six.
 **Reader proposals on real13** (in process on the packet reading, the building's own L0 outline; 18 reader proposals and 2 roof-spring
 proposals written by the builder, not by the open-weight agent). Floors L0-L4, the four ground lines (east -2.70, west -3.20,
 south -2.47, north -3.15 against the plinth -3.00), four bands, two roof lines and one balcony are accepted `from_documents`; a
-"flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: 2 applied (east and west ground
-levels), 16 recorded. A side's drawn ground has three states against the plan's level marks (review pass 4, **open user decision**:
+"flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: east and west ground levels written, 18 recorded (none built, see below). A side's drawn ground has three states against the plan's level marks (review pass 4, **open user decision**:
 the coordinator's rule, "hypothesise, then verify"): `agrees` (a drawn mark on the side within reach, each within 1.0 m: confirmed,
 `from_documents`), `no_marks` (no drawn mark within 8 m: nothing contradicts it, accepted `inferred` with the reason "no drawn mark
-within reach; from the elevation's ground line only", applied to its side, but it does not count toward `sides_min`) and `conflict`
+within reach; from the elevation's ground line only", written to its side, but it does not count toward `sides_min`) and `conflict`
 (the marks stay, a `ground_conflicts` row, the reader question `elevation_ground_conflict`, default keep the marks); an inferred point
-(an entrance pin) is no drawn mark. On real13 (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
+(an entrance pin) is no drawn mark. One rule for all three: a side's drawn ground is WRITTEN to the record (`from_documents` or `inferred`; apply's outcome `recorded`) and BUILT into the terrain only when the plan has no mark surface or once `sides_min` (2) sides are confirmed (apply's outcome `applied`); a conflict side is not written. On real13 (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
 measurement): east -2.70 is confirmed (one mark, -2.50, 0.20 m off), west -3.20 is inferred (no mark on the side within reach; the two
 corner marks at (1.21, -3.09) and (1.21, -2.92) lie on the south side), south -2.47 conflicts with the marks -3.86 and -4.25
 (`ATTRIB:9C55CF`, `ATTRIB:9C59D6`: 1.78 m) and north -3.15 with a 0.0 mark (`ATTRIB:9A3724`: 3.15 m). Only one side is confirmed

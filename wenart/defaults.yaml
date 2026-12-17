@@ -1152,6 +1152,8 @@ ground_from_elevation:
   #   no_marks  no drawn mark within reach: nothing contradicts the line, so it is accepted as inferred ("no drawn mark within reach; from the
   #             elevation's ground line only") and applied to its side; it does NOT count toward sides_min (it confirms nothing)
   #   conflict  a mark differs by more than mark_tol_m: the marks stay, a ground_conflicts row is written and the reader is asked (elevation_ground_conflict)
+  # Written vs built: a side's drawn ground is WRITTEN to the record in every state but conflict (from_documents / inferred, apply's outcome "recorded");
+  # it is BUILT into the terrain only when the plan has no mark surface or once sides_min sides are confirmed (apply's outcome "applied").
   # Inferred points (an entrance pin) are no drawn marks.
   sides_min: 2        # the drawn ground of at least this many CONFIRMED sides (state agrees, or decided by the reader) wins over a terrain surface of level marks
   mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
