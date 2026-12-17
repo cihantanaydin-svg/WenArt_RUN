@@ -39,6 +39,10 @@ BUILTIN_PARAMS = {
     # round S3 (13 Dec 2026): an open-air region closed by the drawn outer line of the slab (``levels.outdoor.close_region``, pass ``outer_line``)
     "outer_line_gap_m": 0.5, "outer_line_area_tol": 0.15, "outer_line_area_max_off": 0.35,
     "slab_box_tol_m": 0.25,
+    # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``levels.outdoor.drawn_rectangle``) and the printed-area conformance (``outdoor_area``)
+    "outdoor_area_tol": 0.10, "rect_side_cover": 0.75, "rect_sides_min": 4, "rect_snap_m": 0.03, "rect_axis_tol": 0.02,
+    "rect_facade_overlap_max": 0.05, "rect_coords_max": 30, "rect_min_side_m": 0.6, "rect_max_side_m": 15.0, "rect_lean_m": 0.35,
+    "rect_unstated_m2": {"balcony": [1.5, 12.0], "porch": [1.5, 15.0], "canopy": [1.0, 30.0]},
     "balcony_door_edge_m": 0.10,   # round S3: an inferred balcony door keeps this far from the corner its face ends in (``ingest.completion``)
     # round S7 (13 Dec 2026): a canopy label is a roof over its door (``levels.outdoor.canopy_space``; a brief's ``levels:`` block may set them: the levels stage runs after the brief)
     "canopy_door_reach_m": 4.5, "canopy_depth_m": 1.5, "canopy_depth_min_m": 0.8, "canopy_depth_max_m": 4.0,
@@ -55,7 +59,9 @@ BUILTIN_PARAMS = {
 # Round S3 (13 Dec 2026) added the ``outer_line_*`` / ``slab_box_tol_m`` keys of the outer-line pass and of the slab clip and ``balcony_door_edge_m`` of the inferred balcony door.
 READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m", "partner_overlap_m",
                      "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off",
-                     "slab_box_tol_m", "balcony_door_edge_m")
+                     "slab_box_tol_m", "balcony_door_edge_m",
+                     "outdoor_area_tol", "rect_side_cover", "rect_sides_min", "rect_snap_m", "rect_axis_tol",
+                     "rect_facade_overlap_max", "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
 
 
 def entrance_eligible(rec) -> bool:
