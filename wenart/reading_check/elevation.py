@@ -528,9 +528,10 @@ def shape_deltas(found: list) -> list:
 
 def agent_gaps(building: dict) -> list:
     """The ``shape_gap`` findings of the drawn features the reasoning reader's accepted ``elevation_feature`` decisions recorded and the build
-    cannot make yet (``building["shape_gaps"]``, written by ``ingest.agent_reading.apply_elevation``): one info finding per feature."""
+    cannot make yet (``building["shape_gaps"]``, written by ``ingest.agent_reading.apply_elevation``): one finding per gap, of the gap's own severity
+    (minor for a feature the build cannot make, major for a conflict of two drawn values)."""
     out = []
     for g in (building or {}).get("shape_gaps") or []:
-        out.append(_finding("shape_gap", "minor", None, str(g.get("message") or ""), facade=g.get("facade"), feature=g.get("feature"),
+        out.append(_finding("shape_gap", g.get("severity") if g.get("severity") in ("major", "minor") else "minor", None, str(g.get("message") or ""), facade=g.get("facade"), feature=g.get("feature"),
                             decision=g.get("decision"), decided_by="agent"))
     return out

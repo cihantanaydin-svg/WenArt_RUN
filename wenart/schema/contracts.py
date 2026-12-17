@@ -555,6 +555,133 @@ def check_shape_deltas(rows, where: str = "shape_deltas") -> list:
     return out
 
 
+GROUND_FROM_ELEVATION_RULE_NAME = "ground_from_elevation"
+ELEVATION_QUESTION_KINDS = ("elevation_view", "elevation_roof_conflict", "elevation_region")
+
+
+def check_ground_levels(levels, where: str = "site.ground.levels") -> list:
+    """The entries of ``site.ground.levels`` the drawn elevations wrote (rule ``ground_from_elevation``; writer ``ingest.agent_reading.apply_elevation``,
+    consumer ``blender.site.terrain_model``; review S13 pass 1 R5): a compass ``side``, ``z`` a record with a numeric ``value``, a ``method`` and a
+    ``confidence`` in 0..1, the ``decision`` id, an ``evidence`` list and ``inferred`` True. Entries of other rules are not checked here."""
+    out = []
+    for i, x in enumerate(levels or []):
+        if not isinstance(x, dict) or x.get("rule") != GROUND_FROM_ELEVATION_RULE_NAME:
+            continue
+        w = f"{where}[{i}]"
+        z = x.get("z")
+        if x.get("side") not in ("north", "south", "east", "west"):
+            out.append(f"{w}: side {x.get('side')!r} is no compass side")
+        if not isinstance(z, dict) or not _num(z.get("value")) or not _text(z.get("method")) or not _num(z.get("confidence")) \
+                or not 0.0 <= z["confidence"] <= 1.0:
+            out.append(f"{w}: z is a record with a numeric value, a method and a confidence in 0..1 ({z!r:.60})")
+        if not _text(x.get("decision")) or not isinstance(x.get("evidence"), list) or x.get("inferred") is not True:
+            out.append(f"{w}: a drawn ground level carries its decision id, an evidence list and inferred True")
+    return out
+
+
+def check_eaves_from_elevation(ev, where: str = "roof.eaves_from_elevation") -> list:
+    """``roof.eaves_from_elevation`` (writers: ``sheets.elevation_data`` and ``ingest.agent_reading.apply_elevation``; readers: ``blender.roof.elevation_eaves``
+    and the vault, the audit UL592; review S13 pass 1 R5): a numeric ``value`` and a ``kind`` (a ``ROOF_SPRING_PARTS`` word or the sheets stage's own
+    word), ``decided`` a bool where present (True only when the reader decided for the elevation over drawn eaves), an ``evidence`` list; the agent's entry
+    (``decided_by`` agent) carries its ``decision`` id and ``inferred`` True, and ``previous`` (the value it replaced) a record."""
+    if not isinstance(ev, dict):
+        return [f"{where}: is {type(ev).__name__}, not a record"]
+    out = []
+    if not _num(ev.get("value")):
+        out.append(f"{where}: value is {ev.get('value')!r}, not a number")
+    if not _text(ev.get("kind")):
+        out.append(f"{where}: kind is not a text")
+    if "decided" in ev and not isinstance(ev["decided"], bool):
+        out.append(f"{where}: decided is {ev['decided']!r}, not a bool")
+    if not isinstance(ev.get("evidence", []), list):
+        out.append(f"{where}: evidence is not a list")
+    if ev.get("decided_by") == "agent":
+        if not _text(ev.get("decision")) or ev.get("inferred") is not True:
+            out.append(f"{where}: the agent's entry carries its decision id and inferred True")
+        if "previous" in ev and not isinstance(ev["previous"], dict):
+            out.append(f"{where}: previous is not a record")
+    return out
+
+
+def check_shape_gaps(rows, where: str = "shape_gaps") -> list:
+    """``building.shape_gaps`` (writer ``ingest.agent_reading.apply_elevation``, reader ``reading_check.elevation.agent_gaps``; review S13 pass 1 R5): rows
+    of kind ``shape_gap`` with a severity major or minor, a ``feature`` of ``ELEVATION_FEATURES``, the ``decision`` id and a ``message``."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or r.get("kind") != "shape_gap" or r.get("severity") not in ("major", "minor") \
+                or r.get("feature") not in ELEVATION_FEATURES or not _text(r.get("decision")) or not _text(r.get("message")):
+            out.append(f"{w}: a shape gap needs kind shape_gap, a severity of major or minor, a feature of {', '.join(ELEVATION_FEATURES)}, "
+                       f"a decision id and a message ({r!r:.80})")
+    return out
+
+
+def check_conflict_rows(rows, kind: str, where: str) -> list:
+    """The conflict rows the elevation apply writes (``building.ground_conflicts``: ``ground_conflict``; ``building.roof_conflicts``: ``roof_eaves_conflict``;
+    review S13 pass 1 R2, R3, R5): the ``kind``, a severity, the ``decision`` id, a ``message``, and both drawn values as numbers (``elevation_z`` and the
+    marks' ``worst_m`` or the section's ``section_z``)."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        ok = isinstance(r, dict) and r.get("kind") == kind and r.get("severity") in ("major", "minor") and _text(r.get("decision")) \
+            and _text(r.get("message")) and _num(r.get("elevation_z"))
+        if ok and kind == "ground_conflict":
+            ok = _num(r.get("worst_m")) and isinstance(r.get("marks"), list) and _text(r.get("facade"))
+        if ok and kind == "roof_eaves_conflict":
+            ok = _num(r.get("section_z")) and isinstance(r.get("section_ids"), list) and r.get("default") == "keep_section"
+        if not ok:
+            out.append(f"{w}: a {kind} row carries its kind, severity, decision id, message, both values and the facts of its kind ({r!r:.80})")
+    return out
+
+
+def check_elevation_rows(rows, where: str = "draft.elevations") -> list:
+    """The draft's ``elevations`` rows (writer ``reading_agent.shape.view_table``, readers: the packet, ``questions.build``; review S13 pass 1 R5): an ``id``
+    and ``region`` text, ``storey_lines`` rows of an id, a ``floor`` bool and a ``z``, a ``roof`` with an id and a type, ``marks`` rows with an id and a
+    value, ``roof_springs`` rows with an id and a ``z`` and ``roof_eaves_drawn`` None or a record with a numeric value and an ``ids`` list."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or not _text(r.get("id")) or not _text(r.get("region")):
+            out.append(f"{w}: a view row needs an id and a region")
+            continue
+        if not all(isinstance(s, dict) and _text(s.get("id")) and isinstance(s.get("floor"), bool) for s in r.get("storey_lines") or []):
+            out.append(f"{w}: storey_lines rows need an id and a floor flag")
+        if not isinstance(r.get("roof"), dict) or not _text(r["roof"].get("id")) or r["roof"].get("type") not in ELEVATION_ROOF_TYPES:
+            out.append(f"{w}: roof needs an id and a type of {', '.join(ELEVATION_ROOF_TYPES)}")
+        if not all(isinstance(m, dict) and _text(m.get("id")) and _num(m.get("value")) for m in r.get("marks") or []):
+            out.append(f"{w}: marks rows need an id and a value")
+        if not all(isinstance(m, dict) and _text(m.get("id")) and (m.get("z") is None or _num(m["z"])) for m in r.get("roof_springs") or []):
+            out.append(f"{w}: roof_springs rows need an id and a z")
+        e = r.get("roof_eaves_drawn")
+        if e is not None and not (isinstance(e, dict) and _num(e.get("value")) and isinstance(e.get("ids"), list)):
+            out.append(f"{w}: roof_eaves_drawn is None or a record with a value and an ids list")
+    return out
+
+
+def check_elevation_questions(qs, where: str = "questions") -> list:
+    """The packet questions of the elevation kinds (``reading_agent.questions.build``; readers: the packet, the reader; review S13 pass 1 R5): a ``kind`` of
+    ``ELEVATION_QUESTION_KINDS``, ``points_at`` a non-empty list of ids, an ``answer_kind``, an ``options`` list and a ``draft_answer`` record; a roof
+    conflict also carries the section's and the elevation's values and ids and ``default`` keep_section."""
+    out = []
+    for i, q in enumerate(qs or []):
+        if not isinstance(q, dict) or q.get("kind") not in ELEVATION_QUESTION_KINDS:
+            continue
+        w = f"{where}[{i}]"
+        if not q.get("points_at") or not all(_text(x) for x in q["points_at"]) or not _text(q.get("answer_kind")) \
+                or not isinstance(q.get("options"), list) or not isinstance(q.get("draft_answer"), dict):
+            out.append(f"{w}: a {q.get('kind')} question needs points_at ids, an answer_kind, an options list and a draft_answer record")
+        elif q["kind"] == "elevation_roof_conflict":
+            da = q["draft_answer"]
+            if da.get("default") != "keep_section" or not _num((da.get("section") or {}).get("z")) or not _num((da.get("elevation") or {}).get("z")) \
+                    or not isinstance((da.get("section") or {}).get("ids"), list) or not _text((da.get("elevation") or {}).get("id")):
+                out.append(f"{w}: a roof conflict question carries both heights, both ids and the default keep_section")
+            if "roof_spring" not in q["options"]:
+                out.append(f"{w}: a roof conflict question offers roof_spring")
+        elif q["kind"] == "elevation_view" and "roof_spring" not in q["options"]:
+            out.append(f"{w}: an elevation_view question offers roof_spring")
+    return out
+
+
 def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
     """The roof's decision and vault records (round S8, review S7; consumers: ``blender.roof.derive`` (a vault's profile is the
     roof), the self-check ``reading_check.roof_findings`` (``decision``), the report): ``decision`` holds an ``order`` list of

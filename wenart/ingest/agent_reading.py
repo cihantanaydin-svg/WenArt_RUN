@@ -749,15 +749,23 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
             msg = (f"the {e['side']} elevation {e.get('view')} draws the ground at z {e['z_building']} m; the drawn level marks on that side "
                    f"{[tuple(round(v, 2) for v in m) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m (more than "
                    f"{S.ground_from_elevation_params()['mark_tol_m']} m): the marks stay, the side is not replaced")
+            conflict = {"kind": "ground_conflict", "severity": "major", "facade": e["side"], "decision": dec["id"],
+                        "view": e.get("view"), "elevation_z": float(e["z_building"]), "marks": [list(m) for m in row["marks"]],
+                        "worst_m": row["worst_m"], "message": msg, "evidence": e.get("evidence") or []}
+            gap = {"kind": "shape_gap", "severity": "major", "feature": "ground_line", "facade": e["side"], "decision": dec["id"], "message": msg}
+            bad = K.check_conflict_rows([conflict], "ground_conflict", "ground_conflicts") + K.check_shape_gaps([gap])
+            if bad:
+                return outcome(dec, "failed", bad[0])
             building.setdefault("ground_conflicts", [])[:] = [g for g in building.get("ground_conflicts") or [] if g.get("decision") != dec["id"]]
-            building["ground_conflicts"].append({"kind": "ground_conflict", "severity": "major", "facade": e["side"], "decision": dec["id"],
-                                                 "view": e.get("view"), "elevation_z": float(e["z_building"]), "marks": [list(m) for m in row["marks"]],
-                                                 "worst_m": row["worst_m"], "message": msg, "evidence": e.get("evidence") or []})
+            building["ground_conflicts"].append(conflict)
             gaps = building.setdefault("shape_gaps", [])
             gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
-            gaps.append({"kind": "shape_gap", "severity": "major", "feature": "ground_line", "facade": e["side"], "decision": dec["id"], "message": msg})
+            gaps.append(gap)
             ch["ground_conflict"] = {"side": e["side"], "elevation_z": e["z_building"], "worst_m": row["worst_m"]}
             return outcome(dec, "recorded", msg, ch)
+        bad = K.check_ground_levels([entry])
+        if bad:
+            return outcome(dec, "failed", bad[0])
         levels.append(entry)
         ch["ground_level"] = {"side": e["side"], "z": e["z_building"]}
         return outcome(dec, "applied", f"the {e['side']} ground is drawn at z {e['z_building']} m ({e.get('view')}); "
@@ -771,14 +779,19 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
             msg = (f"the {e.get('view')} spring mark {conflict.get('elevation_id')} stands at z {conflict['elevation_z']} m, the roof's drawn eaves "
                    f"({conflict.get('section_source')}, {', '.join(conflict.get('section_ids') or []) or 'no id'}) at {conflict['section_z']:.2f} m "
                    f"({conflict['difference_m']:+.2f} m): the section's eaves are kept; answer roof_spring with prefer elevation to build the elevation's")
+            row_c = {"kind": "roof_eaves_conflict", "severity": "major", "decision": dec["id"], "view": e.get("view"), "section_z": conflict["section_z"],
+                     "section_ids": conflict.get("section_ids") or [], "elevation_z": conflict["elevation_z"], "elevation_id": conflict.get("elevation_id"),
+                     "default": "keep_section", "message": msg, "evidence": e.get("evidence") or []}
+            gap = {"kind": "shape_gap", "severity": "major", "feature": "roof_spring", "facade": e.get("side"), "decision": dec["id"], "message": msg}
+            bad = K.check_conflict_rows([row_c], "roof_eaves_conflict", "roof_conflicts") + K.check_shape_gaps([gap])
+            if bad:
+                return outcome(dec, "failed", bad[0])
             rows = building.setdefault("roof_conflicts", [])
             rows[:] = [g for g in rows if g.get("decision") != dec["id"]]
-            rows.append({"kind": "roof_eaves_conflict", "severity": "major", "decision": dec["id"], "view": e.get("view"), "section_z": conflict["section_z"],
-                         "section_ids": conflict.get("section_ids") or [], "elevation_z": conflict["elevation_z"], "elevation_id": conflict.get("elevation_id"),
-                         "default": "keep_section", "message": msg, "evidence": e.get("evidence") or []})
+            rows.append(row_c)
             gaps = building.setdefault("shape_gaps", [])
             gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
-            gaps.append({"kind": "shape_gap", "severity": "major", "feature": "roof_spring", "facade": e.get("side"), "decision": dec["id"], "message": msg})
+            gaps.append(gap)
             ch["roof_eaves_conflict"] = {"section_z": conflict["section_z"], "elevation_z": conflict["elevation_z"]}
             return outcome(dec, "recorded", msg, ch)
         # the build (``blender.roof.elevation_eaves`` and the vault) takes this where the roof has no drawn eaves, or where the reader decided for it
@@ -789,6 +802,9 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
                  "decided": bool(conflict and conflict.get("decided"))}
         if isinstance(old, dict) and old.get("decision") != dec["id"]:
             entry["previous"] = {k: old.get(k) for k in ("value", "kind", "mark", "decision", "decided_by") if k in old}
+        bad = K.check_eaves_from_elevation(entry)
+        if bad:
+            return outcome(dec, "failed", bad[0])
         building["roof"]["eaves_from_elevation"] = entry
         ch["roof_eaves_from_elevation"] = e["z_building"]
         return outcome(dec, "applied", f"the roof's {e.get('part', 'spring')} is at z {e['z_building']} m ({e.get('mark_text')!r} at a drawn line of {e.get('view')}); "
@@ -798,8 +814,12 @@ def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
     gaps_all = building.setdefault("shape_gaps", [])
     gaps_all[:] = [g for g in gaps_all if g.get("decision") != dec["id"]]       # a re-apply replaces the decision's gap (review pass 1 M2)
     if not built:
-        gaps_all.append({"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),
-                                                       "decision": dec["id"], "message": f"the build cannot make a {feat} from the drawn elevation yet: {row['message']}"})
+        gap = {"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),
+               "decision": dec["id"], "message": f"the build cannot make a {feat} from the drawn elevation yet: {row['message']}"}
+        bad = K.check_shape_gaps([gap])
+        if bad:
+            return outcome(dec, "failed", bad[0])
+        gaps_all.append(gap)
     return outcome(dec, "recorded", f"a {feat} of the drawn elevation is recorded as a shape delta ({row['message'][:100]})", ch)
 
 

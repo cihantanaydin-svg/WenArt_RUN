@@ -368,6 +368,11 @@ def build(src: Source, draft: dict, p: dict) -> list:
                 {"class": r.get("class"), "method": r.get("class_method"), "confidence": r.get("class_confidence"),
                  "title": r.get("title")}, f"region {r['id']}: class {r.get('class')} by {r.get('class_method')} "
                 f"(confidence {r.get('class_confidence')})", region=r["id"])
+    from wenart.schema import contracts as K
+
+    bad = K.check_elevation_questions(qs)
+    if bad:
+        raise ValueError("the elevation questions break their contract: " + "; ".join(bad[:3]))
     qs.sort(key=lambda q: (_prio(q), str(q["level"]), str(q["points_at"][:1]), str(q.get("why"))[:40]))
     for i, q in enumerate(qs):
         q["id"] = f"q{i + 1:03d}"

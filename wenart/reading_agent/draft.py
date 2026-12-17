@@ -313,7 +313,13 @@ def elevation_rows(src: Source) -> list:
     lines, ground line, roof, parapet, balconies, cornice bands, silhouette bands and level marks, each with the id a proposal points at."""
     from wenart.reading_agent import shape as SH
 
-    return [SH.view_table(r, src) for r in src.elevations().values()]
+    from wenart.schema import contracts as K
+
+    rows = [SH.view_table(r, src) for r in src.elevations().values()]
+    bad = K.check_elevation_rows(rows)
+    if bad:
+        raise ValueError("the draft's elevation rows break their contract: " + "; ".join(bad[:3]))
+    return rows
 
 
 def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop_date: Optional[str] = None,

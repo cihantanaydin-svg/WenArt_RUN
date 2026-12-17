@@ -466,3 +466,40 @@ def test_a_reapply_of_a_recorded_feature_does_not_double_its_gap():
     for _ in range(2):
         assert AGR.apply_elevation(building, dec, agent_params())["outcome"] == "recorded"
     assert len(building["shape_gaps"]) == 1 and len(building["shape_deltas"]) == 1
+
+
+def test_the_records_the_round_writes_have_contracts_and_a_broken_one_is_refused():
+    """Review S13 pass 1 R5: ground levels, the eaves key, shape gaps, conflict rows, the draft's view rows and the elevation questions."""
+    from wenart.ingest import agent_reading as AGR
+    from wenart.schema import contracts as K
+
+    building = _ground_building([(5, -3, -2.6)])
+    assert AGR.apply_elevation(building, _ground_decision("south", -2.5), agent_params())["outcome"] == "applied"
+    assert K.check_ground_levels(building["site"]["ground"]["levels"]) == []
+    bad = dict(building["site"]["ground"]["levels"][0], z={"value": "high", "method": "derived", "confidence": 3})
+    assert K.check_ground_levels([bad]) and K.check_ground_levels([dict(bad, z={"value": 1.0, "method": "d", "confidence": 0.5}, side="up")])
+    assert K.check_eaves_from_elevation({"value": 11.7, "kind": "spring", "evidence": [], "decided": True, "decided_by": "agent", "decision": "p", "inferred": True}) == []
+    assert K.check_eaves_from_elevation({"value": "x", "kind": "spring"}) and K.check_eaves_from_elevation({"value": 1.0, "kind": "spring", "decided_by": "agent"})
+    assert K.check_shape_gaps([{"kind": "shape_gap", "severity": "minor", "feature": "balcony", "decision": "b", "message": "m"}]) == []
+    assert K.check_shape_gaps([{"kind": "shape_gap", "severity": "minor", "feature": "wing", "decision": "b", "message": "m"}])
+    assert K.check_conflict_rows([{"kind": "roof_eaves_conflict", "severity": "major", "decision": "c", "message": "m", "elevation_z": 11.7,
+                                   "section_z": 10.8, "section_ids": [], "default": "keep_section"}], "roof_eaves_conflict", "roof_conflicts") == []
+    assert K.check_conflict_rows([{"kind": "roof_eaves_conflict", "severity": "major", "decision": "c", "message": "m", "elevation_z": 11.7,
+                                   "section_z": 10.8, "section_ids": [], "default": "use_elevation"}], "roof_eaves_conflict", "roof_conflicts")
+    assert K.check_elevation_rows([{"id": "es_a", "region": "r1", "storey_lines": [{"id": "s", "floor": True}], "roof": {"id": "r", "type": "flat"},
+                                    "marks": [{"id": "t", "value": 1.0}], "roof_springs": [], "roof_eaves_drawn": None}]) == []
+    assert K.check_elevation_rows([{"id": "es_a", "region": "r1", "roof": {"id": "r", "type": "gable"}}])
+    q = {"kind": "elevation_roof_conflict", "points_at": ["TEXT:1"], "answer_kind": "elevation_feature", "options": ["keep_section", "roof_spring"],
+         "draft_answer": {"section": {"z": 10.8, "ids": []}, "elevation": {"z": 11.7, "id": "TEXT:1"}, "default": "keep_section"}}
+    assert K.check_elevation_questions([q]) == [] and K.check_elevation_questions([dict(q, options=["keep_section"])])
+    # a writer that would write a broken record fails the outcome, it does not write it
+    e = {"op": "elevation_feature", "feature": "balcony", "side": "south", "view": "v", "region": "r", "z_building": 1.0, "evidence": []}
+    d = {"id": "", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1, "reason": "r", "label": "from_documents"}
+    assert AGR.apply_elevation({}, d, agent_params())["outcome"] == "failed"
+
+
+def test_a_broken_shape_gap_is_a_finding_of_the_reading_check():
+    import inspect
+    from wenart import reading_check as RC
+    src = inspect.getsource(RC)
+    assert "check_shape_findings(shape)" in src and "check_shape_gaps(building.get(\"shape_gaps\"))" in src
