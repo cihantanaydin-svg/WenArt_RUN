@@ -2934,6 +2934,9 @@ def main(argv: list[str]) -> int:
                 if ext_sun_log:
                     from wenart.schema import contracts as K
                     K.enforce(K.check_exterior_sun(ext_sun_log), "exterior_sun")
+                    for d in dropped:           # looks round L9: the best hour a slot lost to shade was tried at
+                        if d.get("best_hour_tried") is not None:
+                            K.enforce(K.check_best_hour_tried(d["best_hour_tried"], f"{d['name']} best_hour_tried"), "dropped exterior view")
                     for p in ext_plans:         # looks round L9: the hour the planner chose is read by apply_daylight
                         if p.get("sun_hour"):
                             K.enforce(K.check_sun_hour(p["sun_hour"], f"{p['name']} sun_hour"), "exterior view sun_hour")
@@ -3040,6 +3043,8 @@ def main(argv: list[str]) -> int:
         # and the set of exterior views is never cut below ``exterior_views_min`` without a finding that names why
         finding = E.exterior_views_finding(ext_plans, dropped) if views["exterior"] else None
         if finding is not None:
+            from wenart.schema import contracts as K
+            K.enforce(K.check_exterior_views_finding(finding), "exterior_views_short finding")
             whole_info["exterior_views"] = finding
             warnings.append(f"exterior_views_short: {finding['reason']}")
 

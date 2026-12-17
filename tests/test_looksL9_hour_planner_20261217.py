@@ -61,9 +61,9 @@ def test_the_thresholds_are_named_in_the_yaml_block_and_the_module_copy_and_read
     assert DEFAULTS["exterior_sun"]["hour_search"] is True and DEFAULTS["exterior_sun"]["hour_search_max_hours"] == 17
     assert E.hour_search_params() == {"enabled": True, "max_hours": 17}
     assert E.hour_search_params({"hour_search": False, "hour_search_max_hours": 3}) == {"enabled": False, "max_hours": 3}
-    assert E.HOUR_SEARCH is True and E.HOUR_SEARCH_MAX_HOURS == 17
+    assert not hasattr(E, "HOUR_SEARCH") and not hasattr(E, "HOUR_SEARCH_MAX_HOURS")             # one read path
     # one hour per half hour of 9-17 is the whole day: the cap is the day's hours, not a hidden shortcut
-    assert E.HOUR_SEARCH_MAX_HOURS == len(DL.sun_path(40.0)) == 17
+    assert E.hour_search_params()["max_hours"] == len(DL.sun_path(40.0)) == 17
 
 
 # ---------------------------------------------------------------------------------------------------- the planner
@@ -456,3 +456,35 @@ def test_real13_keeps_its_left_front_corner_at_its_own_hour():
     plans, dropped, log = _replan("real13", True)
     assert {p["name"] for p in plans} >= {"ext_1", "ext_2", "ext_3", "ext_4", "ext_5", "ext_6"}
     assert next(p for p in plans if p["name"] == "ext_1")["sun"]["status"] == "sunlit" and K.check_exterior_sun(log) == []
+
+
+def test_planned_and_best_hour_tried_have_contracts(box):
+    b, _m, _p = box
+    plans, dropped, log = _plan(box, 225.0, _day(b, {"hour_range": [12.0, 12.0]}))
+    lost = [d for d in dropped if d.get("best_hour_tried")]
+    assert lost and all(K.check_best_hour_tried(d["best_hour_tried"]) == [] for d in lost)
+    finding = E.exterior_views_finding(plans, dropped, {"exterior_views_min": 6})
+    assert K.check_exterior_views_finding(finding) == [] and K.check_exterior_views_finding(None) == []
+    assert K.check_exterior_views_finding(json.loads(json.dumps(finding))) == []
+    bad = json.loads(json.dumps(finding))
+    next(r for r in bad["dropped"] if r.get("best_hour_tried"))["best_hour_tried"]["sunlit_share"] = "x"
+    assert any("sunlit_share is not a number" in t for t in K.check_exterior_views_finding(bad))
+    assert K.check_best_hour_tried(None) and K.check_best_hour_tried({"hour": 12.0})
+    # the old path: rows with best_hour_tried None hold
+    old_plans, old_dropped, _l = _plan(box, 225.0)
+    f2 = E.exterior_views_finding(old_plans, old_dropped, {"exterior_views_min": 7})
+    assert f2 is not None and all(r["best_hour_tried"] is None for r in f2["dropped"]) and K.check_exterior_views_finding(f2) == []
+    # the daylight record: planned is a boolean, a planned_note comes with the note
+    plans2, _d2, _l2 = _plan(box, 225.0, _day(b))
+    style, elev = B.apply_sun_elevation(dict(STYLE, lighting=dict(STYLE["lighting"], sun_azimuth_deg=225.0)))
+    style, sunny = B.apply_sun_modelling(box[1], plans2, style, b)
+    rec = B.apply_daylight(box[1], plans2, style, b, None, dict(sunny, elevation=elev))
+    name = next(iter(rec["views"]))
+    assert K.check_exterior_light(dict(sunny, elevation=elev, daylight=rec)) == []
+    broken = json.loads(json.dumps(rec, default=str))
+    broken["views"][name]["hour"]["planned"] = "yes"
+    assert any("planned is not a boolean" in t for t in K.check_exterior_light(dict(sunny, elevation=elev, daylight=broken)))
+    broken = json.loads(json.dumps(rec, default=str))
+    broken["views"][name]["hour"]["planned_note"] = "x"
+    broken["views"][name]["hour"]["note"] = None
+    assert any("planned_note" in t for t in K.check_exterior_light(dict(sunny, elevation=elev, daylight=broken)))

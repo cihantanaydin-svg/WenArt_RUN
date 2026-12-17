@@ -120,7 +120,7 @@ behind the camera for every surviving view. What: ``plan_exterior(daylight=...)`
 its own best hour: ``daylight.hour_candidates`` ranks the hours of the day (sun behind the camera within
 ``sun_behind_camera_max_deg``, elevation inside the band, the climate's latitude, one sun-path turn for the project:
 ``daylight.best_turn`` over the fixed views and the default corner views), the sunlit share is measured with the first hour of
-the ranking and the next ones (``sun_hour_search``, at most ``HOUR_SEARCH_MAX_HOURS``), and the first that reaches
+the ranking and the next ones (``sun_hour_search``, at most ``hour_search_params()['max_hours']``), and the first that reaches
 ``SUNLIT_MIN_SHARE`` is the view's hour. A slot is dropped for shade only when no hour of the range reaches it. The hour is
 stored on the plan (``plan["sun_hour"]``, ``plan["sun"]`` is measured with it) and ``build.apply_daylight`` takes it as its first
 try (``daylight.choose_hour(first_hour=...)``: no second search). The log's ``daylight`` block lists, per slot, the hour and the
@@ -195,8 +195,9 @@ CORNER_ANGLES_DEG = tuple(BUILTIN["corner_angles_deg"])    # the angles off a fa
 SHADOW_SKIP = tuple(BUILTIN["shadow_skip"])               # labels that cast no shadow
 SUN_TO_MAIN_FACADE_DEG = BUILTIN["sun_to_main_facade_deg"]   # no north arrow: the sun this far off the main facade's normal
 NORMAL_EPS_M = BUILTIN["normal_eps_m"]                    # a shadow ray starts this far off the face
-HOUR_SEARCH = BUILTIN["hour_search"]                      # looks round L9: the planner's shade test is made with the daylight hour search
-HOUR_SEARCH_MAX_HOURS = BUILTIN["hour_search_max_hours"]  # ... at most this many hours (of the day's ranked list) measured per candidate view
+# looks round L9: ``BUILTIN["hour_search"]`` (the planner's shade test is made with the daylight hour search) and
+# ``BUILTIN["hour_search_max_hours"]`` (at most this many hours of the day's ranking measured per candidate view) are read through
+# ``hour_search_params()`` only (review M1: one accessor, no constant that a test override of BUILTIN would not reach)
 EYE_LENS_MM = 26.0                                      # 24-28 mm (frontal, elevation, entrance views and the 3/4 fallback)
 EYE_LENS_RANGE_MM = (24.0, 28.0)                        # fix round after P6a: E14's range (outside a long, low one); looks round L2: or CORNER_LENS_RANGE_MM
 
@@ -2079,7 +2080,7 @@ def sun_hour_search(model: "ExteriorModel", plan: dict, path: Sequence[dict], fr
     from wenart.blender import daylight as DL
     from wenart.blender import sunny as SU
 
-    limit = int(HOUR_SEARCH_MAX_HOURS if max_hours is None else max_hours)
+    limit = int(hour_search_params()["max_hours"] if max_hours is None else max_hours)
     ranked = DL.hour_candidates(SU.view_direction_az(plan), SU.view_facades(model, plan), path, frame_offset_deg, dl_cfg)
     tried, chosen, best = [], None, None
     for cand in ranked[:max(1, limit)]:
