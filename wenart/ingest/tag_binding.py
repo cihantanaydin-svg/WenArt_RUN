@@ -319,12 +319,24 @@ def _outside_kind(level, o: dict) -> list:
     return [level.kind_at((c[0] + k * n[0] * reach, c[1] + k * n[1] * reach), "") for k in (1, -1)]
 
 
-def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = None) -> list[dict]:
+def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = None, conflict: Optional[Callable] = None,
+         drawn_by_level: Optional[dict] = None, next_id: Optional[Callable] = None) -> list[dict]:
     """The binding step (module docstring), in place. Returns one record per bound tag
-    ``{"opening", "level_id", "tag", "set": [...], "finding"?}``; the findings also go to ``warn``."""
+    ``{"opening", "level_id", "tag", "set": [...], "finding"?}``; the findings also go to ``warn``.
+
+    Round S14 (17 Dec 2026): the stacked tags (two numbers one over the other, a mark beside them: ``size_tag_stacks``) bind as
+    the other tags do, by their numbers or their mark, or by a drawn leader line (``drawn_by_level``: ``Drawn`` of each level);
+    every tag's candidates, the margin between the nearest two and the verdict go to
+    ``level_inference.size_tag_bindings`` (one row each, ``contracts.check_size_tag_binding_row``); a tag whose width and its
+    opening's drawn gap disagree is a conflict row (``conflict(kind, ids, description, resolution)``: the tag wins the height,
+    the drawn gap the width); a verdict the agent pinned (``level_inference.agent_tag_bindings``) decides instead."""
     from wenart.ingest import completion as CP
+    from wenart.ingest import size_tag_stacks as SS
 
     out: list[dict] = []
+    sp = SS.params()
+    rows: list[dict] = []
+    pins = (b.get("level_inference") or {}).get("agent_tag_bindings") or {}
     levels = {lv["id"]: lv for lv in b.get("levels") or []}
     grounds = _ground_zs(b)
     # TAGS-1: the drawing's convention for a type number glued to the width ('K2100/210' proves 'K290/210' = K2 + 90)
@@ -334,6 +346,14 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
         if lv is None:
             continue
         tags = []
+        lvl_texts = texts
+        # round S14: two numbers one over the other, the mark beside them (the texts' own heights and rotations), before the
+        # generic joiner sees their parts
+        stacks = [st for st in SS.stacked_tags(texts, sp) if TG.parse(st["text"], st.get("layer"), conv) is not None
+                  and not TG.parse(st["text"], st.get("layer"), conv).ambiguous]
+        if stacks:
+            gone = {id(x) for st in stacks for x in st["items"]}
+            texts = [t for t in texts if id(t) not in gone]
         # round R5 (cause 6): a tag written as several short texts is one tag
         joined = TG.join_split(texts or [], lambda t: t.get("text"), lambda t: (t.get("x"), t.get("y")) if t.get("x") is not None and t.get("y") is not None else (0.0, 0.0),
                                lambda t: t.get("height"), lambda t: t.get("layer"), gap=TG.TAG_JOIN_GAP_M, convention=conv)
@@ -346,6 +366,8 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             tg = TG.parse(t.get("text"), t.get("layer"), conv)
             if tg is not None and t.get("x") is not None and t.get("y") is not None:
                 tags.append((t, tg))
+        for st in stacks:
+            tags.append((st, TG.parse(st["text"], st.get("layer"), conv)))
         walls = {w["id"]: w for w in b.get("walls") or [] if w.get("level_id") == lid and w.get("start")}
         ops = [o for o in b.get("openings") or [] if o.get("level_id") == lid and not o.get("virtual")
                and o.get("type") in ("door", "window", "opening") and o.get("center") and o.get("wall_id") in walls
@@ -382,17 +404,47 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             if i is not None:
                 used_t.add(i)
         pairs = []
+        cand_of: dict = {}
+        pinned_of: dict = {}
+        leader_of: dict = {}
+        drawn = (drawn_by_level or {}).get(lid)
         for i, (t, tg) in enumerate(tags):
             if i in used_t:
+                continue
+            key = f"{lid}:{t.get('entity') or t.get('text')}"
+            pin = pins.get(key)
+            if pin == "notation":
+                pinned_of[i] = "notation"
                 continue
             mine = []
             for o in ops:
                 if o["id"] in bound or not kind_agrees(tg, o):
                     continue
-                d = facing_distance((float(t["x"]), float(t["y"])), o, walls[o["wall_id"]])
-                if d is not None:
+                at = [(float(t["x"]), float(t["y"]))]
+                if t.get("mark"):
+                    at.append((float(t["mark"]["x"]), float(t["mark"]["y"])))
+                ds = [x for x in (facing_distance(q, o, walls[o["wall_id"]]) for q in at) if x is not None]
+                if ds:
                     wd = min(abs(float(o.get("width") or 0) - w) for w in tg.widths)
-                    mine.append((d, wd, o["id"]))
+                    mine.append((min(ds), wd, o["id"]))
+            if t.get("stack") and drawn is not None:
+                # a drawn leader line from the tag (or its circle) to an opening decides before the distance does
+                ends = _leader_ends(drawn, t, [o for o in ops if o["id"] not in bound and kind_agrees(tg, o)], walls, sp)
+                if ends:
+                    by_o = {o["id"]: o for o in ops}
+                    leader_of[i] = ends[0][0]
+                    mine = [(d, min(abs(float(by_o[oid].get("width") or 0) - w) for w in tg.widths), oid) for oid, d in ends]
+            if isinstance(pin, str) and pin != "notation":
+                if any(oid == pin for _d, _w, oid in mine):
+                    pinned_of[i] = pin
+                    mine = [x for x in mine if x[2] == pin]
+                else:
+                    po = next((o for o in ops if o["id"] == pin and o["id"] not in bound), None)
+                    d = facing_distance((float(t["x"]), float(t["y"])), po, walls[po["wall_id"]], 2.0 * BIND_REACH_M) if po else None
+                    if d is not None:
+                        pinned_of[i] = pin
+                        mine = [(d, min(abs(float(po.get("width") or 0) - w) for w in tg.widths), pin)]
+            cand_of[i] = sorted(mine)
             if not mine:
                 continue
             # TAGS-3: an opening of the tag's own kind whose width agrees first (real06's 'K3-100/210' is its 0.95 m
@@ -416,8 +468,7 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
             used_t.add(i)
             tg = tags[i][1]
             bound[oid] = (i, tg.pick(by_id[oid].get("width")) or tg, d)
-        if not bound:
-            continue
+        won = {i: (oid, d) for oid, (i, _tg, d) in bound.items() if i is not None}
         level = None
         for oid, (i, tg, d) in sorted(bound.items()):
             o = by_id[oid]
@@ -425,18 +476,113 @@ def bind(b: dict, texts_by_level: Optional[dict], warn: Optional[Callable] = Non
                 continue
             t = tags[i][0] if i is not None else {}
             if level is None:
-                level = CP.Level(b, lid, texts)
-            rec = _apply(b, o, tg, t, d, level, lv, grounds)
+                level = CP.Level(b, lid, lvl_texts)
+            others = [dd for dd, _w, oo in cand_of.get(i, []) if oo != oid] if i is not None else []
+            margin = round(min(others) - d, 3) if others else None
+            rec = _apply(b, o, tg, t, d, level, lv, grounds, margin=margin, params=sp, conflict=conflict)
             if rec.get("finding") and warn:
                 warn(f"size tags: {rec['finding']}")
             out.append(dict(rec, level_id=lid))
+            if i is not None and (t.get("stack") or not (tg.says_door or tg.h_cm >= DOOR_HIGH_CM)):
+                rows.append(_row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), oid, margin, rec, sp,
+                                 by="leader" if leader_of.get(i) == oid else "agent" if pinned_of.get(i) == oid else "nearest"))
+        for i, (t, tg) in enumerate(tags):
+            if i in won:
+                continue
+            if tg.says_door or tg.h_cm >= DOOR_HIGH_CM:
+                continue
+            rows.append(_row(lid, len(rows) + 1, t, tg, cand_of.get(i, []), None, None, None, sp,
+                             by="agent" if pinned_of.get(i) == "notation" else None,
+                             notation=pinned_of.get(i) == "notation"))
+        if not bound:
+            continue
         if level is None:
-            level = CP.Level(b, lid, texts)
+            level = CP.Level(b, lid, lvl_texts)
         z = lv.get("elevation")
         at_grade = (isinstance(z, (int, float)) and any(abs(g - float(z)) <= AT_GRADE_M for g in grounds)) \
             or (lv.get("order") == 0 and not lv.get("base_level_id"))
         out += _same_tag_same_type(lid, bound, by_id, level, at_grade, b)
+    if rows:
+        b.setdefault("level_inference", {})["size_tag_bindings"] = rows
     return out
+
+
+def _tag_wins_height(o: dict, tg: TG.SizeTag, t: dict, w: float, window_tag: bool, margin: Optional[float], params: Optional[dict]) -> bool:
+    """A stacked window tag whose width and the drawn gap's disagree still gives the height of the one window it stands at (pure):
+    the binding's margin is not low and the two widths are within ``conflict_ratio`` of each other (else the tag may be another
+    opening's: the drawn gap is kept and the row is asked)."""
+    from wenart.ingest import size_tag_stacks as SS
+
+    p = params or SS.params()
+    if not (t.get("stack") and window_tag and o.get("type") in ("window", "opening") and w > 0):
+        return False
+    if margin is not None and margin < float(p["margin_low_m"]):
+        return False
+    lo, hi = (float(x) for x in p["conflict_ratio"])
+    return lo <= tg.w / w <= hi
+
+
+def _row(lid: str, n: int, t: dict, tg: TG.SizeTag, cands: list, oid: Optional[str], margin: Optional[float], rec: Optional[dict],
+         sp: dict, by: Optional[str] = None, notation: bool = False) -> dict:
+    """One ``level_inference.size_tag_bindings`` row (``contracts.check_size_tag_binding_row``): the tag, every candidate opening
+    with its distance and width difference, the one it bound to, the margin to the next candidate and the verdict:
+    ``bound`` | ``doubtful`` (the margin under ``margin_low_m``) | ``width_conflict`` (the tag's width and the drawn gap's
+    disagree: the tag wins the height) | ``kept_gap`` (the drawn gap kept, nothing set) | ``no_opening`` | ``notation`` (the
+    agent's verdict that the tag labels no opening)."""
+    if notation:
+        status = "notation"
+    elif oid is None:
+        status = "no_opening"
+    elif rec is not None and rec.get("conflict"):
+        status = "width_conflict"
+    elif margin is not None and margin < float(sp["margin_low_m"]):
+        status = "doubtful"
+    elif rec is not None and not rec.get("set") and rec.get("finding"):
+        status = "kept_gap"
+    else:
+        status = "bound"
+    row = {"id": f"stag_{lid}_{n:03d}", "level_id": lid, "text": tg.text, "entity": t.get("entity"),
+           "at": [round(float(t["x"]), 3), round(float(t["y"]), 3)], "stack": bool(t.get("stack")),
+           "mark": (t.get("mark") or {}).get("text") if t.get("mark") else None,
+           "candidates": [{"opening": oo, "distance": round(float(d), 3), "width_diff": round(float(wd), 3)} for d, wd, oo in cands],
+           "opening": oid, "margin": margin, "status": status, "by": by}
+    if rec is not None and rec.get("conflict"):
+        row["conflict"] = rec["conflict"]
+    return row
+
+
+def _leader_ends(drawn, t: dict, ops: list, walls: dict, sp: dict) -> list:
+    """The openings a drawn leader line joins to tag ``t`` (``size_tag_stacks.leader_candidates``) on the level's strokes
+    (``drawn_strokes.Drawn``): only strokes on no wall, door, window or dimension layer count. ``[(opening id, distance)]``."""
+    from shapely.geometry import Point
+
+    from wenart.ingest import size_tag_stacks as SS
+    from wenart.ingest.generic import layer_names as LN
+
+    if not ops:
+        return []
+    poly = Point(float(t["x"]), float(t["y"])).buffer(float(sp["leader_max_m"]) + float(sp["leader_tag_m"]))
+    segs = [s for s in drawn.segments(poly) if LN.layer_role(s.get("layer")) in (None, "text")]
+    spans = {}
+    for o in ops:
+        axis = _axis(walls[o["wall_id"]])
+        spans[o["id"]] = (lambda q, o=o, axis=axis: _span_distance(q, o, axis))
+    return SS.leader_candidates(t, segs, ops, spans, sp)
+
+
+def _span_distance(q, o: dict, axis) -> Optional[float]:
+    """The distance from point ``q`` to opening ``o``'s span along its wall (the segment of its width centred on its centre
+    on the wall's axis), None without a wall axis."""
+    if not axis:
+        return None
+    (ax, ay), (ux, uy), _l = axis
+    c = o["center"]
+    half = float(o.get("width") or 0.0) / 2.0
+    p0, p1 = (c[0] - ux * half, c[1] - uy * half), (c[0] + ux * half, c[1] + uy * half)
+    vx, vy = p1[0] - p0[0], p1[1] - p0[1]
+    n2 = vx * vx + vy * vy
+    f = 0.0 if n2 < 1e-12 else max(0.0, min(1.0, ((q[0] - p0[0]) * vx + (q[1] - p0[1]) * vy) / n2))
+    return math.hypot(q[0] - (p0[0] + f * vx), q[1] - (p0[1] + f * vy))
 
 
 SPACE_PROBE_M = 0.30            # a door opens onto an outdoor space when this far past its face lies on it
@@ -681,9 +827,10 @@ def _span_blocked(level, o: dict, wall: dict, axis, nlo: float, nhi: float, n_o:
     return False
 
 
-def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict, grounds: list) -> dict:
+def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict, grounds: list, margin: Optional[float] = None,
+           params: Optional[dict] = None, conflict: Optional[Callable] = None) -> dict:
     """What the bound tag ``tg`` sets on opening ``o`` (module docstring), in place; its record."""
-    done, finding = [], None
+    done, finding, conflict_row = [], None, None
     window_tag = tg.says_window or (not tg.says_door and tg.h_cm < DOOR_HIGH_CM)
     # 28 Nov 2026 (round 5a2, OPENINGS2-7; 5a3, A5): a window tag types only a gap in an outer wall (one side a room,
     # the other the outside, a drawn balcony or terrace, or a light well); an interior passage (two rooms, or a room and
@@ -714,6 +861,17 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
         o["adjusted_by_ai"] = {"by": "code", "rule": "size_tag_double_leaf", "reason": why,
                                "changed": {"width": w, "operation": "swing"}}
         done.append("width (unequal double door)")
+    elif _tag_wins_height(o, tg, t, w, window_tag, margin, params):
+        # round S14: a stacked tag beside one window whose width the drawn gap does not match (a bay drawn wider or narrower
+        # than its written size): the drawn gap keeps the width, the tag gives the height (a conflict row says both)
+        says = " or ".join(f"{x:.2f} m" for x in tg.widths)
+        conflict_row = {"kind": "size_tag_vs_gap", "tag": tg.text, "opening": o["id"], "drawn_width": round(w, 3),
+                        "tag_width": round(tg.w, 3),
+                        "description": (f"{o['id']} is read {w:.2f} m wide, its size tag '{tg.text}' says {says}"),
+                        "resolution": "the drawn gap keeps the width, the tag gives the height and the sill"}
+        finding = f"{conflict_row['description']}: {conflict_row['resolution']}"
+        if conflict is not None:
+            conflict(conflict_row["kind"], [o["id"]], conflict_row["description"], conflict_row["resolution"])
     else:
         # the read gap wins: the tag is recorded and the disagreement is a finding; it sets nothing else (a tag that
         # does not fit the opening may be another opening's)
@@ -805,7 +963,15 @@ def _apply(b: dict, o: dict, tg: TG.SizeTag, t: dict, d: float, level, lv: dict,
                    "entity": t.get("entity"), "tag": tg.text,
                    "note": f"its size tag '{tg.text}' {d:.2f} m from its span" + (f"; set: {', '.join(done)}"
                                                                                   if done else "")})
+    o["size_from_tag"] = {"width": round(tg.w, 3), "height": round(tg.h, 3),
+                          "sill": o.get("sill_height") if any(x.startswith("sill") for x in done) else None,
+                          "text": tg.text, "entities": list(t.get("entities") or [t.get("entity")]), "mark": (t.get("mark") or {}).get("text"),
+                          "distance": round(float(d), 3), "margin": margin, "stack": bool(t.get("stack")),
+                          "rule": "size_tag_stack" if t.get("stack") else "size_tag", "applied": list(done),
+                          "width_from": "gap" if conflict_row else "tag"}
     rec = {"opening": o["id"], "tag": tg.text, "set": done}
+    if conflict_row:
+        rec["conflict"] = conflict_row
     if finding:
         rec["finding"] = finding
     return rec

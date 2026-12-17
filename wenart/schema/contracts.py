@@ -1808,6 +1808,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_storey_labels(building)
     out += check_outline_reductions(building)
     out += check_wall_decisions(building)
+    out += check_size_tag_bindings(building)
     return out
 
 
@@ -1886,6 +1887,71 @@ def check_outline_reductions(building) -> list:
     out = []
     for i, x in enumerate(rows):
         out += check_outline_row(x, f"outline_reductions/{i}", ids)
+    return out
+
+
+def check_size_tag_binding_row(x, where: str) -> list:
+    """One row of ``level_inference.size_tag_bindings`` (round S14, 17 Dec 2026; producer ``tag_binding.bind``; readers: the reading
+    agent's packet questions (``questions.size_tag_questions``), the reading check): ``id``, ``level_id``, ``text`` non-empty text;
+    ``at`` two numbers; ``stack`` a bool; ``candidates`` a list of ``{opening, distance (at least 0), width_diff (at least 0)}``;
+    ``opening`` an opening id (one of the candidates, or an agent's pin) or None; ``margin`` None or a number; ``status`` one of
+    ``bound`` | ``doubtful`` | ``width_conflict`` | ``kept_gap`` | ``bay`` (a glazed bay built from the tag) | ``no_opening`` | ``notation``; ``by`` None, ``nearest``, ``leader``
+    or ``agent``. A bound, doubtful, width_conflict or kept_gap row names its opening; a no_opening or notation row names none."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    for k in ("id", "level_id", "text"):
+        if not _text(x.get(k)):
+            out.append(f"{where}: {k} must be non-empty text")
+    at = x.get("at")
+    if not (isinstance(at, (list, tuple)) and len(at) == 2 and all(_num(v) for v in at)):
+        out.append(f"{where}: at is not two numbers")
+    if not isinstance(x.get("stack"), bool):
+        out.append(f"{where}: stack is not a bool")
+    cands = x.get("candidates")
+    if not isinstance(cands, list):
+        out.append(f"{where}: candidates is not a list")
+        cands = []
+    for j, c in enumerate(cands):
+        if not (isinstance(c, dict) and _text(c.get("opening")) and _num(c.get("distance")) and c["distance"] >= 0
+                and _num(c.get("width_diff")) and c["width_diff"] >= 0):
+            out.append(f"{where}/candidates/{j}: needs opening, distance >= 0 and width_diff >= 0")
+    status = x.get("status")
+    if status not in ("bound", "doubtful", "width_conflict", "kept_gap", "bay", "no_opening", "notation"):
+        out.append(f"{where}: status {status!r} is not one of the verdicts")
+    if x.get("margin") is not None and not _num(x.get("margin")):
+        out.append(f"{where}: margin is neither None nor a number")
+    if x.get("by") not in (None, "nearest", "leader", "agent"):
+        out.append(f"{where}: by {x.get('by')!r} is not nearest, leader or agent")
+    named = x.get("opening") is not None
+    if status in ("bound", "doubtful", "width_conflict", "kept_gap", "bay") and not (named and _text(x.get("opening"))):
+        out.append(f"{where}: a {status} row names its opening")
+    if status in ("no_opening", "notation") and named:
+        out.append(f"{where}: a {status} row names no opening")
+    if status == "width_conflict" and not isinstance(x.get("conflict"), dict):
+        out.append(f"{where}: a width_conflict row carries its conflict record")
+    return out
+
+
+def check_size_tag_bindings(building) -> list:
+    """``level_inference.size_tag_bindings`` (round S14): every row passes ``check_size_tag_binding_row`` and every ``size_from_tag``
+    of an opening is a record with a text, a width and a height."""
+    out = []
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("size_tag_bindings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            out.append("level_inference/size_tag_bindings: not a list")
+        else:
+            for j, x in enumerate(rows):
+                out += check_size_tag_binding_row(x, f"level_inference/size_tag_bindings/{j}")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sft = o.get("size_from_tag") if isinstance(o, dict) else None
+        if sft is None:
+            continue
+        w = f"openings/{i} {_id(o)}/size_from_tag"
+        if not (isinstance(sft, dict) and _text(sft.get("text")) and _num(sft.get("width")) and _num(sft.get("height"))
+                and sft["width"] > 0 and sft["height"] > 0):
+            out.append(f"{w}: needs text, width and height (positive numbers)")
     return out
 
 

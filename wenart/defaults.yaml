@@ -1012,6 +1012,30 @@ angled_rebuild:
 closure_judge:
   free_support_min: 0.02               # a bridge from a free end needs the building's drawn lines (any kind) along at least this share of it; with none the wall would stand on a blank
 
+# Structure round S14 (17 Dec 2026): size tags written as a stack of two numbers beside a mark, their binding to an opening and
+# the glazed bay (wenart/ingest/size_tag_stacks.py BUILTIN, read through params(); tests/test_structure_s14_size_tags_20261217.py
+# pins the copy). New thresholds, proposals pending the user's OK.
+size_tags:
+  stack_along_h: 0.6            # the two numbers' centres stand this many text heights apart along the text ...
+  stack_across_h: [0.8, 2.2]    # ... and this many across it (one line over the other: the width over the height)
+  stack_angle_deg: 5.0          # their rotations agree within this
+  stack_height_tol: 0.25        # their text heights agree within this share
+  stack_min_cm: 30              # each number is at least this (a stair's step numbers are no size)
+  stack_max_cm: 600             # ... and at most this
+  mark_reach_h: 4.0             # a mark stands within this many text heights of the stack's centre
+  mark_height_ratio: 2.0        # a mark's letters are at most this many times the numbers' height
+  bind_reach_m: 0.8             # a tag binds to an opening within its half width plus this along the wall (= tag_binding.BIND_REACH_M)
+  margin_low_m: 0.30            # two candidate openings this close in distance make the binding doubtful (a question)
+  conflict_tol_m: 0.15          # a tag's width and the drawn gap's agree within this (= tag_binding.WIDTH_AGREE_M)
+  conflict_ratio: [0.5, 2.0]    # a tag still gives the height of a gap whose width it does not match when the two widths are within this ratio
+  leader_tag_m: 0.35            # a leader line starts within this of the tag's mark or numbers ...
+  leader_reach_m: 0.60          # ... and ends within this of an opening's span
+  leader_min_m: 0.15            # a leader is at least this long ...
+  leader_max_m: 3.0             # ... and at most this
+  bay_wall_share: 0.8           # a tag with no opening to bind, as wide as this share of an outer wall segment, is a glazed bay of that segment
+  bay_overhang_m: 0.3           # ... and at most this much wider than it
+  bay_max_w_cm: 600             # a glazed bay is at most this wide
+
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).
 open_ring:
