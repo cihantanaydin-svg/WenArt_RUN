@@ -97,13 +97,15 @@ def apply(build, rec: dict, slab_default: float = 0.20) -> list:
     ev_text = f"{why} (inferred: the typical outline of {below['id']}" + (", cut to the roof's outline" if cut else "") + ", no plan of its own)"
     label = rs.get("label") or "Attic"
     new_lv = {"id": lid, "label": label, "order": int(rs["order"]), "elevation": round(floor, 3), "ceiling_height": ceiling,
-              "ceiling_height_source": "section", "kind": "attic", "elevation_source": "section", "floor_to_floor": None,
+              "ceiling_height_source": "assumed_default", "kind": "attic", "elevation_source": "section", "floor_to_floor": None,
               "variant_group": below.get("variant_group"), "variant": "base", "variant_slug": "base", "base_level_id": None,
               "region_id": None,
               "evidence": [_ev(ev_text, file)] + [dict(e, file=file or e.get("file") or "") for e in rs.get("evidence") or []],
               "storey_inference": {"inferred": True, "rule": "roof_storey", "confidence": 0.5, "guess": False, "reason": why},
               "roof_storey_inferred": {"rule": RULE, "from_level": below["id"], "reason": ev_text,
-                                       "floor_mark": rs.get("floor_mark"), "named_by": rs.get("named_by")},
+                                       "floor_mark": rs.get("floor_mark"), "named_by": rs.get("named_by"),
+                                       "ceiling_reason": (f"inferred: the rise of {below['id']} ({rs['rise_m']:.2f} m, the drawn marks) less the slab "
+                                                          f"{slab_default:.2f} m; no section draws this storey's own ceiling, the roof sets its top")},
               "reading_confidence": "low",
               "reading_review": [f"roof storey inferred ({rs.get('named_by', {}).get('text')}): no plan draws it; built as the typical "
                                  f"outline of {below['id']} with its core and one attic space, no window"]}

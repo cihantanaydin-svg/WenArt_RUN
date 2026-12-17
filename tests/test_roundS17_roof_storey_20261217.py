@@ -347,6 +347,7 @@ def test_an_inferred_roof_storey_is_the_outline_of_the_storey_below_with_its_cor
     assert made and made[0]["level_id"] == "L1" and made[0]["roof_over_level"] == "L1"
     lv = next(x for x in b["levels"] if x["id"] == "L1")
     assert lv["kind"] == "attic" and lv["elevation"] == 3.0 and lv["ceiling_height"] == 2.72 and lv["reading_confidence"] == "low"
+    assert lv["ceiling_height_source"] == "assumed_default" and "less the slab" in lv["roof_storey_inferred"]["ceiling_reason"]   # review M3
     rooms = [r for r in b["rooms"] if r["level_id"] == "L1"]
     assert {"hall", "shaft", "other"} <= {r["room_type"] for r in rooms}
     assert not {"kitchen", "bedroom", "living", "bathroom"} & {r["room_type"] for r in rooms}
