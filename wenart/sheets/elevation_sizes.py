@@ -45,12 +45,18 @@ BUILTIN = {
     "shop_min_w_m": 1.8,           # a missing opening this wide at a floor is a shopfront
     "shop_sill_max_m": 0.3,        # ... whose sill is at most this over the floor
     "missing_min_w_m": 0.6,        # a missing opening narrower than this is not built
-    "missing_door_max_w_m": 1.3,   # a missing door-kind opening this narrow is listed, not built (a door needs its swing)
+    "missing_door_max_w_m": 1.3,   # ... and at most this wide; a wider door-kind opening is a question, never a fixed pane
     "wall_margin_m": 0.1,          # a missing opening needs this much wall at either end
     "build_missing": True,         # build the missing openings (inferred); False only lists them
     "north_depth_m": 3.0,          # no north arrow: the outer walls within this of the building's extreme towards a side face that side
     "north_angle_deg": 20.0,       # ... and their normals lie within this of it
     "north_gain": 1.5,             # ... the best of the four north hypotheses must pair this many times the second's openings
+    "floor_sill_m": 0.05,          # an elevation opening whose sill is within this of its storey's floor reaches the floor
+    "ceiling_default_m": 3.0,      # a storey with no ceiling height is this high ...
+    "top_band_extra_m": 0.3,       # ... and the top storey's band reaches this far over its ceiling
+    "door_min_w_m": 0.7,           # a door the elevation draws and the plan has not is built at this width at least ...
+    "confidence_size": 0.7,        # confidence of a size an elevation gave a plan opening
+    "confidence_missing": 0.6,     # confidence of an opening built from an elevation alone
 }
 
 
@@ -111,13 +117,14 @@ def _along(bearing_deg: float) -> tuple:
     return math.sin(a), -math.cos(a)
 
 
-def _levels(b: dict) -> list:
+def _levels(b: dict, p: Optional[dict] = None) -> list:
+    p = p or params()
     base = [lv for lv in b.get("levels") or [] if not lv.get("base_level_id")]
     base.sort(key=lambda lv: float(lv.get("elevation") or 0.0))
     out = []
     for k, lv in enumerate(base):
         lo = float(lv.get("elevation") or 0.0)
-        hi = float(base[k + 1]["elevation"]) if k + 1 < len(base) else lo + float(lv.get("ceiling_height") or 3.0) + 0.3
+        hi = float(base[k + 1]["elevation"]) if k + 1 < len(base) else lo + float(lv.get("ceiling_height") or p["ceiling_default_m"]) + float(p["top_band_extra_m"])
         out.append((lv, lo, hi))
     return out
 
@@ -153,7 +160,7 @@ def _keep(o: dict, field: str) -> None:
     keep_drawn(o, field, o.get(field))
 
 
-def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict) -> Optional[dict]:
+def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict, b: Optional[dict] = None, conflict=None) -> Optional[dict]:
     """The elevation opening ``q``'s size on plan opening ``o`` (module docstring, 2), or None when it does not apply."""
     if o.get("type") not in ("window", "opening") or o.get("size_from_tag") or o.get("size_from_elevation"):
         return None
@@ -167,8 +174,9 @@ def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict) -> O
     wp = float(o.get("width") or 0.0)
     trim = min(float(p["trim_max_m"]), max(0.0, (wq - wp) / 2.0)) if wp > 0 else 0.0
     sill_e = float(q["sill"]) - lo
-    sill = 0.0 if sill_e <= 0.05 else sill_e + trim
-    height = hq - trim * (1 if sill_e <= 0.05 else 2)
+    at_floor = sill_e <= float(p["floor_sill_m"])
+    sill = 0.0 if at_floor else sill_e + trim
+    height = hq - trim * (1 if at_floor else 2)
     if height < float(p["height_min_m"]):
         return None
     before = {"height": o.get("height"), "sill_height": o.get("sill_height")}
@@ -179,64 +187,136 @@ def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict) -> O
     src = f"elevation {e.get('region_id')} ({e.get('side')})"
     o["height_source"] = o["sill_height_source"] = src
     ev = {"file": next((x.get("file") for x in o.get("evidence") or [] if isinstance(x, dict) and x.get("file")), "") or "elevation",
-          "method": "vector", "confidence": 0.7, "rule": RULE_SIZE, "entity": q.get("entity"),
+          "method": "vector", "confidence": float(p["confidence_size"]), "rule": RULE_SIZE, "entity": q.get("entity"), "region_id": e.get("region_id"), "view": e.get("view"),
           "note": f"the elevation draws an opening {wq:.2f} x {hq:.2f} m ({dist:.2f} m from it along the facade), trim {trim:.2f} m each side"}
     o.setdefault("evidence", []).append(ev)
     o["size_from_elevation"] = {"region_id": e.get("region_id"), "side": e.get("side"), "entity": q.get("entity"), "x": q.get("x"),
                                 "elevation_width": round(wq, 3), "elevation_sill_z": q.get("sill"), "elevation_head_z": q.get("head"),
                                 "trim_m": round(trim, 3), "height": o["height"], "sill": o["sill_height"], "distance": round(dist, 3),
                                 "rule": RULE_SIZE, "before": before, "evidence": list(q.get("evidence") or [])[:2]}
+    if b is not None:
+        from wenart.ingest import tag_binding as TBN
+
+        over = TBN.cap_to_wall(b, o, conflict, f"elevation {e.get('region_id')} ({e.get('side')})")
+        if over:
+            o["size_from_elevation"].update(height_built=o["height"], sill_built=o["sill_height"])
     return o["size_from_elevation"]
 
 
 def _missing_row(e: dict, lid: str, q: dict, lo: float, p: dict) -> dict:
     wq, sill_e = float(q.get("width") or 0.0), float(q["sill"]) - lo
     kind = KIND_SHOP if (wq >= float(p["shop_min_w_m"]) and sill_e <= float(p["shop_sill_max_m"])) else KIND_MISSING
-    return {"kind": kind, "level_id": lid, "region_id": e.get("region_id"), "side": e.get("side"), "x": q.get("x"),
+    return {"kind": kind, "level_id": lid, "region_id": e.get("region_id"), "view": e.get("view"), "side": e.get("side"), "x": q.get("x"),
             "width": round(wq, 3), "sill": round(sill_e, 3), "head": round(float(q["head"]) - lo, 3), "elevation_kind": q.get("kind"),
-            "entity": q.get("entity"), "evidence": list(q.get("evidence") or [])[:2], "built": None}
+            "entity": q.get("entity"), "entities": sorted({v for v in [q.get("entity"), *(q.get("sides") or {}).values()] if v}),
+            "evidence": list(q.get("evidence") or [])[:2], "built": None, "not_built": None}
 
 
-def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id) -> Optional[dict]:
-    """The opening of a ``missing`` row on a facing wall of its level that has none there (None when no wall carries it)."""
-    x = float(row["x"]) - offset
-    w = float(row["width"])
-    if w < float(p["missing_min_w_m"]) or (row["elevation_kind"] == "door" and w <= float(p["missing_door_max_w_m"])):
-        return None
+def _outer_walls(b: dict) -> set:
+    """The outer walls of every level (pure): a wall flagged ``exterior``, or one with a room on one side and the outside, a balcony or a
+    light well on the other (``completion.Level.kind_at``, the probe the glazed bay uses). A partition has a room on both sides."""
+    from wenart.ingest import completion as CP
+    from wenart.ingest import tag_binding as TBN
+
+    out, levels = set(), {}
+    for w in b.get("walls") or []:
+        if not (w.get("start") and w.get("end")):
+            continue
+        if w.get("exterior"):
+            out.add(w["id"])
+            continue
+        axis = TBN._axis(w)
+        if axis is None:
+            continue
+        lid = w.get("level_id")
+        try:
+            if lid not in levels:
+                levels[lid] = CP.Level(b, lid, [])
+            (ax, ay), (ux, uy), ln = axis
+            c = (ax + ux * ln / 2.0, ay + uy * ln / 2.0)
+            r = float(w.get("thickness") or 0.2) / 2.0 + CP.PROBE_M
+            kinds = [levels[lid].kind_at((c[0] - k * uy * r, c[1] + k * ux * r), "") for k in (1, -1)]
+        except Exception:  # noqa: BLE001 - a level that cannot be probed keeps the wall's own flag
+            continue
+        if kinds.count("room") == 1 and any(k in TBN.FACADE_SIDES for k in kinds):
+            out.add(w["id"])
+    return out
+
+
+def _carriers(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict) -> list:
+    """The outer walls of ``row``'s level among ``wall_ids`` whose span holds the missing opening with the margin and that carry no
+    opening there (pure)."""
+    x, w, m = float(row["x"]) - offset, float(row["width"]), float(p["wall_margin_m"])
+    out = []
     for wall in b.get("walls") or []:
         if wall.get("id") not in wall_ids or wall.get("level_id") != row["level_id"] or not wall.get("start"):
             continue
         (ax, ay), (bx, by) = wall["start"][:2], wall["end"][:2]
         s0, s1 = ax * u[0] + ay * u[1], bx * u[0] + by * u[1]
-        lo_s, hi_s = min(s0, s1), max(s0, s1)
-        m = float(p["wall_margin_m"])
-        if not (lo_s + m <= x - w / 2.0 and x + w / 2.0 <= hi_s - m):
+        if not (min(s0, s1) + m <= x - w / 2.0 and x + w / 2.0 <= max(s0, s1) - m):
             continue
         if any(o.get("wall_id") == wall["id"] and o.get("center") is not None
                and abs((o["center"][0] * u[0] + o["center"][1] * u[1]) - x) < (float(o.get("width") or 0.0) + w) / 2.0
                for o in b.get("openings") or []):
             continue
-        f = 0.0 if abs(s1 - s0) < 1e-9 else (x - s0) / (s1 - s0)
-        centre = [round(ax + f * (bx - ax), 4), round(ay + f * (by - ay), 4)]
-        sill, head = float(row["sill"]), float(row["head"])
-        oid = next_id("window", row["level_id"])
-        shop = row["kind"] == KIND_SHOP
-        reason = (f"the {row['side']} elevation {row['region_id']} draws an opening {w:.2f} m wide, sill {sill:.2f} m, head {head:.2f} m "
-                  f"over {row['level_id']}'s floor at {x:.2f} m along the facade; no opening of the plan stands there and {wall['id']} (a wall "
-                  f"facing that side) has none: a {'shopfront pane' if shop else 'window'} (inferred)")
-        o = {"id": oid, "type": "window", "level_id": row["level_id"], "wall_id": wall["id"], "center": centre, "width": round(w, 3),
-             "height": round(head - sill, 3), "sill_height": round(sill, 3), "swing_side": None, "status": "unverified", "inferred": True,
-             "assumed": [], "height_source": f"elevation {row['region_id']}", "sill_height_source": f"elevation {row['region_id']}",
-             "operation": "fixed", "operation_source": "assumed", **({"type_raw": KIND_SHOP, "shopfront": True} if shop else {}),
-             "size_from_elevation": {"region_id": row["region_id"], "side": row["side"], "entity": row["entity"], "x": row["x"],
-                                     "elevation_width": w, "height": round(head - sill, 3), "sill": round(sill, 3), "rule": RULE_MISSING},
-             "evidence": list(wall.get("evidence") or [])[:1] if isinstance(wall.get("evidence"), list) else [],
-             "adjusted_by_ai": {"by": "code", "rule": RULE_MISSING, "reason": reason, "changed": {"added": [None, oid]}}}
-        o["evidence"] = [x for x in o["evidence"] if isinstance(x, dict)] + [
-            {"file": "elevation", "method": "inferred", "confidence": 0.6, "rule": RULE_MISSING, "entity": row["entity"], "note": reason}]
-        b.setdefault("openings", []).append(o)
-        return o
-    return None
+        out.append(wall)
+    return out
+
+
+def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id, orient: dict, conflict=None) -> Optional[dict]:
+    """The opening of a ``missing`` row, built on the one outer wall of its level that can carry it; None (and ``row["not_built"]`` says
+    why) when the side was guessed, the opening is too narrow, a door-kind opening is wider than a door, no outer wall or more than one
+    carries it. A door-kind opening is built as a door, anything else as a fixed window (a shopfront pane when wide and at the floor)."""
+    w = float(row["width"])
+    door = row["elevation_kind"] == "door"
+    if orient.get("guessed"):
+        row["not_built"] = "the side of this view was placed by the north hypothesis (a guess): a reader question, not built"
+        return None
+    if w < float(p["missing_min_w_m"]):
+        row["not_built"] = f"narrower than {float(p['missing_min_w_m']):.2f} m"
+        return None
+    if door and not float(p["door_min_w_m"]) <= w <= float(p["missing_door_max_w_m"]):
+        row["not_built"] = "a door the elevation draws outside the door width range: a reader question, never a fixed pane"
+        return None
+    cars = _carriers(b, row, wall_ids & _outer_walls(b), u, offset, p)
+    if len(cars) != 1:
+        row["not_built"] = ("no outer wall of this side carries it" if not cars else
+                            f"{len(cars)} outer walls could carry it ({', '.join(c['id'] for c in cars)}): a reader question")
+        row["carriers"] = [c["id"] for c in cars]
+        return None
+    wall = cars[0]
+    x = float(row["x"]) - offset
+    (ax, ay), (bx, by) = wall["start"][:2], wall["end"][:2]
+    s0, s1 = ax * u[0] + ay * u[1], bx * u[0] + by * u[1]
+    f = 0.0 if abs(s1 - s0) < 1e-9 else (x - s0) / (s1 - s0)
+    centre = [round(ax + f * (bx - ax), 4), round(ay + f * (by - ay), 4)]
+    sill, head = float(row["sill"]), float(row["head"])
+    shop = row["kind"] == KIND_SHOP
+    kind = "door" if door else "window"
+    oid = next_id(kind, row["level_id"])
+    view = f"{row['region_id']}" + (f" view {row['view']}" if row.get("view") else "")
+    reason = (f"the {row['side']} elevation ({view}) draws {'a door' if door else 'an opening'} {w:.2f} m wide, sill {sill:.2f} m, head {head:.2f} m "
+              f"over {row['level_id']}'s floor at {x:.2f} m along the facade; no opening of the plan stands there and {wall['id']} (the one outer "
+              f"wall facing that side that can carry it) has none: {'a door' if door else 'a shopfront pane' if shop else 'a window'} (inferred)")
+    ev0 = (row.get("evidence") or [{}])[0]
+    ev = {"file": ev0.get("file") or "elevation", "page": ev0.get("page"), "method": "inferred", "confidence": float(p["confidence_missing"]),
+          "rule": RULE_MISSING, "entity": row["entity"], "entities": row.get("entities"), "region_id": row["region_id"], "view": row.get("view"),
+          "orientation": dict(orient), "note": reason}
+    o = {"id": oid, "type": kind, "level_id": row["level_id"], "wall_id": wall["id"], "center": centre, "width": round(w, 3),
+         "height": round(head - sill, 3), "sill_height": round(sill, 3), "swing_side": None, "status": "unverified", "inferred": True,
+         "doubtful": True, "assumed": ["swing_side"] if door else [],
+         "height_source": f"elevation {row['region_id']}", "sill_height_source": f"elevation {row['region_id']}",
+         **({"operation": "swing", "operation_source": "assumed"} if door else
+            {"operation": "fixed", "operation_source": "assumed", **({"type_raw": KIND_SHOP, "shopfront": True} if shop else {})}),
+         "size_from_elevation": {"region_id": row["region_id"], "view": row.get("view"), "side": row["side"], "entity": row["entity"],
+                                 "entities": row.get("entities"), "x": row["x"], "elevation_width": w, "height": round(head - sill, 3),
+                                 "sill": round(sill, 3), "rule": RULE_MISSING, "orientation": dict(orient)},
+         "evidence": [ev], "adjusted_by_ai": {"by": "code", "rule": RULE_MISSING, "reason": reason, "changed": {"added": [None, oid]}}}
+    b.setdefault("openings", []).append(o)
+    from wenart.ingest import tag_binding as TBN
+
+    TBN.cap_to_wall(b, o, conflict, f"elevation {row['region_id']} ({row['side']})")
+    return o
 
 
 def _fit_pairs(b: dict, e: dict, walls: set, bearing: float, levels: list, p: dict) -> tuple:
@@ -252,9 +332,11 @@ def _fit_pairs(b: dict, e: dict, walls: set, bearing: float, levels: list, p: di
     return best, sum(len(_plan_xs(b, lv["id"], walls, u)) for lv, _lo, _hi in levels)
 
 
-def _facing_walls(b: dict, normal: float, p: dict) -> set:
-    """The walls of each base level that face ``normal`` (degrees ccw from +X) near the building's extreme that way (pure): a wall
-    whose own normal is within ``north_angle_deg`` of it, standing within ``north_depth_m`` of the level's walls' extreme along it."""
+def _facing_walls(b: dict, normal: float, p: dict, outer: Optional[set] = None) -> set:
+    """The outer walls of each base level that face ``normal`` (degrees ccw from +X) near the building's extreme that way (pure): a wall
+    whose own normal is within ``north_angle_deg`` of it, standing within ``north_depth_m`` of the level's walls' extreme along it.
+    A partition is never a facing wall (``outer``: ``_outer_walls``)."""
+    outer = _outer_walls(b) if outer is None else outer
     nx, ny = math.cos(math.radians(normal)), math.sin(math.radians(normal))
     out = set()
     for lv in b.get("levels") or []:
@@ -265,6 +347,8 @@ def _facing_walls(b: dict, normal: float, p: dict) -> set:
             continue
         top = max(max(w["start"][0] * nx + w["start"][1] * ny, w["end"][0] * nx + w["end"][1] * ny) for w in ws)
         for w in ws:
+            if w["id"] not in outer:
+                continue
             dx, dy = w["end"][0] - w["start"][0], w["end"][1] - w["start"][1]
             n = math.hypot(dx, dy)
             if n < 1e-9:
@@ -280,20 +364,22 @@ def _facing_walls(b: dict, normal: float, p: dict) -> set:
 
 def _north_guess(b: dict, elevs: list, levels: list, p: dict) -> dict:
     """No north arrow, so a view titled by a compass side has no walls to face (``plan_check`` None): the four hypotheses (the plan's
-    up is north, east, south or west) are each measured by how many plan openings of the facing walls pair with the openings the
-    views that calibrate on them draw; the best is taken when it pairs ``north_gain`` times the second's (else the views stay unplaced). Pure."""
+    up is north, east, south or west) are each measured by how many plan openings of the outer facing walls pair with the openings the
+    views that calibrate on them draw; the best is taken when it pairs ``north_gain`` times the second's (else the views stay
+    unplaced). ``decided_by`` code, ``margin`` the best's pairs over the second's, ``guessed`` true: nothing is built on such a side. Pure."""
     from wenart.sheets import exterior as EX
 
     todo = [k for k, e in enumerate(elevs) if e.get("positions_m") and e.get("side") in EX.COMPASS_DEG
             and not ((e.get("plan_check") or {}).get("walls") and e.get("view_bearing_deg") is not None)]
     if not todo:
         return {}
+    outer = _outer_walls(b)
     results = []
     for north in (0.0, 90.0, 180.0, 270.0):
         views, pairs = {}, 0
         for k in todo:
             normal = EX.normal_deg(elevs[k]["side"], north)
-            walls = _facing_walls(b, normal, p)
+            walls = _facing_walls(b, normal, p, outer)
             if not walls:
                 continue
             bearing = (normal + 180.0) % 360.0
@@ -307,25 +393,29 @@ def _north_guess(b: dict, elevs: list, levels: list, p: dict) -> dict:
     top, second = results[0], results[1]
     if top[0] < int(p["pairs_min"]) or top[0] < float(p["north_gain"]) * max(second[0], 1):
         return {}
-    return {"north": top[1], "pairs": top[0], "views": top[2], "candidates": [{"north": r[1], "pairs": r[0]} for r in results]}
+    return {"north": top[1], "pairs": top[0], "second_pairs": second[0], "views": top[2],
+            "candidates": [{"north": r[1], "pairs": r[0]} for r in results],
+            "orientation": {"decided_by": "code", "rule": "north_hypothesis", "north_deg": top[1], "pairs": top[0],
+                            "second_pairs": second[0], "margin": round(top[0] / second[0], 3) if second[0] else None, "guessed": True}}
 
 
-def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
+def match(b: dict, next_id=None, p: Optional[dict] = None, conflict=None) -> list:
     """The rows of ``level_inference.elevation_openings`` (module docstring, 2); the plan openings change in place."""
     p = p or params()
     rows = []
-    levels = _levels(b)
+    levels = _levels(b, p)
     elevs = (b.get("facade") or {}).get("elevations") or []
     guess = _north_guess(b, elevs, levels, p)
     for k, e in enumerate(elevs):
         walls = set(((e.get("plan_check") or {}).get("walls")) or [])
         bearing = e.get("view_bearing_deg")
-        how = None
+        orient = {"decided_by": "north_arrow", "guessed": False}
         if (not walls or bearing is None) and k in guess.get("views", {}):
             walls, bearing = guess["views"][k]
-            how = f"north {guess['north']:.0f} deg inferred: pairs {guess['pairs']}"
+            orient = dict(guess["orientation"])
         if not walls or bearing is None or not e.get("positions_m"):
             continue
+        e["orientation"] = orient
         u = _along(float(bearing))
         per = []
         for lv, lo, hi in levels:
@@ -339,10 +429,9 @@ def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
             if best is None or n > best[0]:
                 best = (n, d)
         total = sum(len(xs) for _lv, _lo, _hi, xs, _ps in per)
-        row = {"region_id": e.get("region_id"), "side": e.get("side"), "walls": sorted(walls), "plan_openings": total,
-               "offset_m": None, "calibrated": False, "matched": [], "missing_in_plan": [], "not_drawn": []}
-        if how:
-            row["orientation"] = how
+        row = {"region_id": e.get("region_id"), "view": e.get("view"), "side": e.get("side"), "walls": sorted(walls), "plan_openings": total,
+               "offset_m": None, "calibrated": False, "matched": [], "missing_in_plan": [], "not_drawn": [], "orientation": orient}
+        if orient.get("guessed"):
             row["north_candidates"] = guess.get("candidates")
         rows.append(row)
         if best is None or best[0] < int(p["pairs_min"]) or best[0] < float(p["calibrate_share"]) * total:
@@ -358,7 +447,7 @@ def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
             paired_o = {id(o) for o, _q, _d in prs}
             paired_q = {id(q) for _o, q, _d in prs}
             for o, q, d in prs:
-                got = _apply_size(o, q, lo, d, e, p)
+                got = _apply_size(o, q, lo, d, e, p, b, conflict)
                 row["matched"].append({"opening": o["id"], "level_id": lv["id"], "x_plan": round(o["center"][0] * u[0] + o["center"][1] * u[1], 3),
                                        "x_elevation": q.get("x"), "distance": round(d, 3), "applied": bool(got),
                                        "height": got and got["height"], "sill": got and got["sill"]})
@@ -367,10 +456,14 @@ def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
                 if id(q) in paired_q:
                     continue
                 m = _missing_row(e, lv["id"], q, lo, p)
+                m["id"] = f"elm_{len(rows):02d}_{len(row['missing_in_plan']) + 1:03d}"
+                m["orientation"] = orient
                 if p.get("build_missing") and next_id is not None:
-                    made = _build_missing(b, m, walls, u, offset, p, next_id)
+                    made = _build_missing(b, m, walls, u, offset, p, next_id, orient, conflict)
                     if made is not None:
                         m["built"] = made["id"]
+                elif next_id is None or not p.get("build_missing"):
+                    m["not_built"] = "building is off" if not p.get("build_missing") else None
                 row["missing_in_plan"].append(m)
     return rows
 
@@ -380,7 +473,7 @@ def apply(build) -> list:
     ``level_inference.elevation_openings``, every size or opening it set listed in the warnings and the completions."""
     b = build.building
     try:
-        rows = match(b, lambda kind, lid: build.ids.next(kind, lid))
+        rows = match(b, lambda kind, lid: build.ids.next(kind, lid), conflict=getattr(build, "conflict", None))
     except Exception as exc:  # noqa: BLE001 - logged: the plan's openings stay as read
         build.warn(f"elevation openings not matched to the plan ({type(exc).__name__}: {str(exc)[:160]})")
         return []
@@ -392,5 +485,6 @@ def apply(build) -> list:
             build.warn(f"elevation {r['region_id']} ({r['side']}): {len(done)} plan opening(s) took their height and sill from it")
         for m in r["missing_in_plan"]:
             build.warn(f"elevation {r['region_id']} ({r['side']}): {m['kind']} {m['width']:.2f} m wide over {m['level_id']} at x {m['x']} "
-                       f"has no opening in the plan" + (f"; built as {m['built']}" if m["built"] else " (not built)"))
+                       f"has no opening in the plan" + (f"; built as {m['built']} (doubtful: asked of the reader)" if m["built"]
+                                                         else f" (not built{': ' + m['not_built'] if m.get('not_built') else ''})"))
     return rows

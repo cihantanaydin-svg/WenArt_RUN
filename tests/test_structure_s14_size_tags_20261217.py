@@ -187,7 +187,7 @@ def _facade_building():
     b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (6.0, 0.0), 1.2)])
     # the elevation's left end lies 3 m east of the plan's origin: its x = plan x + 3; each frame 1.6 m wide with 0.2 m trim
     b["facade"] = {"elevations": [_elev([_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 9.0, 1.6, 0.7, 2.5, "R2"),
-                                         _pos("door", 12.0, 2.4, 0.0, 2.2, "R3")])]}
+                                         _pos("window", 12.0, 2.4, 0.0, 2.2, "R3")])]}
     return b
 
 
@@ -209,6 +209,48 @@ def test_an_elevation_opening_with_no_plan_opening_is_a_shopfront_finding_and_is
     o = next(x for x in b["openings"] if x["id"] == miss[0]["built"])
     assert o["inferred"] and o["shopfront"] and o["width"] == pytest.approx(2.4) and o["sill_height"] == pytest.approx(0.0)
     assert o["center"][0] == pytest.approx(9.0, abs=1e-3) and o["adjusted_by_ai"]["rule"] == ES.RULE_MISSING
+    # review R3: the opening carries its view, drawn entities and the north decision, and is doubtful (a reader question)
+    ev = next(e for e in o["evidence"] if e.get("rule") == ES.RULE_MISSING)
+    assert ev["region_id"] == "r2.south" and ev["entity"] == "R3" and ev["orientation"] == {"decided_by": "north_arrow", "guessed": False}
+    assert o["doubtful"] is True and o["size_from_elevation"]["entities"] == ["R3"] and o["type"] == "window"
+
+
+def test_an_elevation_door_is_built_as_a_door_within_the_door_range_and_never_as_a_fixed_pane():
+    b = _facade_building()
+    b["facade"]["elevations"][0]["positions_m"][2] = _pos("door", 12.0, 1.0, 0.0, 2.1, "R3")
+    ES.match(b, _Ids().next)
+    d = next(x for x in b["openings"] if x["id"].endswith("901"))
+    assert d["type"] == "door" and d["operation"] == "swing" and d["sill_height"] == 0.0 and d["inferred"]
+    wide = _facade_building()
+    wide["facade"]["elevations"][0]["positions_m"][2] = _pos("door", 12.0, 2.4, 0.0, 2.2, "R3")
+    rows = ES.match(wide, _Ids().next)
+    miss = rows[0]["missing_in_plan"][0]
+    assert miss["built"] is None and "never a fixed pane" in miss["not_built"] and len(wide["openings"]) == 2
+
+
+def test_an_elevation_opening_is_never_built_on_a_partition_or_where_two_outer_walls_could_carry_it():
+    b = _facade_building()
+    part = _wall("i1", (0.0, 2.0), (12.0, 2.0))
+    part["exterior"] = False
+    b["walls"].insert(0, part)                                   # listed first, 2 m behind the facade: a partition
+    ES.match(b, _Ids().next)
+    built = [o for o in b["openings"] if o.get("inferred")]
+    assert built and all(o["wall_id"] == "w_s" for o in built)
+    two = _facade_building()
+    two["walls"].append(_wall("w_s2", (6.0, 0.0), (12.0, 0.0)))   # a second outer wall on the same line: two carriers
+    two["facade"]["elevations"][0]["plan_check"]["walls"] = ["w_s", "w_s2"]
+    rows = ES.match(two, _Ids().next)
+    miss = rows[0]["missing_in_plan"][0]
+    assert miss["built"] is None and "2 outer walls" in miss["not_built"] and sorted(miss["carriers"]) == ["w_s", "w_s2"]
+
+
+def test_nothing_is_built_on_a_side_the_north_hypothesis_placed():
+    b = _facade_building()
+    e = b["facade"]["elevations"][0]
+    e["plan_check"], e["view_bearing_deg"] = None, None
+    rows = ES.match(b, _Ids().next)
+    miss = rows[0]["missing_in_plan"][0]
+    assert miss["built"] is None and "guess" in miss["not_built"] and len(b["openings"]) == 2
 
 
 def test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_openings():
@@ -216,10 +258,23 @@ def test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_ope
     e = b["facade"]["elevations"][0]
     e["plan_check"], e["view_bearing_deg"] = None, None                  # the sheet has no north arrow: the view is unplaced
     rows = ES.match(b, _Ids().next)
-    assert rows and rows[0]["calibrated"] and "north 0 deg inferred" in rows[0]["orientation"]
+    o = rows[0]["orientation"]
+    assert rows and rows[0]["calibrated"] and o["decided_by"] == "code" and o["guessed"] is True and o["north_deg"] == 0.0
+    assert o["pairs"] == 2 and o["second_pairs"] == 0 and o["margin"] is None
     assert [c["north"] for c in rows[0]["north_candidates"]][0] == 0.0 and len(rows[0]["matched"]) == 2
+    assert e["orientation"] == o
     assert b["openings"][0]["height"] == pytest.approx(1.4)
 
+
+
+def test_a_mirror_symmetric_building_stays_unplaced():
+    b = _building([_win("s1", "w_s", (2.0, 0.0), 1.2), _win("s2", "w_s", (6.0, 0.0), 1.2),
+                   _win("n1", "w_n", (2.0, 10.0), 1.2), _win("n2", "w_n", (6.0, 10.0), 1.2)])
+    e = _elev([_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 9.0, 1.6, 0.7, 2.5, "R2")], walls=())
+    e["plan_check"], e["view_bearing_deg"] = None, None
+    b["facade"] = {"elevations": [e]}
+    # a view that pairs the north wall as well as the south wall: two hypotheses are as good as each other (no 1.5 gain)
+    assert ES.match(b, _Ids().next) == [] and "orientation" not in e
 
 
 def test_a_size_tag_wins_over_the_elevation_and_a_drawn_height_stays():
@@ -522,3 +577,13 @@ def test_a_balcony_beyond_a_wall_run_is_no_glazed_bay():
     TBN.bind(b, {"L0": _stack(340, 270, 0.1, 4.4, "P4", rot=90.0)}, next_id=lambda kind, lid: "win_L0_900")
     assert not [o for o in b["openings"] if o.get("glazed_bay")]
     assert [r["status"] for r in b["level_inference"]["size_tag_bindings"]] == ["no_opening"]
+
+
+def test_a_size_an_elevation_gives_over_the_wall_is_capped_with_a_conflict_row():
+    b = _facade_building()
+    b["walls"][0]["height"] = 2.0
+    seen = []
+    ES.match(b, _Ids().next, conflict=lambda *a: seen.append(a))
+    o = b["openings"][0]
+    assert o["sill_height"] + o["height"] <= 2.0 + 1e-9 and o["size_from_elevation"]["height_built"] == o["height"]
+    assert seen and seen[0][0] == "size_tag_vs_wall"
