@@ -450,6 +450,8 @@ exterior_sun:
   shadow_skip: [tree, plot_wall, neighbour_fence, hedge, ground]   # model labels that cast no shadow in the sunlit share (foliage is porous, the ground lies under the face)
   normal_eps_m: 0.05               # a shadow ray starts this far off the face
   sun_to_main_facade_deg: 45.0     # no north arrow: the sun this far off the main facade's normal (build.sun_from_main_facade), so the facade the views show is lit
+  hour_search: true                # looks round L9: the planner's shade test is made with the daylight hour search (one sun per candidate view: the best hour of daylight.hour_range, as round L7 chooses it); false = the one project sun of round L2
+  hour_search_max_hours: 17        # looks round L9: at most this many hours of the day's ranking are measured per candidate view (daylight.hour_range 9-17 at hour_step 0.5 = 17); a slot is dropped for shade only when none of them reaches sunlit_min_share
 
 # Looks round L5 (14 Dec 2026): a sunny day in every exterior view. The exterior sky is chosen from a CLASS of pure sky
 # (clear, few_clouds ...), never from a mood's fixed id (a copy is EXTERIOR_SKY_LOOK in wenart/blender/materials.py:

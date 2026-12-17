@@ -2149,7 +2149,9 @@ def check_exterior_sun(rec) -> list:
     the views were framed on (``main_facade.axis``), every candidate view (``candidate`` text, ``status`` one of
     ``SUN_VIEW_STATUSES`` (``refused_composition``: every place refused by the composition rule), ``outcome`` a non-empty text; a candidate that was not dropped also its ``offset_deg`` and
     ``sunlit_share``) and, per kept view, the ``kept`` decision text; optional: ``notes`` (texts: a fixed view that is shaded beyond the allowance), ``elapsed_s`` and
-    ``candidates_planned`` (numbers). An empty record (no sun: the set was chosen as
+    ``candidates_planned`` (numbers); looks round L9: ``daylight`` (the planner's hour search: ``latitude_deg``, ``north_turn_deg``,
+    ``frame_offset_deg``, ``views_searched``, ``hours_measured``, ``max_hours`` numbers, ``kept`` {camera: hour, clock, sunlit_share, status,
+    project_sun_share} and ``lost`` {slot: the best hour tried}). An empty record (no sun: the set was chosen as
     before) holds."""
     if rec in (None, {}):
         return []
@@ -2203,6 +2205,90 @@ def check_exterior_sun(rec) -> list:
                         and v.get("status") in SUN_VIEW_STATUSES):
                     out.append(f"exterior_sun views_after_turn/{name}: offset_deg and sunlit_share need numbers, status one of "
                                f"{', '.join(SUN_VIEW_STATUSES)}")
+    day = rec.get("daylight")                     # looks round L9: the planner's hour search
+    if day is not None:
+        if not isinstance(day, dict):
+            out.append("exterior_sun: daylight is not a record")
+        else:
+            for key in ("latitude_deg", "north_turn_deg", "frame_offset_deg", "views_searched", "hours_measured", "max_hours"):
+                if not _num(day.get(key)):
+                    out.append(f"exterior_sun daylight: {key} is not a number")
+            for i, ps_ in enumerate(day.get("passes") or []):          # the second pass at another turn (``exterior.plan_exterior``)
+                if not (isinstance(ps_, dict) and all(_num(ps_.get(k)) for k in ("views", "with_hour", "feasible", "turn_deg"))
+                        and isinstance(ps_.get("kept"), bool)):
+                    out.append(f"exterior_sun daylight passes/{i}: views, with_hour, feasible, turn_deg need numbers and kept a bool")
+            for name, v in (day.get("kept") or {}).items():
+                if not (isinstance(v, dict) and _num(v.get("hour")) and _num(v.get("sunlit_share")) and _text(v.get("clock"))
+                        and v.get("status") in SUN_VIEW_STATUSES):
+                    out.append(f"exterior_sun daylight kept/{name}: hour and sunlit_share need numbers, clock text, status one of "
+                               f"{', '.join(SUN_VIEW_STATUSES)}")
+                elif v.get("project_sun_share") is not None and not _num(v["project_sun_share"]):
+                    out.append(f"exterior_sun daylight kept/{name}: project_sun_share is not a number")
+            for name, v in (day.get("lost") or {}).items():
+                out += check_best_hour_tried(v, f"exterior_sun daylight lost/{name}")
+    return out
+
+
+def check_best_hour_tried(rec, where: str = "best_hour_tried") -> list:
+    """``best_hour_tried`` of a slot the exterior planner dropped for shade (looks round L9; on the dropped camera record, in the
+    ``exterior_views_short`` finding's rows and in ``exterior_sun.daylight.lost``): the best of the slot's candidate places over every
+    hour measured: ``hour`` and ``sunlit_share`` numbers, ``clock`` and ``candidate`` text, ``status``, and (``places``,
+    ``hours_measured``) counts."""
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = [f"{where}: {k} is not a number" for k in ("hour", "sunlit_share") if not _num(rec.get(k))]
+    out += [f"{where}: {k} is not text" for k in ("clock", "candidate") if not _text(rec.get(k))]
+    out += [f"{where}: {k} is not a number" for k in ("places", "hours_measured") if rec.get(k) is not None and not _num(rec[k])]
+    return out
+
+
+def check_exterior_views_finding(rec) -> list:
+    """The ``exterior_views_short`` finding (``exterior.exterior_views_finding``, ``whole_building["exterior_views"]``; None holds):
+    ``kind``, ``views`` and ``min`` (numbers), ``reason`` (text) and ``dropped``, one row per dropped view with ``name`` and ``why``
+    text, ``neighbour_tries`` a number and ``best_hour_tried`` None (the view was not lost to the sun's hours: the old path, a
+    composition refusal) or a valid ``check_best_hour_tried`` record (looks round L9)."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict) or rec.get("kind") != "exterior_views_short":
+        return ["exterior_views: not an exterior_views_short record"]
+    out = [f"exterior_views: {k} is not a number" for k in ("views", "min") if not _num(rec.get(k))]
+    if not _text(rec.get("reason")):
+        out.append("exterior_views: reason is not text")
+    rows = rec.get("dropped")
+    if not isinstance(rows, list):
+        return out + ["exterior_views: dropped is not a list"]
+    for i, r in enumerate(rows):
+        if not (isinstance(r, dict) and _text(r.get("name")) and _text(r.get("why"))):
+            out.append(f"exterior_views dropped/{i}: name and why need text")
+            continue
+        if r.get("best_hour_tried") is not None:
+            out += check_best_hour_tried(r["best_hour_tried"], f"exterior_views dropped/{r['name']} best_hour_tried")
+    return out
+
+
+def check_sun_hour(rec, where: str = "sun_hour") -> list:
+    """``plan["sun_hour"]`` of an exterior view (looks round L9, 17 Dec 2026; written by ``exterior.sun_hour_search`` in
+    ``plan_exterior``, read by ``build.apply_daylight`` which takes its ``hour`` as the first try and its ``north_turn_deg`` as the
+    project's sun-path turn): ``hour``, ``azimuth_deg``, ``elevation_deg`` (building frame), ``compass_azimuth_deg``,
+    ``behind_deg``, ``sunlit_share``, ``frame_offset_deg`` and ``north_turn_deg`` numbers, ``clock`` and ``rule`` text, ``status``
+    one of ``sunlit`` / ``shaded`` / ``into_sun``, ``tried`` the rows measured (each ``hour``, ``clock``, ``status``), ``project_sun``
+    None or the view's record under the project sun (``sunlit_share``, ``status``), and ``inferred`` True."""
+    if not isinstance(rec, dict):
+        return [f"{where}: not a record"]
+    out = [f"{where}: {k} is not a number" for k in ("hour", "azimuth_deg", "elevation_deg", "compass_azimuth_deg", "behind_deg",
+                                                     "sunlit_share", "frame_offset_deg", "north_turn_deg") if not _num(rec.get(k))]
+    out += [f"{where}: {k} is not text" for k in ("clock", "rule") if not _text(rec.get(k))]
+    if rec.get("status") not in ("sunlit", "shaded", "into_sun"):
+        out.append(f"{where}: status {rec.get('status')!r} is none of sunlit, shaded, into_sun")
+    tried = rec.get("tried")
+    if not (isinstance(tried, list) and tried and all(isinstance(r, dict) and _num(r.get("hour")) and _text(r.get("clock"))
+                                                       and r.get("status") in ("sunlit", "shaded", "into_sun") for r in tried)):
+        out.append(f"{where}: tried is not a list of rows with hour, clock and status")
+    ps = rec.get("project_sun")
+    if ps is not None and not (isinstance(ps, dict) and _num(ps.get("sunlit_share")) and ps.get("status") in ("sunlit", "shaded", "into_sun")):
+        out.append(f"{where}: project_sun needs sunlit_share and a status")
+    if rec.get("inferred") is not True:
+        out.append(f"{where}: inferred is not True (the documents draw no hour)")
     return out
 
 
@@ -2247,9 +2333,14 @@ def _check_daylight_view(name: str, v, where: str) -> list:
     hour = v.get("hour")
     if not (isinstance(hour, dict) and _text(hour.get("rule"))):
         out.append(f"{where} daylight/{name}: hour needs a rule (text)")
-    elif (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
-        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
-                   f"the next hour, every hour refused), needs a note (text)")
+    else:
+        if hour.get("planned") is not None and not _is_bool(hour["planned"]):
+            out.append(f"{where} daylight/{name}: hour.planned is not a boolean")
+        if hour.get("planned_note") is not None and not (_text(hour["planned_note"]) and _text(hour.get("note"))):
+            out.append(f"{where} daylight/{name}: a planned_note (the planner's hour was not taken, or is kept as measured) is text and is in the note")
+        if (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
+            out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
+                       f"the next hour, every hour refused), needs a note (text)")
     sky = v.get("sky")
     if sky is not None:
         cands = sky.get("candidates") if isinstance(sky, dict) else None

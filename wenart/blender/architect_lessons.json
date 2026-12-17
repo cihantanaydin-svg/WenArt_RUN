@@ -9006,6 +9006,22 @@
    "request": "User, 17 Dec 2026: \"focus on structure shape not the render quality\"; \"all those polish you can ignore at the moment we need to focus on structure shape more we need to improve it massively\".",
    "lesson": "The render-quality rounds (L10 vegetation look, L11 hard sun, L13 street foreground) and the AI polish pod are set aside; the work is the built shape against the drawings: every section and elevation region is read for its shape (storey lines, heights, parapets, balconies, overhangs, set-backs, roof lines, openings per storey) and compared with the built model by code (round S13, findings `elevation_shape`), unclassified regions are classified, and each measured shape delta becomes a completion or reading rule; every structure round carries a measured shape meter and a before/after of the model's elevations, not of the renders.",
    "question": null
+  },
+  {
+   "id": "UL867",
+   "date": "2026-12-17",
+   "area": "views",
+   "status": "built",
+   "checks": [
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_a_slot_that_the_project_sun_leaves_in_shade_is_kept_at_the_hour_that_lights_it",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_a_slot_that_no_hour_lights_is_dropped_with_the_best_hour_and_its_share_named",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_with_daylight_off_the_one_sun_test_stays",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_build_apply_daylight_takes_the_planned_hour_with_no_second_search",
+    "test:tests/test_looksL9_hour_planner_20261217.py::test_the_planners_hour_is_the_first_try_of_the_daylight_choice"
+   ],
+   "request": "Looks round L9 (17 Dec 2026): pod run 20261217-061333-full: real19 lost ext_1 (left/front, 21 % sunlit under the one project sun) and ext_3 as mostly in shade and rendered 3 views (exterior_views_short), real13 lost ext_1; round L7 then found an hour with the sun behind the camera for every surviving view.",
+   "lesson": "The exterior view planner judges a candidate slot with the hour search of round L7, never with one project sun that no view is rendered with: per candidate the hours of the day are ranked as L7 ranks them (sun behind the camera within a named angle, inside the elevation band, the climate's latitude, one sun-path turn for the project where no north is drawn) and measured in turn on the model; the first hour that reaches the sunlit share is the view's, stored on the plan (sun_hour, with the view's share under the project sun for the before/after) and used for its sun record. A slot is dropped for shade only when no hour of the range reaches the share, and then its record, the finding and the build log name the best hour tried and its share. The ring and the neighbour relax measure with the slot's own sun. The daylight stage takes the planner's hour as its first try (no second search; the ranking runs on only when its check or the meters refuse it) on the planner's turn; where the set's own views name another turn and a view has no sun behind it, the set is planned once more at that turn and kept only if better. Switched off with daylight.enabled or exterior_sun.hour_search (the old one-sun test); a drawn north keeps round L5's sun (retime_north_drawn). Thresholds exterior_sun.hour_search and hour_search_max_hours in defaults.yaml and exterior.BUILTIN; contracts check_sun_hour and check_exterior_sun.daylight.",
+   "question": null
   }
  ]
 }
