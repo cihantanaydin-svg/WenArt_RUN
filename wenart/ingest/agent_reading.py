@@ -1307,6 +1307,45 @@ def pinned_shifts(outcomes: list) -> dict:
 # builds first, a removal and the rest in the file's order
 
 
+def apply_one(building: dict, dec: dict, p: dict, decisions=None, shifts=None, warn=None) -> Optional[dict]:
+    """The outcome of ONE decision of the ingest's end, by its op (the one dispatch: ``apply_building`` and ``agent_carry`` both call it). None for a
+    ``completion`` other than the hull: those are taken together by ``keep_completions`` once every other decision is in."""
+    op = (dec.get("effect") or {}).get("op")
+    if op == "opening_type":
+        return retype_opening(building, dec, p)
+    if op == "stair_route":
+        return turn_stair(building, dec, p, warn)
+    if op == "completion":
+        if (dec.get("effect") or {}).get("completion") != "hull_wall":
+            return None
+        from wenart.ingest import agent_hull as AH
+        from wenart.ingest import agent_build as AB
+
+        return AH.apply_hull(building, dec, AB._p(), decisions)
+    if op in ("line_role", "room_add", "opening_merge", "opening_add"):
+        from wenart.ingest import agent_build as AB
+
+        return {"line_role": lambda: AB.set_line_role(building, dec, p, decisions, shifts),
+                "room_add": lambda: AB.add_room(building, dec, p, decisions, shifts),
+                "opening_merge": lambda: AB.merge_openings(building, dec, p),
+                "opening_add": lambda: AB.add_opening(building, dec, p, shifts)}[op]()
+    if op == "outdoor_outline":
+        from wenart.ingest import agent_outdoor as AO
+
+        return AO.apply(building, dec, outcome, adjusted)
+    if op == "finding_verdict":
+        return refute_finding(building, dec)
+    if op == "elevation_feature":
+        return apply_elevation(building, dec, p)
+    if op in RECORDED_OPS:
+        what = {"stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
+                "keep": "the draft's answer stands"}[op]
+        return outcome(dec, "recorded", what)
+    if op in SHEET_OPS:
+        return outcome(dec, "recorded", f"{op} is taken by the sheets stage; it was not part of this run")
+    return outcome(dec, "failed", f"unknown op {op!r}")
+
+
 def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optional[list] = None, warn=None, decisions=None) -> list:
     """The building-level decisions on the finished reading (in place); returns every outcome, the sheets stage's first, and
     writes ``building["agent_reading"]``."""
@@ -1332,46 +1371,13 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
             continue
         n_before = len(outs)
         try:
-            if op == "opening_type":
-                outs.append(retype_opening(building, dec, p))
-            elif op == "stair_route":
-                outs.append(turn_stair(building, dec, p, warn))
-            elif op == "completion" and (dec.get("effect") or {}).get("completion") == "hull_wall":
-                # round S6 (cause 1): the reader's hull completion is APPLIED (it was recorded only): ``agent_hull``
-                from wenart.ingest import agent_hull as AH
-                from wenart.ingest import agent_build as AB
-
-                outs.append(AH.apply_hull(building, dec, AB._p(), decisions))
-                hulls.append((dec, len(outs) - 1))
-            elif op == "completion":
+            out = apply_one(building, dec, p, decisions, shifts, warn)
+            if out is None:                  # a completion other than the hull: one batch below (``keep_completions``)
                 comp.append(dec)
-            elif op == "line_role":
-                from wenart.ingest import agent_build as AB
-                outs.append(AB.set_line_role(building, dec, p, decisions, shifts))
-            elif op == "room_add":
-                from wenart.ingest import agent_build as AB
-                outs.append(AB.add_room(building, dec, p, decisions, shifts))
-            elif op == "outdoor_outline":
-                from wenart.ingest import agent_outdoor as AO
-                outs.append(AO.apply(building, dec, outcome, adjusted))
-            elif op == "opening_merge":
-                from wenart.ingest import agent_build as AB
-                outs.append(AB.merge_openings(building, dec, p))
-            elif op == "opening_add":
-                from wenart.ingest import agent_build as AB
-                outs.append(AB.add_opening(building, dec, p, shifts))
-            elif op == "finding_verdict":
-                outs.append(refute_finding(building, dec))
-            elif op == "elevation_feature":
-                outs.append(apply_elevation(building, dec, p))
-            elif op in RECORDED_OPS:
-                what = {"stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
-                        "keep": "the draft's answer stands"}[op]
-                outs.append(outcome(dec, "recorded", what))
-            elif op in SHEET_OPS:
-                outs.append(outcome(dec, "recorded", f"{op} is taken by the sheets stage; it was not part of this run"))
             else:
-                outs.append(outcome(dec, "failed", f"unknown op {op!r}"))
+                outs.append(out)
+                if op == "completion":       # round S6 (cause 1): the reader's hull completion is APPLIED (it was recorded only): ``agent_hull``
+                    hulls.append((dec, len(outs) - 1))
         except Exception as exc:  # noqa: BLE001 - one decision that cannot be applied never stops the reading
             outs.append(outcome(dec, "failed", f"{type(exc).__name__}: {str(exc)[:160]}"))
         if len(outs) > n_before and op in AC.CARRY_OPS and outs[-1]["outcome"] == "applied":
@@ -1392,7 +1398,15 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
             outs[k] = AH.merge_passes(outs[k], AH.apply_hull(building, dec, AB._p(), decisions))
             outs[k].update(carried)
             for clone, entry, first in took.get(k, []):        # the copies take the second pass too, as the source did
-                merged = AH.merge_passes(first, AH.apply_hull(building, clone, AB._p(), decisions))
+                if entry["outcome"] not in ("applied", "confirmed"):
+                    continue                                   # a copy that could not take the first pass was restored: nothing to add to
+                snap = AC.snapshot(building, clone["effect"]["level"])
+                try:
+                    merged = AH.merge_passes(first, AH.apply_hull(building, clone, AB._p(), decisions))
+                except Exception as exc:  # noqa: BLE001 - the first pass of that copy stands
+                    AC.restore(building, snap)
+                    entry["message"] += f" (the second pass after the rooms failed: {type(exc).__name__}: {str(exc)[:120]}; undone)"
+                    continue
                 entry.update(outcome=merged["outcome"], message=merged["message"], **({"changed": merged["changed"]} if merged.get("changed") else {}))
             if took.get(k):
                 AC.retally(outs[k])

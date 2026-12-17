@@ -235,3 +235,132 @@ def test_s19_a_malformed_carried_record_is_said_through_the_warning_channel(monk
     monkeypatch.setattr(AC, "carry", broken)
     AGR.apply_building(b, {"project": "p", "model": "reader", "round": 1, "decisions": [_door()]}, None, said.append)
     assert any("carried is 99" in m for m in said)
+
+
+# ---------------------------------------------------------------------------------------------------- review pass 1 of round S19
+def _outdoor_building():
+    b = {"levels": [_level("L0", 0), _level("L1", 1, "L0")], "walls": [], "rooms": [], "furniture": [], "openings": [], "site": {"outdoor_spaces": []}}
+    for lid in ("L0", "L1"):
+        b["site"]["outdoor_spaces"].append({"id": f"os_{lid}_balkon_1", "kind": "balcony", "level_id": lid, "z": 0.0, "area_m2": 1.0, "method": "inferred",
+                                            "polygon": [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]],
+                                            "outline_candidates": [{"candidate_id": "oc_1", "polygon": [[0, 0], [2, 0], [2, 1], [0, 1], [0, 0]], "area_m2": 2.0,
+                                                                    "stated_m2": 2.0, "off": 0.0, "layers": ["A"], "entities": ["LINE:1"],
+                                                                    "drawn_rectangle": {"edge_ids": ["LINE:1"], "sides": [1, 1, 1, 1], "sides_drawn": 4, "open_sides": [],
+                                                                                        "area_check": "confirmed", "stated_m2": 2.0, "off": 0.0, "area_m2": 2.0,
+                                                                                        "facade_m": 1.0, "crop_box_m": [0, 0, 2, 1], "inferred": True,
+                                                                                        "reason": "four sides drawn"}}]})
+    return b
+
+
+_OUTDOOR = {"id": "p2", "kind": "outdoor_outline", "points_at": ["os_L0_balkon_1"], "answer": {}, "label": "inferred", "verdict": "accepted_inferred",
+            "reason": "the drawn rectangle", "message": "m", "confidence": 0.7, "changes_draft": True, "decided_by": "agent", "model": "reader", "round": 1,
+            "effect": {"op": "outdoor_outline", "space": "os_L0_balkon_1", "level": "L0", "candidate": "oc_1"}}
+
+
+def test_s19_r1_a_copy_that_fails_a_check_is_left_exactly_as_it_was(monkeypatch):
+    from wenart.schema import contracts as CT
+
+    real = CT.check_outdoor_space
+    monkeypatch.setattr(CT, "check_outdoor_space", lambda sp, b=None, *a, **k: ["the copy's space breaks a check"] if sp.get("level_id") == "L1" else real(sp, b))
+    b = _outdoor_building()
+    was = copy.deepcopy(b["site"]["outdoor_spaces"][1])
+    row = _run(b, [_OUTDOOR])[0]
+    assert row["outcome"] == "applied" and b["site"]["outdoor_spaces"][0]["method"] == "strokes"
+    assert [(d["level"], d["outcome"]) for d in row["carried_detail"]] == [("L1", "failed")] and row["carried"] == 0 and row["reached"] == ["L0"]
+    assert b["site"]["outdoor_spaces"][1] == was, "polygon, method and adjusted_by_ai are back to what the copy held"
+
+
+def test_s19_r1_an_exception_in_a_copy_undoes_what_it_had_built_and_leaves_the_other_copies(monkeypatch):
+    b = _building(levels=("L0", "L1", "L2"))
+    real = AGR.retype_opening
+
+    def boom(building, dec, p):
+        out = real(building, dec, p)
+        if dec["effect"]["level"] == "L1":
+            raise RuntimeError("late failure")
+        return out
+    monkeypatch.setattr(AGR, "retype_opening", boom)
+    before = copy.deepcopy([o for o in b["openings"] if o["level_id"] == "L1"])
+    row = _run(b, [_door()])[0]
+    assert [(d["level"], d["outcome"]) for d in row["carried_detail"]] == [("L1", "failed"), ("L2", "applied")]
+    assert "undone" in row["carried_detail"][0]["message"] and row["reached"] == ["L0", "L2"]
+    assert [o for o in b["openings"] if o["level_id"] == "L1"] == before and _types(b, "L2") == ["door", "door"]
+
+
+def test_s19_r1_the_rollback_restores_added_items_and_the_completion_rows():
+    b = _building()
+    snap = AC.snapshot(b, "L1")
+    b["openings"].append({"id": "o_L1_a1", "level_id": "L1"})
+    next(o for o in b["openings"] if o["level_id"] == "L1")["type"] = "window"
+    b.setdefault("agent_completions", []).append({"id": "x"}) if "agent_completions" in b else None
+    AC.restore(b, snap)
+    assert [o["id"] for o in b["openings"] if o["level_id"] == "L1"] == ["o_L1_001", "d_L1_001"] and _types(b, "L1") == ["door", "opening"]
+
+
+def test_s19_r2_an_id_without_a_level_name_is_failed_and_the_copy_is_not_reached():
+    b = {"levels": [_level("L0", 0), _level("L1", 1, "L0")], "walls": [], "rooms": [], "furniture": [], "openings": []}
+    for k, lid in enumerate(("L0", "L1")):
+        b["walls"].append({"id": f"w_{lid}_001", "level_id": lid, "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 2.8})
+        b["openings"].append({"id": f"o_{k + 1}", "type": "opening", "level_id": lid, "wall_id": f"w_{lid}_001", "center": [3.0, 0.0], "width": 0.9,
+                              "height": 2.1, "evidence": []})
+    dec = _door()
+    dec["effect"]["target"] = "o_1"
+    row = _run(b, [dec])[0]
+    assert row["outcome"] == "applied" and row["reached"] == ["L0"] and row["carried"] == 0
+    assert row["carried_detail"][0]["outcome"] == "failed" and "o_1 is not level-scoped" in row["carried_detail"][0]["message"]
+    assert [(o["id"], o["type"]) for o in b["openings"]] == [("o_1", "door"), ("o_2", "opening")]
+
+
+def test_s19_r2_ids_with_two_prefix_words_move_and_an_edit_on_another_level_is_refused(monkeypatch):
+    assert AC.swap({"wall": "w_r_L0_oda_1_cars2_3", "target": "gp_L0_5", "ok": "w_L10_1"}, "L0", "L3") == {"wall": "w_r_L3_oda_1_cars2_3", "target": "gp_L3_5", "ok": "w_L10_1"}
+    b = _building()
+
+    def wrong(building, clone, p, decisions=None, shifts=None):
+        return {"outcome": "applied", "message": "edited", "changed": {"opening": "o_L0_001"}, "id": clone["id"]}
+    monkeypatch.setattr(AC, "apply_clone", wrong)
+    row = _run(b, [_door()])[0]
+    assert [d["outcome"] for d in row["carried_detail"]] == ["failed", "failed"] and "not on L1" in row["carried_detail"][0]["message"] and row["reached"] == ["L0"]
+
+
+def test_s19_m1_an_own_decision_needs_the_same_target_or_no_target_and_a_place_within_the_named_tolerance(monkeypatch):
+    import wenart.reading_agent as RA
+
+    def own(target, place):
+        d = _door("p033", level="L1", typ="window", place=place)
+        d["effect"]["target"] = target
+        return d
+    # two different targets one cm apart are two things: the source's decision still reaches the copy
+    b = _building()
+    row = _run(b, [_door("p032"), own("gp_L1_999", (3.01, 0.0))])[0]
+    assert next(d for d in row["carried_detail"] if d["level"] == "L1")["outcome"] == "applied"
+    # no target on the copy's decision: the place decides, within apply_place_tol_m
+    b = _building()
+    row = _run(b, [_door("p032"), own(None, (3.2, 0.0))])[0]
+    assert next(d for d in row["carried_detail"] if d["level"] == "L1")["outcome"] == "own_decision"
+    b = _building()
+    monkeypatch.setattr(RA, "params", lambda: dict(RA.BUILTIN, apply_place_tol_m=0.1))
+    row = _run(b, [_door("p032"), own(None, (3.2, 0.0))])[0]
+    assert next(d for d in row["carried_detail"] if d["level"] == "L1")["outcome"] == "applied"
+
+
+def test_s19_m2_the_clone_and_the_source_go_through_one_dispatch(monkeypatch):
+    seen = []
+    real = AGR.apply_one
+    monkeypatch.setattr(AGR, "apply_one", lambda b, d, *a, **k: (seen.append(d["effect"]["level"]), real(b, d, *a, **k))[1])
+    _run(_building(), [_door()])
+    assert seen == ["L0", "L1", "L2"]
+
+
+def test_s19_m3_a_layer_named_like_an_id_and_prose_are_left_alone():
+    e = {"layer": "A_L0_X", "layers": ["A_L0_X"], "why": "r_L0_dukkan holds it already", "entities": ["w_L0_5"], "wall": "w_L0_5", "labels_left": [{"text": "r_L0_x", "why": "w_L0_5 stays"}]}
+    got = AC.swap(e, "L0", "L3")
+    assert got["layer"] == "A_L0_X" and got["layers"] == ["A_L0_X"] and got["why"] == e["why"] and got["entities"] == ["w_L0_5"]
+    assert got["wall"] == "w_L3_5" and got["labels_left"] == [{"text": "r_L0_x", "why": "w_L0_5 stays"}]
+
+
+def test_s19_m4_the_gate_table_names_the_levels_each_decision_reached():
+    from wenart.reading_agent import gate as GT
+
+    text = GT._counts({"applied": 1, "carried": 2}, {"p032": ["L0", "L1", "L2"]})
+    assert text == "applied 1, carried 2 (reached: p032 L0, L1, L2)" and GT._counts({"applied": 1}) == "applied 1"
+    assert "carried n" in GT.__doc__

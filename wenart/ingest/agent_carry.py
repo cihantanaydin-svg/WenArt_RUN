@@ -16,6 +16,9 @@ copy's level is a decision on that level. Nothing is carried for an outcome that
 
 The outcome row of the decision gets ``carried`` (how many copies took it), ``reached`` (the source level and every copy that holds the result,
 ``applied`` or ``confirmed``) and ``carried_detail`` (one entry per copy: the outcome and its message, or ``own_decision`` with the decision's id).
+A copy that cannot take the decision is left as it was: the keys a clone can edit are snapshotted before each clone and restored when the outcome
+is not ``applied`` (a failed check, an exception), and a clone that still names an item of the source level (an id that holds no level name), or
+whose edit lands on another level, is recorded ``failed`` and undone: a copy counts as reached only when the edit lies on that copy.
 Switch ``apply_carry_to_copies`` (``defaults.yaml`` ``reading_agent:``, ``agent_reading.params()``).
 
 Not carried (by design, listed in ``docs/progress.md``): ``stair_route`` (a stair's route spans two levels: the copy's ``to`` is another level),
@@ -31,6 +34,8 @@ from typing import Optional
 
 CARRY_OPS = ("opening_type", "line_role", "room_add", "opening_add", "opening_merge", "outdoor_outline", "completion")
 EXACT_KEYS = ("level", "level_id", "target")        # a value that IS the level's id moves with it (a completion's target may be the level)
+TEXT_KEYS = ("layer", "layers", "entities", "entity", "text", "texts", "why", "note", "message", "reason", "because", "label", "tag", "tag_id", "file", "block")
+SNAPSHOT_LISTS = ("walls", "openings", "rooms", "furniture", "agent_completions", "agent_merged_openings", "openings_merged")
 _ID_CACHE: dict = {}
 
 
@@ -73,23 +78,41 @@ def source_level(building: dict, e: dict) -> Optional[str]:
 
 def _pattern(src: str):
     if src not in _ID_CACHE:
-        _ID_CACHE[src] = re.compile(rf"^([A-Za-z]+)_{re.escape(src)}_(.+)$")
+        _ID_CACHE[src] = re.compile(rf"^((?:[A-Za-z]+_)+){re.escape(src)}_(.+)$")        # w_L0_028, w_r_L0_oda_1_cars2_3
     return _ID_CACHE[src]
 
 
 def swap(value, src: str, dst: str, key: Optional[str] = None):
-    """``value`` with the building ids of ``src`` moved to ``dst``: a string ``<prefix>_<src>_<rest>`` (``w_L0_028``) and, under ``EXACT_KEYS``, a
-    string equal to ``src``; dict keys too (``pointed``). A drawing's own text (a layer, an entity) never has that shape and stays."""
+    """``value`` with the building ids of ``src`` moved to ``dst``: a string ``<prefix words>_<src>_<rest>`` (``w_L0_028``, ``w_r_L0_oda_1``) and, under
+    ``EXACT_KEYS``, a string equal to ``src``; dict keys too (``pointed``). Only id fields move: a key of ``TEXT_KEYS`` (the drawing's layers and entities,
+    prose) keeps its string whatever its shape."""
     if isinstance(value, str):
+        if key in TEXT_KEYS:
+            return value
         if key in EXACT_KEYS and value == src:
             return dst
         m = _pattern(src).match(value)
-        return f"{m.group(1)}_{dst}_{m.group(2)}" if m else value
+        return f"{m.group(1)}{dst}_{m.group(2)}" if m else value
     if isinstance(value, dict):
         return {swap(k, src, dst): swap(v, src, dst, k if isinstance(k, str) else None) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [swap(v, src, dst, key) for v in value]
     return value
+
+
+def _strings(value, key=None):
+    """Every string of a record that is an id field (not under ``TEXT_KEYS``)."""
+    if isinstance(value, str):
+        if key not in TEXT_KEYS:
+            yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str):
+                yield k
+            yield from _strings(v, k if isinstance(k, str) else None)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _strings(v, key)
 
 
 def clone_for(dec: dict, src: str, dst: str) -> dict:
@@ -100,15 +123,17 @@ def clone_for(dec: dict, src: str, dst: str) -> dict:
 
 
 def own_decision(clone: dict, decisions: list, dst: str, tol: float) -> Optional[str]:
-    """The id of a decision of the file that is the copy's own for the same thing: the same op, its level ``dst``, and the same target or a place
-    within ``tol`` of the clone's."""
+    """The id of a decision of the file that is the copy's own for the same thing: the same op, its level ``dst``, and the same target, or (when either
+    names no target) a place within ``tol`` of the clone's. Two decisions that name different targets are two things, however near their places."""
     ce = clone["effect"]
     for d in decisions:
         oe = d.get("effect") or {}
         if d.get("id") == clone.get("id") or oe.get("op") != ce.get("op") or (oe.get("level") or oe.get("level_id")) != dst:
             continue
-        if ce.get("target") is not None and oe.get("target") == ce.get("target"):
-            return d.get("id")
+        if ce.get("target") is not None and oe.get("target") is not None:
+            if oe["target"] == ce["target"]:
+                return d.get("id")
+            continue
         a, b = ce.get("place"), oe.get("place")
         if a and b and math.hypot(a[0] - b[0], a[1] - b[1]) <= tol:
             return d.get("id")
@@ -116,41 +141,81 @@ def own_decision(clone: dict, decisions: list, dst: str, tol: float) -> Optional
 
 
 def apply_clone(building: dict, clone: dict, p: dict, decisions=None, shifts=None) -> dict:
-    """The clone through the function that edits the source (the same dispatch ``agent_reading.apply_building`` makes)."""
-    from wenart.ingest import agent_build as AB
-    from wenart.ingest import agent_hull as AH
-    from wenart.ingest import agent_outdoor as AO
+    """The clone through the function that edits the source (``agent_reading.apply_one``, the one dispatch)."""
     from wenart.ingest import agent_reading as AR
 
-    e = clone["effect"]
-    op = e.get("op")
-    if op == "opening_type":
-        return AR.retype_opening(building, clone, p)
-    if op == "line_role":
-        return AB.set_line_role(building, clone, p, decisions, shifts)
-    if op == "room_add":
-        return AB.add_room(building, clone, p, decisions, shifts)
-    if op == "opening_add":
-        return AB.add_opening(building, clone, p, shifts)
-    if op == "opening_merge":
-        return AB.merge_openings(building, clone, p)
-    if op == "outdoor_outline":
-        return AO.apply(building, clone, AR.outcome, AR.adjusted)
-    if op == "completion" and e.get("completion") == "hull_wall":
-        return AH.apply_hull(building, clone, AB._p(), decisions)
-    if op == "completion":
-        clone = dict(clone, id=f"{clone['id']}@{e.get('level') or e.get('target')}")      # a row of ``agent_completions`` has an id used once
-        rows_before = len(building.get("agent_completions") or [])
-        out = AR.keep_completions(building, [clone])[0]
-        for row in (building.get("agent_completions") or [])[rows_before:]:
-            row.update(decision=clone["id"].split("@")[0], carried_from=clone["carried_from"])
-        return dict(out, id=clone["id"].split("@")[0])
-    return AR.outcome(clone, "failed", f"{op} is not carried to copies")
+    out = AR.apply_one(building, clone, p, decisions, shifts)
+    if out is not None:
+        return out
+    # a completion other than the hull: the slab rows (``keep_completions``); a row has an id used once
+    orig = clone["id"]
+    clone = dict(clone, id=f"{orig}@{clone['effect'].get('level') or clone['effect'].get('target')}")
+    rows_before = len(building.get("agent_completions") or [])
+    out = AR.keep_completions(building, [clone])[0]
+    for row in (building.get("agent_completions") or [])[rows_before:]:
+        row.update(decision=orig, carried_from=clone["carried_from"])
+    return dict(out, id=orig)
+
+
+def item_levels(building: dict) -> dict:
+    """``{id: level id}`` of every walls, openings, rooms, furniture piece and outdoor space of the reading."""
+    out = {}
+    for key in ("walls", "openings", "rooms", "furniture"):
+        for it in building.get(key) or []:
+            if isinstance(it, dict) and it.get("id") and it.get("level_id"):
+                out[it["id"]] = it["level_id"]
+    for sp in ((building.get("site") or {}).get("outdoor_spaces") or []) if isinstance(building.get("site"), dict) else []:
+        if isinstance(sp, dict) and sp.get("id") and sp.get("level_id"):
+            out[sp["id"]] = sp["level_id"]
+    return out
+
+
+def unmoved(building: dict, effect: dict, src: str, levels: Optional[dict] = None) -> list:
+    """The ids the swapped effect names that still lie on ``src``: an id that holds no level name (``o_1``), which the lookups by id would find on
+    the SOURCE level."""
+    levels = levels if levels is not None else item_levels(building)
+    return sorted({x for x in _strings(effect) if levels.get(x) == src})
+
+
+def _ids_of(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _ids_of(v)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _ids_of(v)
+
+
+def snapshot(building: dict, dst: str) -> dict:
+    """What a clone on ``dst`` can edit: the item lists (their order and the items of ``dst``, deep), the site, the completion rows."""
+    snap = {"lists": {}, "site": copy.deepcopy(building.get("site")) if "site" in building else None, "has_site": "site" in building}
+    for key in SNAPSHOT_LISTS:
+        lst = building.get(key)
+        if isinstance(lst, list):
+            snap["lists"][key] = (lst, list(lst), [(it, copy.deepcopy(it)) for it in lst if isinstance(it, dict) and (it.get("level_id") == dst or key in ("agent_completions",))])
+    return snap
+
+
+def restore(building: dict, snap: dict) -> None:
+    for key, (lst, refs, saved) in snap["lists"].items():
+        lst[:] = refs
+        building[key] = lst
+        for it, was in saved:
+            it.clear()
+            it.update(was)
+    if snap["has_site"]:
+        site = building.get("site")
+        if isinstance(site, dict) and isinstance(snap["site"], dict):
+            site.clear()
+            site.update(snap["site"])
 
 
 def carry(building: dict, dec: dict, row: dict, decisions_of_file: list, p: dict, decisions=None, shifts=None) -> list:
     """Carry the applied decision ``dec`` (outcome ``row``) to the levels that copy its level; fills ``carried``, ``reached`` and ``carried_detail``
-    of ``row``. Returns the clones that took it, as ``(clone, detail entry)`` (the hull's second pass needs them)."""
+    of ``row``. Returns the clones that took it, as ``(clone, detail entry, outcome)`` (the hull's second pass needs them). A copy that cannot take
+    it is restored to what it was (``snapshot``) and recorded ``failed`` with the reason."""
     e = dec.get("effect") or {}
     src = source_level(building, e)
     if not enabled(p) or e.get("op") not in CARRY_OPS or row.get("outcome") != "applied" or not src:
@@ -167,11 +232,23 @@ def carry(building: dict, dec: dict, row: dict, decisions_of_file: list, p: dict
             detail.append({"level": dst, "outcome": "own_decision", "decision": own,
                            "message": f"{dst} keeps the decision {own} the reader made for it"})
             continue
-        try:
-            r = apply_clone(building, clone, p, decisions, shifts)
-        except Exception as exc:  # noqa: BLE001 - one copy that cannot take it never stops the others
-            r = {"outcome": "failed", "message": f"{type(exc).__name__}: {str(exc)[:160]}"}
-        entry = {"level": dst, "outcome": r["outcome"], "message": r["message"], **({"changed": r["changed"]} if r.get("changed") else {})}
+        stuck = unmoved(building, clone["effect"], src)
+        if stuck:
+            r = {"outcome": "failed", "message": f"{', '.join(stuck)} {'is' if len(stuck) == 1 else 'are'} not level-scoped (the id holds no level name): the decision "
+                                                 f"cannot be moved to {dst}; nothing is changed there"}
+        else:
+            snap = snapshot(building, dst)
+            try:
+                r = apply_clone(building, clone, p, decisions, shifts)
+                levels = item_levels(building)
+                off = sorted({x for x in _ids_of(r.get("changed") or {}) if levels.get(x) not in (None, dst)})
+                if off and r["outcome"] in ("applied", "confirmed"):
+                    r = {"outcome": "failed", "message": f"the edit landed on {', '.join(off)}, not on {dst}: undone"}
+            except Exception as exc:  # noqa: BLE001 - one copy that cannot take it never stops the others
+                r = {"outcome": "failed", "message": f"{type(exc).__name__}: {str(exc)[:160]}: undone"}
+            if r["outcome"] != "applied":
+                restore(building, snap)           # a copy is changed completely or not at all
+        entry = {"level": dst, "outcome": r["outcome"], "message": r["message"], **({"changed": r["changed"]} if r.get("changed") and r["outcome"] == "applied" else {})}
         detail.append(entry)
         took.append((clone, entry, r))
     _tally(row, detail)
