@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     ms = sub.add_parser("measure", help="measure one thing of the drawing (JSON out)")
     ms.add_argument("--project", required=True)
     ms.add_argument("--packet", required=True, help="the packet folder (W/<project>)")
-    ms.add_argument("--what", required=True, choices=["distance", "area", "text", "layers", "zoom", "lines"])
+    ms.add_argument("--what", required=True, choices=["distance", "area", "text", "layers", "zoom", "lines", "elevation"])
     ms.add_argument("--at", required=True, help="an id of the draft, a handle, or image:<name>:x0,y0,x1,y1")
     ms.add_argument("--to", default=None, help="the second id (distance; a zoom that holds both)")
     ms.add_argument("--projects-dir", default=None)

@@ -125,6 +125,13 @@ BUILTIN = {
     "finding_reach_size_share": 0.5,
     "finding_reach_cap_m": 4.0,
     "loop_title_reach_m": 2.5,
+    # round S13: the drawn elevation's features (verify ``elevation_feature``, measure ``elevation``, packet)
+    "elevation_line_tol_m": 0.15, "elevation_line_min_m": 1.0, "elevation_mark_reach_m": 0.25, "elevation_ground_tol_m": 0.15,
+    "elevation_roof_tol_m": 0.30, "elevation_zoom_m": 4.0, "elevation_views_max": 12, "elevation_image_px": 1800,
+    "elevation_pin_floors_min": 2,
+    # round S13, review pass 1 R1: a ground line is measured against the building
+    "elevation_ground_plinth_tol_m": 1.5, "elevation_ground_range_pad_m": 1.0, "elevation_ground_profile_band_m": 4.0, "elevation_ground_confidence": 0.7,
+    "elevation_line_pad_m": 1.5, "elevation_view_pad_m": 0.1, "elevation_picture_pad_m": 1.5, "elevation_strip_width_m": 6.0, "elevation_region_entities_min": 20,
 }
 
 

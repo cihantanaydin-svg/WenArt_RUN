@@ -308,6 +308,20 @@ def conflict_rows(src: Source) -> list:
     return rows[:60]
 
 
+def elevation_rows(src: Source) -> list:
+    """The drawn elevation and section views the rule reader measured (round S13; ``reading_agent.shape.view_table``): per view its storey
+    lines, ground line, roof, parapet, balconies, cornice bands, silhouette bands and level marks, each with the id a proposal points at."""
+    from wenart.reading_agent import shape as SH
+
+    from wenart.schema import contracts as K
+
+    rows = [SH.view_table(r, src) for r in src.elevations().values()]
+    bad = K.check_elevation_rows(rows)
+    if bad:
+        raise ValueError("the draft's elevation rows break their contract: " + "; ".join(bad[:3]))
+    return rows
+
+
 def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop_date: Optional[str] = None,
           completions_note: Optional[str] = None, source_kind: str = "stored") -> dict:
     """The draft (the module docstring)."""
@@ -333,7 +347,7 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
             "columns": {"walls": ["id", "x0", "y0", "x1", "y1", "thickness", "status"],
                         "openings": ["id", "type", "wall", "x", "y", "width", "status"],
                         "rooms": ["id", "label", "room_type", "area_m2", "area_label_m2"]},
-            "regions": region_rows(src), "levels": level_rows(src), "level_marks": level_mark_rows(src),
+            "regions": region_rows(src), "elevations": elevation_rows(src), "levels": level_rows(src), "level_marks": level_mark_rows(src),
             "storeys": {k: storeys.get(k) for k in ("count", "rule", "drawn", "note", "inferred") if storeys.get(k) not in (None, [])},
             "storey_splits": src.sheets.get("storey_splits") or [], "conflicts": conflict_rows(src),
             "per_level": levels, "stairs": stair_rows(src),

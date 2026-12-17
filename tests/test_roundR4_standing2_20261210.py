@@ -504,7 +504,7 @@ def test_p42_an_op_is_strict_unless_it_is_named_as_measuring_its_own_thing():
         assert new is None and "holds no place" in why, (op, new, why)
     for op in PT.SELF_MEASURING_OPS:
         assert PT.map_points(src, {"points_at": ["d_L0_004"], "effect": {"op": op, "level": "L0"}}, p, {})[0] == ["d_L0_004"], op
-    assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep"}
+    assert set(PT.SELF_MEASURING_OPS) == {"stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep", "elevation_feature"}
 
 
 def test_p41_a_proposal_for_a_packet_made_before_the_locator_landed_still_names_its_finding():

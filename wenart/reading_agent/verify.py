@@ -195,6 +195,25 @@ def v_region_class(cx: Ctx, rec: dict):
     if plan_like:
         return REJECTED, (f"{rid} reads as a plan: {labels} room labels, {pairs} wall face pairs, {swings} door swings; "
                           f"it is no {want}"), checks, effect, True
+    if want == "site_plan":
+        area = TT.site_area_sheet(cx.texts_of_region(rid), *_site_area_params())        # round S13 (review D20): a block-area table is a site sheet
+        checks.append(chk("block_area_table", bool(area), area))
+        if area:
+            return FROM_DOCUMENTS, (f"{rid}: the texts hold the block-area table words {', '.join(area['classes'])} and {area['areas']} area texts"), \
+                checks, effect, True
+    if want in ("elevation", "section"):
+        area = TT.site_area_sheet(cx.texts_of_region(rid), *_site_area_params())
+        if area:
+            checks.append(chk("block_area_table", True, area))
+            return REJECTED, (f"{rid} holds the block-area table words {', '.join(area['classes'])} and {area['areas']} area texts: a site sheet, "
+                              f"no {want}"), checks, effect, True
+        views = [v for v in cx.src.elevations().values() if v["region"] == rid]       # round S13: the rule reader measured a drawn view in it
+        checks.append(chk("drawn_views", bool(views), len(views)))
+        if views and all(v["class"] == want for v in views):
+            effect["views"] = [v["id"] for v in views]
+            effect["facades"] = [v.get("side") for v in views]
+            return FROM_DOCUMENTS, (f"{rid}: {len(views)} drawn view(s) with storey lines and level marks ({', '.join(str(v.get('side')) for v in views)})"), \
+                checks, effect, True
     if tcls == want or (want == "site_plan" and (f.get("site_words") or f.get("street_words"))):
         return FROM_DOCUMENTS, f"{rid}: " + (f"title {title[:40]!r} reads as {tcls}" if tcls == want else "site words are written on it"), \
             checks, effect, True
@@ -3470,10 +3489,275 @@ def v_standing_veto(cx: Ctx, rec: dict):
                                               "round": it["round"], "kind": it["kind"]}, True
 
 
+# ------------------------------------------------------------------------------------------------------ elevation_feature (round S13)
+def _site_area_params() -> tuple:
+    """``(classes_min, texts_min)`` of the block-area table, the one named copy (``sheets.elevation_shape.params``)."""
+    from wenart.sheets import elevation_shape as ES
+
+    q = ES.params()
+    return q["site_area_classes_min"], q["site_area_texts_min"]
+
+
+def v_elevation_feature(cx: Ctx, rec: dict):
+    """A line or band of a drawn elevation, measured against the drawing's own lines and level marks (``reading_agent.shape``). The reader names
+    the feature (``schemas.ELEVATION_FEATURES``) and the level; code resolves the id (or the box) to the drawn thing and checks:
+
+    storey_line  the line, read at the building's z through the view's datum, against the level's built floor: within ``elevation_line_tol_m``
+                 it is that floor (from_documents); a level whose floor a drawing measured and that differs is a contradiction (rejected);
+                 a level whose floor is only assumed takes the line (inferred, or from_documents when a level mark prints the height) and
+                 pins the storey heights (``agent_reading.elevation_pitch``); the order of the storeys must hold against every measured level.
+    ground_line  the ground line against the building (review S13 pass 1 R1): a drawn line stands at it, it is within ``elevation_ground_plinth_tol_m``
+                 of the plinth top, no ground mark of the view contradicts it; from_documents only when a ground mark, a level mark that is
+                 not the pointed text or a plan ground point stands at its height, else inferred; the effect carries the built plinth top.
+    roof_line    the roof type of the reader against the rule reader's (a flat roof read as curved is rejected with the measurement).
+    parapet, balcony, setback, band  the drawn item the rule reader measured (or the drawn lines in the box): recorded as a shape delta."""
+    from wenart.reading_agent import shape as SH
+
+    p, src = cx.p, cx.src
+    ans = rec["answer"]
+    feature, lid = ans["feature"], ans["level"]
+    refs = rec["points_at"]
+    try:
+        loc = SH.locate(src, refs[0], p)
+    except ResolveError as exc:
+        raise Reject(str(exc)) from None
+    view = loc["rec"]
+    d, how = SH.datum(src, view)
+    checks = [chk("view_read", True, view["id"], note=f"{view['class']} {view.get('side')}, body {view['body']['width_m']} m"),
+              chk("datum", d is not None, d, note=how)]
+    if loc["how"] == "id" and loc["feature"] != feature:
+        checks.append(chk("item_is_the_feature", False, loc["feature"], feature))
+        return REJECTED, f"{refs[0]} is a {loc['feature']} of {view['id']}, not a {feature}", checks, None, True
+    second_mark = None
+    if len(refs) > 1:                              # the second id: the level mark that prints the line's height (a storey line) or a second line of a band
+        second_mark = SH.mark_view(src, refs[1]) if refs[1].split(":")[0].upper() in ("TEXT", "MTEXT", "ATTRIB") else None
+        if second_mark is None:
+            try:
+                second = src.resolve(refs[1])
+            except ResolveError as exc:
+                raise Reject(str(exc)) from None
+            checks.append(chk("second_ref", True, second.kind, note=refs[1]))
+        else:
+            checks.append(chk("second_ref", True, "level_mark", note=refs[1]))
+    z = None
+    item = loc["item"]
+    if loc["how"] == "mark":                      # round S13: a level mark text (a roof spring, a cornice top, a ground mark)
+        if feature not in ("roof_spring", "ground_line", "band", "storey_line"):
+            return REJECTED, f"{refs[0]} is a level mark text: it can name a roof_spring, ground_line, band or storey_line, not a {feature}", checks, None, True
+        z = float(item["value"])
+        item = {"id": None, "z": z, "evidence": [{"entity": item["id"], "method": "vector", "rule": "level_mark"}]}
+        checks.append(chk("level_mark_text", True, loc["thing"].text, note=f"printed height {z:+.2f} of {view['id']}"))
+        lns = SH.lines_at(src, view, z, p)
+        checks.append(chk("drawn_line_at_the_mark", bool(lns), len(lns), p["elevation_line_min_m"],
+                          note=(f"the longest is {lns[0]['len_m']} m at printed z {lns[0]['z']}" if lns else "no horizontal line of the view stands at the mark's height")))
+        if not lns:
+            return REJECTED, f"no drawn horizontal line of {view['id']} stands at the height of {refs[0]} ({loc['thing'].text!r}, printed {z:+.2f})", checks, None, True
+        item["evidence"] += [{"entity": i, "method": "vector"} for i in lns[0]["ids"]]
+    elif loc["how"] == "box":
+        if not loc["lines"]:
+            checks.append(chk("drawn_line_in_box", False, 0, p["elevation_line_min_m"]))
+            return REJECTED, f"the box on {view['id']} holds no horizontal drawn line of {p['elevation_line_min_m']} m or more", checks, None, True
+        ln = loc["lines"][0]
+        z = ln["z"]
+        item = {"id": None, "z": z, "evidence": [{"entity": i, "method": "vector"} for i in ln["ids"]]}
+        checks.append(chk("drawn_line_in_box", True, len(loc["lines"]), note=f"the longest is {ln['len_m']} m at printed z {z}"))
+    elif isinstance(item.get("z"), (int, float)):
+        z = float(item["z"])
+    elif feature == "band":
+        z = float(item["z0"])
+    elif feature == "parapet":
+        z = float(item["top_z"])
+    elif feature == "balcony":
+        z = float(item["z"])
+    elif feature == "setback":
+        z = float(item["z0"])
+    base = {"op": "elevation_feature", "feature": feature, "level": lid if lid != "none" else None, "view": view["id"], "region": view["region"],
+            "side": view.get("side"), "item": refs[0], "how": loc["how"], "datum": d, "z_printed": None if z is None else round(z, 3),
+            "evidence": [{"entity": e.get("entity"), "method": "vector", "region_id": view["region"]} for e in (item or {}).get("evidence") or []][:4]}
+    zb = None if (z is None or d is None) else round(z - d, 3)
+    base["z_building"] = zb
+    mark = SH.mark_near(view, z, p["elevation_mark_reach_m"]) if z is not None else None
+    if mark:
+        checks.append(chk("level_mark_prints_it", True, mark["text"], note=mark["id"]))
+        base["mark"] = mark["id"]
+
+    if second_mark is not None and z is not None:           # a level mark text beside the line: it must print the line's height
+        ok = abs(second_mark[1]["value"] - z) <= p["elevation_line_tol_m"]
+        checks.append(chk("second_mark_prints_the_height", ok, second_mark[1]["value"], round(z, 3), note=refs[1]))
+        if not ok:
+            return REJECTED, f"{refs[1]} prints {second_mark[1]['value']:+.2f}, the drawn line of {refs[0]} stands at {z:+.2f}", checks, None, True
+        base["mark"] = second_mark[1]["id"]
+        mark = second_mark[1]
+    if feature == "storey_line":
+        lv = cx.level(lid) if lid != "none" else None
+        if lv is None:
+            raise Reject("a storey_line names the level it is the floor of, not none")
+        if zb is None:
+            return REJECTED, f"no datum is known for {view['id']} ({how}): the line cannot be read as a building height", checks, None, True
+        built = float(lv.get("elevation") or 0.0)
+        delta = round(zb - built, 3)
+        base.update(order=lv.get("order"), was=built, delta_m=delta)
+        floors = [s for s in view["storey_lines"] if s["id"] in (view.get("floors") or [])]
+        on_chain = loc["how"] == "box" or item.get("id") in (view.get("floors") or [])
+        checks.append(chk("on_a_floor_chain_note", True, on_chain, note=f"a note, not a test: " + (f"the line is one of the {len(floors)} floors of the view that stand at a storey pitch"
+                                                                                                    if on_chain else "the line is no floor of the view's storey chain (the rule reader's chain may miss it)")))
+        for other in cx.src.levels.values():                      # the order of the storeys against every level a drawing measured
+            if other["id"] == lid or not SH.is_measured(other) or other.get("order") is None or lv.get("order") is None:
+                continue
+            up = (lv["order"] - other["order"]) * (zb - float(other["elevation"]))
+            if up <= 0:
+                checks.append(chk(f"above_{other['id']}", False, zb, float(other["elevation"]),
+                                  note=f"{lid} (order {lv['order']}) against the measured {other['id']} (order {other['order']})"))
+                return REJECTED, (f"the line at z {zb:.2f} m puts {lid} (order {lv['order']}) the wrong way round the measured {other['id']} "
+                                  f"(order {other['order']}, z {float(other['elevation']):.2f} m)"), checks, None, True
+        if abs(delta) <= p["elevation_line_tol_m"]:
+            checks.append(chk("matches_built_floor", True, delta, p["elevation_line_tol_m"]))
+            return FROM_DOCUMENTS, f"the drawn line at z {zb:.2f} m is the built floor of {lid} ({built:.2f} m) within {abs(delta):.2f} m", checks, base, False
+        if SH.is_measured(lv):
+            checks.append(chk("matches_measured_floor", False, delta, p["elevation_line_tol_m"],
+                              note=f"{lid}'s floor is measured ({lv.get('elevation_source')})"))
+            return REJECTED, (f"{lid}'s floor is measured at {built:.2f} m ({lv.get('elevation_source')}); the drawn line is at {zb:.2f} m "
+                              f"({delta:+.2f} m)"), checks, None, True
+        checks.append(chk("level_floor_is_assumed", True, lv.get("elevation_source"), note="the drawn line replaces the assumed height"))
+        label = FROM_DOCUMENTS if mark else INFERRED
+        return label, (f"{lid}'s floor is assumed at {built:.2f} m; the drawn line"
+                       + (f" with the level mark {mark['text']!r}" if mark else "") + f" stands at {zb:.2f} m ({delta:+.2f} m)"), checks, base, True
+
+    if feature == "ground_line":
+        # round S13, review pass 1 R1: the ground line is measured against the BUILDING, not only against the view's marks. A drawn horizontal
+        # line stands at it (the id, the box or the mark's own line check above), the plinth top (or the lowest above-ground floor) is within
+        # ``elevation_ground_plinth_tol_m``, no ground mark of the view contradicts it, and only a mark or a plan ground point that is not the
+        # pointed text confirms it (``from_documents``); else it is the reader's inference.
+        if z is None or zb is None:
+            return REJECTED, f"no datum is known for {view['id']} ({how}): the ground line cannot be read as a building height", checks, None, True
+        gm = [m for m in view.get("marks") or [] if m.get("kind") == "ground"]
+        rng = [m["value"] for m in view.get("marks") or [] if m.get("value") is not None]
+        if rng:
+            pad = p["elevation_ground_range_pad_m"]
+            ok = min(rng) - pad <= z <= max(rng)
+            checks.append(chk("inside_the_marks_range", ok, round(z, 3), [min(rng), max(rng)]))
+            if not ok:
+                return REJECTED, f"the ground line at printed z {z:.2f} m lies outside the level marks of the view ({min(rng):.2f} to {max(rng):.2f})", \
+                    checks, None, True
+        plinth = ((src.building.get("site") or {}).get("plinth") or {}).get("top_z")
+        base["plinth_top"] = plinth
+        ref, ref_name = plinth, "plinth top"
+        if ref is None:                                         # no plinth: the lowest floor of the reading that is at or above the ground (z >= 0)
+            above = [float(l.get("elevation") or 0.0) for l in cx.src.levels.values() if float(l.get("elevation") or 0.0) >= 0.0]
+            ref, ref_name = (min(above) if above else None), "lowest above-ground floor"
+        if ref is not None:
+            dist = round(zb - float(ref), 3)
+            ok = abs(dist) <= p["elevation_ground_plinth_tol_m"]
+            checks.append(chk("near_the_plinth", ok, dist, p["elevation_ground_plinth_tol_m"], note=f"the ground against the {ref_name} {float(ref):+.2f} m"))
+            if not ok:
+                return REJECTED, (f"the ground line at z {zb:.2f} m is {dist:+.2f} m from the reading's {ref_name} ({float(ref):+.2f} m), more than "
+                                  f"{p['elevation_ground_plinth_tol_m']} m: a ground line stands near the plinth"), checks, None, True
+        if gm:
+            near_g = [m for m in gm if abs(m["value"] - z) <= p["elevation_ground_tol_m"]]
+            checks.append(chk("no_ground_mark_contradicts", bool(near_g), len(gm), p["elevation_ground_tol_m"],
+                              note=f"the ground marks of the view print {sorted(m['value'] for m in gm)}"))
+            if not near_g:
+                return REJECTED, (f"the ground line at printed z {z:.2f} m is not at any ground mark of {view['id']} "
+                                  f"({sorted(m['value'] for m in gm)}, within {p['elevation_ground_tol_m']} m)"), checks, None, True
+        prof = (view.get("ground") or {}).get("profile_z") or []
+        if d is not None and len(prof) > 1:             # the profile keeps the heights near the ground line; the rest (a roof, a terrace) are not its grade
+            band = p["elevation_ground_profile_band_m"]
+            kept = [q for q in prof if abs(q - z) <= band]
+            checks.append(chk("profile_near_the_ground", len(kept) == len(prof), len(kept), len(prof), note=f"profile heights within {band} m of the line"))
+            if len(kept) > 1:
+                base["item_row"] = {"profile_z": [round(q - d, 2) for q in kept], "falls_m": round(max(kept) - min(kept), 2)}
+        plan = [float(q["z"]) for q in ((src.building.get("site") or {}).get("ground") or {}).get("points") or []
+                if isinstance(q, dict) and isinstance(q.get("z"), (int, float))]
+        near_plan = [q for q in plan if abs(q - zb) <= p["elevation_ground_tol_m"]]
+        confirm = [m for m in gm if abs(m["value"] - z) <= p["elevation_ground_tol_m"]]
+        if mark and mark["id"] != (refs[0] if loc["how"] == "mark" else None):
+            confirm.append(mark)
+        checks.append(chk("ground_mark_confirms", bool(confirm) or bool(near_plan), len(confirm) + len(near_plan), p["elevation_ground_tol_m"],
+                          note="a ground mark of the view, a level mark that is not the pointed text, or a plan ground point stands at the height"))
+        prefer = ans.get("prefer")
+        if prefer not in (None, "elevation", "marks"):
+            raise Reject(f"prefer {prefer!r} of a ground_line is elevation or marks (section is for a roof_spring)")
+        from wenart.blender import site as SITE
+
+        row = SITE.measure_ground_side(src.building, view.get("side") or "", zb)         # review pass 2 R2: measured once, in the terrain's frame, stored in the effect
+        if row is not None:
+            base["marks_check"] = row
+            base["prefer"] = prefer
+            checks.append(chk("agrees_with_the_plan_marks", row["agrees"], row["worst_m"], row["tol_m"],
+                              note=(f"{len(row['marks'])} plan mark(s) on the {row['axis']} side within {row['reach_m']} m" if row["marks"]
+                                    else f"no plan mark on the {row['axis']} side within {row['reach_m']} m: nothing contradicts the line")))
+        msg = f"the ground of {view['id']} is at z {zb} m"
+        if row is not None and not row["agrees"]:
+            msg += (f"; the plan's marks {[m.get('id') or (round(m['x'], 1), round(m['y'], 1)) for m in row['marks']]} differ by up to {row['worst_m']:.2f} m: "
+                    + ("the reader decides for the elevation" if prefer == "elevation" else "a conflict, the marks stay unless the reader decides for the elevation (`prefer`)"))
+        if ref is not None:
+            msg += f"; the reading's {ref_name} is {float(ref):.2f} m ({zb - float(ref):+.2f} m)"
+        if row is not None and row["state"] == "no_marks":
+            return INFERRED, msg + "; no drawn mark within reach; from the elevation's ground line only (inferred, it confirms no side)", checks, base, True
+        return (FROM_DOCUMENTS if (confirm or near_plan) else INFERRED), msg, checks, base, True
+
+    if feature == "roof_spring":
+        if loc["how"] != "mark":
+            raise Reject("a roof_spring points at the level mark text of the spring, the eaves or the cornice (TEXT:<handle>)")
+        part = ans.get("part") or "spring"
+        roof = view.get("roof") or {}
+        chain = [s["z"] for s in view["storey_lines"] if s["id"] in (view.get("floors") or [])]
+        top = max(chain) if chain else None
+        hi = roof.get("ridge_z")
+        ok = (top is None or z >= top - p["elevation_roof_tol_m"]) and (hi is None or z <= hi + p["elevation_roof_tol_m"])
+        checks.append(chk("on_the_roof_profile", ok, round(z, 3), [top, hi], note=f"between the top floor line and the ridge of {view['id']}"))
+        if not ok:
+            return REJECTED, (f"the mark {refs[0]} at printed {z:+.2f} lies outside the roof profile of {view['id']} (top floor {top}, ridge {hi})"), \
+                checks, None, True
+        base.update(part=part, roof_type=roof.get("type"), mark_text=loc["thing"].text,
+                    top_floor_z=None if top is None or d is None else round(top - d, 3))
+        drawn = SH.drawn_eaves(src.building)                 # review S13 pass 1 R3: a section's or plan's drawn eaves are not silently overridden
+        if drawn is not None and zb is not None and part in ("spring", "eaves") and abs(zb - drawn["value"]) > p["elevation_roof_tol_m"]:
+            if ans.get("prefer") == "marks":
+                raise Reject("prefer marks is for a ground_line; a roof_spring is decided for section or elevation")
+            decided = ans.get("prefer") == "elevation"
+            checks.append(chk("agrees_with_the_drawn_eaves", False, zb, drawn["value"], note=f"the roof's {drawn['source']} ({', '.join(drawn['ids']) or 'no id'})"))
+            base["conflict"] = {"section_z": drawn["value"], "section_ids": drawn["ids"], "section_source": drawn["source"], "elevation_z": zb,
+                                "elevation_id": refs[0], "decided": decided, "difference_m": round(zb - drawn["value"], 3)}
+            return INFERRED, (f"the {part} mark {refs[0]} stands at z {zb} m, the roof's drawn eaves ({drawn['source']}, {', '.join(drawn['ids']) or 'no id'}) at "
+                              f"{drawn['value']:.2f} m ({zb - drawn['value']:+.2f} m, more than {p['elevation_roof_tol_m']} m): "
+                              + ("the reader decides for the elevation" if decided else "a conflict, the section's eaves are kept unless the reader decides for the "
+                                 "elevation (`prefer`)")), checks, base, True
+        return FROM_DOCUMENTS, (f"the {part} of {view['id']} is at z {zb} m: the level mark {loc['thing'].text!r} stands at a drawn horizontal line"
+                                + (f", {z - top:+.2f} m over the top floor line" if top is not None else "")), checks, base, True
+
+    if feature == "roof_line":
+        want = ans.get("roof_type")
+        roof = view.get("roof") or {}
+        if want is not None:
+            ok = roof.get("type") == want
+            checks.append(chk("roof_type_agrees", ok, roof.get("type"), want))
+            if not ok:
+                bz = lambda v: None if v is None or d is None else round(v - d, 3)       # building heights, as the accepted messages (review M6)
+                return REJECTED, f"the drawn roof of {view['id']} reads {roof.get('type')} (eaves {bz(roof.get('eaves_z'))}, ridge {bz(roof.get('ridge_z'))}), not {want}", \
+                    checks, None, True
+        base.update(roof_type=roof.get("type"), eaves_z=None if roof.get("eaves_z") is None or d is None else round(roof["eaves_z"] - d, 3),
+                    ridge_z=None if roof.get("ridge_z") is None or d is None else round(roof["ridge_z"] - d, 3))
+        bm = SH.mark_near(view, roof.get("ridge_z"), p["elevation_mark_reach_m"]) if roof.get("ridge_z") is not None else None
+        return (FROM_DOCUMENTS if bm else INFERRED), (f"the drawn roof of {view['id']} is {roof.get('type')}, eaves {base['eaves_z']} m, ridge "
+                                                       f"{base['ridge_z']} m" + (f"; the level mark {bm['text']!r} prints the ridge" if bm else "")), \
+            checks, base, True
+
+    # parapet, balcony, setback, band: the drawn thing is measured by the rule reader (an id) or by its lines (a box); recorded as a shape delta
+    if loc["how"] == "id":
+        base["item_row"] = {k: v for k, v in (item or {}).items() if k != "evidence"}
+        checks.append(chk("drawn_item_measured", True, refs[0], note=f"measured by the rule reader on the drawing's lines of {view['id']}"))
+        return FROM_DOCUMENTS, f"{feature} {refs[0]} is measured on the drawn lines of {view['id']}", checks, base, True
+    lines = loc["lines"]
+    base["item_row"] = {"z0": min(l["z"] for l in lines), "z1": max(l["z"] for l in lines), "lines": len(lines)}
+    return INFERRED, f"{len(lines)} drawn lines in the box on {view['id']} read as a {feature} (the rule reader found none there)", checks, base, True
+
+
 DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_repeat_of, "stacking_anchor": v_stacking_anchor,
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
-            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto}
+            "room_add": v_room_add, "opening_add": v_opening_add, "question_answer": v_question_answer, "standing_veto": v_standing_veto,
+            "elevation_feature": v_elevation_feature}
 
 
 # ------------------------------------------------------------------------------------------------------ the run
@@ -3821,6 +4105,7 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
                                  f"they build or remove; without them: {rest[0]['clean']}]")
             dry_apply(cx, v)
     hull_second_pass(cx, done)
+    elevation_changes_pass(cx, done)
     undry(cx)
     if not mirrored:
         mirror_pairs(cx, done)
@@ -3828,6 +4113,31 @@ def verify_all(cx: Ctx, proposals: list, unpinned: Optional[Ctx] = None, unpinne
     pair_rotations(cx, done)
     supersede_inherited(cx, done)                   # round R9 (cause 3): a shift-only anchor of two upper storeys that the mirrors to the lower storey contradict
     return done
+
+
+def elevation_changes_pass(cx: Ctx, done: dict) -> None:
+    """Review S13 pass 6: ``changes_draft`` of an accepted ``elevation_feature`` is True only for a decision that changes the reading (apply's own
+    function builds it: outcome ``applied``); one that apply only records (a band, a balcony, a roof line, a ground or a spring that is written but
+    not built) leaves the draft as it is. Measured on a copy of the packet's reading with the elevation decisions of this file, in the file's order."""
+    from wenart.ingest import agent_reading as AR
+    from wenart.reading_agent import apply as AP
+    from wenart.reading_agent import shape as SH
+
+    todo = [v for _i, v in sorted(done.items()) if v.get("kind") == "elevation_feature" and v.get("verdict") != REJECTED and isinstance(v.get("effect"), dict)]
+    if not todo:
+        return
+    rows = AP.decisions_of({"verdicts": todo, "round": getattr(cx, "round", 0) or 0, "model": "reader"})
+    pins = {"decisions": rows, "model": "reader", "round": getattr(cx, "round", 0) or 0}
+    outs = {o["id"]: o for o in AR.apply_building(copy.deepcopy(cx.src.building), pins, None, None)}
+    # review S13 pass 8 M1: the sheets stage takes the pitch only when EVERY floor is assumed (``agent_reading.storeys_all_assumed``, its own test)
+    all_assumed = AR.storeys_all_assumed(("section" if SH.is_measured(lv) else None) for lv in cx.src.building.get("levels") or [])
+    pitch = AR.elevation_pitch(pins) if all_assumed else None       # review S13 pass 7: a storey line is applied by the sheets stage, not by apply_building: it changes the draft
+    for v in todo:                         # when the stage's own pitch takes it (assumed floors, not drawn ones) and its own verdict says the floor moves
+        if (v.get("effect") or {}).get("feature") == "storey_line":
+            v["changes_draft"] = bool(v.get("changes_draft")) and bool(pitch) and v["id"] in pitch["decisions"]
+            continue
+        o = outs.get(v["id"])
+        v["changes_draft"] = bool(o is not None and o["outcome"] == "applied")
 
 
 def repin(cx: Ctx, done: dict) -> None:

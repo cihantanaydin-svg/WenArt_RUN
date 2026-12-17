@@ -950,6 +950,24 @@ reading_agent:
   finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
   finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
   loop_title_reach_m: 2.5          # round R8 (cause 2): a loop point beyond the plan reach but within this of the plan lies on the plan's title area: it counts as on the plan (its place is kept, the ring is drawn), the evidence reach test is still waived
+  elevation_line_tol_m: 0.15      # verify elevation_feature: a drawn line this close in z to a built floor (a level mark, a ground mark) is that height
+  elevation_line_min_m: 1.0       # verify/measure: a drawn horizontal line in a picture box is at least this long
+  elevation_mark_reach_m: 0.25    # verify elevation_feature: a level mark prints a line's height when within this of it
+  elevation_ground_tol_m: 0.15    # verify elevation_feature: a ground mark confirms a ground line within this
+  elevation_roof_tol_m: 0.30      # verify elevation_feature: the roof's eaves or ridge read by the proposal and by the rule reader agree within this
+  elevation_zoom_m: 4.0           # packet: the zoom windows at a storey line and at the roof are this high (m of the drawing)
+  elevation_views_max: 12         # packet: at most this many drawn elevation views get their own pictures
+  elevation_image_px: 1800        # packet: a view's picture is this wide
+  elevation_pin_floors_min: 2     # apply: the storey lines of accepted proposals pin the heights when they name this many levels
+  elevation_ground_plinth_tol_m: 1.5   # verify ground_line: the ground line is within this of the reading's plinth top (else the lowest above-ground floor); a ground that falls or rises more is no ground of the plinth
+  elevation_ground_range_pad_m: 1.0    # verify ground_line: the ground line may lie this far under the lowest level mark the view prints
+  elevation_line_pad_m: 1.5            # verify/shape: a drawn line "at a height" is searched this far beyond the view's body on either side (the lines of a frame, a ramp)
+  elevation_view_pad_m: 0.1            # shape: a box belongs to the view whose body it is within this many metres of (divided by the view's metres per unit)
+  elevation_picture_pad_m: 1.5         # packet: a view's pictures reach this far beyond its body on each side and above and below its lines
+  elevation_strip_width_m: 6.0         # packet: the storey strip of a view is this wide, from the body's left edge
+  elevation_region_entities_min: 20    # questions: a section, elevation or other region with at least this many drawn entities that read no view is asked its class
+  elevation_ground_confidence: 0.7     # apply ground_line: the confidence of a side's ground level the drawn elevation gave (derived, inferred)
+  elevation_ground_profile_band_m: 4.0 # verify ground_line: the ground's profile heights are the long ground lines within this of the ground line (a roof or a terrace line is no grade)
 
 # Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"): the white point of the renders (a copy
 # is LOOKS_BUILTIN in wenart/blender/render.py: Blender's Python has no PyYAML; tests/test_looks_L1_20261213.py pins the two).
@@ -1085,3 +1103,95 @@ columns:
 ground_cut:
   band_furniture_share: 0.5           # a piece with less than this share of its footprint inside the footprint is of the removed band
   band_room_m2: 0.05                  # a room left with more than this outside the footprint is a survivor of the removed band
+
+# Structure round S13 (17 Dec 2026): the shape a section or an elevation draws, and its comparison with the built model (copies:
+# wenart/sheets/elevation_shape.py BUILTIN and wenart/reading_check/elevation.py BUILTIN; tests/test_elevation_shape_s13_20261217.py pins them)
+elevation:
+  horizontal_tol_deg: 0.5                     # a straight piece within this of the horizontal (or vertical) is horizontal (vertical)
+  merge_gap_m: 0.15                           # collinear horizontal pieces this close are one line
+  line_z_cluster_m: 0.05                      # horizontal lines this close in z are one height
+  stroke_min_m: 0.8                           # a piece shorter than this does not shape the silhouette (marks, leaves, window bars)
+  body_width_max_m: 60.0                      # a body wider than this is a sheet or a frame, no building view
+  view_gap_m: 3.0                             # views of one region: at least this far apart (else one view)
+  body_edge_min_m: 3.0                        # a vertical line of the body's edge is at least this long ...
+  body_edge_total_m: 6.0                      # ... and the lines of that x add up to this much
+  body_edge_cluster_m: 0.10                   # vertical lines this close in x are one edge
+  frame_height_share: 0.97                    # a vertical line longer than this share of the marks' z range plus the margin is a drawing frame
+  frame_margin_m: 2.0                         
+  storey_line_share: 0.7                      # a horizontal line is a storey line when it covers this share of the body's width
+  storey_pitch_m: [2.2, 4.5]                  # storeys of a chain stand this far apart
+  storey_chain_min: 3                         # a chain of storey lines has at least this many lines
+  projection_max_m: 3.0                       # strokes this far outside the body still count to its silhouette (balconies, eaves)
+  ground_span_share: 1.05                     # a ground line is a horizontal line this wide (of the body) or wider
+  balcony_len_m: [0.8, 8.0]                   # a balcony band's length
+  balcony_band_m: [0.08, 0.40]                # its two lines are this far apart (the slab's thickness on the drawing)
+  balcony_floor_tol_m: 0.45                   # a band stands within this under a storey's line
+  balcony_overlap_share: 0.7                  # the two lines of a band overlap along x by this share
+  railing_panel_min_m: 1.0                    # a horizontal line this long (shorter than a railing) at a railing's height is a railing panel: no balcony, but a drawn 0 balconies there is not sure (review S13 A1)
+  railing_len_min_m: 2.5                      # a railing: a horizontal line this long ...
+  railing_height_m: [0.85, 1.30]              # ... this far over a storey line (a window's sill line is shorter)
+  balcony_merge_m: 0.3                        # bands of one storey this close along x are one balcony
+  column_m: 0.25                              # the top profile's column width
+  top_run_share: 0.2                          # the top edge is at least this share of the body wide (a chimney is no top)
+  roof_rise_min_m: 0.30                       # a top edge this much above the eaves is a roof, below it flat
+  roof_line_share: 0.25                       # a roof line spans at least this share of the body's width
+  roof_seed_m: 0.30                           # a roof line reaches the ridge within this (the lines of a roof's thickness differ by it)
+  roof_join_m: 0.05                           # roof lines whose ends meet within this are one roof line
+  roof_slope_max_deg: 60.0                    # a line steeper than this is no roof line
+  roof_curve_share: 0.62                      # a roof whose quarter points stand above this share of the rise is curved
+  parapet_m: [0.30, 1.50]                     # a flat roof's parapet: its top this far over the last storey line
+  opening_x_tol_m: 0.35                       # an opening of the plan and one of the elevation this close along the facade are one
+  mark_reach_m: 0.5                           # a level mark's word is searched this far (of its text height x 12)
+  classify_storey_lines_min: 3                # an untitled region with this many storey lines at a storey pitch ...
+  classify_marks_min: 3                       # ... and this many level marks ...
+  classify_room_labels_max: 0                 # ... and at most this many room labels is an elevation (or a section)
+  classify_edge_share: 0.25                   # a level mark counts when it stands in this share of the width at the left or right edge
+  classify_confidence: 0.7                    
+  mark_word_dy_text_h: 1.8                    # the word of a level mark stands within this many text heights of it vertically ...
+  mark_word_dx_text_h: 14.0                   # ... and within this many text heights horizontally
+  levels_tol_m: 0.15                          # a drawn storey line this close to a built floor is that floor
+  datum_votes_min: 2                          # printed marks of the drawing matching built floors needed to find the datum
+  site_area_classes_min: 2                    # a sheet whose texts hold this many word classes of the block-area table ...
+  site_area_texts_min: 2                      # ... and this many area texts is a site sheet, no elevation (round S13, review D20: real19 r1, r2)
+  band_height_m: [0.3, 1.6]                   # a cornice band (or string course): its two edges are this far apart (round S13, R6)
+  band_projection_min_m: 0.3                  # ... a line of the lower edge this far outside the body at one side makes it a projecting band
+  band_zone_m: 1.0                            # ... and its lower edge is within this under the top storey line or at it
+  minor_m: 0.15                               # a height differs from the drawn one by this much: minor
+  major_m: 0.50                               # ... by this much: major
+  shape_minor_m: 0.30                         # a width, a set-back, a balcony's width: minor from this
+  shape_major_m: 1.00                         # ... major from this
+  facade_angle_deg: 30.0                      # a wall faces a side when its outward normal is within this of the side's normal
+  side_reach_m: 0.30                          # a balcony is on a side when its outward edge is within this of the facade's walls
+  storey_search_m: 1.0                        # a built floor looks for a drawn storey line this far
+  body_width_tol_m: 1.0                       # drawn and built body width agree within this (else x is not compared)
+  balcony_width_tol_m: 0.6                    # a drawn and a built balcony of one storey differ in width by more than this: a finding
+  openings_major_share: 0.34                  # a count of openings off by this share of the larger: major
+  openings_major_min: 2                       # ... and by at least this many
+  parapet_major_m: 0.60                       # a drawn parapet this high that the model lacks: major
+  wall_parapet_min_m: 0.2                     # a built wall on the top level lower than this is no parapet
+  band_major_m: 0.6                           # a drawn cornice band this high that the model lacks: major
+  ground_tol_m: 0.5                           # a storey whose floor is this far under the ground line or more is below ground
+  facade_depth_reach_m: 6.0                   # a balcony stands on a facade when its far edge is at most this far behind the facade's walls
+  plinth_floor_margin_m: 0.5                  # the walls of a floor count for the body's width from this far under the plinth top
+  balcony_storey_tol_m: 0.05                  # a drawn balcony band belongs to a storey within levels_tol_m plus this
+  opening_sill_band_m: 0.3                    # a drawn opening belongs to the storey whose floor is at most this under its sill ...
+  opening_top_pad_m: 1.0                      # ... and the top storey reaches this far over its ceiling
+  openings_may_be_major: false                # the drawn openings are assembled from rectangles (arched and hatched ones are missed): minor at most
+  pitch_min_floors: 3                         # floors the drawn elevation must give for a storey pitch
+  pitch_spread_m: 0.15                        # ... whose steps differ by at most this from their median
+
+# Round S13 (review pass 1 R2): the drawn elevations' ground against the drawn level marks. A copy is wenart/blender/site.py GROUND_FROM_ELEVATION_RULE
+# (Blender has no PyYAML); tests/test_elevation_agent_s13_20261217.py pins the two. A coordinator decision, not a user OK (listed in progress.md).
+ground_from_elevation:
+  # Three states of a side's drawn ground against the plan's level marks (review S13 pass 4; "hypothesise, then verify"; an open user decision):
+  #   agrees    a drawn mark on that side within mark_reach_m, each within mark_tol_m: the line is confirmed, from_documents, written to its side
+  #   no_marks  no drawn mark within reach: nothing contradicts the line, so it is accepted as inferred ("no drawn mark within reach; from the
+  #             elevation's ground line only") and written to its side; it does NOT count toward sides_min (it confirms nothing)
+  #   conflict  a mark differs by more than mark_tol_m: the marks stay, a ground_conflicts row is written and the reader is asked (elevation_ground_conflict)
+  # Written vs built: a side's drawn ground is WRITTEN to the record in every state but conflict (from_documents / inferred, apply's outcome "recorded");
+  # it is BUILT into the terrain only when the plan has no mark surface or once sides_min sides are confirmed (apply's outcome "applied").
+  # Inferred points (an entrance pin) are no drawn marks.
+  sides_min: 2        # the drawn ground of at least this many CONFIRMED sides (state agrees, or decided by the reader) wins over a terrain surface of level marks
+  mark_tol_m: 1.0     # a side's drawn ground agrees with the level marks on that side when each differs by at most this (else the marks stay and a conflict is listed)
+  mark_reach_m: 8.0   # level marks count for a side when they lie on that side of the building within this of it
+  frame_reach_m: 0.5  # the frame a side is measured in: the walls of the levels at or this far over the highest drawn ground (the build's ground outline)

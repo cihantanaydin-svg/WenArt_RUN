@@ -30,7 +30,7 @@ from wenart.reading_agent.source import ResolveError
 # region with no box is dropped (review pass 5, item 4). EVERY OTHER op needs a recorded place in the drawing's frame
 # before it is built on an id again (review pass 4: the list is of the ops that measure, so a new op is strict until it is named here; pass 3, P3-1:
 # a stair route on an assumed direction is "not contradicted" by any stair, a ``door_landing`` only checks that the thing is a door).
-SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep")
+SELF_MEASURING_OPS = ("stacking_anchor", "finding_verdict", "repeat_of", "storey_from_section", "keep", "elevation_feature")
 NUMBERED_KINDS = ("wall", "opening", "stair", "room", "line_set", "gap", "region", "level_mark", "outdoor_space", "site_item", "slab")
 MADE_KINDS = ("wall", "opening", "room")           # the things a decision of the reader makes (``agent_build``): they carry ``made_by``
 AGENT_ID = re.compile(r"_[am]\d+$")                # the ids ``agent_build`` mints for them (``w_L0_a3``, ``o_L0_m1``): numbered in the order of one run

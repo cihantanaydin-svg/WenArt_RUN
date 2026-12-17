@@ -41,9 +41,10 @@ from typing import Optional
 from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
-                "region": "region_class", "level_low": "storey"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "region_split", "self_check_major", "loop_finding",
-            "line_set", "gap", "region", "self_check_other")
+                "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class",
+                "elevation_roof_conflict": "elevation_feature", "elevation_ground_conflict": "elevation_feature"}
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region", "region_split",
+            "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
 
@@ -326,6 +327,45 @@ def build(src: Source, draft: dict, p: dict) -> list:
             f"region {up['region']} (class {next((r.get('class') for r in draft['regions'] if r['id'] == up['region']), None)}) holds the title of a "
             f"plan the reading made no level of: " + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in up["titles"][:4]),
             region=up["region"])
+    # round S13: every drawn elevation or section view gets its typed question (the rule reader's table is the draft the reader corrects), and
+    # every region of class section, elevation or other that read no view is asked its class
+    views = draft.get("elevations") or []
+    for v in views[:p["elevation_views_max"]]:
+        add("elevation_view", None, [v["id"]], None,
+            {"side": v.get("side"), "class": v.get("class"), "width_m": v.get("width_m"), "storey_lines": [s["id"] for s in v["storey_lines"] if s["floor"]],
+             "ground": (v.get("ground") or {}).get("id"), "roof": {"id": v["roof"].get("id"), "type": v["roof"].get("type")},
+             "parapet": (v.get("parapet") or {}).get("id"), "balconies": [b["id"] for b in v.get("balconies") or []],
+             "bands": [b["id"] for b in v.get("bands") or []], "setbacks": len(v.get("silhouette") or []), "openings": v.get("openings")},
+            f"the drawn {v.get('class')} {v['id']} ({v.get('side')}, {v.get('title')!r}, {v['width_m']} m wide, heights {v['z_is']}): which "
+            f"line is the floor of which level (`storey_line`), the ground line (`ground_line`), the roof's lines and type (`roof_line`), the parapet, the "
+            f"balcony slabs and the cornice bands, the set-backs per storey; point at the ids of `draft.json` `elevations` or a box on the view's pictures",
+            region=v["region"], options=["storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band"])
+        gc = v.get("ground_conflict")
+        if gc:                                                  # review S13 pass 2 R1: a ground line that contradicts the plan's marks is the reader's question
+            add("elevation_ground_conflict", None, [gc["elevation_id"]] + gc["mark_ids"][:6], None,
+                {"elevation": {"z": gc["z"], "id": gc["elevation_id"]}, "marks": [{"z": m["z"], "id": m.get("id")} for m in gc["marks"]], "default": "keep_marks"},
+                f"the ground line {gc['elevation_id']} of {v['id']} is at {gc['z']:.2f} m, the plan's level marks on the {gc['axis']} side stand up to "
+                f"{gc['worst_m']:.2f} m away ({', '.join(str(m['z']) for m in gc['marks'])}; more than {gc['tol_m']} m): keep the marks (no answer), or answer "
+                f"`ground_line` at the line with `\"prefer\": \"elevation\"` when the drawing's ground line is right",
+                region=v["region"], options=["keep_marks", "ground_line"])
+        eaves = v.get("roof_eaves_drawn")
+        for sp in v.get("roof_springs") or []:                  # review S13 pass 1 R3: a spring mark that contradicts the drawn eaves is the reader's question
+            if eaves and sp.get("z") is not None and abs(sp["z"] - eaves["value"]) > p["elevation_roof_tol_m"]:
+                add("elevation_roof_conflict", None, [sp["id"]], None,
+                    {"section": {"z": eaves["value"], "ids": eaves["ids"], "source": eaves["source"]},
+                     "elevation": {"z": sp["z"], "id": sp["id"], "text": sp.get("text")}, "default": "keep_section"},
+                    f"the roof's drawn eaves ({eaves['source']}, {', '.join(eaves['ids']) or 'no id'}) stand at {eaves['value']:.2f} m, the level mark "
+                    f"{sp['id']} ({sp.get('text')!r}) of {v['id']} stands at a drawn line at {sp['z']:.2f} m: keep the section's eaves (no answer), or "
+                    f"answer `roof_spring` at the mark with `\"prefer\": \"elevation\"` when the drawing's own marks say the roof springs there",
+                    region=v["region"], options=["keep_section", "roof_spring"])
+    seen_regions = {v["region"] for v in views}
+    for r in draft["regions"]:
+        if r.get("class") in ("section", "elevation", "other") and r["id"] not in seen_regions and (r.get("features") or {}).get("entities", 0) >= p["elevation_region_entities_min"] \
+                and r.get("use") != "ignored":
+            add("elevation_region", None, [r["id"]], None, {"class": r.get("class"), "method": r.get("class_method"), "title": r.get("title")},
+                f"region {r['id']} (class {r.get('class')}) read no elevation or section view: is it a section, an elevation (which side), a "
+                f"detail, a site sheet or none of these? A section has a cut line, an elevation a facade side", region=r["id"],
+                options=["section", "elevation", "detail", "site_plan", "other"])
     # regions no rule decided
     for r in draft["regions"]:
         if r.get("use") == "ignored" and r.get("class") in ("detail", "title_block", "legend", "table", "schedule"):
@@ -336,6 +376,11 @@ def build(src: Source, draft: dict, p: dict) -> list:
                 {"class": r.get("class"), "method": r.get("class_method"), "confidence": r.get("class_confidence"),
                  "title": r.get("title")}, f"region {r['id']}: class {r.get('class')} by {r.get('class_method')} "
                 f"(confidence {r.get('class_confidence')})", region=r["id"])
+    from wenart.schema import contracts as K
+
+    bad = K.check_elevation_questions(qs)
+    if bad:
+        raise ValueError("the elevation questions break their contract: " + "; ".join(bad[:3]))
     qs.sort(key=lambda q: (_prio(q), str(q["level"]), str(q["points_at"][:1]), str(q.get("why"))[:40]))
     for i, q in enumerate(qs):
         q["id"] = f"q{i + 1:03d}"

@@ -92,6 +92,33 @@ GLOSS = {
 }
 
 
+# The words of a zoning sheet's block-area table (round S13, review D20: real19's block diagram "A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2" and its
+# cadastral map): (word class, pattern on the ASCII-folded upper-case text, language). A sheet whose texts hold two classes and two area texts is a
+# site sheet, never an elevation. ``site_area_sheet`` counts them.
+SITE_AREA_WORDS: list[tuple[str, str, str]] = [
+    ("block", r"\bBLOK\b", "tr"), ("block", r"\bBLOCK\b", "en"), ("block", r"\bBAUKORPER\b", "de"), ("block", r"\bBLOC\b", "fr"),
+    ("footprint", r"\bOTURUM\b", "tr"), ("footprint", r"\bFOOTPRINT\b", "en"), ("footprint", r"\bGRUNDFLACHE\b", "de"),
+    ("footprint", r"\bEMPRISE\b", "fr"),
+    ("typical", r"\bNORMAL(?: KAT)?\b", "tr"), ("typical", r"\bTYPICAL FLOOR\b", "en"), ("typical", r"\bREGELGESCHOSS\b", "de"),
+    ("typical", r"\bETAGE COURANT\b", "fr"),
+    ("parcel", r"\bPARSEL\b", "tr"), ("parcel", r"\bPARCEL\b", "en"), ("parcel", r"\bGRUNDSTUCK\b", "de"), ("parcel", r"\bPARCELLE\b", "fr"),
+]
+_SITE_AREA_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in SITE_AREA_WORDS]
+_AREA_TEXT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:M2|M\u00b2|SQM)\b")
+
+
+def site_area_sheet(texts, classes_min: int, areas_min: int) -> Optional[dict]:
+    """``{classes, areas}`` when the texts of a sheet hold ``classes_min`` word classes of the block-area table and ``areas_min`` area texts, else None."""
+    classes, areas = set(), 0
+    for t in texts:
+        folded = fold(t.get("text") or "" if isinstance(t, dict) else getattr(t, "text", t))
+        hit = {cls for cls, rx, _lang in _SITE_AREA_RE if rx.search(folded)}
+        classes |= hit
+        if _AREA_TEXT_RE.search(folded):
+            areas += 1
+    return {"classes": sorted(classes), "areas": areas} if len(classes) >= classes_min and areas >= areas_min else None
+
+
 def fold(text: str) -> str:
     return " ".join(B.fold_ascii(text).upper().split())
 
