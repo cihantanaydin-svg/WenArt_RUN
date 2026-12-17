@@ -90,3 +90,36 @@ def test_the_switch_is_a_named_value_read_by_the_code(monkeypatch, tmp_path):
     p.write_text(yaml.safe_dump(d))
     monkeypatch.setattr(brief, "DEFAULTS_PATH", p)
     assert _route(_cx())[0] == VF.REJECTED
+
+
+def test_r3_when_the_upper_end_moves_the_lower_levels_ceiling_follows_and_the_log_shows_what_really_changed():
+    _, _, _, effect, _ = _route(_cx(lo_drawn=True, hi_drawn=False))                  # L-1 drawn at -4.00, L0 inferred 0.00 -> -0.80
+    assert effect["elevation_from_note"]["level"] == "L0"
+    b = {"levels": _levels(lo_drawn=True), "furniture": []}
+    dec = {"id": "p004", "model": "m", "round": 1, "reason": "the stair note", "effect": effect, "label": "inferred"}
+    AGR.note_elevation(b, dec, {"outcome": "applied", "message": "x", "changed": {}})
+    lo, hi = b["levels"]
+    assert hi["elevation"] == -0.8 and "ceiling_height" not in hi.get("adjusted_by_ai", {}).get("changed", {})        # nothing logged that did not happen
+    assert lo["ceiling_height"] == pytest.approx(3.0) and lo["adjusted_by_ai"]["changed"]["ceiling_height"] == [3.8, 3.0]    # 4.00 - 0.80 - slab
+    assert lo["ceiling_height_source"] == "stair_note"
+
+
+def test_m5_the_previous_inference_is_kept_and_the_source_says_where_the_value_came_from():
+    _, _, _, effect, _ = _route(_cx())
+    b = {"levels": _levels(), "furniture": []}
+    AGR.note_elevation(b, {"id": "p004", "model": "m", "round": 1, "reason": "r", "effect": effect}, {"outcome": "applied", "message": "x", "changed": {}})
+    lv = b["levels"][0]
+    assert lv["elevation_inference"]["previous"] == {"inferred": True, "rule": "dwg_block_marks"}
+    assert lv["elevation_source"] == "stair_note" and lv["adjusted_by_ai"]["changed"]["elevation_source"] == ["section", "stair_note"]
+
+
+def test_m6_the_riser_band_is_measured_on_the_rise_the_note_corrects_to():
+    # a basement inferred at -6.0: 6.0 m over the note's 20 risers is 0.30 m (outside the band); the note's 3.2 m is 0.16 m
+    cx = _cx()
+    cx.src.levels["L-1"]["elevation"] = -6.0
+    verdict, msg, checks, effect, _ = _route(cx)
+    assert verdict == VF.INFERRED, msg
+    assert effect["elevation_from_note"]["now"] == -3.2 and effect["rise_m"] == pytest.approx(3.2) and effect["riser_m"] == pytest.approx(0.16)
+    cx2 = _cx(lo_drawn=True, hi_drawn=True)
+    cx2.src.levels["L-1"]["elevation"] = -6.0
+    assert _route(cx2)[0] == VF.REJECTED                                              # both drawn: the band still refuses

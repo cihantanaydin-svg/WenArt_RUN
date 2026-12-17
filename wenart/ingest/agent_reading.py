@@ -771,11 +771,14 @@ def correct_treads(building: dict, dec: dict, p: dict, out: dict) -> dict:
     return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + msg, {**(out.get("changed") or {}), **changed})
 
 
+DEFAULT_CEILING_SOURCES = ("assumed_default", "assumed", "default")
+
+
 def note_elevation(building: dict, dec: dict, out: dict) -> dict:
     """Round S18 (17 Dec 2026): a stair note's rise that corrects the INFERRED elevation of a level (``effect["elevation_from_note"]``, measured
     by ``verify.note_elevation``): the level's ``elevation`` is set to the note's, labelled ``adjusted_by_ai`` (by the agent, the model, the round,
-    the reason; the elevation before in ``changed``) with an ``elevation_inference`` that names the stair note; a ceiling height that was the
-    default of the old storey height moves with it. A level whose elevation is drawn is never moved (the verdict refused it). ``level`` None
+    the reason; the elevation before in ``changed``) with an ``elevation_inference`` that names the stair note; the previous ``elevation_inference`` is kept as ``previous`` and ``elevation_source`` is ``stair_note``; the ceiling height of the storey
+    between the ends (the lower level's, a default) follows the new storey height (its before/after in that level's own record). A level whose elevation is drawn is never moved (the verdict refused it). ``level`` None
     (both ends inferred, neither moved) changes nothing. Only after the stair route itself did not fail."""
     move = (dec.get("effect") or {}).get("elevation_from_note")
     if not move or not move.get("level") or out["outcome"] not in ("applied", "confirmed"):
@@ -788,13 +791,25 @@ def note_elevation(building: dict, dec: dict, out: dict) -> dict:
         return out
     lv["elevation"] = round(now, 4)
     changed = {"elevation": [was, now]}
-    if lv.get("ceiling_height_source") in ("assumed_default", "assumed", "default") and isinstance(lv.get("ceiling_height"), (int, float)):
-        lower = move["level"] == (dec.get("effect") or {}).get("from")
-        delta = -(now - was) if lower else (now - was)               # the storey this level is the floor (lower end) or the ceiling (upper end) of
-        lv["ceiling_height"] = round(float(lv["ceiling_height"]) + delta, 4) if lower else lv["ceiling_height"]
-        changed["ceiling_height"] = [lv["ceiling_height"] - delta, lv["ceiling_height"]]
+    # the storey between the two ends changes by the move; its ceiling is the lower level's record: it follows when it is a default (storey height less the slab)
+    lower_id = (dec.get("effect") or {}).get("from")
+    low = next((x for x in building.get("levels") or [] if x.get("id") == lower_id), None)
+    if low is not None and low.get("ceiling_height_source") in DEFAULT_CEILING_SOURCES and isinstance(low.get("ceiling_height"), (int, float)):
+        storey_change = -(now - was) if move["level"] == lower_id else (now - was)
+        before = float(low["ceiling_height"])
+        low["ceiling_height"] = round(before + storey_change, 4)
+        low["ceiling_height_source"] = "stair_note"
+        lprior = low.get("adjusted_by_ai") if isinstance(low.get("adjusted_by_ai"), dict) else {}
+        lchanged = {"ceiling_height": [before, low["ceiling_height"]], "ceiling_height_source": ["assumed_default", "stair_note"]}
+        low["adjusted_by_ai"] = {**lprior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(lprior.get("changed") or {}), **lchanged})}
+        if low is lv:
+            changed.update(lchanged)
+    prev_inf = lv.get("elevation_inference")
     lv["elevation_inference"] = {"inferred": True, "rule": "stair_note_rise", "model": dec.get("model"), "round": dec.get("round"),
-                                 "note": f"{move.get('text')} (stair {(dec.get('effect') or {}).get('stair')})", "was": was}
+                                 "note": f"{move.get('text')} (stair {(dec.get('effect') or {}).get('stair')})", "was": was,
+                                 "previous": prev_inf}
+    changed["elevation_source"] = [lv.get("elevation_source"), "stair_note"]
+    lv["elevation_source"] = "stair_note"
     prior = lv.get("adjusted_by_ai") if isinstance(lv.get("adjusted_by_ai"), dict) else {}
     lv["adjusted_by_ai"] = {**prior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(prior.get("changed") or {}), **changed})}
     return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + move.get("text", ""), {**(out.get("changed") or {}), **changed})

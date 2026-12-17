@@ -1958,20 +1958,26 @@ def v_stair_route(cx: Ctx, rec: dict):
         return REJECTED, f"{to} stands {rise:.2f} m above {fr}: a stair must climb to a higher storey", checks, effect, True
     move = None
     if h is not None:
-        okh, _, how = riser_band(cx, rise, tr)
-        checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
+        # review S18 M6: a stair note that contradicts an INFERRED storey rise corrects it first; the riser band is measured on the corrected rise
+        note_rise = float(tr["note_rise_m"]) if tr.get("note_rise_m") else None
+        okn = note_rise is None or abs(note_rise - rise) <= p["rise_note_tol_m"]
+        if not okn:
+            move = note_elevation(cx, fr, to, float(e0), float(e1), note_rise)
+        band_rise = note_rise if move and move.get("level") else rise
+        okh, _, how = riser_band(cx, band_rise, tr)
+        checks.append(chk("riser_height", okh, r3(band_rise / risers if risers else h), [p["riser_min_m"], p["riser_max_m"]], how))
         if not okh:
-            return REJECTED, f"{how} is {h:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m{ignored}", checks, effect, True
-        if tr.get("note_rise_m"):
-            okn = abs(float(tr["note_rise_m"]) - rise) <= p["rise_note_tol_m"]
-            checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(tr["note_rise_m"]), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
-            move = None if okn else note_elevation(cx, fr, to, float(e0), float(e1), float(tr["note_rise_m"]))
+            return REJECTED, f"{how} is {band_rise / risers:.3f} m each; a riser is {p['riser_min_m']}-{p['riser_max_m']} m{ignored}", checks, effect, True
+        if note_rise is not None:
+            checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(note_rise), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
             if not okn and move is None:
-                return REJECTED, (f"the stair note rises {float(tr['note_rise_m']):.2f} m, the storey {fr} to {to} {rise:.2f} m "
+                return REJECTED, (f"the stair note rises {note_rise:.2f} m, the storey {fr} to {to} {rise:.2f} m "
                                   f"(more than {p['rise_note_tol_m']} m apart, and both elevations are drawn)"), checks, effect, True
             if move:
                 checks.append(chk("stair_note_sets_the_inferred_elevation", True, move["note_rise_m"], r3(rise), move["text"]))
                 effect["elevation_from_note"] = move
+                if move.get("level"):
+                    effect["rise_m"], effect["riser_m"] = r3(note_rise), r3(note_rise / risers) if risers else None
     from_documents_side = have_side is not None and not assumed
     if move and side == have_side and from_documents_side:
         return INFERRED, (f"{ref}: the drawing's numbered treads climb {side}; {move['text']} ({risers} risers: {tr['source']})"), \
