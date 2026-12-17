@@ -239,6 +239,7 @@ def elevation_rows(src: Source, p: dict) -> list:
     rows = [dict(m, region_id=m.get("region_id") or r.get("region_id"), view=m.get("view") or r.get("view"))
             for r in (src.building.get("level_inference") or {}).get("elevation_openings") or [] if isinstance(r, dict)
             for m in r.get("missing_in_plan") or [] if isinstance(m, dict) and m.get("id") and m.get("level_id") in src.levels
+            and not m.get("removed_by")
             and (m.get("built") or (m.get("region_id") or r.get("region_id")) in src.regions)]
     rows.sort(key=lambda m: (0 if m.get("built") else 1, m["id"]))
     return rows[:int(p["elevation_questions_max"])]

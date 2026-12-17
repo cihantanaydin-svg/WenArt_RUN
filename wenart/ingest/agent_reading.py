@@ -201,6 +201,35 @@ def tag_bindings(pins: Optional[dict]) -> dict:
     return out
 
 
+def opening_removals(pins: Optional[dict]) -> list:
+    """Round S14 (review pass 4): the reader's ``closed`` answers on openings (``opening_type``), as ``[{"decision", "model", "round",
+    "reason", "level", "place", "target", "tol"}]``: the elevation step reads them before it builds an opening from an elevation, so a
+    removal holds when the reading runs again (pure)."""
+    tol = float(params()["place_tol_m"])
+    out = []
+    for d in decisions(pins, "opening_type"):
+        e = d.get("effect") or {}
+        if e.get("type") == "closed" and e.get("place") and e.get("level"):
+            out.append({"decision": d.get("id"), "model": d.get("model"), "round": d.get("round"), "target": e.get("target"),
+                        "reason": str(d.get("reason") or d.get("message") or "the reasoning reader's decision")[:300],
+                        "level": e["level"], "place": [float(e["place"][0]), float(e["place"][1])], "tol": tol})
+    return out
+
+
+def remove_elevation_opening(building: dict, o: dict, dec: dict) -> dict:
+    """The reader answered ``closed`` on ``o``, an opening the elevation step built from an elevation alone: it is removed and its
+    elevation row records the decision (``removed_by``: id, model, round, reason). Any other opening is not removed here."""
+    rec = {"decision": dec.get("id"), "model": dec.get("model"), "round": dec.get("round"),
+           "reason": str(dec.get("reason") or dec.get("message") or "the reasoning reader's decision")[:300]}
+    building["openings"] = [x for x in building.get("openings") or [] if x.get("id") != o.get("id")]
+    for r in (building.get("level_inference") or {}).get("elevation_openings") or []:
+        for m in r.get("missing_in_plan") or []:
+            if m.get("built") == o.get("id"):
+                m.update(built=None, removed=o.get("id"), removed_by=rec,
+                         not_built=f"removed by the reader's decision {rec['decision']}: {rec['reason']}")
+    return outcome(dec, "applied", f"{o['id']}: built from an elevation alone, removed by the reader's 'closed' answer", {"removed": [o["id"], None]})
+
+
 def tag_outcome(building: dict, dec: dict) -> dict:
     """The outcome of a ``tag_binding`` decision at the ingest's end: ``applied`` when ``size_tag_bindings`` has a row of the tag that
     ``by: agent`` decided (the opening it names, or none for a notation), ``not_found`` when no row stands for the tag in this reading."""
@@ -981,6 +1010,10 @@ def retype_opening(building: dict, dec: dict, p: dict) -> dict:
     e = dec["effect"]
     o = _opening_for(building, e, p["place_tol_m"])
     if o is None:
+        if e.get("type") == "closed" and any(m.get("removed_by", {}).get("decision") == dec.get("id")
+                                             for r in (building.get("level_inference") or {}).get("elevation_openings") or []
+                                             for m in r.get("missing_in_plan") or []):
+            return outcome(dec, "confirmed", f"{e.get('target')}: the elevation step did not build it again (the reader's 'closed' answer stands)")
         if str(e.get("target") or "").startswith("gp_"):
             return outcome(dec, "recorded", f"{e.get('target')} is a gap the rule reader did not build as an opening (its gap kind is "
                                             f"decided inside the reader and is not pinned in this round): recorded for the gate")
@@ -988,6 +1021,8 @@ def retype_opening(building: dict, dec: dict, p: dict) -> dict:
     want, have = e["type"], o.get("type")
     if want == have:
         return outcome(dec, "confirmed", f"{o['id']} is a {have} already")
+    if want == "closed" and o.get("inferred") and (o.get("size_from_elevation") or {}).get("rule") == "elevation_opening_missing_in_plan":
+        return remove_elevation_opening(building, o, dec)
     if want == "closed":
         return outcome(dec, "recorded", f"{o['id']}: 'closed' would remove the opening and close its wall: not pinned in this round")
     wall = next((w for w in building.get("walls") or [] if w.get("id") == o.get("wall_id")), None)
