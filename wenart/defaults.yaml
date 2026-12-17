@@ -1057,6 +1057,9 @@ elevation_match:
   missing_door_max_w_m: 1.3    # a missing door-kind opening this narrow is listed, not built (a door needs its swing)
   wall_margin_m: 0.1           # a missing opening needs this much wall at either end
   build_missing: true          # build the missing openings (inferred); false only lists them
+  north_depth_m: 3.0           # no north arrow: the outer walls within this of the building's extreme towards a side face that side
+  north_angle_deg: 20.0        # ... and their normals lie within this of it
+  north_gain: 1.5              # ... the best of the four north hypotheses must pair this many times the second's openings
 
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).

@@ -48,6 +48,9 @@ BUILTIN = {
     "missing_door_max_w_m": 1.3,   # a missing door-kind opening this narrow is listed, not built (a door needs its swing)
     "wall_margin_m": 0.1,          # a missing opening needs this much wall at either end
     "build_missing": True,         # build the missing openings (inferred); False only lists them
+    "north_depth_m": 3.0,          # no north arrow: the outer walls within this of the building's extreme towards a side face that side
+    "north_angle_deg": 20.0,       # ... and their normals lie within this of it
+    "north_gain": 1.5,             # ... the best of the four north hypotheses must pair this many times the second's openings
 }
 
 
@@ -236,14 +239,91 @@ def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p
     return None
 
 
+def _fit_pairs(b: dict, e: dict, walls: set, bearing: float, levels: list, p: dict) -> tuple:
+    """(pairs, plan openings) of the best offset of view ``e`` on facing walls ``walls`` seen along ``bearing`` (pure)."""
+    u = _along(float(bearing))
+    per = []
+    for lv, lo, hi in levels:
+        xs, ps = _plan_xs(b, lv["id"], walls, u), _band(e, lo, hi, float(p["band_margin_m"]))
+        if xs and ps:
+            per.append((xs, ps))
+    cand = sorted({round(float(q["x"]) - x, 3) for xs, ps in per for x, _o in xs for q in ps})
+    best = max((sum(len(_pair(xs, ps, d, float(p["x_tol_m"]))) for xs, ps in per) for d in cand), default=0)
+    return best, sum(len(_plan_xs(b, lv["id"], walls, u)) for lv, _lo, _hi in levels)
+
+
+def _facing_walls(b: dict, normal: float, p: dict) -> set:
+    """The walls of each base level that face ``normal`` (degrees ccw from +X) near the building's extreme that way (pure): a wall
+    whose own normal is within ``north_angle_deg`` of it, standing within ``north_depth_m`` of the level's walls' extreme along it."""
+    nx, ny = math.cos(math.radians(normal)), math.sin(math.radians(normal))
+    out = set()
+    for lv in b.get("levels") or []:
+        if lv.get("base_level_id"):
+            continue
+        ws = [w for w in b.get("walls") or [] if w.get("level_id") == lv["id"] and w.get("start") and w.get("end")]
+        if not ws:
+            continue
+        top = max(max(w["start"][0] * nx + w["start"][1] * ny, w["end"][0] * nx + w["end"][1] * ny) for w in ws)
+        for w in ws:
+            dx, dy = w["end"][0] - w["start"][0], w["end"][1] - w["start"][1]
+            n = math.hypot(dx, dy)
+            if n < 1e-9:
+                continue
+            c = abs(-dy / n * nx + dx / n * ny)
+            if math.degrees(math.acos(min(1.0, c))) > float(p["north_angle_deg"]):
+                continue
+            at = ((w["start"][0] + w["end"][0]) / 2.0) * nx + ((w["start"][1] + w["end"][1]) / 2.0) * ny
+            if at >= top - float(p["north_depth_m"]):
+                out.add(w["id"])
+    return out
+
+
+def _north_guess(b: dict, elevs: list, levels: list, p: dict) -> dict:
+    """No north arrow, so a view titled by a compass side has no walls to face (``plan_check`` None): the four hypotheses (the plan's
+    up is north, east, south or west) are each measured by how many plan openings of the facing walls pair with the openings the
+    views that calibrate on them draw; the best is taken when it pairs ``north_gain`` times the second's (else the views stay unplaced). Pure."""
+    from wenart.sheets import exterior as EX
+
+    todo = [k for k, e in enumerate(elevs) if e.get("positions_m") and e.get("side") in EX.COMPASS_DEG
+            and not ((e.get("plan_check") or {}).get("walls") and e.get("view_bearing_deg") is not None)]
+    if not todo:
+        return {}
+    results = []
+    for north in (0.0, 90.0, 180.0, 270.0):
+        views, pairs = {}, 0
+        for k in todo:
+            normal = EX.normal_deg(elevs[k]["side"], north)
+            walls = _facing_walls(b, normal, p)
+            if not walls:
+                continue
+            bearing = (normal + 180.0) % 360.0
+            n, total = _fit_pairs(b, elevs[k], walls, bearing, levels, p)
+            if n < int(p["pairs_min"]) or n < float(p["calibrate_share"]) * total:
+                continue                              # a view that would not be trusted on these walls scores nothing
+            views[k] = (walls, bearing)
+            pairs += n
+        results.append((pairs, north, views))
+    results.sort(key=lambda r: -r[0])
+    top, second = results[0], results[1]
+    if top[0] < int(p["pairs_min"]) or top[0] < float(p["north_gain"]) * max(second[0], 1):
+        return {}
+    return {"north": top[1], "pairs": top[0], "views": top[2], "candidates": [{"north": r[1], "pairs": r[0]} for r in results]}
+
+
 def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
     """The rows of ``level_inference.elevation_openings`` (module docstring, 2); the plan openings change in place."""
     p = p or params()
     rows = []
     levels = _levels(b)
-    for e in (b.get("facade") or {}).get("elevations") or []:
+    elevs = (b.get("facade") or {}).get("elevations") or []
+    guess = _north_guess(b, elevs, levels, p)
+    for k, e in enumerate(elevs):
         walls = set(((e.get("plan_check") or {}).get("walls")) or [])
         bearing = e.get("view_bearing_deg")
+        how = None
+        if (not walls or bearing is None) and k in guess.get("views", {}):
+            walls, bearing = guess["views"][k]
+            how = f"north {guess['north']:.0f} deg inferred: pairs {guess['pairs']}"
         if not walls or bearing is None or not e.get("positions_m"):
             continue
         u = _along(float(bearing))
@@ -261,6 +341,9 @@ def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
         total = sum(len(xs) for _lv, _lo, _hi, xs, _ps in per)
         row = {"region_id": e.get("region_id"), "side": e.get("side"), "walls": sorted(walls), "plan_openings": total,
                "offset_m": None, "calibrated": False, "matched": [], "missing_in_plan": [], "not_drawn": []}
+        if how:
+            row["orientation"] = how
+            row["north_candidates"] = guess.get("candidates")
         rows.append(row)
         if best is None or best[0] < int(p["pairs_min"]) or best[0] < float(p["calibrate_share"]) * total:
             row["note"] = (f"{0 if best is None else best[0]} of {total} plan openings pair with the elevation's: it is not trusted on "

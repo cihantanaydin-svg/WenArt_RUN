@@ -188,6 +188,17 @@ def test_an_elevation_opening_with_no_plan_opening_is_a_shopfront_finding_and_is
     assert o["center"][0] == pytest.approx(9.0, abs=1e-3) and o["adjusted_by_ai"]["rule"] == ES.RULE_MISSING
 
 
+def test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_openings():
+    b = _facade_building()
+    e = b["facade"]["elevations"][0]
+    e["plan_check"], e["view_bearing_deg"] = None, None                  # the sheet has no north arrow: the view is unplaced
+    rows = ES.match(b, _Ids().next)
+    assert rows and rows[0]["calibrated"] and "north 0 deg inferred" in rows[0]["orientation"]
+    assert [c["north"] for c in rows[0]["north_candidates"]][0] == 0.0 and len(rows[0]["matched"]) == 2
+    assert b["openings"][0]["height"] == pytest.approx(1.4)
+
+
+
 def test_a_size_tag_wins_over_the_elevation_and_a_drawn_height_stays():
     b = _facade_building()
     TBN.bind(b, {"L0": _stack(120, 150, 2.0, -0.45, "P2")})
