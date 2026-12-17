@@ -105,3 +105,15 @@ def test_a_short_run_the_symbol_rule_read_keeps_its_build(real26):
     assert shell.short_run(f) == 3 and plan["rise_m"] == pytest.approx(plan["risers"] * shell.SHORT_RUN_RISER_M)
     assert plan.get("base_offset_m") is None and "steps" not in plan
     assert SR.steps_base_offset(f) == 0.0
+
+
+def test_m7_a_flight_whose_rise_differs_from_its_doors_is_listed_as_a_conflict(real26, monkeypatch):
+    def clash(b):
+        return [c for c in b["level_inference"]["conflicts"] if "d_L0_004" in (c.get("element_ids") or []) and "climbs" in c.get("description", "")]
+
+    assert clash(real26) == []                                         # 1.20 m and 1.20 m: nothing to list
+    monkeypatch.setattr(SR, "steps_rise", lambda piece: 2.0)
+    path = ROOT / "results" / "readings" / "real26.json.gz"
+    b = M.infer_levels(json.load(gzip.open(path, "rt", encoding="utf-8")))
+    rows = clash(b)
+    assert rows and rows[0]["element_ids"] == ["f_L0_007", "d_L0_004"] and "kept as drawn" in rows[0]["resolution"]

@@ -2410,6 +2410,14 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
                                  f"steps of {st['riser']:.3f} m, tread {st['tread']:.2f} m is its way up, its top tread the "
                                  f"landing (from documents)")
                 SR.stair_data(flight)["rise"]["entrance"] = {"door_id": o["id"], "reason": rec["reason"]}
+                drawn_rise = SR.steps_rise(flight)
+                if drawn_rise is not None and abs(drawn_rise - rise) > float(SR.params()["storey_tol_m"]):
+                    # review M7: the flight's own rise (marks / numbered treads) and the door's rise above the ground are two readings of one climb
+                    what = (f"the drawn flight {flight['id']} climbs {drawn_rise:.2f} m but the door {o['id']} stands {rise:.2f} m above the ground "
+                            f"({gsrc}): the entrance takes the door's rise, its drawn risers are kept")
+                    conflicts.append({"kind": "other", "element_ids": [flight["id"], o["id"]], "description": what,
+                                      "resolution": "the drawn flight is kept as drawn; the door's rise decides the landing"})
+                    warnings.append("levels: " + what)
             else:
                 st = steps_for(rise, width + float(params["landing_extra_width"]), params)
                 rec["steps"] = st
