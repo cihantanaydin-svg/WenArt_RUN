@@ -314,3 +314,33 @@ def test_the_cut_storey_keeps_its_drawn_labels_and_types():
         if r["level_id"] == "L0" and r["id"] in before and r["id"] != "r_L0_front":      # the front room becomes the entrance hall
             assert (r["label"], r["room_type"]) == before[r["id"]]
     assert out["cut"]["rooms_dropped"] == ["r_L0_store"]
+
+
+# ------------------------------------------------------------------------------------------------ review pass 1 (17 Dec 2026)
+def test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives_a_missing_key():
+    from wenart.reading_check import column_lines, inferred_lines
+
+    good = {"rule": "drawn_column", "items": ["col_L0_001"], "levels": {"L0": {"columns": ["col_L0_001"], "squares": 1}},
+            "skipped": [{"entity": "E", "level_id": "L0", "reason": "r"}], "inferred": []}
+    assert K.check_columns_record(good) == []
+    assert K.check_columns_record(dict(good, items="x")) and K.check_columns_record(dict(good, skipped=[{"entity": "E"}]))
+    assert K.check_columns_record(dict(good, conflicts=[{"entity": "E", "level_id": "L0", "reason": "r"}]))      # no two evidences
+    assert K.check_columns_record(dict(good, levels={"L0": []})) and K.check_columns_record("no")
+    cut_ok = {"removed_band": {k: [] for k in K.GROUND_CUT_BAND_KEYS} | {"survivors": {}}, "openings_dropped": [{"id": "o", "reason": "r"}],
+              "windows_moved": [{"from": "a", "to": "b", "moved_m": 0.1}]}
+    assert K.check_ground_cut(cut_ok) == []
+    assert K.check_ground_cut(dict(cut_ok, removed_band={"rooms": []})) and K.check_ground_cut(dict(cut_ok, openings_dropped=[{"id": "o"}]))
+    assert K.check_ground_cut(dict(cut_ok, windows_moved=[{"from": "a"}]))
+    b = {"level_inference": {"columns": dict(good, skipped=[{"entity": "E"}]),
+                             "storeys": {"ground_floor": {"cut": {"removed_band": {"rooms": "x"}}}}}}
+    probs = K.check_building(b)
+    assert any("level_inference/columns" in p for p in probs) and any("removed_band" in p for p in probs)
+    # a moved window needs its drawn footprint and its evidence
+    o = {"id": "w1", "type": "window", "adjusted_by_ai": {"rule": "ground_window_moved", "reason": "r"}, "evidence": [{"method": "vector"}]}
+    assert len(K.check_moved_opening(o)) == 2 and K.check_moved_opening(dict(o, adjusted_by_ai={"rule": "x", "reason": "r"})) == []
+    # the report reads every key with .get: malformed rows never raise
+    lines = column_lines({"items": ["c"], "levels": {"L0": None}, "inferred": [{"id": "c"}], "skipped": [{}], "candidates": [{"entity": "E"}],
+                          "conflicts": ["x"], "moved_pieces": [{"piece": "p"}], "piece_overlaps": [{}]})
+    assert any("Drawn columns" in x for x in lines)
+    assert inferred_lines({"columns": {"items": ["c"]}, "storeys": {"ground_floor": {"cut": {"removed_band": {"rooms": "x"},
+                                                                                               "openings_dropped": ["x"]}}}})
