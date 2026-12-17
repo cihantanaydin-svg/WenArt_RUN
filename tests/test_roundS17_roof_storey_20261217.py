@@ -415,3 +415,17 @@ def test_the_attic_plan_title_pattern_is_built_from_the_one_attic_word():
         assert T.class_of(plan)[0] == "floor_plan"
     assert any(LV.ATTIC_PLAN_RE_TEXT in pat for _c, pat, _l in T.CLASS_WORDS)          # written once, in levels
     assert LV.storey_name_of("DACHGESCHOSS").kind == "attic" and LV.storey_name_of("ATTIC").kind == "attic"
+
+
+# ------------------------------------------------------------------------------- review M4 and M8: the reason and the evidence file
+def test_the_pitched_roof_reason_names_the_margin_and_the_ridge_pick():
+    got = RT.sloped_top(_section(ridge_mark=10.5)._section)
+    assert "the margin is 0.75 m" in got["reason"] and "open user decision" in got["reason"]
+    under = RT.sloped_top(_section(ridge_mark=10.5)._section)["marks_above"]
+    assert any(m["role"] == "ridge_candidate" for m in under)
+
+
+def test_roof_features_carry_the_file_of_their_evidence():
+    hint = {"regions": [{"region_id": "r8", "words": {"roof_housing": ["ASANSÖR KULESİ"]}}]}
+    out = EX.roof_features({"roof_top": {"marks_above": []}}, hint, [], None, "real26.dwg")
+    assert out and out[0]["evidence"][0]["file"] == "real26.dwg"

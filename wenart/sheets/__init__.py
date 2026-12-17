@@ -584,7 +584,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         storeys_json["roof_storey"] = roof_storey_json
         warnings.append(f"roof storey ({roof_storey_json['status']}): {roof_storey_json['reason']}")
     if exterior_json.get("roof") is not None:
-        feats = EX.roof_features(exterior_json["roof"], roof_hint_json, exterior_json.get("openings_seen") or [], roof_storey_json)
+        feats = EX.roof_features(exterior_json["roof"], roof_hint_json, exterior_json.get("openings_seen") or [], roof_storey_json,
+                                sections[0].file if sections else None)
         if feats:
             CT.enforce(CT.check_roof_features(feats), "sheets: the roof features")
             exterior_json["roof"]["roof_features"] = feats

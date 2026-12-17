@@ -1893,7 +1893,8 @@ def roof_from_sloped_top(roof: dict, top_read: dict, heights: dict, warnings: li
     warnings.append(f"roof: {top_read['reason']}")
 
 
-def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, roof_storey: Optional[dict]) -> list:
+def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, roof_storey: Optional[dict],
+                  file_rel: Optional[str] = None) -> list:
     """Round S17 (17 Dec 2026, D21 row 26-2): what stands on or in the roof that the roof's own record does not carry, as listed
     records (nothing is built from them: no footprint is read where the roof plan is not split out): a housing the drawings name
     (the roof-housing class of ``titles.ROOF_WORDS``: a lift or stair tower), with the highest line-drawn mark over the sloped
@@ -1909,7 +1910,7 @@ def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, r
         top_mark = max(lines, key=lambda m: m["value"]) if lines else None
         out.append({"kind": "housing", "status": "listed", "text": words[0], "region_id": x.get("region_id"),
                     "top_mark": top_mark["value"] if top_mark else None, "footprint": None,
-                    "evidence": [{"file": "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
+                    "evidence": [{"file": file_rel or "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
                                   "rule": "roof_housing_word", "region_id": x.get("region_id"), "text": words[0]}],
                     "reason": f"'{words[0]}' names a housing on the roof"
                               + (f"; the section draws a line at the mark {top_mark['text']}, the highest of the roof" if top_mark else "")
@@ -1926,7 +1927,7 @@ def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, r
                             if any(isinstance(w.get("head"), (int, float)) for w in ws) else None,
                             "footprint": None,
                             "evidence": [e for w in ws[:3] for e in w.get("evidence") or []][:3]
-                            or [{"file": "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
+                            or [{"file": file_rel or "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
                                  "rule": "elevation_opening", "region_id": s.get("region")}],
                             "reason": f"elevation {s.get('region')} draws {len(ws)} window(s) over the roof storey's floor "
                                       f"({float(floor_z):+.2f} m): dormers or roof windows; the dormer model builds one over an "
