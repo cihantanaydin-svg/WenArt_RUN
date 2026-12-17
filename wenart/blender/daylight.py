@@ -238,7 +238,7 @@ def held_hour(view_az: float, facades: Sequence[dict], sun_az: float, sun_el: fl
             "rule": f"round L5's sun kept (no hour): azimuth {az:g}, {float(sun_el):g} degrees up, {behind:g} degrees off straight "
                     f"behind the camera, models {share:.0%} of the seen facades",
             "note": why, "refused": list(refused or []), "decided_by": "code", "inferred": True, "candidates": 0,
-            "behind_max_deg": limit, "fallback": kind, "planned": False}
+            "behind_max_deg": limit, "fallback": kind, "planned": False, "planned_note": None}
 
 
 def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], frame_offset_deg: float,
@@ -287,9 +287,16 @@ def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], f
         else:
             names = ", ".join(clock_text(r["hour"]) for r in refused)
             if held is not None:
-                return held_hour(view_az, facades, held["azimuth_deg"], held["elevation_deg"],
-                                 f"the sunlit check on the model refused the hours tried ({names}): round L5's sun is kept", "refused",
-                                 c, refused)
+                rec = held_hour(view_az, facades, held["azimuth_deg"], held["elevation_deg"],
+                                f"the sunlit check on the model refused the hours tried ({names}): round L5's sun is kept", "refused",
+                                c, refused)
+                if planned:        # review L9 (pass 2, M1): the plan's hour and the rendered sun are linked in the note, not silently apart
+                    pn = (f"the first hour tried was the one the exterior view planner chose, {clock_text(first_hour)}; every hour "
+                          f"tried was refused, so the fallback sun is round L5's, not an hour")
+                    rec = dict(rec, note=f"{rec['note']}; {pn}", planned_note=pn)
+                elif planned_note:
+                    rec = dict(rec, note=f"{rec['note']}; {planned_note}", planned_note=planned_note)
+                return rec
             for cand in ranked[tries:]:
                 why = accept(cand)
                 if not why:

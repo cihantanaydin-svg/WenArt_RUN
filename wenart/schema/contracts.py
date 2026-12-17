@@ -2333,13 +2333,14 @@ def _check_daylight_view(name: str, v, where: str) -> list:
     hour = v.get("hour")
     if not (isinstance(hour, dict) and _text(hour.get("rule"))):
         out.append(f"{where} daylight/{name}: hour needs a rule (text)")
-    elif hour.get("planned") is not None and not _is_bool(hour["planned"]):
-        out.append(f"{where} daylight/{name}: hour.planned is not a boolean")
-    elif hour.get("planned_note") is not None and not (_text(hour["planned_note"]) and _text(hour.get("note"))):
-        out.append(f"{where} daylight/{name}: a planned_note (the planner's hour was not taken, or is kept as measured) is text and is in the note")
-    elif (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
-        out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
-                   f"the next hour, every hour refused), needs a note (text)")
+    else:
+        if hour.get("planned") is not None and not _is_bool(hour["planned"]):
+            out.append(f"{where} daylight/{name}: hour.planned is not a boolean")
+        if hour.get("planned_note") is not None and not (_text(hour["planned_note"]) and _text(hour.get("note"))):
+            out.append(f"{where} daylight/{name}: a planned_note (the planner's hour was not taken, or is kept as measured) is text and is in the note")
+        if (v.get("feasible") is False or hour.get("fallback")) and not _text(hour.get("note")):
+            out.append(f"{where} daylight/{name}: an hour that does not put the sun behind the camera, or a fallback (round L5's sun kept, "
+                       f"the next hour, every hour refused), needs a note (text)")
     sky = v.get("sky")
     if sky is not None:
         cands = sky.get("candidates") if isinstance(sky, dict) else None

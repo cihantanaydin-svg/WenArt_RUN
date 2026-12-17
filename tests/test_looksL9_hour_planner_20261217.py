@@ -230,22 +230,28 @@ def test_the_second_pass_is_kept_only_with_no_fewer_views_and_strictly_more_suns
     assert E.second_pass_wins(one, two) is wins
 
 
-def _relax_street_and_two_passes(monkeypatch, second_feasible):
-    """The L8 street with a house that one pass relaxes; the second pass (forced by ``best_turn``) starts from the original street
-    (``neighbour_unrelax``, as every ``_plan_exterior`` does) and relaxes nothing. Returns the model and the log."""
+def _relax_street_and_two_passes(monkeypatch, second_feasible, relax_in):
+    """The L8 street with a house that ONE pass (``relax_in``: 1 or 2) relaxes (the plot is left as garden); the other pass
+    relaxes nothing. The second pass (forced by ``best_turn``) starts from the original street (``neighbour_unrelax``, as every
+    ``_plan_exterior`` does). Returns the model, the log and the street state each pass left."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from test_looksL8_neighbour_relax_20261215 import _model as street_model, _try as try_view
+    from test_looksL8_neighbour_relax_20261215 import _check, _model as street_model
     from wenart.blender import sunny as SU
 
     m = street_model()
     calls = []
+    seen = {}
 
     def fake(model, building, levels, plot, variant, sun, main, log, daylight):
         calls.append(daylight.get("turn_deg"))
+        n = len(calls)
         model.neighbour_unrelax()
-        if len(calls) == 1:
-            try_view(model, relax=True)                       # the first pass relaxes the inferred neighbour for ext_1
-        hour = {"feasible": len(calls) == 2 and second_feasible, "north_turn_deg": float(daylight.get("turn_deg") or 0.0)}
+        if n == relax_in:
+            model.relax_view = f"ext_{n}"
+            _c, rec = E.relax_neighbours(model, _check(model), lambda: _check(model), {"relax_steps": ["garden"]})
+            assert rec is not None and rec["steps"][0]["step"] == "garden"
+        seen[n] = model.street_state()
+        hour = {"feasible": n == 2 and second_feasible, "north_turn_deg": float(daylight.get("turn_deg") or 0.0)}
         if log is not None:
             log["daylight"] = {"north_turn_deg": hour["north_turn_deg"]}
         return [{"name": "ext_1", "view": "corner", "sun_hour": hour, "position": [0, -30, 1.6], "target": [5, 5, 4]}], []
@@ -257,28 +263,34 @@ def _relax_street_and_two_passes(monkeypatch, second_feasible):
     log = {}
     E.plan_exterior(m, {}, [], [], sun=_sun(225.0), log=log, daylight=day)
     assert calls == [None, 90.0]
-    return m, log
+    # the two passes really left different streets (else the test could not tell them apart)
+    assert seen[1]["street"]["houses"] != seen[2]["street"]["houses"] and seen[1]["relax_log"] != seen[2]["relax_log"]
+    return m, log, seen
 
 
-def test_the_street_of_the_pass_that_is_kept_stays_in_the_model(monkeypatch):
-    """Review R1: the second pass starts by undoing the relaxes the first pass kept; when the first pass wins its street comes back."""
-    m, log = _relax_street_and_two_passes(monkeypatch, second_feasible=False)
-    site = m.neighbour_site
+@pytest.mark.parametrize("relax_in", [1, 2])
+def test_the_street_of_the_pass_that_is_kept_stays_in_the_model(monkeypatch, relax_in):
+    """Review R1: the second pass starts by undoing the relaxes the first pass kept; when the first pass wins its street comes back
+    (relax_in 1), and the second pass's own relaxes go (relax_in 2: the original street is the model's, no garden)."""
+    m, log, seen = _relax_street_and_two_passes(monkeypatch, second_feasible=False, relax_in=relax_in)
     assert [p["kept"] for p in log["daylight"]["passes"]] == [True, False]
-    assert len(m.relax_log) == 1 and site["relaxed"] == m.relax_log                       # the first pass's relax, not the original street
-    h = site["houses"][0] if site["houses"] else None
-    assert (h is not None and h["relaxed"]) or site["skipped"][0]["relaxed"]
-    assert all(r["status"] in ("kept", "undone") for r in m.relax_tries) and any(r["status"] == "kept" for r in m.relax_tries)
-    assert not [r for r in m.relax_tries if "second planning pass was not kept" in r["reason"] and r["status"] == "kept"]
+    now = m.street_state()
+    assert now["street"] == seen[1]["street"] and now["relax_log"] == seen[1]["relax_log"] and now["relax_original"] == seen[1]["relax_original"]
+    assert (len(m.relax_log) == 1) == (relax_in == 1) and (m.neighbour_site["houses"] == []) == (relax_in == 1)
+    mine = m.relax_tries[:seen[1]["tries"]] if relax_in == 1 else m.relax_tries[seen[1]["tries"]:]
+    assert mine and (any(r["status"] == "kept" for r in mine) if relax_in == 1 else
+                     all(r["status"] != "kept" for r in mine) and any("second planning pass was not kept" in r["reason"] for r in mine))
 
 
-def test_when_the_second_pass_is_kept_the_first_passs_tries_are_undone(monkeypatch):
-    m, log = _relax_street_and_two_passes(monkeypatch, second_feasible=True)
+@pytest.mark.parametrize("relax_in", [1, 2])
+def test_when_the_second_pass_is_kept_the_first_passs_tries_are_undone(monkeypatch, relax_in):
+    m, log, seen = _relax_street_and_two_passes(monkeypatch, second_feasible=True, relax_in=relax_in)
     assert [p["kept"] for p in log["daylight"]["passes"]] == [False, True]
-    assert m.relax_log == [] and "relaxed" not in m.neighbour_site                       # the second pass relaxed nothing
-    rows = [r for r in m.relax_tries]
-    assert rows and all(r["status"] != "kept" for r in rows)
-    assert any("first planning pass was not kept" in r["reason"] for r in rows)
+    now = m.street_state()
+    assert now["street"] == seen[2]["street"] and now["relax_log"] == seen[2]["relax_log"]          # the second pass's street
+    mine = m.relax_tries[:seen[1]["tries"]] if relax_in == 1 else m.relax_tries[seen[1]["tries"]:]
+    assert mine and (all(r["status"] != "kept" for r in mine) and any("first planning pass was not kept" in r["reason"] for r in mine)
+                     if relax_in == 1 else any(r["status"] == "kept" for r in mine))
 
 
 # ---------------------------------------------------------------------------------------------------- round L7 takes the hour
@@ -488,3 +500,45 @@ def test_planned_and_best_hour_tried_have_contracts(box):
     broken["views"][name]["hour"]["planned_note"] = "x"
     broken["views"][name]["hour"]["note"] = None
     assert any("planned_note" in t for t in K.check_exterior_light(dict(sunny, elevation=elev, daylight=broken)))
+
+
+def test_when_every_hour_is_refused_and_round_l5s_sun_is_kept_the_note_names_the_planners_hour():
+    """Pass 2 M1: the plan's hour and the rendered sun are linked in the note and the warning on this path too."""
+    f = [{"normal_az": 180.0, "share": 1.0}]
+    path = DL.sun_path(50.0)
+    ranked = DL.hour_candidates(0.0, f, path, 0.0)
+    pick = ranked[3]["hour"]
+    held = {"azimuth_deg": 100.0, "elevation_deg": 35.0}
+    got = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: "shaded", first_hour=pick, held=held)
+    assert got["fallback"] == "refused" and got["hour"] is None and got["planned"] is False
+    assert got["planned_note"] and f"the first hour tried was the one the exterior view planner chose, {DL.clock_text(pick)}" in got["planned_note"]
+    assert "the fallback sun is round L5's" in got["note"] and "round L5's sun is kept" in got["note"]
+    rec = {"views": {"a": {"hour": got, "feasible": got["feasible"]}}}
+    assert B.daylight_warnings(rec) and "planner chose" in B.daylight_warnings(rec)[0]
+    assert any("planner chose" in t for t in B.daylight_lines({"applied": True, "latitude_deg": 50.0, "latitude_source": "x", "north_drawn": True,
+                                                              "north_turn_deg": 0.0, "reason": "r", "views": {"a": {"hour": got}}}))
+    # a planned hour missing from the ranking on the same path
+    miss = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: "shaded", first_hour=3.0, held=held)
+    assert "03:00, is not in the day's ranking" in miss["note"] and miss["planned_note"]
+    # no planner hour: nothing is added
+    none = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: "shaded", held=held)
+    assert none["planned_note"] is None and "planner" not in none["note"]
+
+
+def test_the_daylight_contract_reports_every_problem_of_a_record_not_only_the_first(box):
+    b, m, _p = box
+    plans, _d, _l = _plan(box, 225.0, _day(b))
+    style, elev = B.apply_sun_elevation(dict(STYLE, lighting=dict(STYLE["lighting"], sun_azimuth_deg=225.0)))
+    style, sunny = B.apply_sun_modelling(m, plans, style, b)
+    rec = B.apply_daylight(m, plans, style, b, None, dict(sunny, elevation=elev))
+    name = next(iter(rec["views"]))
+    broken = json.loads(json.dumps(rec, default=str))
+    h = broken["views"][name]["hour"]
+    h["planned"] = "yes"                      # problem 1
+    h["planned_note"] = "x"                   # problem 2: a planned_note with no note
+    h["note"] = None
+    h["fallback"] = "next_hour"               # problem 3: a fallback needs a note
+    problems = K.check_exterior_light(dict(sunny, elevation=elev, daylight=broken))
+    assert any("planned is not a boolean" in t for t in problems)
+    assert any("planned_note" in t and "is in the note" in t for t in problems)
+    assert any("needs a note" in t for t in problems)

@@ -15975,7 +15975,8 @@ named mood keeps the sun, no sun; or a drawn north keeps round L5's sun, `retime
   first_hours=)`; record `planned: true`): a sunlit planned hour is not searched for again, the ranking runs on only when the sunlit
   check or the meters refuse it. Review R5: a planned hour that is refused, or missing from the ranking, gives `hour.planned_note`
   (also in `note`, so `daylight_warnings` and the build log report it): the plan's hour and the rendered hour never disagree
-  silently. A view the planner kept although no hour is sunlit (a fixed view kept in shade, `sun_hour.status` shaded) is NOT
+  silently; this holds on every refusal path, also when every hour tried is refused and round L5's sun is kept (the note then says
+  the first hour tried was the planner's and that the fallback sun is round L5's). A view the planner kept although no hour is sunlit (a fixed view kept in shade, `sun_hour.status` shaded) is NOT
   claimed to need no search: its best-share hour is taken as the planner measured it (`first_as_measured`: the check is not asked,
   the ranking is not searched, round L5's sun is not used) with a `planned_note`;
   views with no planned hour (site view, an agent's camera) are searched as before on the planner's turn. Round L5's turn of the
@@ -16005,7 +16006,7 @@ named mood keeps the sun, no sun; or a drawn north keeps round L5's sun, `retime
 real19 goes from 3 to 5 views (no finding `exterior_views_short`), real13 from 5 to 6. Planner time 35 s -> 87-95 s (real19), 92 -> 63-94 s
 (real13) on the shared 4-core machine (19 views searched, 127 hours measured on real19, most views need one).
 
-**Tests** (`tests/test_looksL9_hour_planner_20261217.py`, 30 with the review round): a corner slot that the project sun leaves in shade or looking into
+**Tests** (`tests/test_looksL9_hour_planner_20261217.py`, 34 with the review rounds): a corner slot that the project sun leaves in shade or looking into
 the sun is kept at the hour that lights it (8 project suns on the L2 box, each loses one or two slots before); the hours are L7's
 (feasible ones first, one turn per project, the first sunlit hour is the view's); a slot no hour lights (one noon hour in the day)
 is dropped with the best hour and share named in its record, reason and the finding; daylight off, the planner's own switch, an
