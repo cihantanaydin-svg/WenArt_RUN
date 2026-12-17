@@ -1857,6 +1857,45 @@ def riser_band(cx: Ctx, rise: float, tr: dict) -> tuple:
     return bool(fits), h, (f"{rise:.2f} m over {n} risers ({tr['source']}; any of {counts[0]} to {counts[-1]} would do)")
 
 
+def elevation_drawn(cx: Ctx, lid: str) -> bool:
+    """Round S18 (17 Dec 2026): whether a level's elevation is DRAWN (a level mark or a section's marks) and not inferred: it is not when the level
+    records an elevation or storey inference, is built with ``reading_confidence: low`` or takes its elevation from a source in
+    ``elevation_inferred_sources`` (the storey-height default)."""
+    lv = cx.src.levels.get(lid) or {}
+    if (lv.get("elevation_inference") or {}).get("inferred") or (lv.get("storey_inference") or {}).get("inferred") \
+            or lv.get("reading_confidence") == "low":
+        return False
+    return lv.get("elevation_source") not in set(cx.p["elevation_inferred_sources"])
+
+
+def note_elevation(cx: Ctx, fr: str, to: str, e0: float, e1: float, note_rise: float) -> Optional[dict]:
+    """Round S18 (reader round on real03: a stair note of 20 risers of 16 cm = 3.20 m refused because the basement sat at the storey-height
+    default, -4.00 m): a drawn stair note's rise is evidence for the elevation of a level that has no drawn mark. When at least one of the two
+    storeys' elevations is inferred (``elevation_drawn``) the note does not contradict the drawing: it corrects the inferred end, ``{"level",
+    "was", "now", "note_rise_m", "text"}``. One end inferred: that end. Both: the lowest storey of the building when it is the lower end, else
+    the top storey when it is the upper end (nothing hangs on either), else none moves and the route stands (``level`` None). ``None``
+    when both are drawn: then the note contradicts the drawing and the route is refused."""
+    if not cx.p["note_sets_elevation"]:
+        return None
+    d0, d1 = elevation_drawn(cx, fr), elevation_drawn(cx, to)
+    if d0 and d1:
+        return None
+    lid = None
+    if not d0 and d1:
+        lid, now = fr, e1 - note_rise
+    elif d0 and not d1:
+        lid, now = to, e0 + note_rise
+    elif cx.src.level_below(fr) is None:
+        lid, now = fr, e1 - note_rise
+    elif cx.src.next_level(to) is None:
+        lid, now = to, e0 + note_rise
+    was = e0 if lid == fr else e1
+    return {"level": lid, "was": r3(was) if lid else None, "now": r3(now) if lid else None, "note_rise_m": r3(note_rise),
+            "ends_inferred": [x for x, d in ((fr, d0), (to, d1)) if not d],
+            "text": (f"the stair note's rise {note_rise:.2f} m corrects the inferred elevation of {lid} ({was:+.2f} -> {now:+.2f} m)" if lid else
+                     f"the stair note's rise {note_rise:.2f} m is the rise of {fr} to {to}, whose elevations are inferred (neither is moved)")}
+
+
 def v_stair_route(cx: Ctx, rec: dict):
     p, src = cx.p, cx.src
     ref = rec["points_at"][0]
@@ -1899,6 +1938,7 @@ def v_stair_route(cx: Ctx, rec: dict):
     checks.append(chk("goes_up", rise > 0, r3(rise), 0, f"{fr} {e0} m to {to} {e1} m"))
     if rise <= 0:
         return REJECTED, f"{to} stands {rise:.2f} m above {fr}: a stair must climb to a higher storey", checks, effect, True
+    move = None
     if h is not None:
         okh, _, how = riser_band(cx, rise, tr)
         checks.append(chk("riser_height", okh, r3(h), [p["riser_min_m"], p["riser_max_m"]], how))
@@ -1907,10 +1947,17 @@ def v_stair_route(cx: Ctx, rec: dict):
         if tr.get("note_rise_m"):
             okn = abs(float(tr["note_rise_m"]) - rise) <= p["rise_note_tol_m"]
             checks.append(chk("stair_note_rise_fits_the_storey", okn, r3(tr["note_rise_m"]), r3(rise), f"tolerance {p['rise_note_tol_m']} m"))
-            if not okn:
+            move = None if okn else note_elevation(cx, fr, to, float(e0), float(e1), float(tr["note_rise_m"]))
+            if not okn and move is None:
                 return REJECTED, (f"the stair note rises {float(tr['note_rise_m']):.2f} m, the storey {fr} to {to} {rise:.2f} m "
-                                  f"(more than {p['rise_note_tol_m']} m apart)"), checks, effect, True
+                                  f"(more than {p['rise_note_tol_m']} m apart, and both elevations are drawn)"), checks, effect, True
+            if move:
+                checks.append(chk("stair_note_sets_the_inferred_elevation", True, move["note_rise_m"], r3(rise), move["text"]))
+                effect["elevation_from_note"] = move
     from_documents_side = have_side is not None and not assumed
+    if move and side == have_side and from_documents_side:
+        return INFERRED, (f"{ref}: the drawing's numbered treads climb {side}; {move['text']} ({risers} risers: {tr['source']})"), \
+            checks, effect, True
     if side == have_side and from_documents_side:
         return FROM_DOCUMENTS, (f"{ref}: the drawing's numbered treads climb {side}; {fr} to {to} fits {h:.3f} m risers ({risers} risers: "
                                 f"{tr['source']}){ignored}" if h else f"{ref}: the drawing climbs {side}{ignored}"), \
@@ -1919,7 +1966,8 @@ def v_stair_route(cx: Ctx, rec: dict):
         checks.append(chk("direction_read_from_the_drawing", False, have_side, side))
         return REJECTED, f"the drawn tread numbering of {ref} climbs {have_side}, not {side}{ignored}", checks, effect, True
     return INFERRED, (f"{ref}: no up arrow or tread numbers are drawn; {side} is not contradicted"
-                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "") + ignored), checks, effect, True
+                      + (f"; {fr} to {to} fits {h:.3f} m risers ({risers} risers: {tr['source']})" if h else "")
+                      + (f"; {move['text']}" if move else "") + ignored), checks, effect, True
 
 
 def stair_polygon(f: dict):

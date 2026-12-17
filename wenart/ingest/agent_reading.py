@@ -771,6 +771,35 @@ def correct_treads(building: dict, dec: dict, p: dict, out: dict) -> dict:
     return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + msg, {**(out.get("changed") or {}), **changed})
 
 
+def note_elevation(building: dict, dec: dict, out: dict) -> dict:
+    """Round S18 (17 Dec 2026): a stair note's rise that corrects the INFERRED elevation of a level (``effect["elevation_from_note"]``, measured
+    by ``verify.note_elevation``): the level's ``elevation`` is set to the note's, labelled ``adjusted_by_ai`` (by the agent, the model, the round,
+    the reason; the elevation before in ``changed``) with an ``elevation_inference`` that names the stair note; a ceiling height that was the
+    default of the old storey height moves with it. A level whose elevation is drawn is never moved (the verdict refused it). ``level`` None
+    (both ends inferred, neither moved) changes nothing. Only after the stair route itself did not fail."""
+    move = (dec.get("effect") or {}).get("elevation_from_note")
+    if not move or not move.get("level") or out["outcome"] not in ("applied", "confirmed"):
+        return out
+    lv = next((x for x in building.get("levels") or [] if x.get("id") == move["level"]), None)
+    if lv is None or lv.get("elevation") is None:
+        return out
+    was, now = float(lv["elevation"]), float(move["now"])
+    if abs(was - now) < 1e-6:
+        return out
+    lv["elevation"] = round(now, 4)
+    changed = {"elevation": [was, now]}
+    if lv.get("ceiling_height_source") in ("assumed_default", "assumed", "default") and isinstance(lv.get("ceiling_height"), (int, float)):
+        lower = move["level"] == (dec.get("effect") or {}).get("from")
+        delta = -(now - was) if lower else (now - was)               # the storey this level is the floor (lower end) or the ceiling (upper end) of
+        lv["ceiling_height"] = round(float(lv["ceiling_height"]) + delta, 4) if lower else lv["ceiling_height"]
+        changed["ceiling_height"] = [lv["ceiling_height"] - delta, lv["ceiling_height"]]
+    lv["elevation_inference"] = {"inferred": True, "rule": "stair_note_rise", "model": dec.get("model"), "round": dec.get("round"),
+                                 "note": f"{move.get('text')} (stair {(dec.get('effect') or {}).get('stair')})", "was": was}
+    prior = lv.get("adjusted_by_ai") if isinstance(lv.get("adjusted_by_ai"), dict) else {}
+    lv["adjusted_by_ai"] = {**prior, **adjusted(dec, "reading_agent_stair_note_elevation", {**(prior.get("changed") or {}), **changed})}
+    return outcome(dec, "applied", (out["message"] + "; " if out["outcome"] == "applied" else "") + move.get("text", ""), {**(out.get("changed") or {}), **changed})
+
+
 def top_flight(building: dict, dec: dict, p: dict) -> dict:
     """Round R2 (item 3): ``stair_route`` with ``"to": "none"`` and ``"top_of"``: this stair, drawn on its own plan, is the top flight of
     the stair from the level below. The two records become one stair from the lower level to this level: the upper drawing is not built
@@ -840,7 +869,7 @@ def _overlap_share(a: dict, b: dict) -> float:
 def turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:
     if (dec.get("effect") or {}).get("top_of"):
         return top_flight(building, dec, p)
-    return correct_treads(building, dec, p, _turn_stair(building, dec, p, warn))
+    return note_elevation(building, dec, correct_treads(building, dec, p, _turn_stair(building, dec, p, warn)))
 
 
 def _turn_stair(building: dict, dec: dict, p: dict, warn=None) -> dict:

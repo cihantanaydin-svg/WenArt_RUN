@@ -765,6 +765,11 @@ def check_accepted(doc) -> list:
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+        if e["op"] == "stair_route" and e.get("elevation_from_note") is not None:
+            m = e["elevation_from_note"]
+            if not (isinstance(m, dict) and isinstance(m.get("note_rise_m"), (int, float)) and m.get("text")
+                    and (m.get("level") is None or (m.get("level") in (e.get("from"), e.get("to")) and all(isinstance(m.get(k), (int, float)) for k in ("was", "now"))))):
+                out.append(f"{where}: effect.elevation_from_note needs note_rise_m and text, and, when a level moves, the level (the stair's from or to), was and now")
     return out
 
 
