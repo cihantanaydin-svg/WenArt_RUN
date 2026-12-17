@@ -241,6 +241,27 @@ def test_a_lone_mark_a_too_small_rise_or_a_roof_space_builds_no_storey(kw, level
     assert RSY.check(rec) == []
 
 
+@pytest.mark.parametrize("text", ["TERAS KATI", "ROOF TERRACE", "DACHTERRASSE", "ÇATI TERASI"])
+def test_a_roof_terrace_name_is_listed_never_a_storey(text):
+    # review R1: a flat roof's terrace at the roof slab is the top of the building, in every language of the label table
+    rec = RSY.read(_detail(text=text), EL, {}, LEVELS, [], "x.dwg")
+    assert rec["status"] == "roof_terrace" and rec["level_id"] is None and rec["reason"]
+    assert RSY.check(rec) == []
+
+
+def test_a_drawn_attic_plan_is_the_storey_even_when_the_section_mark_is_a_lone_one():
+    # review R4 (real09: L3 is a drawn attic plan, the record said 'a lone mark, no storey')
+    plan = SimpleNamespace(id="r3", level={"id": "L3", "order": 3, "kind": "attic", "label": "Çatı Katı"})
+    levels = [{"id": "L0", "order": 0, "kind": "floor"}, {"id": "L2", "order": 2, "kind": "floor"}, {"id": "L3", "order": 3, "kind": "attic"}]
+    rec = RSY.read(_detail(on_line=False, repeated=False), {0: 0.6, 2: 6.94, "top": 9.86}, {}, levels, [plan], "x.dwg")
+    assert rec["status"] == "from_plan" and rec["level_id"] == "L3" and rec["below_level_id"] == "L2" and rec["rise_m"] == 2.92
+    assert RSY.check(rec) == []
+    # and a drawn roof terrace plan is that plan's level too
+    terrace = SimpleNamespace(id="r4", level={"id": "L4", "order": 4, "kind": "roof_terrace", "label": "Teras Katı"})
+    rec = RSY.read(_detail(text="TERAS KATI"), EL, {}, LEVELS, [terrace], "x.dwg")
+    assert rec["status"] == "from_plan" and rec["level_id"] == "L4"
+
+
 def test_no_name_no_record():
     assert RSY.read(None, EL, {}, LEVELS, [], "x.dwg") is None
     assert RSY.read({}, {0: 0.6, 3: 9.86}, {}, LEVELS, [], "x.dwg") is None

@@ -14,7 +14,9 @@ A roof storey is read when
 A mark above the top storey that fails either test (a parapet, a tower's top, a ridge: no name, no floor line) is no storey:
 the record is not written (the marks stay roof marks: ``roof.roof_top.marks_above``). A name without a floor line or
 repeated mark is written as ``status: rejected`` with the reason; the name of a roof space's floor ('ÇATI ARASI DÖŞEMESİ') is
-written as ``status: roof_space`` (listed, never built).
+written as ``status: roof_space`` (listed, never built); a name of the roof-terrace class ('TERAS KATI', 'DACHTERRASSE': the open top
+of the building) is ``status: roof_terrace`` (listed, never built; a plan that draws it is its level). A plan of the storey is
+checked first (``from_plan``): a drawn plan needs no floor line and no rise.
 
 ``status`` is ``from_plan`` when a plan of the roof storey is read (its level is a plan's level: nothing is inferred),
 ``inferred`` when no plan is read: the ingest stage (``wenart.ingest.roof_storey``) builds the level as the top storey's outline,
@@ -98,6 +100,32 @@ def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, level
         rec.update(status="roof_space", reason=f"'{top['text']}' names the floor of a roof space, not a storey: listed, no level is built")
         return rec
     rec["label"] = named.label
+    if drawn_attic:
+        # a plan that draws the roof storey is that storey (checked before the lone-mark and rise tests, which judge a section's
+        # mark alone: a drawn plan needs neither; round S17 review R4, real09 whose L3 is a drawn attic plan)
+        r = drawn_attic[0]
+        lvl = r.level or {}
+        base0 = nums[0] if 0 in nums else ((heights or {}).get("datum") or {}).get("relative")
+        rec["evidence"].append(_ev(file_rel, top["region_id"], None, "roof_storey_floor_mark", text=f"{mark:+.2f}"))
+        if base0 is not None:
+            rec["floor_z"] = round(mark - float(base0), 3) + 0.0
+        below = next((lv for lv in base_levels if lv.get("order") is not None and lvl.get("order") is not None
+                      and lv["order"] == lvl["order"] - 1), None)
+        if below is not None:
+            rec["below_level_id"] = below["id"]
+            bz = nums[below["order"]] - float(base0) if (base0 is not None and below["order"] in nums) else None
+            if bz is not None and rec["floor_z"] is not None:
+                rec["rise_m"] = round(rec["floor_z"] - bz, 3)
+        rec.update(status="from_plan", plan_region=r.id, level_id=lvl.get("id"), order=lvl.get("order"),
+                   reason=f"the plan {r.id} draws the roof storey ('{lvl.get('label')}'): its level is the plan's, nothing is inferred; "
+                          f"the section's mark {mark:+.2f}" + (f" (z {rec['floor_z']:+.2f})" if rec["floor_z"] is not None else "")
+                          + " is its floor")
+        return rec
+    if named.kind != "attic":
+        # a roof terrace is the open top of the building (a slab with a parapet or a stair house), never a storey: listed, not built
+        rec.update(status="roof_terrace", reason=f"'{top['text']}' names a {named.kind.replace('_', ' ')} at {mark:+.2f}: the open top of "
+                                                 f"the building, not a storey; listed, no level is built (a plan that draws it is its level)")
+        return rec
     if not (top.get("on_line") or top.get("repeated")):
         rec.update(status="rejected", reason=f"'{top['text']}' names a storey at {mark:+.2f}, but no floor line of the section is "
                                              f"drawn there and the mark is printed once: a lone mark, no storey")
@@ -128,13 +156,6 @@ def read(detail: Optional[dict], storey_el: Optional[dict], heights: dict, level
                                              f"needs at least {float(p['roof_storey_min_rise_m']):.2f} m)")
         return rec
     rec["floor_z"] = round(mark - base, 3) + 0.0
-    if drawn_attic:
-        r = drawn_attic[0]
-        lid = (r.level or {}).get("id")
-        rec.update(status="from_plan", plan_region=r.id, level_id=lid, order=(r.level or {}).get("order"),
-                   reason=f"the plan {r.id} draws the roof storey ('{(r.level or {}).get('label')}'): its level is the plan's; the "
-                          f"section's mark {mark:+.2f} (z {rec['floor_z']:+.2f}) is its floor")
-        return rec
     order = int(top_order) + 1
     rec.update(status="inferred", order=order, level_id=B.level_id(order),
                reason=(f"section {top['region_id']} prints '{top['text']}' at the floor mark {mark:+.2f} "
@@ -152,8 +173,8 @@ def check(rec, where: str = "roof_storey") -> list:
         return [f"{where}: a roof storey is {type(rec).__name__}, not a record"]
     out = []
     status = rec.get("status")
-    if status not in ("inferred", "from_plan", "rejected", "roof_space"):
-        out.append(f"{where}: status {status!r} is none of inferred, from_plan, rejected, roof_space")
+    if status not in ("inferred", "from_plan", "rejected", "roof_space", "roof_terrace"):
+        out.append(f"{where}: status {status!r} is none of inferred, from_plan, rejected, roof_space, roof_terrace")
     if not (isinstance(rec.get("reason"), str) and rec["reason"].strip()):
         out.append(f"{where}: carries a reason")
     ev = rec.get("evidence")
@@ -161,14 +182,18 @@ def check(rec, where: str = "roof_storey") -> list:
         out.append(f"{where}: evidence is a list of entries with a rule and a method")
     if not (isinstance(rec.get("floor_mark"), (int, float)) and not isinstance(rec.get("floor_mark"), bool)):
         out.append(f"{where}: floor_mark is a number")
-    if status in ("inferred", "from_plan"):
+    if status == "inferred":
         for k in ("floor_z", "rise_m"):
             if not isinstance(rec.get(k), (int, float)) or isinstance(rec.get(k), bool):
                 out.append(f"{where}: {k} is a number for status {status}")
-        if not (isinstance(rec.get("level_id"), str) and rec["level_id"]):
-            out.append(f"{where}: level_id names the level for status {status}")
         if not (isinstance(rec.get("below_level_id"), str) and rec["below_level_id"]):
             out.append(f"{where}: below_level_id names the storey under it")
+    if status in ("inferred", "from_plan"):
+        if not (isinstance(rec.get("level_id"), str) and rec["level_id"]):
+            out.append(f"{where}: level_id names the level for status {status}")
+        for k in ("floor_z", "rise_m"):                      # a plan's record may lack them (no frame to measure in), never a non-number
+            if rec.get(k) is not None and (not isinstance(rec[k], (int, float)) or isinstance(rec[k], bool)):
+                out.append(f"{where}: {k} is a number when given")
     if status == "from_plan" and not rec.get("plan_region"):
         out.append(f"{where}: a roof storey from a plan names the plan's region")
     if status == "inferred" and rec.get("plan_region"):
