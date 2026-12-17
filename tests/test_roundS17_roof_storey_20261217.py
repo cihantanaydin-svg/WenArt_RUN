@@ -359,3 +359,31 @@ def test_an_inferred_roof_storey_is_the_outline_of_the_storey_below_with_its_cor
     assert RB.apply(SimpleNamespace(building=b, warn=warns.append, unions={}), rec, 0.2) == []
     assert RB.apply(SimpleNamespace(building=_rf().core_building(("L0",)), warn=warns.append, unions={}),
                     {"roof_storey": dict(rec["roof_storey"], status="rejected")}, 0.2) == []
+
+
+# ---------------------------------------------------------------------------------------- the built pitch against the section's (R3)
+def _hip_over(width, section_pitch):
+    roof = {"type": "hip", "type_source": "section", "over_level_id": "L1", "inferred": True,
+            "outline": [[0, 0], [20, 0], [20, width], [0, width]],
+            "eaves_height": {"value": 12.0, "method": "vector", "confidence": 0.8},
+            "ridge_height": {"value": 15.6, "method": "vector", "confidence": 0.8},
+            "ridge_lines": [], "planes": []}
+    if section_pitch is not None:
+        roof["section_pitch_deg"] = {"value": section_pitch, "method": "vector", "confidence": 0.8}
+    return roof
+
+
+def test_a_built_pitch_that_differs_from_the_sections_is_a_listed_conflict_with_both_half_widths():
+    from wenart.blender import roof as R
+
+    top = {"levels": [{"id": "L1", "elevation": 9.0, "ceiling_height": 2.7}], "walls": []}
+    d = R.derive(_hip_over(11.2, 24.2), top)
+    rows = [a for a in d["assumed"] if isinstance(a, dict) and a.get("field") == "conflict" and "pitch" in str(a.get("value"))]
+    assert len(rows) == 1 and rows[0]["inferred"] is True
+    assert rows[0]["section_pitch_deg"] == 24.2 and abs(rows[0]["built_pitch_deg"] - 32.7) < 0.3
+    assert abs(rows[0]["built_half_width_m"] - 5.6) < 0.05 and abs(rows[0]["implied_half_width_m"] - 8.0) < 0.1
+    assert any("not registered to the plan" in w for w in d["warnings"])
+    # the wrong case: a section pitch that the outline reproduces lists nothing, and no section pitch lists nothing
+    for width, sp in ((16.0, 24.2), (11.2, None)):
+        d = R.derive(_hip_over(width, sp), top)
+        assert not [a for a in d["assumed"] if isinstance(a, dict) and a.get("field") == "conflict" and "pitch" in str(a.get("value"))]

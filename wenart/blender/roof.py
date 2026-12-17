@@ -2340,6 +2340,19 @@ def _derive(roof: dict, building: dict, pitch: Optional[float] = None, turn: boo
         if ridge is not None and eaves is not None and rtype in ("gable", "hip") and rise_half > 0:
             p = math.degrees(math.atan2(ridge - eaves, rise_half))
             notes.append(f"pitch {p:.2f} degrees from the eaves and ridge heights")
+            sp = _value(roof.get("section_pitch_deg"))
+            if sp is not None and abs(p - sp) > PITCH_AGREE_DEG:
+                # round S17 review R3: a pitch read across one section's cut is a record; the drawn eaves and ridge decide the roof
+                # and the pitch follows over the outline built: the difference is listed, never silent
+                implied = (ridge - eaves) / math.tan(math.radians(sp))
+                text = (f"conflict (inferred): the section's roof run draws {sp:.1f} degrees, the roof built over the outline has "
+                        f"{p:.1f}: the drawn eaves {eaves:.3f} m and ridge {ridge:.3f} m are kept (they rise {ridge - eaves:.2f} m), so "
+                        f"the half width over which they rise is the outline's {rise_half:.1f} m, where the section's pitch needs "
+                        f"{implied:.1f} m; the section is not registered to the plan (follow-up), the outline's width is inferred")
+                warnings.append(text)
+                assumed.append({"field": "conflict", "value": f"pitch {p:.1f} vs {sp:.1f} degrees", "inferred": True,
+                                "reason": text, "built_pitch_deg": round(p, 2), "section_pitch_deg": round(float(sp), 2),
+                                "built_half_width_m": round(rise_half, 2), "implied_half_width_m": round(implied, 2)})
             return p
         p = DEFAULTS["shed_pitch_deg"] if rtype == "shed" else DEFAULTS["pitch_deg"]
         assumed.append({"field": "pitch", "value": p, "reason": "no pitch and no ridge height drawn"})
