@@ -620,3 +620,20 @@ def test_pass2_R2_a_move_that_fails_a_placement_check_is_refused_and_the_piece_s
     assert not rec["moved_pieces"] and f["footprint"]["center"] == [3.25, 3.3] and "adjusted_by_ai" not in f
     left = next(x for x in rec["piece_overlaps"] if x["piece"] == "f_dresser")
     assert "doors_free fails" in left["reason"] and "stays where it is drawn" in left["reason"]
+
+
+def test_pass2_M1_a_conflict_square_drawn_twice_is_one_conflict():
+    dup = (square(6.0, 3.0, layer="KOLON", sid="LWPOLYLINE:A"), square(6.0, 3.0, layer="KOLON", sid="LWPOLYLINE:B"))
+    b, d, build = cut_building(layer="KOLON", extra=dup)
+    b["furniture"].append(dict(stair_piece((6.7, 3.0)), room_id="r_L0_hall"))
+    rec = COL.apply(build, {"L0": d})
+    assert len(rec["conflicts"]) == 1 and not [c for c in b["columns"] if c["footprint"]["center"] == [6.0, 3.0]]
+
+
+def test_pass2_M2_a_structure_square_mostly_over_a_stair_is_a_conflict_not_a_skip():
+    b, d, build = cut_building(layer="KOLON", extra=(square(6.0, 3.0, side=0.4, layer="KOLON", sid="LWPOLYLINE:IN"),))
+    b["furniture"].append(dict(stair_piece((6.0, 3.0), size=(1.0, 2.0)), room_id="r_L0_hall"))        # the square lies wholly in the stair
+    rec = COL.apply(build, {"L0": d})
+    row = next(c for c in rec["conflicts"] if c["entity"] == "LWPOLYLINE:IN")
+    assert row["with_type"] == "stair" and len(row["evidence"]) == 2
+    assert not any(s["entity"] == "LWPOLYLINE:IN" for s in rec["skipped"])

@@ -325,21 +325,24 @@ def read(b: dict, lid: str, drawn, th: Optional[dict] = None, log: bool = False,
     for sq in sqs:
         roles = _roles(sq["layer"], sq["block"])
         poly, area = sq["polygon"], sq["polygon"].area
+        hit = [(f, fp.intersection(poly).area) for f, fp in pieces if fp is not None and str(f.get("type")) in fixed
+               and fp.intersection(poly).area >= th["column_stair_overlap_m2"]]
         why = None
         if roles & set(OTHER_ROLES) and "structure" not in roles:
             why = f"drawn on a {sorted(roles & set(OTHER_ROLES))[0]} layer: not a column of this rule"
         elif any(p.contains(Point(sq["center"])) for p in shaft_polys):
             why = "inside a shaft, lift or stair room: the room is the shaft"
-        elif any(fp is not None and fp.intersection(poly).area >= th["column_furniture_share"] * area
-                 for _f, fp in pieces):
+        elif not (hit and "structure" in roles) and any(
+                fp is not None and fp.intersection(poly).area >= th["column_furniture_share"] * area for _f, fp in pieces):
             why = "lies over a drawn piece of furniture: not a column"
         if why:
             skipped.append(dict(where(sq), reason=why))
             continue
-        hit = [(f, fp.intersection(poly).area) for f, fp in pieces if fp is not None and str(f.get("type")) in fixed
-               and fp.intersection(poly).area >= th["column_stair_overlap_m2"]]
         if hit:
             f, ov = max(hit, key=lambda x: x[1])
+            if any(c["with"] == f.get("id") and math.dist(c["center"], (sq["center"][0], sq["center"][1])) <= 0.01
+                   for c in conflicts):
+                continue                    # the same square drawn twice over one place: one conflict (review pass 2 M1)
             row = dict(where(sq))
             row.update({"reason": (f"the square overlaps the drawn {f.get('type')} {f.get('id')} by {ov:.2f} m2: the "
                                    f"drawing's own {'stair' if f.get('type') == 'stair' else 'fixed equipment'} wins, the "
