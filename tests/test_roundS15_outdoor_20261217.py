@@ -194,7 +194,6 @@ def test_an_annotation_layer_draws_no_edge_and_an_object_layer_may_lean_a_rectan
         assert OD.layer_annotation(layer) and OD.layer_skipped(layer), layer
     for layer in ("TEFRIS", "MOBILYA", "KAPI", "WINDOW"):
         assert OD.layer_skipped(layer) and not OD.layer_annotation(layer), layer
-    assert set(OD.ANNOTATION_LAYER_WORDS) <= set(OD.SKIP_LAYER_WORDS)
 
 
 # ------------------------------------------------------------------------------------------------ object layers and wall pairs
@@ -244,3 +243,39 @@ def test_short_lines_of_a_dense_plan_do_not_crowd_the_real_sides_out():
         crowd.append(seg(f"g{k}", (0.5 + 0.06 * k, -0.2), (0.5 + 0.06 * k, -0.3), "FURNITURE"))
     rec = OD.drawn_rectangle((2.0, -0.7), lines + crowd, facade, 5.7, (), "balcony")
     assert rec is not None and rec["area_m2"] == pytest.approx(5.7, abs=0.2)
+
+
+# ------------------------------------------------------------------------------------------------ the layer classes come from the shared table
+ANNOTATION_NAMES = {"dimension": ("A-DIM", "BEMASSUNG", "COTAS", "OLCU"), "hatch": ("S-HATCH", "SCHRAFFUR", "HACHURE", "TARAMA"),
+                    "axis": ("ACHSEN", "AKS", "GRID"), "section": ("SCHNITT", "KESIT", "COUPE"), "text": ("NOTES", "YAZI", "TEXTE"),
+                    "levelmark": ("KOT", "KOTA", "KOTLAR"), "never plotted": ("Defpoints", "DEFPOINTS")}
+
+
+@pytest.mark.parametrize("role", sorted(ANNOTATION_NAMES))
+def test_a_railing_drawn_on_an_annotation_layer_of_any_language_closes_nothing(role):
+    facade, lines = west_wing_balcony(with_pipe=False)
+    for name in ANNOTATION_NAMES[role]:
+        assert OD.layer_annotation(name), name
+        rail = [dict(s, layer=name) if s["id"] != "top" else s for s in lines]
+        assert OD.drawn_rectangle((2.0, -0.7), rail, facade, 5.7, (), "balcony") is None, (role, name, "with a printed area")
+        assert OD.drawn_rectangle((2.0, -0.7), rail, facade, None, (), "balcony") is None, (role, name, "without")
+    assert not OD.layer_annotation("A-RAIL") and not OD.layer_annotation("KORKULUK") and not OD.layer_annotation("MERDIVEN")
+
+
+def test_the_object_layers_are_the_shared_tables_roles_in_every_language():
+    for name in ("A-FURN", "MOEBEL", "MUEBLES", "KAPI", "TUEREN", "FENSTER", "VENTANA", "VITRIFIYE", "SANITAER", "PEYZAJ", "AGAC", "SITE-FENCE"):
+        assert OD.layer_object(name), name
+    assert not OD.layer_object("A-DIM") and not OD.layer_object("RAIL") and not OD.layer_object("MERDIVEN")
+    facade, lines = west_wing_balcony(with_pipe=False)
+    moebel = [dict(s, layer="MOEBEL") if s["id"] != "top" else s for s in lines]
+    assert OD.drawn_rectangle((2.0, -0.7), moebel, facade, 5.7, (), "balcony") is not None
+    assert OD.drawn_rectangle((2.0, -0.7), moebel, facade, None, (), "balcony") is None
+
+
+def test_the_reader_s_rectangle_fallback_uses_the_same_layer_classes():
+    import inspect
+
+    from wenart.reading_agent import verify as VF
+
+    src = inspect.getsource(VF.strip_strokes)
+    assert "OUT.layer_annotation" in src and "OUT.layer_object" in src

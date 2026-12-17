@@ -111,12 +111,8 @@ SPACE_LAYER_RE = re.compile(r"(BALKON|BALCON|TERAS|TERRAC|VERANDA|SUNDURMA|PORCH
 
 # Layers that never close a space: hatches, texts, dimensions, doors and windows, furniture, axes, level marks,
 # sections, plants (upper-case folded words; keys of up to three letters only as a whole word).
-# Round S15 (17 Dec 2026): the annotation words (hatches, texts, dimensions, level marks, axes, section marks) never draw an edge of anything;
-# the other skipped words name objects (doors, windows, furniture, plants): they never CLOSE a space in the passes above, but a drawn
-# rectangle (``drawn_rectangle``) may lean on any layer that is no annotation, because it is checked against the printed area (or the
-# typical size of its kind) and must enclose the label.
-ANNOTATION_LAYER_WORDS = ("TARAMA", "HATCH", "YAZI", "TEXT", "ANNO", "DIM", "OLCU", "KOTA", "KOT", "LEVEL", "AKS", "AXIS", "GRID",
-                          "KESIT", "SECTION")
+# Round S15 (17 Dec 2026): a drawn rectangle (``drawn_rectangle``) leans on any layer that is no annotation (``layer_annotation``) and, with a printed
+# area, on object layers too (``layer_object``); both classes come from the shared layer table (``layer_names.ROLES``), not from words of this module.
 SKIP_LAYER_WORDS = ("TARAMA", "HATCH", "YAZI", "TEXT", "ANNO", "DIM", "OLCU", "KOTA", "KOT", "LEVEL", "KAPI", "DOOR",
                     "PENCERE", "WINDOW", "TEFRIS", "MOBILYA", "FURN", "AKS", "AXIS", "GRID", "KESIT", "SECTION",
                     "AGAC", "TREE", "PLANT", "BITKI", "PEYZAJ")
@@ -250,21 +246,24 @@ def layer_skipped(layer) -> bool:
     return any(_hit(k, words) for k in SKIP_LAYER_WORDS)
 
 
-OBJECT_ROLES = ("door", "window", "furniture", "sanitary", "site")
+OBJECT_ROLES = ("door", "window", "furniture", "sanitary", "site")      # layer roles (layer_names.ROLES) that draw objects, no walls or railings
 
 
 def layer_object(layer) -> bool:
-    """Round S15: a layer that draws OBJECTS (doors, windows, furniture, sanitary ware, site and plants), not annotation: its lines are an edge of an
-    outdoor space only where a printed area verifies the rectangle (or the kind is a canopy, drawn on a furnishing layer in real13). Pure."""
+    """Round S15: a layer that draws OBJECTS (doors, windows, furniture, sanitary ware, site and plants) by the shared layer table, not annotation:
+    its lines are an edge of an outdoor space only where a printed area verifies the rectangle (or the kind is listed in
+    a canopy). Pure."""
     from wenart.ingest.generic import layer_names as LN
 
-    return (layer_skipped(layer) and not layer_annotation(layer)) or LN.name_role(layer) in OBJECT_ROLES
+    return bool(LN.layer_roles(layer) & set(OBJECT_ROLES)) or (layer_skipped(layer) and not layer_annotation(layer))     # plants: the older skip words
 
 
 def layer_annotation(layer) -> bool:
-    """True for a layer of annotation (hatch, text, dimension, level mark, axis, section mark): it draws no edge of anything."""
-    words = _words(layer)
-    return any(_hit(k, words) for k in ANNOTATION_LAYER_WORDS)
+    """True for a layer that only annotates (hatch, text, dimension, level mark, axis, section mark in any language of the shared layer table, or a
+    layer no plotter prints, Defpoints): it draws no edge of anything. Round S15; the word classes are ``layer_names.ROLES``."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return LN.is_annotation(layer)
 
 
 # --------------------------------------------------------------------------
