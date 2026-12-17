@@ -38,7 +38,7 @@ ROOF_TOP_BUILTIN = {
     "roof_top_ridge_over_run_m": 0.75,   # ... and a ridge mark stands at least this far over the run's highest point (a section cuts the roof under its ridge)
     "roof_top_eaves_snap_m": 0.50,       # the run's low end is at the printed mark within this (else its own height)
     "roof_top_marks_min": 4,             # the printed marks needed to fit value against height
-    "roof_top_run_wall_m": 1.0,          # the run's low end stands at an outer wall of the section within this (a roof springs from the wall) ...
+    "roof_top_run_wall_m": 2.5,          # the run's low end stands at an outer wall of the section within this (a roof springs from the wall) ...
     "roof_top_run_width_share": 0.4,     # ... or the run spans this share of the wall-to-wall width (a canopy, a lift overrun or a parapet is neither)
 }
 
