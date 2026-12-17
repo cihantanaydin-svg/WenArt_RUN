@@ -1056,6 +1056,7 @@ elevation_match:
   missing_min_w_m: 0.6         # a missing opening narrower than this is not built
   missing_door_max_w_m: 1.3    # ... and at most this wide; a wider door-kind opening is a question, never a fixed pane
   wall_margin_m: 0.1           # a missing opening needs this much wall at either end
+  carrier_depth_tol_m: 0.3     # outer walls this close in depth to the first one the view sees are all first (two carriers: a question)
   build_missing: true          # build the missing openings (inferred); false only lists them
   north_depth_m: 3.0           # no north arrow: the outer walls within this of the building's extreme towards a side face that side
   north_angle_deg: 20.0        # ... and their normals lie within this of it

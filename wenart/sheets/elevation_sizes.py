@@ -47,6 +47,7 @@ BUILTIN = {
     "missing_min_w_m": 0.6,        # a missing opening narrower than this is not built
     "missing_door_max_w_m": 1.3,   # ... and at most this wide; a wider door-kind opening is a question, never a fixed pane
     "wall_margin_m": 0.1,          # a missing opening needs this much wall at either end
+    "carrier_depth_tol_m": 0.3,    # outer walls this close in depth to the first one the view sees are all first (two carriers: a question)
     "build_missing": True,         # build the missing openings (inferred); False only lists them
     "north_depth_m": 3.0,          # no north arrow: the outer walls within this of the building's extreme towards a side face that side
     "north_angle_deg": 20.0,       # ... and their normals lie within this of it
@@ -264,24 +265,41 @@ def _outer_walls(b: dict) -> set:
     return out
 
 
-def _carriers(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict) -> list:
-    """The outer walls of ``row``'s level among ``wall_ids`` whose span holds the missing opening with the margin and that carry no
-    opening there (pure)."""
+def _carriers(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict) -> tuple:
+    """``(walls, why)``: the outer wall the elevation can see at the missing opening's place, and why none carries it (pure). The
+    viewer looks along ``d`` (towards the building); of the outer walls of ``row``'s level among ``wall_ids`` whose span holds the
+    opening's middle, the first one along ``d`` is the wall seen (walls within ``carrier_depth_tol_m`` of it are all first); a wall
+    behind it (a courtyard, a light well, a recess) is never a carrier. The seen wall carries the opening when it holds it with the
+    margin and has no plan opening there; when it has one, nothing is built (``why`` names it)."""
     x, w, m = float(row["x"]) - offset, float(row["width"]), float(p["wall_margin_m"])
-    out = []
+    d = (-u[1], u[0])
+    seen = []
     for wall in b.get("walls") or []:
         if wall.get("id") not in wall_ids or wall.get("level_id") != row["level_id"] or not wall.get("start"):
             continue
         (ax, ay), (bx, by) = wall["start"][:2], wall["end"][:2]
         s0, s1 = ax * u[0] + ay * u[1], bx * u[0] + by * u[1]
+        if not min(s0, s1) <= x <= max(s0, s1):
+            continue
+        f = 0.0 if abs(s1 - s0) < 1e-9 else (x - s0) / (s1 - s0)
+        seen.append(((ax + f * (bx - ax)) * d[0] + (ay + f * (by - ay)) * d[1], wall, (s0, s1)))
+    if not seen:
+        return [], None
+    first = min(t[0] for t in seen)
+    out, why = [], None
+    for depth, wall, (s0, s1) in sorted(seen, key=lambda t: t[0]):
+        if depth > first + float(p["carrier_depth_tol_m"]):
+            continue
         if not (min(s0, s1) + m <= x - w / 2.0 and x + w / 2.0 <= max(s0, s1) - m):
+            why = f"the wall seen there, {wall['id']}, is too short to hold it"
             continue
         if any(o.get("wall_id") == wall["id"] and o.get("center") is not None
                and abs((o["center"][0] * u[0] + o["center"][1] * u[1]) - x) < (float(o.get("width") or 0.0) + w) / 2.0
                for o in b.get("openings") or []):
+            why = f"the wall seen there, {wall['id']}, already has an opening of the plan there: a reader question, nothing built"
             continue
         out.append(wall)
-    return out
+    return out, (None if out else why)
 
 
 def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id, orient: dict, conflict=None) -> Optional[dict]:
@@ -299,9 +317,9 @@ def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p
     if door and not float(p["door_min_w_m"]) <= w <= float(p["missing_door_max_w_m"]):
         row["not_built"] = "a door the elevation draws outside the door width range: a reader question, never a fixed pane"
         return None
-    cars = _carriers(b, row, wall_ids & _outer_walls(b), u, offset, p)
+    cars, why = _carriers(b, row, wall_ids & _outer_walls(b), u, offset, p)
     if len(cars) != 1:
-        row["not_built"] = ("no outer wall of this side carries it" if not cars else
+        row["not_built"] = (why or "no outer wall of this side carries it" if not cars else
                             f"{len(cars)} outer walls could carry it ({', '.join(c['id'] for c in cars)}): a reader question")
         row["carriers"] = [c["id"] for c in cars]
         return None

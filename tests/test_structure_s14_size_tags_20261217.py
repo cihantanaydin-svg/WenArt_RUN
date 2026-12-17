@@ -254,6 +254,40 @@ def test_an_elevation_opening_is_never_built_on_a_partition_or_where_two_outer_w
     assert miss["built"] is None and "2 outer walls" in miss["not_built"] and sorted(miss["carriers"]) == ["w_s", "w_s2"]
 
 
+def _courtyard_building(with_plan_window):
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (6.0, 0.0), 1.2)] + ([_win("w3", "w_s", (9.0, 0.0), 1.2)] if with_plan_window else []))
+    b["walls"].append(dict(_wall("c1", (6.0, 5.0), (12.0, 5.0), 0.2)))          # an outer courtyard wall 5 m behind the facade
+    pos = [_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 9.0, 1.6, 0.7, 2.5, "R2"), _pos("window", 12.0, 1.6, 0.7, 2.5, "R3")]
+    b["facade"] = {"elevations": [_elev(pos, walls=("w_s", "c1"))]}
+    return b
+
+
+def test_a_wall_behind_the_wall_the_view_sees_never_carries_an_elevation_opening():
+    # wrong case (review pass 2, R1b): the opening at plan x 9 overlaps the facade's own window, the courtyard wall behind has room
+    b = _courtyard_building(True)
+    b["facade"]["elevations"][0]["positions_m"].append(_pos("window", 12.2, 1.0, 0.9, 2.1, "R9"))   # unpaired, over w3's place
+    rows = ES.match(b, _Ids().next)
+    miss = [m for m in rows[0]["missing_in_plan"] if m["entity"] == "R9"]
+    assert miss and miss[0]["built"] is None and "w_s" in miss[0]["not_built"] and "already has an opening" in miss[0]["not_built"]
+    assert not [o for o in b["openings"] if o.get("inferred")]
+    # without the plan window the facade wall is the first wall seen and carries it, the courtyard wall does not
+    free = _courtyard_building(False)
+    ES.match(free, _Ids().next)
+    built = [o for o in free["openings"] if o.get("inferred")]
+    assert built and all(o["wall_id"] == "w_s" for o in built)
+
+
+def test_a_set_back_facade_carries_the_opening_the_view_sees_there():
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (4.5, 0.0), 1.2)])
+    b["walls"] = [w for w in b["walls"] if w["id"] != "w_s"] + [_wall("w_s", (0.0, 0.0), (6.0, 0.0)), _wall("s2", (6.0, 2.0), (12.0, 2.0))]
+    pos = [_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 7.5, 1.6, 0.7, 2.5, "R2"), _pos("window", 12.0, 1.2, 0.9, 2.1, "R3")]
+    b["facade"] = {"elevations": [_elev(pos, walls=("w_s", "s2"))]}
+    rows = ES.match(b, _Ids().next)
+    miss = rows[0]["missing_in_plan"]
+    assert len(miss) == 1 and miss[0]["built"]
+    assert next(o for o in b["openings"] if o["id"] == miss[0]["built"])["wall_id"] == "s2"
+
+
 def test_nothing_is_built_on_a_side_the_north_hypothesis_placed():
     b = _facade_building()
     e = b["facade"]["elevations"][0]
