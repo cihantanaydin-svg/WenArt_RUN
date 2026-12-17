@@ -16076,7 +16076,7 @@ mark stands 0.9 m over it; measured from the top level a section names it was 3.
 top plan level (`roof_storey` record `rejected`, with the reason).
 
 **Review pass 1 (all fixed, one commit each).** R1 a roof-terrace name (`TERAS KATI`, `ROOF TERRACE`, `DACHTERRASSE`, `ÇATI TERASI`) is status
-`roof_terrace`, listed, never built. R2 a sloped run is a roof only from an outer wall or over a share of the width (parapet, lift overrun,
+`roof_terrace`, listed, never built. R2 a sloped run is a roof only from an outer wall (0.6 m) or at the mark of a named roof storey (parapet, lift overrun,
 sloped canopy stay flat). R3 the built pitch (33.2 degrees over the outline's 5.6 m half width) against the section's 24.2 (7.9 m) is an
 assumed conflict row, inferred, with both values and both half widths; registering the section to the plan is the listed follow-up. R4 a
 drawn attic plan is checked first (`from_plan`; real09's L3). M1 one source for the rise; M2 one attic word, second-language tests; M3 the
@@ -16092,9 +16092,9 @@ features, the builder (outline of the storey below, core, no window).
 **Open user decisions (new defaults, `defaults.yaml` `roof:`).** `roof_top_slant_lines_min` 2, `roof_top_run_min_m` 3.0,
 `roof_top_run_pitch_tol_deg` 2.0, `roof_top_ridge_over_run_m` 0.75 (chosen so that +15.37, 0.55 over the run, is not the ridge: the ridge
 is the lowest repeated line-less mark at least this far over the run; real26 picks +16.36, +16.71 is listed), `roof_top_eaves_snap_m` 0.50,
-`roof_top_marks_min` 4, `roof_storey_min_rise_m` 1.5 (now also the one source of the section reader), `roof_top_run_wall_m` 2.5 (the sloped
-run springs from an outer wall within this: real26 B-B's run ends 2.1 m inside its wall; tuned on one section) and `roof_top_run_width_share`
-0.4 (or spans this share of the wall-to-wall width). The ridge margin 0.75 and the lowest-candidate pick rest on real26 alone; the record's
+`roof_top_marks_min` 4, `roof_storey_min_rise_m` 1.5 (now also the one source of the section reader), `roof_top_run_wall_m` 0.6 (the eaves overhang: a roof springs from the wall face; pass 2 replaced the 2.5 m margin and the 0.4 width share, which were
+tuned on real26 alone: a run that starts away from the wall counts only at the floor mark of a roof storey the section names, real26's
+`ÇATI A. PİYESİ` at +12.78; a canopy 2.4 m off the wall stays flat). The ridge margin 0.75 and the lowest-candidate pick rest on real26 alone; the record's
 reason says so. Also a decision: the hip form of a sloped section top is `inferred` (a section
 shows the slope of two sides only). Lesson UL878 states the rules.
 

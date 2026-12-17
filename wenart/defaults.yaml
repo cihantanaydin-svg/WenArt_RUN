@@ -310,8 +310,7 @@ roof:
   roof_top_run_pitch_tol_deg: 2.0  # ... (pieces of the profile whose pitch differs by at most this are one run) ...
   roof_top_ridge_over_run_m: 0.75  # ... and a ridge mark (repeated, no line at it) stands at least this far over the run's highest point (a section cuts the roof under its ridge): a changed default is an open decision
   roof_top_eaves_snap_m: 0.50      # round S17: the run's low end sits at the printed mark within this (else at its own height)
-  roof_top_run_wall_m: 2.5         # round S17 review R2: the sloped run springs from an outer wall of the section within this (real26 B-B: its run ends 2.1 m inside the wall: the eaves zone) ...
-  roof_top_run_width_share: 0.4    # ... or spans this share of the wall-to-wall width (a canopy, a lift overrun, a parapet is neither): a changed default is an open decision
+  roof_top_run_wall_m: 0.6         # round S17 (review pass 2): the sloped run springs from an outer wall of the section within this (the eaves overhang); a run that starts away from the wall counts only at the floor mark of a roof storey the section names (attic word class): a changed default is an open decision
   roof_top_marks_min: 4            # round S17: the level marks needed to fit printed values against drawing height
   roof_storey_min_rise_m: 1.5       # round S17: the roof storey's floor mark stands at least this far over the top drawn storey's floor (else a lone mark, no storey): a changed default is an open decision
   roof_cutout_min_m2: 1.0          # review 1: an open area (terrace) of the roof's storey cuts the roof when at least this much of it lies under the outline

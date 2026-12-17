@@ -97,7 +97,7 @@ def _txt(tid, text, x, y, h=0.2):
     return Txt(id=tid, text=text, box=(x - w / 2, y - h / 2, x + w / 2, y + h / 2), height=h)
 
 
-def _section(roof=("gable",), ridge_mark=10.5, rid="r9", extra=()):
+def _section(roof=("gable",), ridge_mark=10.5, rid="r9", extra=(), names=()):
     """A section in metres: outer walls x 0 and 14, slab bands at 0, 3 and 6 m (0.2 thick), marks printed on both sides at
     each floor and at ``ridge_mark``; ``roof``: 'gable' (two 23.8 degree slopes from 6.2 to 9.5), 'tent' (two 2 m slopes: a stair
     flight's span), or nothing (a flat top)."""
@@ -109,7 +109,7 @@ def _section(roof=("gable",), ridge_mark=10.5, rid="r9", extra=()):
     if "tent" in roof:
         ents += [_line("r1", (4, 6.2), (6, 7.4)), _line("r2", (6, 7.4), (8, 6.2))]
     ents += list(extra)
-    texts = []
+    texts = [_txt(f"n{k}", n, 7.0, y) for k, (n, y) in enumerate(names)]
     marks = [0.2, 3.2, 6.2] + ([ridge_mark] if ridge_mark is not None else [])
     for k, v in enumerate(marks):
         for side, x in enumerate((-0.9, 14.9)):
@@ -146,7 +146,7 @@ def test_a_flat_top_a_stair_flight_or_a_section_without_a_ridge_mark_is_no_slope
     # review R2: a flat roof with a parapet, a lift overrun whose top mark is printed in both columns, and a 4 m sloped canopy off the wall
     ("parapet", [_line("p1", (0, 6.2), (0, 7.0)), _line("p2", (0, 7.0), (14, 7.0)), _line("p3", (14, 7.0), (14, 6.2))], 9.0),
     ("overrun", [_line("o1", (6, 6.2), (6, 9.0)), _line("o2", (6, 9.0), (8, 9.0)), _line("o3", (8, 9.0), (8, 6.2))], 9.0),
-    ("canopy", [_line("c1", (5, 6.2), (7, 7.0)), _line("c2", (7, 7.0), (9, 7.8)),
+    ("canopy", [_line("c1", (2.4, 6.2), (4.4, 7.0)), _line("c2", (4.4, 7.0), (6.4, 7.8)),
                 _line("o1", (11, 6.2), (11, 9.0)), _line("o2", (11, 9.0), (13, 9.0)), _line("o3", (13, 9.0), (13, 6.2))], 9.0),
 ])
 def test_a_parapet_a_lift_overrun_or_a_canopy_on_a_flat_roof_is_no_sloped_top(what, extra, ridge):
@@ -156,17 +156,27 @@ def test_a_parapet_a_lift_overrun_or_a_canopy_on_a_flat_roof_is_no_sloped_top(wh
         assert g.roof_lines >= 2 and "outer wall" in RT.sloped_top_why(g)
 
 
-def test_the_wall_and_share_thresholds_are_read_from_the_yaml(tmp_path, monkeypatch):
+def test_the_wall_threshold_is_read_from_the_yaml(tmp_path, monkeypatch):
     import wenart.brief as brief
 
-    canopy = [_line("c1", (5, 6.2), (7, 7.0)), _line("c2", (7, 7.0), (9, 7.8)), _line("o1", (11, 6.2), (11, 9.0)),
+    canopy = [_line("c1", (2.4, 6.2), (4.4, 7.0)), _line("c2", (4.4, 7.0), (6.4, 7.8)), _line("o1", (11, 6.2), (11, 9.0)),
               _line("o2", (11, 9.0), (13, 9.0)), _line("o3", (13, 9.0), (13, 6.2))]
     g = _section(roof=(), ridge_mark=9.0, extra=canopy)._section
-    assert RT.params()["roof_top_run_width_share"] == 0.4 and RT.sloped_top(g) is None
+    assert RT.params()["roof_top_run_wall_m"] == 0.6 and RT.sloped_top(g) is None          # 2.4 m off the wall, no roof storey named
     custom = tmp_path / "defaults.yaml"
-    custom.write_text("roof:\n  roof_top_run_width_share: 0.25\n", encoding="utf-8")
+    custom.write_text("roof:\n  roof_top_run_wall_m: 2.5\n", encoding="utf-8")
     monkeypatch.setattr(brief, "DEFAULTS_PATH", custom)
-    assert RT.params()["roof_top_run_width_share"] == 0.25 and RT.sloped_top(g) is not None      # 4 m of 14 m is 0.29 of the width now
+    assert RT.params()["roof_top_run_wall_m"] == 2.5 and RT.sloped_top(g) is not None
+
+
+def test_a_run_away_from_the_wall_counts_only_at_the_floor_mark_of_a_named_roof_storey():
+    # real26: the roof starts 2.1 m inside the wall at the mark of 'ÇATI A. PİYESİ'; a canopy on a flat roof has no such name
+    canopy = [_line("c1", (2.4, 6.2), (4.4, 7.0)), _line("c2", (4.4, 7.0), (6.4, 7.8)), _line("o1", (11, 6.2), (11, 9.0)),
+              _line("o2", (11, 9.0), (13, 9.0)), _line("o3", (13, 9.0), (13, 6.2))]
+    named = _section(roof=(), ridge_mark=9.0, extra=canopy, names=[("ÇATI A. PİYESİ", 6.45)])._section
+    assert RT.sloped_top(named) is not None
+    for text, y in (("ÇATI A. PİYESİ", 3.45), ("ÇATI KATI PLANI", 6.45), ("TERAS KATI", 6.45)):     # a name at another mark, a plan title, a terrace
+        assert RT.sloped_top(_section(roof=(), ridge_mark=9.0, extra=canopy, names=[(text, y)])._section) is None, text
 
 
 def test_flat_is_read_only_from_a_flat_section_top_another_section_that_slopes_gives_pitched():
