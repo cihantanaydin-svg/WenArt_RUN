@@ -11,6 +11,8 @@ it. A section's top is sloped when
 - the section prints level marks (at least four: the fit of printed value against drawing height) and one of them stands at
   least ``roof_top_ridge_over_run_m`` over the run's highest point (the section cuts the roof below its ridge): the ridge mark.
 
+The run must spring from an outer wall of the section (``roof_top_run_wall_m``) or span ``roof_top_run_width_share`` of its width.
+
 It returns ``{"region_id", "pitch_deg", "run": {...}, "eaves_mark", "ridge_mark", "marks_above", "evidence", "reason"}``: the
 eaves mark is the printed mark within ``roof_top_eaves_snap_m`` of the run's low end (else the run's own height, no mark), the
 ridge mark the lowest mark that is repeated in two columns, has no drawn line at its height, and stands at least
@@ -36,6 +38,8 @@ ROOF_TOP_BUILTIN = {
     "roof_top_ridge_over_run_m": 0.75,   # ... and a ridge mark stands at least this far over the run's highest point (a section cuts the roof under its ridge)
     "roof_top_eaves_snap_m": 0.50,       # the run's low end is at the printed mark within this (else its own height)
     "roof_top_marks_min": 4,             # the printed marks needed to fit value against height
+    "roof_top_run_wall_m": 1.0,          # the run's low end stands at an outer wall of the section within this (a roof springs from the wall) ...
+    "roof_top_run_width_share": 0.4,     # ... or the run spans this share of the wall-to-wall width (a canopy, a lift overrun or a parapet is neither)
 }
 
 
@@ -84,6 +88,26 @@ def _runs(profile: list, ids: list, tol_deg: float) -> list:
     return out
 
 
+def _roof_runs(section, p: dict) -> list:
+    """The runs that can be a roof (pure): of one pitch, at least ``roof_top_run_min_m`` long, and springing from an outer wall of the
+    section (low end within ``roof_top_run_wall_m`` of a wall face) or spanning ``roof_top_run_width_share`` of its width. A sloped
+    canopy, a lift overrun or a parapet inside a flat section's width is none of these (review R2)."""
+    mpu = float(section.mpu)
+    runs = [r for r in _runs(section.profile, section.profile_ids, float(p["roof_top_run_pitch_tol_deg"]))
+            if r["span"] * mpu >= float(p["roof_top_run_min_m"])]
+    walls = getattr(section, "walls", None)
+    if not walls:
+        return []                                  # no outer wall to measure from: a roof is not claimed
+    width = (walls[1] - walls[0]) * mpu
+    out = []
+    for r in runs:
+        lx = min(r["points"], key=lambda q: q[1])[0]
+        at_wall = min(abs(lx - walls[0]), abs(lx - walls[1])) * mpu <= float(p["roof_top_run_wall_m"])
+        if at_wall or (width > 0 and r["span"] * mpu >= float(p["roof_top_run_width_share"]) * width):
+            out.append(r)
+    return out
+
+
 def sloped_top(section, params_: Optional[dict] = None) -> Optional[dict]:
     """The module docstring. ``section``: a ``heights.SectionGeometry``; None when its top is no sloped roof (the reason is then
     in ``sloped_top_why``)."""
@@ -94,8 +118,7 @@ def sloped_top(section, params_: Optional[dict] = None) -> Optional[dict]:
     if why is not None:
         return None
     mpu = float(section.mpu)
-    runs = [r for r in _runs(section.profile, section.profile_ids, float(p["roof_top_run_pitch_tol_deg"]))
-            if r["span"] * mpu >= float(p["roof_top_run_min_m"])]
+    runs = _roof_runs(section, p)
     run = max(runs, key=lambda r: (max(q[1] for q in r["points"]), r["span"]))
     pairs = [(m[2][1], float(m[1])) for m in section.marks]
     fit = LV.robust_line(pairs)
@@ -157,6 +180,9 @@ def sloped_top_why(section, p: Optional[dict] = None) -> Optional[str]:
     if not any(r["span"] * mpu >= float(p["roof_top_run_min_m"])
                for r in _runs(prof, section.profile_ids, float(p["roof_top_run_pitch_tol_deg"]))):
         return f"no run of one pitch spanning {float(p['roof_top_run_min_m']):.1f} m in its roof profile"
+    if not _roof_runs(section, p):
+        return (f"no run of one pitch starts at an outer wall (within {float(p['roof_top_run_wall_m']):.1f} m) or spans "
+                f"{float(p['roof_top_run_width_share']):.0%} of the section's width: a canopy, a lift overrun or a parapet, no roof")
     if len(getattr(section, "marks", None) or []) < int(p["roof_top_marks_min"]):
         return "too few level marks to fit printed values against height"
     return None

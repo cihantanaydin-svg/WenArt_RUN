@@ -97,7 +97,7 @@ def _txt(tid, text, x, y, h=0.2):
     return Txt(id=tid, text=text, box=(x - w / 2, y - h / 2, x + w / 2, y + h / 2), height=h)
 
 
-def _section(roof=("gable",), ridge_mark=10.5, rid="r9"):
+def _section(roof=("gable",), ridge_mark=10.5, rid="r9", extra=()):
     """A section in metres: outer walls x 0 and 14, slab bands at 0, 3 and 6 m (0.2 thick), marks printed on both sides at
     each floor and at ``ridge_mark``; ``roof``: 'gable' (two 23.8 degree slopes from 6.2 to 9.5), 'tent' (two 2 m slopes: a stair
     flight's span), or nothing (a flat top)."""
@@ -108,6 +108,7 @@ def _section(roof=("gable",), ridge_mark=10.5, rid="r9"):
         ents += [_line("r1", (-0.5, 6.2), (7, 9.5)), _line("r2", (7, 9.5), (14.5, 6.2))]
     if "tent" in roof:
         ents += [_line("r1", (4, 6.2), (6, 7.4)), _line("r2", (6, 7.4), (8, 6.2))]
+    ents += list(extra)
     texts = []
     marks = [0.2, 3.2, 6.2] + ([ridge_mark] if ridge_mark is not None else [])
     for k, v in enumerate(marks):
@@ -139,6 +140,33 @@ def test_a_flat_top_a_stair_flight_or_a_section_without_a_ridge_mark_is_no_slope
     assert RT.sloped_top(g) is None
     if why:
         assert why in RT.sloped_top_why(g)
+
+
+@pytest.mark.parametrize("what,extra,ridge", [
+    # review R2: a flat roof with a parapet, a lift overrun whose top mark is printed in both columns, and a 4 m sloped canopy off the wall
+    ("parapet", [_line("p1", (0, 6.2), (0, 7.0)), _line("p2", (0, 7.0), (14, 7.0)), _line("p3", (14, 7.0), (14, 6.2))], 9.0),
+    ("overrun", [_line("o1", (6, 6.2), (6, 9.0)), _line("o2", (6, 9.0), (8, 9.0)), _line("o3", (8, 9.0), (8, 6.2))], 9.0),
+    ("canopy", [_line("c1", (5, 6.2), (7, 7.0)), _line("c2", (7, 7.0), (9, 7.8)),
+                _line("o1", (11, 6.2), (11, 9.0)), _line("o2", (11, 9.0), (13, 9.0)), _line("o3", (13, 9.0), (13, 6.2))], 9.0),
+])
+def test_a_parapet_a_lift_overrun_or_a_canopy_on_a_flat_roof_is_no_sloped_top(what, extra, ridge):
+    g = _section(roof=(), ridge_mark=ridge, extra=extra)._section
+    assert RT.sloped_top(g) is None, what
+    if what == "canopy":
+        assert g.roof_lines >= 2 and "outer wall" in RT.sloped_top_why(g)
+
+
+def test_the_wall_and_share_thresholds_are_read_from_the_yaml(tmp_path, monkeypatch):
+    import wenart.brief as brief
+
+    canopy = [_line("c1", (5, 6.2), (7, 7.0)), _line("c2", (7, 7.0), (9, 7.8)), _line("o1", (11, 6.2), (11, 9.0)),
+              _line("o2", (11, 9.0), (13, 9.0)), _line("o3", (13, 9.0), (13, 6.2))]
+    g = _section(roof=(), ridge_mark=9.0, extra=canopy)._section
+    assert RT.params()["roof_top_run_width_share"] == 0.4 and RT.sloped_top(g) is None
+    custom = tmp_path / "defaults.yaml"
+    custom.write_text("roof:\n  roof_top_run_width_share: 0.25\n", encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", custom)
+    assert RT.params()["roof_top_run_width_share"] == 0.25 and RT.sloped_top(g) is not None      # 4 m of 14 m is 0.29 of the width now
 
 
 def test_flat_is_read_only_from_a_flat_section_top_another_section_that_slopes_gives_pitched():
