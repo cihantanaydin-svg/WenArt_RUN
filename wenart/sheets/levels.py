@@ -353,7 +353,7 @@ def fit_outliers(marks: list) -> set:
     return {k for k, r in enumerate(res) if r > max(FIT_OUTLIER_M, 5.0 * med)}
 
 
-def storey_elevations(regions: list, notes: Optional[list] = None) -> dict:
+def storey_elevations(regions: list, notes: Optional[list] = None, detail: Optional[dict] = None) -> dict:
     """3 Nov 2026 (real09, user: "You can understand this by checking the other sections in the drawing like this one":
     B-B KESİTİ names 1.BODRUM KAT 0.00, ZEMİN KAT +2.50, 1.NORMAL KAT +5.50, 2.NORMAL KAT +8.50, ÇATI KAT +11.50):
     ``{order or "top": floor elevation}`` from the sections: the level marks' values against their height on the
@@ -408,19 +408,20 @@ def storey_elevations(regions: list, notes: Optional[list] = None) -> dict:
         for t in texts:
             lw = storey_name_of(t.text)
             if lw is None and SECTION_TOP_RE.search(_fold(t.text)):
-                roof_space.append((alpha + beta * t.point[1], "top"))
+                roof_space.append((alpha + beta * t.point[1], "top", t))
                 continue
             if lw is None or lw.typical:
                 continue
-            names.append((alpha + beta * t.point[1], "top" if lw.order is None else lw.order))
-        if not any(key == "top" for _h, key in names):
+            names.append((alpha + beta * t.point[1], "top" if lw.order is None else lw.order, t))
+        if not any(n[1] == "top" for n in names):
             names += roof_space                        # a named roof storey (ÇATI KAT) outranks the roof space's floor
         plain: dict = {}
         found: dict = {}
         floor_below = None
         # round S17: the roof storey's names come after the numbered storeys (a flat's own attic label low on a mixed region
         # names no storey of the section), and its mark stands at least ``SECTION_STOREY_MIN_M`` over the storey below's
-        for here, key in sorted(names, key=lambda n: (n[1] == "top", n[0])):
+        named_by: dict = {}
+        for here, key, name_t in sorted(names, key=lambda n: (n[1] == "top", n[0])):
             below = [v for v in vals if v <= here + STOREY_MARK_TOL_M]
             if not below or key in found:
                 continue
@@ -432,9 +433,15 @@ def storey_elevations(regions: list, notes: Optional[list] = None) -> dict:
             if floor_below is not None and got <= floor_below + 1e-6:
                 continue                               # the storey below's mark: no mark from this section
             found[key] = got
+            named_by[key] = name_t
             floor_below = got
         use = found if _rises_ok(found) or not _rises_ok(plain) else plain
         for key, v in use.items():
+            if key == "top" and "top" not in out and detail is not None and key in named_by:
+                flags = ev.get(round(float(v), 2)) or {}
+                detail["top"] = {"region_id": getattr(r, "id", None), "text": str(named_by[key].text).strip(),
+                                 "entity": getattr(named_by[key], "id", None), "mark": float(v),
+                                 "on_line": bool(flags.get("on_line")), "repeated": bool(flags.get("repeated"))}
             out.setdefault(key, v)
     return out
 

@@ -89,6 +89,9 @@ RULES = {
                                  "the flat's hall is refused (removed into openings_merged, the wall kept)"),
     "basement_footprint": (("R10",), "a basement a document lists and no plan draws is built as the ground floor's "
                                         "footprint with its core (stairs, lifts), no window, no outside door"),
+    "roof_storey": (("R07",), "a roof storey the sections name at its floor mark and no plan draws is built as the top storey's "
+                              "outline (cut to the roof's footprint where a roof plan gives it) with its core and one attic "
+                              "space, no window (round S17)"),
     # 20 Nov 2026 (real20's 16-degree street facade read as axis stubs; the user: "focus on real structural problems")
     "angled_wall": (("R35",), "a wall drawn at an angle off the plan's axes stays at its angle: its face pair is one "
                               "wall at that angle, and the gaps of its line are read in its own frame; the same switch stops "

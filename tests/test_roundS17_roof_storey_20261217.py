@@ -80,6 +80,7 @@ import yaml
 from wenart.ingest.generic.model import Stroke
 from wenart.sheets import exterior as EX
 from wenart.sheets import heights as HT
+from wenart.sheets import roof_storey as RSY
 from wenart.sheets import roof_top as RT
 from wenart.sheets.model import Ent, Region, Sheet, Txt
 
@@ -168,3 +169,134 @@ def test_exterior_reads_pitched_not_flat_when_the_heights_section_draws_no_roof(
     flat_only = EX.exterior(None, flat._section, [], [], None, lambda *a, **k: "c", [], heights={}, sections=[flat])
     assert flat_only["roof"]["type"] == "flat"
 
+
+# ------------------------------------------------------------------------------------- thresholds: yaml pinned and read
+def test_the_thresholds_are_pinned_to_the_yaml():
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["roof"]
+    for mod in (RT.ROOF_TOP_BUILTIN, RSY.ROOF_STOREY_BUILTIN):
+        for key, value in mod.items():
+            assert block[key] == value, key
+
+
+def test_the_code_reads_the_yaml_value(tmp_path, monkeypatch):
+    import wenart.brief as brief
+
+    g = _section()._section
+    assert RT.sloped_top(g) is not None and RT.params()["roof_top_run_min_m"] == 3.0
+    custom = tmp_path / "defaults.yaml"
+    custom.write_text("roof:\n  roof_top_run_min_m: 9.0\n  roof_storey_min_rise_m: 4.0\n", encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", custom)
+    assert RT.params()["roof_top_run_min_m"] == 9.0 and RT.sloped_top(g) is None          # the 7.5 m run is too short now
+    detail = {"top": {"region_id": "r9", "text": "ÇATI A. PİYESİ", "entity": "T1", "mark": 12.78, "on_line": True, "repeated": True}}
+    rec = RSY.read(detail, {0: 0.6, 3: 9.86, "top": 12.78}, {}, [{"id": "L3", "order": 3, "kind": "floor"}], [], "x.dwg")
+    assert rec["status"] == "rejected" and "needs at least 4.00" in rec["reason"]
+
+
+# --------------------------------------------------------------------------------------------------- the roof storey record
+LEVELS = [{"id": "L0", "order": 0, "kind": "floor"}, {"id": "L3", "order": 3, "kind": "floor"}]
+EL = {0: 0.6, 3: 9.86, "top": 12.78}
+
+
+def _detail(**kw):
+    top = {"region_id": "r9", "text": "ÇATI A. PİYESİ", "entity": "MTEXT:1", "mark": 12.78, "on_line": True, "repeated": True}
+    top.update(kw)
+    return {"top": top}
+
+
+def test_a_named_roof_storey_on_a_floor_line_is_inferred_with_its_floor_and_rise():
+    from wenart.schema import contracts as CT
+
+    rec = RSY.read(_detail(), EL, {}, LEVELS, [], "real26.dwg")
+    assert rec["status"] == "inferred" and rec["level_id"] == "L4" and rec["order"] == 4 and rec["below_level_id"] == "L3"
+    assert rec["floor_z"] == 12.18 and rec["rise_m"] == 2.92 and rec["label"] == "Çatı Arası Piyesi"
+    assert {e["rule"] for e in rec["evidence"]} == {"roof_storey_name", "roof_storey_floor_mark"}
+    assert CT.check_roof_storey(rec) == []
+
+
+def test_a_roof_storey_a_plan_draws_is_that_plans_level_nothing_is_inferred():
+    plan = SimpleNamespace(id="r12", level={"id": "L4", "order": 4, "kind": "attic", "label": "Çatı Katı"})
+    rec = RSY.read(_detail(), EL, {}, LEVELS, [plan], "x.dwg")
+    assert rec["status"] == "from_plan" and rec["plan_region"] == "r12" and rec["level_id"] == "L4"
+
+
+@pytest.mark.parametrize("kw,levels,el,status", [
+    (dict(on_line=False, repeated=False), LEVELS, EL, "rejected"),                  # a lone mark: no floor line, printed once
+    (dict(), LEVELS, {0: 0.6, 3: 9.86, "top": 10.5}, "rejected"),                    # a mark under a storey over the top floor
+    (dict(), [{"id": "L5", "order": 5, "kind": "floor"}], {0: 0.6, "top": 12.78}, "rejected"),   # no plan storey of the frame under it
+    (dict(text="ÇATI ARASI DÖŞEMESİ"), LEVELS, EL, "roof_space"),                    # the floor of a roof space is no storey
+])
+def test_a_lone_mark_a_too_small_rise_or_a_roof_space_builds_no_storey(kw, levels, el, status):
+    rec = RSY.read(_detail(**kw), el, {}, levels, [], "x.dwg")
+    assert rec["status"] == status and rec["reason"]
+    assert RSY.check(rec) == []
+
+
+def test_no_name_no_record():
+    assert RSY.read(None, EL, {}, LEVELS, [], "x.dwg") is None
+    assert RSY.read({}, {0: 0.6, 3: 9.86}, {}, LEVELS, [], "x.dwg") is None
+
+
+def test_the_contract_refuses_a_record_without_its_floor_or_a_plan():
+    from wenart.schema import contracts as CT
+
+    rec = RSY.read(_detail(), EL, {}, LEVELS, [], "x.dwg")
+    assert CT.check_roof_storey(dict(rec, floor_z=None))
+    assert CT.check_roof_storey(dict(rec, status="from_plan"))
+    assert CT.check_roof_storey(dict(rec, status="elsewhere"))
+    assert CT.check_roof_storey(dict(rec, reason=""))
+    assert CT.check_roof_features([{"kind": "tower", "status": "listed", "reason": "r", "evidence": []}])
+
+
+def test_roof_features_list_the_housing_and_the_dormer_windows_never_build_them():
+    from wenart.schema import contracts as CT
+
+    roof = {"roof_top": {"marks_above": [{"value": 17.38, "on_line": True, "repeated": True, "text": "+17.38"}]}}
+    hint = {"regions": [{"region_id": "r8", "words": {"roof_housing": ["ASANSÖR VE MERDİVEN KULESİ"]}}]}
+    seen = [{"region": "r10", "side": "front", "positions_m": [
+        {"kind": "window", "sill": 12.98, "head": 13.55, "evidence": [{"rule": "elevation_opening", "method": "vector"}]},
+        {"kind": "window", "sill": 12.98, "head": 13.55, "evidence": [{"rule": "elevation_opening", "method": "vector"}]},
+        {"kind": "window", "sill": 6.34, "head": 8.94, "evidence": []}]}]
+    feats = EX.roof_features(roof, hint, seen, {"floor_z": 12.18})
+    assert [f["kind"] for f in feats] == ["housing", "dormer_group"] and feats[0]["top_mark"] == 17.38
+    assert feats[1]["count"] == 2 and all(f["status"] == "listed" and f["footprint"] is None for f in feats)
+    assert CT.check_roof_features(feats) == []
+    # the wrong case: no roof storey floor, no housing word: nothing listed
+    assert EX.roof_features(roof, None, seen, None) == []
+
+
+# ---------------------------------------------------------------------------------------------- the builder (ingest)
+def _rf():
+    from tests import test_review_fixes_20261113 as RF
+    return RF
+
+
+def test_an_inferred_roof_storey_is_the_outline_of_the_storey_below_with_its_core_and_no_window():
+    from wenart.ingest import roof_storey as RB
+
+    RF = _rf()
+    b = RF.core_building(("L0",))
+    b["levels"][0]["evidence"] = [{"file": "x.dwg", "method": "vector", "confidence": 1.0}]
+    b["walls"] = [dict(w, exterior=w["id"].startswith("wL0_")) for w in b["walls"]]
+    b["openings"].append(RF.op("win_k", "window", "wL0_w", (0.0, 2.0), 1.2))
+    b["roof"] = {"type": "hip", "over_level_id": "L0", "assumed": [], "outline": None}
+    rec = {"roof_storey": {"kind": "roof_storey", "status": "inferred", "level_id": "L1", "order": 1, "label": "Çatı Katı",
+                           "below_level_id": "L0", "floor_mark": 12.78, "floor_z": 3.0, "rise_m": 2.92,
+                           "named_by": {"region_id": "r9", "text": "ÇATI A. PİYESİ", "entity": "T"}, "reason": "named",
+                           "evidence": [{"rule": "roof_storey_name", "method": "vector", "file": "x.dwg"}]}}
+    warns = []
+    made = RB.apply(SimpleNamespace(building=b, warn=warns.append, unions={}), rec, 0.2)
+    assert made and made[0]["level_id"] == "L1" and made[0]["roof_over_level"] == "L1"
+    lv = next(x for x in b["levels"] if x["id"] == "L1")
+    assert lv["kind"] == "attic" and lv["elevation"] == 3.0 and lv["ceiling_height"] == 2.72 and lv["reading_confidence"] == "low"
+    rooms = [r for r in b["rooms"] if r["level_id"] == "L1"]
+    assert {"hall", "shaft", "other"} <= {r["room_type"] for r in rooms}
+    assert not {"kitchen", "bedroom", "living", "bathroom"} & {r["room_type"] for r in rooms}
+    ops = [o for o in b["openings"] if o["level_id"] == "L1"]
+    assert all(o["type"] != "window" for o in ops)
+    walls = [w for w in b["walls"] if w["level_id"] == "L1"]
+    assert walls and all(x.get("inferred") for x in rooms + ops + walls)
+    assert b["roof"]["over_level_id"] == "L1" and any(s["id"] == "sl_L1" for s in b["slabs"])
+    # the wrong cases: a plan's level stands (kind attic exists), a rejected record, a second pass: nothing is built twice
+    assert RB.apply(SimpleNamespace(building=b, warn=warns.append, unions={}), rec, 0.2) == []
+    assert RB.apply(SimpleNamespace(building=_rf().core_building(("L0",)), warn=warns.append, unions={}),
+                    {"roof_storey": dict(rec["roof_storey"], status="rejected")}, 0.2) == []

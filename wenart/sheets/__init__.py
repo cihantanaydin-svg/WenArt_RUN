@@ -318,7 +318,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # real10 (1 Nov 2026): the storeys the sections name tell how many floors a typical floor plan stands for.
     storeys = LV.storey_words([r for r in regions if r.cls == "section" and r.use == "heights"])
     # 3 Nov 2026 (real09): the storeys' floor elevations on the sections place the plans titled by an elevation
-    storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings)
+    roof_detail: dict = {}                    # round S17: what the section that named the roof storey says (``roof_storey.read``)
+    storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings, detail=roof_detail)
     # 3 Nov 2026: the user's levels of the plans the drawing gives no level title (the brief's plan_levels)
     agent_levels = AGR.user_levels(regions, pins) if pins else []
     LV.assign_levels(plans, needs_review, warnings, storeys, storey_el,
@@ -572,6 +573,22 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                 heights=heights_json, plans=read_plans, outlines=outlines, roof_plans=roof_plans,
                                 building_outline=bld_outline, sections=sections, cut=cut, roof_hint=roof_hint_json)
     exterior_json["roof_hint"] = roof_hint_json
+    # round S17 (17 Dec 2026, D21 R2): the roof storey the sections name at its floor mark (wenart/sheets/roof_storey.py)
+    from wenart.sheets import roof_storey as RSY
+    roof_storey_json = RSY.read(roof_detail, storey_el, heights_json, levels_json, read_plans,
+                                sections[0].file if sections else None)
+    if roof_storey_json is not None:
+        CT.enforce(CT.check_roof_storey(roof_storey_json), "sheets: the roof storey record")
+        if storeys_json is None:
+            storeys_json = {"count": None, "rule": None, "inferred": [], "note": "no storey is inferred"}
+        storeys_json["roof_storey"] = roof_storey_json
+        warnings.append(f"roof storey ({roof_storey_json['status']}): {roof_storey_json['reason']}")
+    if exterior_json.get("roof") is not None:
+        feats = EX.roof_features(exterior_json["roof"], roof_hint_json, exterior_json.get("openings_seen") or [], roof_storey_json)
+        if feats:
+            CT.enforce(CT.check_roof_features(feats), "sheets: the roof features")
+            exterior_json["roof"]["roof_features"] = feats
+            warnings.append("roof features listed, not built: " + "; ".join(f"{f['kind']} {f.get('text') or f.get('region_id')}" for f in feats))
     if multi and not elevations:
         warnings.append("no elevation drawn: facade materials and outside openings are not drawn (facade empty)")
 
