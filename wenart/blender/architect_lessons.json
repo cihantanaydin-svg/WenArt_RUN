@@ -9022,6 +9022,24 @@
    "request": "Looks round L9 (17 Dec 2026): pod run 20261217-061333-full: real19 lost ext_1 (left/front, 21 % sunlit under the one project sun) and ext_3 as mostly in shade and rendered 3 views (exterior_views_short), real13 lost ext_1; round L7 then found an hour with the sun behind the camera for every surviving view.",
    "lesson": "The exterior view planner judges a candidate slot with the hour search of round L7, never with one project sun that no view is rendered with: per candidate the hours of the day are ranked as L7 ranks them (sun behind the camera within a named angle, inside the elevation band, the climate's latitude, one sun-path turn for the project where no north is drawn) and measured in turn on the model; the first hour that reaches the sunlit share is the view's, stored on the plan (sun_hour, with the view's share under the project sun for the before/after) and used for its sun record. A slot is dropped for shade only when no hour of the range reaches the share, and then its record, the finding and the build log name the best hour tried and its share. The ring and the neighbour relax measure with the slot's own sun. The daylight stage takes the planner's hour as its first try (no second search; the ranking runs on only when its check or the meters refuse it) on the planner's turn; where the set's own views name another turn and a view has no sun behind it, the set is planned once more at that turn and kept only if better. Switched off with daylight.enabled or exterior_sun.hour_search (the old one-sun test); a drawn north keeps round L5's sun (retime_north_drawn). Thresholds exterior_sun.hour_search and hour_search_max_hours in defaults.yaml and exterior.BUILTIN; contracts check_sun_hour and check_exterior_sun.daylight.",
    "question": null
+  },
+  {
+   "id": "UL878",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_section_names_the_roof_storey_at_its_floor_mark",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_plan_title_in_the_section_region_is_no_storey_name",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_mark_above_the_top_storey_with_no_name_is_no_storey",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_flat_is_read_only_from_a_flat_section_top_another_section_that_slopes_gives_pitched",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_named_roof_storey_on_a_floor_line_is_inferred_with_its_floor_and_rise",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_drawn_terrace_level_under_the_mark_is_the_storey_under_it_a_small_rise_builds_nothing",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_the_code_reads_the_yaml_value"
+   ],
+   "request": "Structure round S17 (17 Dec 2026, D21 R2): a roof storey the drawings name is built, never left out. A section that prints a roof-storey name (also the abbreviated 'CATI A. PIYESI') at a floor mark that stands at least 1.5 m over the top plan storey's floor, with a floor line or the mark printed in both columns, gives an inferred roof storey from the typical outline of the storey below (record storeys.roof_storey with evidence and reason; a drawn plan replaces it). A lone mark, a plan title in a mixed region, a roof-space floor or a small rise over a drawn terrace level is no storey. A roof is flat only from a flat section top: another section with two or more slanted lines of one pitch and a repeated ridge mark over them gives a pitched roof with eaves and ridge heights from the printed marks; dormers and the stair tower are listed as roof features, not built.",
+   "lesson": "Structure round S17 (17 Dec 2026, D21 R2): a roof storey the drawings name is built, never left out. A section that prints a roof-storey name (also the abbreviated 'CATI A. PIYESI') at a floor mark that stands at least 1.5 m over the top plan storey's floor, with a floor line or the mark printed in both columns, gives an inferred roof storey from the typical outline of the storey below (record storeys.roof_storey with evidence and reason; a drawn plan replaces it). A lone mark, a plan title in a mixed region, a roof-space floor or a small rise over a drawn terrace level is no storey. A roof is flat only from a flat section top: another section with two or more slanted lines of one pitch and a repeated ridge mark over them gives a pitched roof with eaves and ridge heights from the printed marks; dormers and the stair tower are listed as roof features, not built.",
+   "question": null
   }
  ]
 }
