@@ -9006,6 +9006,22 @@
    "request": "User, 17 Dec 2026: \"focus on structure shape not the render quality\"; \"all those polish you can ignore at the moment we need to focus on structure shape more we need to improve it massively\".",
    "lesson": "The render-quality rounds (L10 vegetation look, L11 hard sun, L13 street foreground) and the AI polish pod are set aside; the work is the built shape against the drawings: every section and elevation region is read for its shape (storey lines, heights, parapets, balconies, overhangs, set-backs, roof lines, openings per storey) and compared with the built model by code (round S13, findings `elevation_shape`), unclassified regions are classified, and each measured shape delta becomes a completion or reading rule; every structure round carries a measured shape meter and a before/after of the model's elevations, not of the renders.",
    "question": null
+  },
+  {
+   "id": "UL867",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_storey_line_against_a_measured_floor_is_rejected_with_the_measurement",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_roof_spring_mark_at_a_drawn_line_is_accepted_and_becomes_the_eaves",
+    "test:tests/test_elevation_shape_s13_20261217.py::test_a_site_sheet_is_no_elevation",
+    "test:tests/test_elevation_shape_s13_20261217.py::test_the_cornice_band_is_read_from_the_drawing"
+   ],
+   "request": "Build the shape from the drawn elevations through the reasoning reader (user, 17 Dec 2026: focus on structure shape, general fixes, use of AI models).",
+   "lesson": "A drawn elevation or section is a source of the building's shape. The rule reader splits a sheet by its titles (one record per facade), reads storey lines, ground line, roof silhouette, parapet, balconies, set-backs and cornice bands, and RC19 compares each with the built model. The agent proposes features (kind elevation_feature) by pointing at drawn ids, level mark texts or image boxes, never with numbers; code measures every proposal against the drawing and the level marks: a line at a built floor is from_documents, one at an assumed floor is inferred, one that contradicts a measured floor or the roof profile is rejected with the measurement. Accepted storey lines pin the pitch of assumed floors, ground lines set the ground per side (winning over isolated ramp marks), a roof spring mark sets the eaves; bands, balconies, set-backs and parapets become shape deltas and gaps until the build can make them. A sheet with a block-area table is a site plan, never an elevation. The level reading is not changed by this (UL863).",
+   "question": null
   }
  ]
 }
