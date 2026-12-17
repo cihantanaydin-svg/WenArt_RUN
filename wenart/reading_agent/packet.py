@@ -135,7 +135,7 @@ def elevation_images(src: Source, im: IM.Imager, p: dict) -> dict:
         zs = [s["z"] for s in rec["storey_lines"]] + [m["value"] for m in rec.get("marks") or [] if m.get("value") is not None]
         top = max(zs + [rec["roof"].get("ridge_z") or 0.0])
         bottom = min(zs) if zs else 0.0
-        pad = 1.5 / mpu
+        pad = p["elevation_picture_pad_m"] / mpu
         names = {}
         win = (bx0 - pad, y(bottom) - pad, bx1 + pad, y(top) + pad)
         e = im.draw(f"elev-{rec['id']}", rec.get("file"), win, text=f"{rec['id']} | {rec['class']} {rec.get('side')} | {(rec.get('title') or {}).get('text')}"[:200],
@@ -155,7 +155,7 @@ def elevation_images(src: Source, im: IM.Imager, p: dict) -> dict:
                     long_side=p["elevation_image_px"])
         if e:
             names["ground"] = e["name"]
-        win = (bx0 - pad, y(bottom) - pad, bx0 + 6.0 / mpu, y(top) + pad)
+        win = (bx0 - pad, y(bottom) - pad, bx0 + p["elevation_strip_width_m"] / mpu, y(top) + pad)
         e = im.draw(f"elev-{rec['id']}-storeys", rec.get("file"), win, text=f"{rec['id']} storey lines and level marks (left edge)", region=rec["region"],
                     long_side=p["elevation_image_px"])
         if e:

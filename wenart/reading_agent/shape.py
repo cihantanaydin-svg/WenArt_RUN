@@ -50,16 +50,17 @@ def datum(src, rec: dict) -> tuple:
 
 def view_of_box(src, thing, p: Optional[dict] = None) -> Optional[dict]:
     """The view whose region and body hold the centre of a pixel box (a Thing of kind ``image_box`` in DXF units): its x within the body (and its
-    y within the body's strokes, review S13 pass 1 M7: views stacked in one region are told apart), ``elevation_view_pad_units`` of slack."""
+    y within the body's strokes, review S13 pass 1 M7: views stacked in one region are told apart), ``elevation_view_pad_m`` metres of slack."""
     c = thing.centre()
     if c is None:
         return None
-    pad = (p or params_of(src))["elevation_view_pad_units"]
+    pad_m = (p or params_of(src))["elevation_view_pad_m"]
     best = None
     for rec in src.elevations().values():
         if thing.region and rec["region"] != thing.region:
             continue
         b = rec["body"]
+        pad = pad_m / (rec.get("mpu") or 1.0)
         if b["x0_units"] - pad <= c[0] <= b["x1_units"] + pad and (b.get("y0_units") is None or b["y0_units"] - pad <= c[1] <= b["y1_units"] + pad):
             best = rec
             break

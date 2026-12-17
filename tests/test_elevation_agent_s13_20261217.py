@@ -62,7 +62,8 @@ def test_the_new_params_are_pinned_to_the_defaults():
     for k in ("elevation_line_tol_m", "elevation_line_min_m", "elevation_mark_reach_m", "elevation_ground_tol_m", "elevation_roof_tol_m",
               "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min",
               "elevation_ground_plinth_tol_m", "elevation_ground_range_pad_m", "elevation_ground_profile_band_m",
-              "elevation_ground_confidence", "elevation_line_pad_m", "elevation_view_pad_units", "elevation_region_entities_min"):
+              "elevation_ground_confidence", "elevation_line_pad_m", "elevation_view_pad_m", "elevation_picture_pad_m", "elevation_strip_width_m",
+              "elevation_region_entities_min"):
         assert BUILTIN[k] == block[k]
 
 

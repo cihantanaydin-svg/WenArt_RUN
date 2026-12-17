@@ -960,7 +960,9 @@ reading_agent:
   elevation_ground_plinth_tol_m: 1.5   # verify ground_line: the ground line is within this of the reading's plinth top (else the lowest above-ground floor); a ground that falls or rises more is no ground of the plinth
   elevation_ground_range_pad_m: 1.0    # verify ground_line: the ground line may lie this far under the lowest level mark the view prints
   elevation_line_pad_m: 1.5            # verify/shape: a drawn line "at a height" is searched this far beyond the view's body on either side (the lines of a frame, a ramp)
-  elevation_view_pad_units: 1          # shape: a box belongs to the view whose body it is within this many drawing units of
+  elevation_view_pad_m: 0.1            # shape: a box belongs to the view whose body it is within this many metres of (divided by the view's metres per unit)
+  elevation_picture_pad_m: 1.5         # packet: a view's pictures reach this far beyond its body on each side and above and below its lines
+  elevation_strip_width_m: 6.0         # packet: the storey strip of a view is this wide, from the body's left edge
   elevation_region_entities_min: 20    # questions: a section, elevation or other region with at least this many drawn entities that read no view is asked its class
   elevation_ground_confidence: 0.7     # apply ground_line: the confidence of a side's ground level the drawn elevation gave (derived, inferred)
   elevation_ground_profile_band_m: 4.0 # verify ground_line: the ground's profile heights are the long ground lines within this of the ground line (a roof or a terrace line is no grade)

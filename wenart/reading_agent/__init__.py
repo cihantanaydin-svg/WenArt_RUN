@@ -131,7 +131,7 @@ BUILTIN = {
     "elevation_pin_floors_min": 2,
     # round S13, review pass 1 R1: a ground line is measured against the building
     "elevation_ground_plinth_tol_m": 1.5, "elevation_ground_range_pad_m": 1.0, "elevation_ground_profile_band_m": 4.0, "elevation_ground_confidence": 0.7,
-    "elevation_line_pad_m": 1.5, "elevation_view_pad_units": 1, "elevation_region_entities_min": 20,
+    "elevation_line_pad_m": 1.5, "elevation_view_pad_m": 0.1, "elevation_picture_pad_m": 1.5, "elevation_strip_width_m": 6.0, "elevation_region_entities_min": 20,
 }
 
 
