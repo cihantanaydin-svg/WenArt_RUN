@@ -65,9 +65,32 @@ COVER_M = 0.25                  # a footprint edge this close to a kept parallel
 JAMB_M = 0.10                   # a moved window keeps this much wall beside it (R20-04)
 PIT_WIDTH_M = 0.30              # a piece of the footprint past the slab above wider than this ... (R20-02)
 PIT_MIN_M2 = 0.5                # ... and larger than this: the slab above covers it
-WINDOW_COLUMN_CLEAR_M = 0.10    # a window moved onto the new facade keeps this far from a drawn column (S12; defaults.yaml ground_cut, pinned)
-BAND_FURNITURE_SHARE = 0.5      # a piece with less than this share of its footprint inside the footprint is of the removed band (S12; defaults.yaml ground_cut, pinned)
-BAND_ROOM_M2 = 0.05             # a room left with more than this outside the footprint is a survivor of the removed band (S12; defaults.yaml ground_cut, pinned)
+# S12 (review pass 1, A3): the ``ground_cut:`` block of defaults.yaml over this copy, read at run time by ``params()``
+CUT_BUILTIN = {
+    "window_column_clear_m": 0.10,   # a window moved onto the new facade keeps this far from a drawn column
+    "band_furniture_share": 0.5,     # a piece with less than this share of its footprint inside the footprint is of the removed band
+    "band_room_m2": 0.05,            # a room left with more than this outside the footprint is a survivor of the removed band
+}
+WINDOW_COLUMN_CLEAR_M = CUT_BUILTIN["window_column_clear_m"]
+BAND_FURNITURE_SHARE = CUT_BUILTIN["band_furniture_share"]
+BAND_ROOM_M2 = CUT_BUILTIN["band_room_m2"]
+
+
+def params() -> dict:
+    """``CUT_BUILTIN`` over the ``ground_cut:`` block of ``defaults.yaml`` (where PyYAML and the file are there): the cut's
+    S12 thresholds are read here at run time, so a change of the yaml changes the cut."""
+    out = dict(CUT_BUILTIN)
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        block = (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("ground_cut") or {}
+        for k, v in block.items():
+            if k in CUT_BUILTIN:
+                out[k] = float(v)
+    except (ImportError, OSError, ValueError, TypeError):
+        pass
+    return out
 LOBBY_LABEL = "Bina Giriş Holü"
 LOBBY_WIDTH_M = 1.50            # the entrance hall's passages (R43: at least 1.5 m wide where the walls allow)
 NO_LOBBY_TYPES = ("bathroom", "wc", "shower", "toilet", "shaft", "stair", "balcony", "terrace", "garage", "technical")
@@ -190,6 +213,8 @@ def _clip_wall(w: dict, area) -> Optional[tuple]:
 
 def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     """The cut of the module docstring (2); the record."""
+    prm = params()
+    share = prm["band_furniture_share"]
     poly = foot["polygon"]
     rec = {"rooms_dropped": [], "rooms_cut": [], "walls_removed": [], "walls_cut": [], "walls_added": [],
            "openings_removed": [], "windows_moved": [], "openings_dropped": [], "doors_to_windows": [],
@@ -201,7 +226,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     t_ext = round(statistics.median(outer), 3) if outer else 0.20
     height = next((w.get("height") for w in walls if w.get("exterior") and w.get("height")), None)
     draws_windows = any(o.get("type") == "window" and not o.get("inferred") for o in level0.openings)
-    old_axes = {w["id"]: (list(w["start"][:2]), list(w["end"][:2])) for w in walls}     # before the cut moves them
+    old_axes = {w["id"]: (list(w["start"][:2]), list(w["end"][:2]), w.get("thickness")) for w in walls}     # before the cut moves them
     # walls
     gone_walls, kept = set(), []
     edges = [LineString([p, q]) for p, q in zip(list(poly.exterior.coords), list(poly.exterior.coords)[1:])]
@@ -350,7 +375,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
         fp = f.get("footprint") or {}
         if f.get("level_id") == lid and (f.get("room_id") in gone_rooms or (fp.get("center") and not
                                          keep_area.buffer(0.05).contains(Point(fp["center"][:2])))
-                                         or _mostly_outside(fp, keep_area)):
+                                         or _mostly_outside(fp, keep_area, share)):
             rec["furniture_removed"].append(f["id"])
             continue
         keep_f.append(f)
@@ -417,7 +442,7 @@ def cut(build, b: dict, lid: str, foot: dict, why: str, drawn=None) -> dict:
     ops = {o["id"]: o for o in b.get("openings") or []}
     if isinstance(site, dict) and site.get("entrances"):
         site["entrances"] = [e for e in site["entrances"] if (ops.get(e.get("door_id")) or {}).get("type") == "door"]
-    _clear_band(b, lid, poly, keep_area, gone_rooms, rec)
+    _clear_band(b, lid, poly, keep_area, gone_rooms, rec, prm)
     return rec
 
 
@@ -498,23 +523,24 @@ def _repoint_same_as(b: dict, changed: set) -> None:
             r["same_as"] = model["id"]
 
 
-def _mostly_outside(fp: dict, keep_area) -> bool:
-    """A piece whose footprint has less than ``BAND_FURNITURE_SHARE`` of its area inside ``keep_area`` (pure)."""
+def _mostly_outside(fp: dict, keep_area, share: float) -> bool:
+    """A piece whose footprint has less than ``share`` (``band_furniture_share``) of its area inside ``keep_area`` (pure)."""
     try:
         from wenart.blender import columns as BC
 
         box = Polygon(BC.footprint_polygon({"footprint": fp}))
     except (KeyError, TypeError, ValueError, IndexError):
         return False
-    return box.area > 1e-9 and box.intersection(keep_area.buffer(0.05)).area < BAND_FURNITURE_SHARE * box.area
+    return box.area > 1e-9 and box.intersection(keep_area.buffer(0.05)).area < share * box.area
 
 
-def _clear_band(b: dict, lid: str, poly, keep_area, gone_rooms: set, rec: dict) -> None:
+def _clear_band(b: dict, lid: str, poly, keep_area, gone_rooms: set, rec: dict, prm: Optional[dict] = None) -> None:
     """S12, rule 3 of the round: nothing of the band the cut removed survives on the ground storey, and every id that went is
     recorded (``rec["removed_band"]``). The symbols (room tags, marks) of a room that went or standing past the footprint go
     too (they would label a room that no longer exists); the survivors the cut itself cannot remove are listed under
-    ``survivors`` (a room left with more than ``BAND_ROOM_M2`` outside the footprint, a door or opening whose centre is
+    ``survivors`` (a room left with more than ``band_room_m2`` outside the footprint, a door or opening whose centre is
     outside it) so a review sees them: the record is the check, empty on a clean cut."""
+    prm = prm or params()
     keep, symbols = [], []
     for s in b.get("symbols") or []:
         c = (s.get("footprint") or {}).get("center") if isinstance(s, dict) else None
@@ -529,7 +555,7 @@ def _clear_band(b: dict, lid: str, poly, keep_area, gone_rooms: set, rec: dict) 
     for r in b.get("rooms") or []:
         if r.get("level_id") == lid and len(r.get("polygon") or []) >= 3:
             out = Polygon(r["polygon"]).buffer(0).difference(poly.buffer(0.05)).area
-            if out > BAND_ROOM_M2:
+            if out > prm["band_room_m2"]:
                 survivors["rooms"].append({"id": r["id"], "outside_m2": round(out, 2)})
     for o in b.get("openings") or []:
         if o.get("level_id") == lid and not o.get("virtual") and o.get("center") and \
@@ -554,7 +580,7 @@ def _dropped(o: dict, reason: str) -> dict:
 
 def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
     """The drawn columns of the plan that stand at the footprint (the squares ``ingest.columns`` reads as columns of this
-    storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``WINDOW_COLUMN_CLEAR_M``: the
+    storey, on or within ``columns.column_corner_m`` of the footprint), as polygons grown by ``window_column_clear_m``: the
     places a moved window keeps away from (pure; none without strokes)."""
     if drawn is None:
         return []
@@ -564,7 +590,7 @@ def _column_polygons(b: dict, lid: str, poly, drawn) -> list:
         th = COL.thresholds()
         got = COL.read(b, lid, drawn, th)
         zone = poly.buffer(th["column_corner_m"])
-        return [c["square"]["polygon"].buffer(WINDOW_COLUMN_CLEAR_M, join_style=2) for c in got["columns"]
+        return [c["square"]["polygon"].buffer(params()["window_column_clear_m"], join_style=2) for c in got["columns"]
                 if zone.contains(Point(c["square"]["center"]))]
     except Exception:  # noqa: BLE001 - a page whose strokes the column rule cannot read has no columns to keep away from
         return []
@@ -600,7 +626,7 @@ def _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axe
 
     The new wall is the one of the same side (parallel to the wall the window stood on, its outward normal the same way);
     the window keeps its width, height and sill and its place along the facade where the room has a stretch of the new wall
-    for it (a jamb from each end, ``WINDOW_COLUMN_CLEAR_M`` from a drawn column), else it slides to the nearest free place
+    for it (a jamb from each end, ``window_column_clear_m`` from a drawn column), else it slides to the nearest free place
     in the room's stretch. It is the drawn window, moved: ``adjusted_by_ai`` (by code) with ``drawn_footprint`` of the
     original, its evidence kept and one entry added. None when no room lies behind it, no new wall of its side stands in
     front of the room, or the stretch is shorter than the window and what it must keep away from."""
@@ -684,10 +710,10 @@ def _move_window(build, b, level, o, new_walls, rooms_before, why, foot, old_axe
     angle = math.degrees(math.atan2(u[1], u[0]))
     return {"id": build.ids.next("window", level.lid), "type": "window", "level_id": level.lid, "wall_id": w["id"],
             "center": [round(q[0], 4), round(q[1], 4)], "width": o.get("width"), "height": o.get("height"),
-            "sill_height": o.get("sill_height"), "swing_side": None, "status": o.get("status") or "unverified",
+            "sill_height": o.get("sill_height"), "swing_side": None, "status": "unverified",
             "adjusted_by_ai": {"by": "code", "rule": "ground_window_moved", "reason": text,
                                "changed": {"wall_id": o.get("wall_id"), "center": list(o["center"][:2])}},
-            "drawn_footprint": {"center": [round(v, 4) for v in c], "size": [float(o.get("width") or 0.9), 0.2],
+            "drawn_footprint": {"center": [round(v, 4) for v in c], "size": [float(o.get("width") or 0.9), float((old or (None, None, None))[2] or w.get("thickness") or 0.2)],
                                 "rotation_deg": round(angle, 2), "wall_id": o.get("wall_id"),
                                 "sill_height": o.get("sill_height"), "from": o["id"]},
             "inference": {"rule": "ground_window_moved", "room_id": room, "from": o["id"], "reason": text,
@@ -767,12 +793,13 @@ def _adjacent(level: "CP.Level", rooms: dict) -> dict:
     return out
 
 
-def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str) -> dict:
+def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], why: str, drawn=None) -> dict:
     """The entrance hall of the module docstring (3); the record (``open`` with the question when nothing is made)."""
     from wenart.ingest import core_rules as CR
 
     rec = {"rooms": [], "openings": [], "door": None, "street": None, "open": None, "flat_rooms_left": []}
     level = CP.Level(b, lid)
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     core = CR.core_rooms(b, level)
     if not core or level.outline is None:
         rec["open"] = "no common core is read on the ground floor: no entrance hall is inferred"
@@ -844,6 +871,7 @@ def entrance_hall(build, b: dict, lid: str, side: list, foot: Optional[dict], wh
     b["furniture"] = [f for f in b.get("furniture") or [] if f.get("room_id") not in set(hall_rooms)]
     # the passages: core -> hall -> hall ..., where no door or opening joins them yet
     level = CP.Level(b, lid)
+    level.avoid = _column_polygons(b, lid, foot["polygon"], drawn) if foot else []   # S12 review M4: a door keeps clear of the drawn columns
     links = CR._links(level)
     for ra, rb in zip(path, path[1:]):
         if any({ra, rb} == {x, y} for x, y, _o in links):
@@ -976,7 +1004,7 @@ def apply(build, ground: dict, rec: dict, texts: Optional[list], drawn, side: Op
         b.setdefault("needs_review", []).append({"id": f"ground_floor:{lid}", "kind": "ground_floor_inferred",
                                                  "reason": why, "crop": None, "room_id": None, "level_id": lid})
     why = "the ground floor is not drawn (read from the typical plan)"
-    hall = entrance_hall(build, b, lid, side or [], foot, why)
+    hall = entrance_hall(build, b, lid, side or [], foot, why, drawn)
     out["entrance_hall"] = hall
     if hall["rooms"] or hall["open"]:
         found = (f"the entrance hall from the street ({hall['street']}) into the core: {', '.join(hall['rooms'])} "

@@ -81,6 +81,8 @@ LIFT_MIN_SIDE_M = 1.0           # ... and one under this a side is a duct named 
 SAMPLE_M = 0.10                 # a wall is probed every this many metres
 PROBE_M = 0.25                  # ... this far beyond each face
 EDGE_M = 0.30                   # a window keeps this far from a corner and from another opening
+COLUMN_OPENING_CLEAR_M = 0.10   # an inferred door or window keeps this far from a drawn column (S12 review M4; as the moved window's)
+COLUMN_AT_WALL_M = 0.30         # a drawn column whose outline is this near a wall's band stands at that wall (S12 review M4: openings keep clear)
 from wenart.levels.rules import BUILTIN_PARAMS as _LR  # noqa: E402  (round S3: the level rules, one source with defaults.yaml `levels:`)
 BALCONY_EDGE_M = _LR["balcony_door_edge_m"]   # a balcony door keeps this far from the corner its face ends in (round S3)
 MIN_FACE_M = 0.80               # a face shorter than this takes no window
@@ -257,6 +259,20 @@ def _below_ground(building: dict, level: dict) -> Optional[str]:
     return None
 
 
+def _column_polys(building: dict, lid: str) -> list:
+    """The footprints of the level's drawn columns (``building.columns``; pure; none when a record has no footprint)."""
+    out = []
+    for c in building.get("columns") or []:
+        if isinstance(c, dict) and c.get("level_id") == lid:
+            try:
+                from wenart.blender import columns as BC
+
+                out.append(Polygon(BC.footprint_polygon(c)))
+            except (KeyError, TypeError, ValueError, IndexError):
+                continue
+    return out
+
+
 class Level:
     """A level's rooms, walls, openings, outline, light wells and open-air polygons, with the probes (pure)."""
 
@@ -272,6 +288,10 @@ class Level:
         self.walls = {w["id"]: w for w in building.get("walls") or []
                       if w.get("level_id") == lid and w.get("start") and w.get("end")}
         self.openings = [o for o in building.get("openings") or [] if o.get("level_id") == lid]
+        # 17 Dec 2026 (S12 review M4): the level's drawn columns and any other polygon a caller sets in ``avoid`` take a
+        # stretch of the wall they stand at, like an opening: an inferred window or door keeps clear of them
+        self.avoid = []
+        self.columns = _column_polys(building, lid)
         try:
             self.outline = level_outline(list(self.walls.values()), self.openings)
             # every filled part (a storey of two blocks): a probe in any of them, in no room, is void (CS1-10)
@@ -363,7 +383,7 @@ class Level:
 
     def taken(self, wall: dict) -> list:
         """The stretches of ``wall`` its openings (and those of a parallel wall within 0.35 m) take."""
-        a, u, _ = _axis(wall)
+        a, u, length = _axis(wall)
         out = []
         for o in self.openings:
             if o.get("virtual") or not o.get("center"):
@@ -383,21 +403,36 @@ class Level:
             out.append((t - half, t + half))
         return out
 
+    def column_stretches(self, wall: dict) -> list:
+        """The stretches of ``wall`` that a drawn column (``building.columns``) or a polygon in ``avoid`` stands at (within
+        ``COLUMN_AT_WALL_M`` of the wall's band), as ``[(t0, t1)]`` along the wall (S12 review M4)."""
+        a, u, length = _axis(wall)
+        reach = float(wall.get("thickness") or 0.2) / 2.0 + COLUMN_AT_WALL_M
+        seg = LineString([a, (a[0] + u[0] * length, a[1] + u[1] * length)])
+        out = []
+        for p in list(self.columns) + list(self.avoid):
+            if p.distance(seg) > reach:
+                continue
+            ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in p.exterior.coords]
+            out.append((min(ts), max(ts)))
+        return out
+
     def free(self, face: dict, end_m: float = EDGE_M) -> list:
         """The free pieces ``[(t0, t1)]`` of a face (``end_m`` from its ends, ``EDGE_M`` from every opening; a balcony door passes
         ``BALCONY_EDGE_M`` for the ends: round S3)."""
         wall = self.walls[face["wall_id"]]
         pieces = [(face["t0"] + end_m, face["t1"] - end_m)]
-        for s0, s1 in self.taken(wall):
+        for (s0, s1), gap in [(x, EDGE_M) for x in self.taken(wall)] + [(x, COLUMN_OPENING_CLEAR_M)
+                                                                       for x in self.column_stretches(wall)]:
             nxt = []
             for p0, p1 in pieces:
-                if s1 + EDGE_M <= p0 or s0 - EDGE_M >= p1:
+                if s1 + gap <= p0 or s0 - gap >= p1:
                     nxt.append((p0, p1))
                     continue
-                if s0 - EDGE_M > p0:
-                    nxt.append((p0, s0 - EDGE_M))
-                if s1 + EDGE_M < p1:
-                    nxt.append((s1 + EDGE_M, p1))
+                if s0 - gap > p0:
+                    nxt.append((p0, s0 - gap))
+                if s1 + gap < p1:
+                    nxt.append((s1 + gap, p1))
             pieces = nxt
         return [(p0, p1) for p0, p1 in pieces if p1 - p0 > 0.05]
 

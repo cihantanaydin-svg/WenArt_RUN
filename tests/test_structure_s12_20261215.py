@@ -265,8 +265,7 @@ def test_the_ground_cut_thresholds_are_pinned_to_defaults_yaml():
 
     with open(__import__("pathlib").Path(__file__).resolve().parents[1] / "wenart" / "defaults.yaml") as fh:
         y = yaml.safe_load(fh)["ground_cut"]
-    assert y["window_column_clear_m"] == GF.WINDOW_COLUMN_CLEAR_M
-    assert y["band_furniture_share"] == GF.BAND_FURNITURE_SHARE and y["band_room_m2"] == GF.BAND_ROOM_M2
+    assert y == GF.CUT_BUILTIN and GF.params() == GF.CUT_BUILTIN
 
 # ------------------------------------------------------------------------------------------------ 3. the ground storey's own program
 def band_building():
@@ -344,3 +343,51 @@ def test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives
     assert any("Drawn columns" in x for x in lines)
     assert inferred_lines({"columns": {"items": ["c"]}, "storeys": {"ground_floor": {"cut": {"removed_band": {"rooms": "x"},
                                                                                                "openings_dropped": ["x"]}}}})
+
+
+def test_M4_a_door_or_window_the_rules_infer_keeps_clear_of_a_drawn_column():
+    from wenart.ingest import completion as CP
+
+    b = building()
+    b["columns"] = [{"id": "col_L0_001", "level_id": "L0", "height": 3.0,
+                     "footprint": {"center": [6.0, 0.0], "size": [0.5, 0.5], "rotation_deg": 0.0}}]
+    lv = CP.Level(b, "L0")
+    wall_s = lv.walls["w_L0_s"]
+    iv = [(round(a, 2), round(c, 2)) for a, c in lv.column_stretches(wall_s)]
+    assert iv == [(5.75, 6.25)]                                                      # the column takes its stretch like an opening
+    face = {"wall_id": "w_L0_s", "t0": 0.0, "t1": 12.0}
+    free = lv.free(face)
+    assert all(not (p0 < 6.0 < p1) for p0, p1 in free) and any(abs(p1 - 5.65) < 1e-6 for p0, p1 in free) \
+        and any(abs(p0 - 6.35) < 1e-6 for p0, p1 in free)                          # 0.10 m clear of the column on both sides
+    # the R43 entrance door: a column on the footprint line near the middle of the street facade moves the door aside
+    from wenart.reading_check import structure as RC17
+
+    b, d, build = cut_building(layer="KOLON", extra=(square(6.5, 8.25, layer="KOLON", sid="LWPOLYLINE:MID"),))
+    door = next(o for o in b["openings"] if (o.get("inference") or {}).get("rule") == "inferred_entrance")
+    COL.apply(build, {"L0": d})
+    assert abs(door["center"][0] - 6.0) > 0.3 and not [f for f in RC17.columns_in_the_way(b) if door["id"] in f["element_ids"]]
+    # a column in the middle that leaves no stretch wide enough: no door through the column, an open point instead
+    b, d, build = cut_building(layer="KOLON", extra=(square(6.0, 8.25, layer="KOLON", sid="LWPOLYLINE:MID"),))
+    assert not [o for o in b["openings"] if (o.get("inference") or {}).get("rule") == "inferred_entrance"]
+    assert "no free stretch takes a door" in b["level_inference"]["storeys"]["ground_floor"]["entrance_hall"]["open"]
+
+
+def test_A2_a_moved_window_is_unverified_and_its_drawn_depth_is_the_old_walls():
+    b = facade_building([window("win_L0_b", 3.0)])
+    out, _d = run_cut(b)
+    o = next(x for x in b["openings"] if x["id"] == out["cut"]["windows_moved"][0]["to"])
+    assert o["status"] == "unverified" and o["drawn_footprint"]["size"][1] == 0.25            # the removed north wall's thickness
+    assert K.check_moved_opening(o) == []
+
+
+def test_A3_the_ground_cut_block_is_read_at_run_time(monkeypatch, tmp_path):
+    import yaml
+    from wenart import brief
+
+    f = tmp_path / "d.yaml"
+    f.write_text(yaml.safe_dump({"ground_cut": {"window_column_clear_m": 0.4, "band_room_m2": 9.0}}), encoding="utf-8")
+    monkeypatch.setattr(brief, "DEFAULTS_PATH", f)
+    p = GF.params()
+    assert p["window_column_clear_m"] == 0.4 and p["band_room_m2"] == 9.0 and p["band_furniture_share"] == 0.5
+    b, d, build = cut_building(layer="KOLON")
+    assert GF._column_polygons(b, "L0", Polygon([(0, 0), (12, 0), (12, 8.5), (0, 8.5)]), d)[0].bounds[2] - 0.75 > 0.39
