@@ -176,7 +176,8 @@ def leader_candidates(tag: dict, segments: list, openings: list, spans: dict, p:
     a ``height``; pure). ``segments``: ``[{"a": (x, y), "b": (x, y)}]`` building metres, the level's short strokes;
     ``spans``: ``{opening id: (polygon-free test) callable(point) -> distance to the opening's span}``. A leader starts within
     ``leader_tag_m`` of the tag's mark or numbers (a circle's edge is within a text height of its mark) and ends within
-    ``leader_reach_m`` of an opening's span, ``leader_min_m`` to ``leader_max_m`` long. ``[(opening id, distance of the end)]``,
+    ``leader_reach_m`` of an opening's span, ``leader_min_m`` to ``leader_max_m`` long; a stroke with both ends at the tag (the slash
+    between two numbers, a bar, an underline) is no leader. ``[(opening id, distance of the end)]``,
     the nearest first. ``info`` (when given) receives ``{opening id: {"entity", "layer"}}`` of the stroke that gave each one."""
     p = p or params()
     pts = [(float(tag["x"]), float(tag["y"]))]
@@ -189,6 +190,8 @@ def leader_candidates(tag: dict, segments: list, openings: list, spans: dict, p:
         length = math.dist(a, b)
         if not float(p["leader_min_m"]) <= length <= float(p["leader_max_m"]):
             continue
+        if all(min(math.dist(q, t) for t in pts) <= reach_t for q in (a, b)):
+            continue                      # both ends lie at the tag: its own slash, bar or underline, not a leader
         for q, e in ((a, b), (b, a)):
             if min(math.dist(q, t) for t in pts) > reach_t:
                 continue

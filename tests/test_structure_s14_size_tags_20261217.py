@@ -160,6 +160,16 @@ def test_a_leader_wins_over_the_nearest_opening_and_a_stroke_on_a_drawing_layer_
     assert other["level_inference"]["size_tag_bindings"][0]["by"] == "nearest"
 
 
+def test_the_slash_between_a_tags_two_numbers_is_no_leader():
+    from types import SimpleNamespace
+    b = _building([_win("a", "w_s", (2.0, 0.0), 1.2), _win("c", "w_s", (3.5, 0.0), 1.2)])
+    texts = _stack(120, 150, 2.4, -0.45, "P2")
+    slash = {"a": (2.35, -0.55), "b": (2.45, -0.35), "length": 0.22, "id": "L9", "layer": "yazi"}      # both ends at the tag
+    TBN.bind(b, {"L0": texts}, drawn_by_level={"L0": SimpleNamespace(segments=lambda poly: [slash])})
+    row = b["level_inference"]["size_tag_bindings"][0]
+    assert row["by"] == "nearest" and "leader" not in row
+
+
 # ------------------------------------------------------------------------------------------- the elevation match (C2)
 from wenart.sheets import elevation_sizes as ES
 
