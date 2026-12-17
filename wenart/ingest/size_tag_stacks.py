@@ -123,7 +123,8 @@ def stacked_tags(texts: list, p: Optional[dict] = None) -> list:
             dx, dy = float(b["x"]) - float(a["x"]), float(b["y"]) - float(a["y"])
             along, across = dx * ux + dy * uy, dx * nx + dy * ny
             if abs(along) <= float(p["stack_along_h"]) * h and a_lo * h <= abs(across) <= a_hi * h:
-                top, bot = ((b, vb), (a, va)) if across > 0 else ((a, va), (b, vb))
+                # a mirrored page (determinant < 0) turns a text's up the other way: the upper number is the lower in the building frame
+                top, bot = ((b, vb), (a, va)) if (across > 0) != bool(a.get("mirrored")) else ((a, va), (b, vb))
                 cands.append((math.hypot(dx, dy), top, bot))
     used, pairs = set(), []
     for _d, (top, w), (bot, hh) in sorted(cands, key=lambda c: c[0]):

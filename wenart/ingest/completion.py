@@ -881,6 +881,15 @@ def _frame_scale(m6) -> float:
     return math.sqrt(abs(a * d - b_ * c)) or 1.0
 
 
+def _frame_mirrored(m6) -> bool:
+    """True when the page-to-building transform mirrors (a negative determinant): a text's up turns the other way (pure)."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return False
+    return a * d - b_ * c < 0
+
+
 def _frame_direction(m6, deg: float) -> float:
     """The direction ``deg`` (degrees in the page) as the transform turns it, in degrees (pure; a mirrored page turns a text's direction
     the way its transform does)."""
@@ -954,7 +963,8 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                                 "layer": (t.evidence or {}).get("layer") if isinstance(t.evidence, dict) else None,
                                 # round S14: the text's own height (metres) and rotation (building frame), for the stacked size tags
                                 "height": (float(t.height) * scale if getattr(t, "height", None) else None),
-                                "rotation": _frame_direction(ex.transform_to_building, float(getattr(t, "rotation_deg", 0.0) or 0.0))}
+                                "rotation": _frame_direction(ex.transform_to_building, float(getattr(t, "rotation_deg", 0.0) or 0.0)),
+                                "mirrored": _frame_mirrored(ex.transform_to_building)}
                                for t in ex.texts for p in [to_building(ex, G_centre(t))]]
         reg = _region_for(sheets, w.record)
         region_by_level[lid] = reg

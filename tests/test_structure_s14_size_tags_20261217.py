@@ -632,3 +632,14 @@ def test_the_readers_verdict_record_and_a_not_built_elevation_row_have_contracts
     eb = _facade_building()
     eb.setdefault("level_inference", {})["elevation_openings"] = ES.match(eb, None)
     assert K.check_elevation_openings(eb) == []
+
+
+def test_a_mirrored_page_swaps_the_width_over_the_height_of_a_stack():
+    from wenart.ingest import completion as CP
+    assert CP._frame_mirrored([1, 0, 0, 0, -1, 0]) and not CP._frame_mirrored([0, 1, 0, -1, 0, 0])
+    plain = SS.stacked_tags(_stack(120, 150, 2.0, 0.0, "P2"))[0]
+    texts = _stack(120, 150, 2.0, 0.0, "P2")
+    for t in texts:
+        t["mirrored"] = True
+    flipped = SS.stacked_tags(texts)[0]
+    assert (plain["w_cm"], plain["h_cm"]) == (120, 150) and (flipped["w_cm"], flipped["h_cm"]) == (150, 120)
