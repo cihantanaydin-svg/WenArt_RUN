@@ -344,6 +344,44 @@ def check_level(level, where: Optional[str] = None) -> list:
             out.append(f"{name}: {key} is {level.get(key)!r}, not a number")
     if _num(level.get("ceiling_height")) and level["ceiling_height"] <= 0:
         out.append(f"{name}: ceiling_height {level['ceiling_height']!r} is not above 0")
+    if "block" in level and not (_text(level["block"]) and len(level["block"]) <= 4):
+        out.append(f"{name}: block is {level['block']!r}, not the tag of a block (round S15: a project holds buildings, not storeys)")
+    return out
+
+
+def check_level_blocks(levels, project_blocks, where: str = "levels") -> list:
+    """The ``block`` of the levels against the project's block table (round S15 review R4; written by ``sheets.blocks.tag_levels`` into the
+    sheets levels and copied into the building's levels by ``sheets.to_building.level_fields``): a level that names a block names a block of
+    ``project_blocks`` that is built, and every storey of the built block is tagged with it."""
+    if not isinstance(project_blocks, dict):
+        return []
+    built = {b.get("tag") for b in project_blocks.get("blocks") or [] if b.get("built")}
+    out = []
+    for lv in levels or []:
+        if isinstance(lv, dict) and "block" in lv and lv["block"] not in built:
+            out.append(f"{where}: level {lv.get('id')} names block {lv['block']!r}, which is not a built block of the table ({sorted(built)})")
+    return out
+
+
+def check_draft_blocks(rec, where: str = "draft.blocks") -> list:
+    """The ``blocks`` section of the reading agent's draft (round S15 review R4; ``reading_agent.draft`` copies ``tags``, ``built``, ``blocks`` and
+    ``project_blocks`` of the sheets record; ``packet`` prints the block table, ``questions`` offers ``tags`` as the options of ``region_block``)."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if not (isinstance(rec.get("tags"), list) and all(_text(t) for t in rec["tags"])):
+        out.append(f"{where}: tags is not a list of block tags")
+    if not isinstance(rec.get("blocks"), list):
+        out.append(f"{where}: blocks is not a list")
+    else:
+        for i, b in enumerate(rec["blocks"]):
+            if not (isinstance(b, dict) and _text(b.get("tag"))):
+                out.append(f"{where}.blocks[{i}]: has no tag")
+    pb = rec.get("project_blocks")
+    if pb is not None and not (isinstance(pb, dict) and pb.get("rule") == "project_blocks"):
+        out.append(f"{where}: project_blocks is not the project_blocks record")
     return out
 
 
@@ -816,6 +854,39 @@ def check_outer_line(rec, where: str) -> list:
 
 
 DRAWN_RECTANGLE_CHECKS = ("confirmed", "differs", "no_written_area")
+
+
+def check_outline_candidates(cands, where: str = "outline_candidates") -> list:
+    """``outline_candidates`` of a site area and of an outdoor space (round S15 review R4; written by ``levels.outdoor.read_outline`` /
+    ``drawn_candidates``, shifted by ``ingest.generic.core._shift_site``, copied by ``outdoor_spaces``; read by the reading agent's question
+    (``questions``), ``verify.v_outdoor_outline`` and ``ingest.agent_outdoor.apply``): a list of at most a few records, each with a ``candidate_id``
+    ``oc_<n>`` (once each), a ``polygon`` ring of at least three points, an ``area_m2`` above 0, a ``layers`` list, ``stated_m2`` and ``off`` numbers
+    and the nested ``drawn_rectangle`` record (``check_drawn_rectangle``)."""
+    if cands is None:
+        return []
+    if not isinstance(cands, list):
+        return [f"{where}: is {type(cands).__name__}, not a list"]
+    out, seen = [], set()
+    for i, c in enumerate(cands):
+        w = f"{where}[{i}]"
+        if not isinstance(c, dict):
+            out.append(f"{w}: is not a record")
+            continue
+        cid = c.get("candidate_id")
+        if not (isinstance(cid, str) and re.fullmatch(r"oc_\d+", cid)) or cid in seen:
+            out.append(f"{w}: candidate_id is {cid!r}, not a unique oc_<n>")
+        seen.add(cid)
+        poly = c.get("polygon")
+        if not (isinstance(poly, list) and len(poly) >= 3 and all(isinstance(p, (list, tuple)) and len(p) == 2 and _num(p[0]) and _num(p[1]) for p in poly)):
+            out.append(f"{w}: polygon is not a ring of at least three points")
+        if not (_num(c.get("area_m2")) and c["area_m2"] > 0):
+            out.append(f"{w}: area_m2 is {c.get('area_m2')!r}, not above 0")
+        if not (_num(c.get("stated_m2")) and _num(c.get("off"))):
+            out.append(f"{w}: stated_m2 and off are not numbers (a candidate exists only against a printed area)")
+        if not isinstance(c.get("layers"), list):
+            out.append(f"{w}: layers is not a list")
+        out += check_drawn_rectangle(c.get("drawn_rectangle"), f"{w}.drawn_rectangle")
+    return out
 
 
 def check_drawn_rectangle(rec, where: str) -> list:
@@ -1429,6 +1500,8 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
         c = rec.get("canopy")
         if not (isinstance(c, dict) and _text(c.get("rule")) and _text(c.get("door"))):
             out.append(f"{name}: canopy has no rule and door")
+    if rec.get("outline_candidates") is not None:     # round S15 review R4: the candidates the reasoning reader chooses from
+        out += check_outline_candidates(rec["outline_candidates"], f"{name}.outline_candidates")
     if "outdoor_area" in rec:                        # round S15: the conformance with the printed area (``outdoor.area_check``)
         oa = rec["outdoor_area"]
         if not (isinstance(oa, dict) and oa.get("rule") == "outdoor_area" and oa.get("state") in ("holds", "off")

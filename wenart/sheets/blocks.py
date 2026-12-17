@@ -943,6 +943,11 @@ def tag_levels(rec: Optional[dict], levels: list) -> None:
         tags = owner.get(lv.get("id")) if isinstance(lv, dict) else None
         if tags and len(tags) == 1:
             lv["block"] = tags[0]
+    from wenart.schema import contracts as CT
+
+    CT.enforce(CT.check_level_blocks(levels, pb) + [m for lv in levels or [] if isinstance(lv, dict) and "block" in lv
+                                                    for m in CT.check_level({"id": lv.get("id"), "elevation": 0, "ceiling_height": 1, "block": lv["block"]})],
+               "the block of the levels")
 
 
 def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:

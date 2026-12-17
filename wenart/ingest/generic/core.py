@@ -384,6 +384,10 @@ def _shift_site(site: dict, sh: _Shift) -> None:
             a["anchor"] = list(sh.p(a["anchor"]))
         for cand in a.get("outline_candidates") or []:        # round S15: the reasoning reader's candidates move with the page
             cand["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(cand["polygon"])]
+        if a.get("outline_candidates"):
+            from wenart.schema import contracts as CT
+
+            CT.enforce(CT.check_outline_candidates(a["outline_candidates"], f"{a.get('id')}.outline_candidates"), "the outline candidates after the shift")
         rec = a.get("outline_inferred")
         if isinstance(rec, dict) and rec.get("polygon"):
             rec["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(rec["polygon"])]

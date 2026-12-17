@@ -150,3 +150,35 @@ def test_the_block_table_has_a_contract(tmp_path):
         bad = copy.deepcopy(rec)
         fix(bad)
         assert CT.check_blocks(bad), fix
+
+
+# ------------------------------------------------------------------------------------------------ the contracts of the records that cross stages (review R4)
+def test_the_block_of_a_level_has_a_contract_and_reaches_the_building_levels(tmp_path):
+    from types import SimpleNamespace
+
+    from wenart.sheets import to_building as TB
+
+    doc = read(tmp_path)
+    assert CT.check_level_blocks(doc["levels"], doc["blocks"]["project_blocks"]) == []
+    assert CT.check_level_blocks([{"id": "L9", "block": "Z"}], doc["blocks"]["project_blocks"]), "a block that is not in the table"
+    assert CT.check_level({"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "block": "A"}) == []
+    assert CT.check_level({"id": "L0", "elevation": 0.0, "ceiling_height": 2.7, "block": ""}), "an empty tag"
+    level = {"id": doc["levels"][0]["id"], "order": 0}
+    rec = SimpleNamespace(level_kind=None, variant_group=None, variant=None, variant_slug=None, base_level_id=None, region_id="r1")
+    TB.level_fields(level, rec, doc, lambda *a, **k: None)
+    assert level["block"] == doc["levels"][0]["block"], "the building's level carries the block, where the build reads it"
+
+
+def test_the_outline_candidates_and_the_drafts_block_table_have_contracts():
+    from tests.test_roundS15_reader_20261217 import candidates
+
+    area, _ = candidates(6.5)
+    c = area["outline_candidates"]
+    assert CT.check_outline_candidates(c) == []
+    import copy
+
+    for key, bad in (("candidate_id", "c1"), ("polygon", [[0, 0]]), ("area_m2", 0), ("off", None), ("drawn_rectangle", {})):
+        assert CT.check_outline_candidates([dict(copy.deepcopy(c[0]), **{key: bad})]), key
+    assert CT.check_outline_candidates([c[0], c[0]]), "a candidate id is used once"
+    assert CT.check_draft_blocks({"tags": ["A", "B"], "built": "A", "blocks": [{"tag": "A"}], "project_blocks": {"rule": "project_blocks"}}) == []
+    assert CT.check_draft_blocks({"tags": [1], "blocks": [{}], "project_blocks": {}})

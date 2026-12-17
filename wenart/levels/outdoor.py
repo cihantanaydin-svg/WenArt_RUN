@@ -981,6 +981,9 @@ def read_outline(area: dict, strokes: Sequence[dict], facade=None, outer: Sequen
         # candidates the reasoning reader chooses from (``outdoor_outline``); the rule reader's own pick stays what it is
         cands = drawn_candidates(area["anchor"], strokes, facade, st["m2"], outer, space_kind(label)["kind"])
         if cands:
+            from wenart.schema import contracts as CT
+
+            CT.enforce(CT.check_outline_candidates(cands), "the outline candidates of an outdoor label")
             area["outline_candidates"] = cands
     if rec is None:
         return None
