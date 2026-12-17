@@ -2181,7 +2181,14 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
                    r3(room_share), p["top_of_room_share"], f"rooms of {above} over the footprint" if above else
                    (f"{own} is the top storey: " + (top_cover["how"] if top_cover else "nothing covers the stair"))),
                chk("no_stair_well_above", not over and not voids, {"stairs": over, "wells": voids})]
-    if above is None and not top_cover:
+    arrival = None
+    if above is None and not top_cover and p["top_of_top_storey_arrival"] and not roof_plan_stairs(cx, own or "", pa):
+        arrival = (f"{own} is the top storey: no level above can draw a room over it; {top} of {low.level} arrives where {ref} stands and no "
+                   f"roof-plan region draws a stair going on up: {ref} is the arrival flight of that stair (a flight that goes up to nothing is not built)")
+        effect["top_of_measured"]["top_storey_arrival"] = True
+        checks[-2] = chk("level_above_has_rooms_over_it", True, r3(room_share), p["top_of_room_share"],
+                         f"{own} is the top storey: the arrival of {top} (the stair continues nowhere)")
+    if above is None and not top_cover and arrival is None:
         return REJECTED, (f"{own} is the top storey: no level above draws a room over {ref}, no roof of the planner covers it and it stands in "
                           f"no room of a flat drawn with its own label (a stair hall that goes on up)"
                           + (f"; {'; '.join(cover_why)}" if cover_why else "")), checks, effect, True
@@ -2206,9 +2213,10 @@ def v_stair_top_of(cx: Ctx, rec: dict, t: Thing):
            + (f", {gap:.2f} m from the foot" if gap is not None else "")
            + ((f", measured with the pinned shift {effect['top_of_measured']['pinned_shift_m']} m" if effect["top_of_measured"]["pinned"].startswith("shift")
                else f", measured with the pinned registration ({effect['top_of_measured']['pinned']})") if effect["top_of_measured"]["pinned"] else "") + "); "
-           + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else f"{own} is the top storey and {top_cover['how']}")
+           + (f"{above} draws rooms over {room_share:.0%} of it and no stair" if above else
+              (f"{own} is the top storey and {top_cover['how']}" if top_cover else f"{own} is the top storey: the stair has nothing above to go on to"))
            + f": {ref} is the top of the stair from {low.level}")
-    return FROM_DOCUMENTS, msg, checks, effect, True
+    return (INFERRED if arrival else FROM_DOCUMENTS), (f"{msg} ({arrival})" if arrival else msg), checks, effect, True
 
 
 # ------------------------------------------------------------------------------------------------------ completion

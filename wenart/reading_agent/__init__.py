@@ -77,7 +77,7 @@ BUILTIN = {
     "anchor_rotation_max_deg": 5.0, "anchor_pair_length_tol": 0.03, "anchor_confirm_m": 0.05, "anchor_candidate_m": 0.5,
     # round R2, item 2: the riser check reads the drawn treads
     "tread_text_pad_m": 0.5, "tread_note_reach_m": 4.0, "tread_note_h_cm": [10.0, 25.0], "tread_note_n": [6, 30],
-    "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2, "tread_upper_share": 0.5, "note_sets_elevation": True, "elevation_inferred_sources": ["assumed", "assumed_default", "default"],
+    "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2, "tread_upper_share": 0.5, "note_sets_elevation": True, "elevation_inferred_sources": ["assumed", "assumed_default", "default"], "top_of_top_storey_arrival": True,
     "rise_note_tol_m": 0.25,
     # round R2, item 3: a stair that tops a lower stair
     "line_wall_thickness_m": [0.08, 0.6], "line_partition_max_m": 0.15, "line_partition_default_m": 0.1, "line_wall_overlap_share": 0.8, "line_notation_room_need_m": 0.15,

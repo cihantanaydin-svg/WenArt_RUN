@@ -483,18 +483,26 @@ def _flat_room(rtype="bedroom", label="bedroom"):
     return {"id": "r_L1_001", "level_id": "L1", "room_type": rtype, "label": label, "polygon": [[2, 2], [9, 2], [9, 9], [2, 9]]}
 
 
+def _topmost_off(**kw):
+    """``_topmost`` with the round S18 arrival rule off: these tests measure the cover branches of the top storey (the rule is tested in
+    tests/test_structure_s18_reader_elevation_20261217.py)."""
+    cx = _topmost(**kw)
+    cx.p = dict(cx.p, top_of_top_storey_arrival=False)
+    return cx
+
+
 def test_item4_a_stair_on_the_top_storey_is_a_top_flight_when_a_roof_covers_it_or_it_is_a_duplexs_upper_floor():
     from wenart.reading_agent import verify as VF
 
     T = _stairs_t()
-    verdict, msg, checks, effect, _ = T._top(_topmost())               # nothing covers it
+    verdict, msg, checks, effect, _ = T._top(_topmost_off())               # nothing covers it
     assert verdict == VF.REJECTED and "top storey" in msg and "no roof" in msg
     roof = {"id": "cp_roof_001", "kind": "roof_flat", "level": "L1", "items": ["roof"]}
-    verdict, msg, checks, effect, _ = T._top(_topmost(completions=[roof], roof=_sq(0, 0, 10, 10)))
+    verdict, msg, checks, effect, _ = T._top(_topmost_off(completions=[roof], roof=_sq(0, 0, 10, 10)))
     assert verdict == VF.FROM_DOCUMENTS and "top storey" in msg and effect["top_of_measured"]["top_storey"]["roof"] == ["cp_roof_001"], msg
-    verdict, msg, checks, effect, _ = T._top(_topmost(rooms=[_flat_room()]))
+    verdict, msg, checks, effect, _ = T._top(_topmost_off(rooms=[_flat_room()]))
     assert verdict == VF.FROM_DOCUMENTS and "duplex" in msg and effect["top_of_measured"]["top_storey"]["rooms"] == ["r_L1_001"], msg
-    verdict, msg, *_ = T._top(_topmost(rooms=[_flat_room("stair", "stair hall")]))      # a stair hall that goes on up is no duplex floor
+    verdict, msg, *_ = T._top(_topmost_off(rooms=[_flat_room("stair", "stair hall")]))      # a stair hall that goes on up is no duplex floor
     assert verdict == VF.REJECTED
     cx = _topmost(rooms=[_flat_room()])
     cx.src.stairs["f_L2_099"] = dict(cx.src.stairs["f_L1_001"], id="f_L2_099", level_id="L2")

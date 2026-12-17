@@ -90,6 +90,7 @@ def test_b2_a_door_wider_than_the_levels_door_class_is_an_entrance_even_into_a_s
 # ---- B3: what ends a stair on the top storey is measured: the roof covers the footprint, the rooms are drawn rooms of a flat
 def _top3(rooms=(), completions=(), roof=None, extra_stairs=(), regions=None):
     cx = R3._topmost(rooms=rooms, completions=completions, roof=roof)
+    cx.p = dict(cx.p, top_of_top_storey_arrival=False)       # round S18: the arrival rule is off here, these tests measure the cover branches (tests/test_structure_s18_reader_elevation_20261217.py has the rule)
     for f in extra_stairs:
         cx.src.stairs[f["id"]] = f
         cx.src.levels.setdefault(f["level_id"], {"id": f["level_id"], "order": -1, "elevation": -3.0})
