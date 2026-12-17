@@ -328,6 +328,14 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
                          f"{(v.get('ground') or {}).get('id') or '-'} {(v.get('ground') or {}).get('z')} | {v['roof'].get('type')} "
                          f"({v['roof'].get('eaves_z')}/{v['roof'].get('ridge_z')}) | {', '.join(b['id'].split('_band_')[1] + ' ' + str(b['z0']) + '-' + str(b['z1']) for b in v.get('bands') or []) or '-'} | "
                          f"{len(v.get('balconies') or [])} | {', '.join('images/' + n + '.jpg' for n in ims.values()) or '-'} |")
+    bl = draft.get("blocks")
+    if isinstance(bl, dict) and bl.get("blocks"):
+        lines += ["", "## Blocks of the project (a region matches a block by its outline area against this table)", "",
+                  "| block | table (ground / typical m2) | plans | built |", "|---|---|---|---|"]
+        for b in bl["blocks"]:
+            tb = b.get("table") or {}
+            lines.append(f"| {b['tag']} | {tb.get('ground')} / {tb.get('typical')} | {', '.join(b.get('plans') or [])} | "
+                         f"{'yes' if b['tag'] == bl.get('built') else 'no (listed)'} |")
     lines += ["", "## Levels of the draft", "", "| id | label | elevation (source) | region | confidence |", "|---|---|---|---|---|"]
     for lv in draft["levels"]:
         lines.append(f"| {lv['id']} | {lv.get('label')} | {lv.get('elevation')} ({lv.get('elevation_source')}) | "

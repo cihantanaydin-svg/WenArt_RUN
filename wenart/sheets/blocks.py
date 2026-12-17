@@ -64,6 +64,8 @@ BUILTIN = {
     "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
     "tie_residual_m": 0.25,       # a second label fit is a tie only when its summed label residual is within this of the best fit's (and moves a label more than carry_near_m)
     "outline_ents_max": 200000,   # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
+    "list_in_review": False,      # S15, R4: a block that is not built (and a plan no block fits) is listed in sheets.json needs_review (it STOPS the project) when True; else in project_blocks, the warnings and the report
+    "outline_match": 0.02,        # a plan's outline area within this share of one area of a block's table is that table entry (S15, R4: a block's polygon)
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
 _LETTER_TAG = r"[A-Z]\d{0,2}(?![A-Z0-9])"
@@ -256,6 +258,24 @@ def by_area(fact: dict, tabs: dict, p: dict, ground: Optional[bool] = None) -> t
             shares[tag] = min(cands)
     what = "gross area" if ground is None else f"gross area of a {'ground' if ground else 'upper'} plan"
     return _pick(shares, p["area_match"], p["margin_min"], what, g, "m2")
+
+
+def outline_table(gross: Optional[float], tabs: dict, p: dict) -> Optional[dict]:
+    """``{"block", "role", "table_m2", "off"}`` (pure; round S15, 17 Dec 2026, R4): the one entry of the blocks' area tables (a block's
+    ``ground`` or ``typical`` area) that a plan's outline area is within ``outline_match`` of, else None. Two blocks within it (a
+    tie), or one block's two entries, give None: the outline area then names no block. ``off`` is the share the area is away."""
+    if not gross or not tabs:
+        return None
+    hits = []
+    for tag, tab in tabs.items():
+        for role in ("ground", "typical"):
+            v = tab.get(role)
+            sh = _share(gross, v)
+            if sh is not None and sh <= p["outline_match"] + 1e-9:
+                hits.append({"block": tag, "role": role, "table_m2": v, "off": round(sh, 4)})
+    if len({h["block"] for h in hits}) != 1:
+        return None
+    return min(hits, key=lambda h: h["off"])
 
 
 def has_evidence(reason: str) -> bool:
@@ -630,7 +650,7 @@ def typical_runs(kept: list, p: dict, names: dict, ground_ids: frozenset = froze
 
 # --------------------------------------------------------------------------------------------------------- the stage
 def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list, conflict: Callable,
-            project_dir=None, decisions: Optional[list] = None) -> Optional[dict]:
+            project_dir=None, decisions: Optional[list] = None, needs_review: Optional[list] = None) -> Optional[dict]:
     """The block record (the module docstring), or None when the drawing names no two blocks (the plans are untouched). The
     plans of the blocks that are not built are left out of ``plans`` (in place) and ``regions`` marks them ``ignored``."""
     p = params()
@@ -650,6 +670,7 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                      "block": names[0] if len(names) == 1 else None,
                      "decided_by": "title" if names else "undecided", "method": method, "margin": margin,
                      "evidence": ev, "reason": None, **fact, "role": None, "_r": r,
+                     **({"user_level": r.user_level} if getattr(r, "user_level", None) else {}),
                      **({"shared": names} if len(names) > 1 else {})})
         if len(names) == 1:
             tagged.setdefault(names[0], []).append(r)
@@ -661,6 +682,8 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
     tabs = tables(tagged, [x for x in ttl if SHARED_SEP not in x[0]], items, regions, p)
     sizes = {tag: [(x["long_m"], x["short_m"]) for x in rows if x["block"] == tag and x["long_m"]] for tag in tagged}
     by_region = {d["region"]: d for d in decisions or [] if isinstance(d, dict) and d.get("region")}
+    for row in rows:
+        row["outline_table"] = outline_table(row.get("gross_m2"), tabs, p)       # round S15: the table entry the outline area is
     for row in rows:
         if is_shared(row):
             # a plan shared by several blocks (a title naming two or more): it belongs to each, and its area is the sum of theirs
@@ -682,6 +705,11 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                                          f"({tab.get('ground')} / {tab.get('typical')} m2)")
         if row["block"]:
             row["reason"] = f"block title {'on the plan' if row['method'] == 'title' else 'beside the plan'}"
+            ot = row.get("outline_table")
+            if ot and ot["block"] != row["block"]:
+                # the title wins (a drawing slip, a parcel number: S15 diagnosis of real19's r5), the disagreement is a finding
+                row["table_vs_title"] = (f"its outline area {row['gross_m2']:.1f} m2 is block {ot['block']}'s {ot['role']} area "
+                                         f"{ot['table_m2']:g} m2 ({ot['off'] * 100:.1f} % off) but its title names block {row['block']}")
             continue
         if row["method"] == "ambiguous":
             row["reason"] = "its box holds titles of two blocks"
@@ -694,7 +722,16 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
         tag_a, m_a, why_a = by_area(row, tabs, p, ground=row["level_order"] == 0)
         tag_s, m_s, why_s = by_size(row, sizes, p)
         both = has_evidence(why_a) and has_evidence(why_s)
-        if both and tag_a != tag_s:
+        ot = row.get("outline_table")
+        if ot and (both and tag_a != tag_s or not (tag_a or tag_s)):
+            # round S15: the code's two signals do not agree or none speaks, and the outline area is one entry of one block's table
+            # within ``outline_match``: that block's polygon (a tighter match than ``area_match``)
+            row.update(block=ot["block"], decided_by="code", margin=round(1.0 - ot["off"] / p["outline_match"], 3) if p["outline_match"] else 1.0,
+                       method="outline_area", role=ot["role"],
+                       reason=(f"its outline area {row['gross_m2']:.1f} m2 is block {ot['block']}'s {ot['role']} area {ot['table_m2']:g} m2 "
+                               f"({ot['off'] * 100:.1f} % off, within {p['outline_match'] * 100:.0f} %)"
+                               + (f"; {why_a}; {why_s}" if both and tag_a != tag_s else "")))
+        elif both and tag_a != tag_s:
             # the area and the outline size both speak and do not agree (or one finds no block): the plan is undecided
             row["reason"] = (f"its area ({why_a}) and its outline ({why_s}) do not name the same block")
         elif tag_a or tag_s:
@@ -826,6 +863,26 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
            "built_by": choice["by"], "built_margin": choice["margin"], "built_reason": choice["reason"],
            "not_built": not_built, "merged": merged, "typical": runs, "levels_count": levels_count,
            "levels_moved": moved, "undecided": undecided, "undecided_misfit": misfit, "left_out": left_out, "open_point": open_point, "params": p}
+    rec["project_blocks"] = project_blocks(rec, rows, kept, runs, regions, not_built, left_out)
+    for x in rows:
+        if x.get("user_level") and not x["built"] and x.get("block") and x["block"] != built:
+            conflict("other", [x["region"]],
+                     f"the brief's plan_levels answer puts plan {x['region']} at '{x['user_level']}' ({ids_before[x['region']]}) in the house of "
+                     f"block {built}, but the block evidence puts it in block {x['block']} ({x['reason']})",
+                     f"the plan is not stacked into block {built} (a brief input is not truth); block {x['block']} is listed for review (project_blocks), "
+                     f"not built; the question {OPEN_POINT_KEY} asks which block")
+        if x.get("table_vs_title"):
+            conflict("other", [x["region"]], f"plan {x['region']}: {x['table_vs_title']}",
+                     f"the title is kept (block {x['block']}); the table entry is listed for review")
+    listed = [{"region": ", ".join(x["plans"]) or None, "file": None, "reason": x["listed"]}
+              for x in rec["project_blocks"]["blocks"] if x["listed"]]
+    listed += [{"region": lo["region"], "file": None,
+                "reason": f"plan {lo['region']} matches no block of the area table: an unidentified block or an earlier design; "
+                          f"it is left out, not stacked and not built ({lo['reason']})"} for lo in left_out]
+    if needs_review is not None and p["list_in_review"]:
+        needs_review.extend(listed)
+    else:
+        warnings.extend(f"blocks: listed for review, not built: {n['reason']}" for n in listed)
     if choice["by"] != "brief" and choice["by"] != "architect":
         conflict("other", [x["region"] for x in rows],
                  f"the plans belong to {len(block_tags)} blocks ({', '.join(block_tags)}) that the brief's plan_levels stack into "
@@ -836,6 +893,61 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
                     f"{', '.join(f'{n['region']} (block {n['block']})' for n in not_built) or 'no plan'} not built"
                     + (f"; {', '.join(undecided)} undecided (kept)" if undecided else "") + f"; open point {OPEN_POINT_KEY}")
     return rec
+
+
+def project_blocks(rec: dict, rows: list, kept: list, runs: list, regions: list, not_built: list, left_out: list) -> dict:
+    """The project's block table (round S15, 17 Dec 2026, R4: a drawing that names two blocks holds two buildings, not storeys):
+    ``{"rule": "project_blocks", "label": "inferred", "built", "blocks": [{"tag", "table", "plans", "storeys", "built", "placement",
+    "listed"}], "site_plans": [region ids], "unidentified": [region ids]}`` (pure). ``storeys`` are the level ids of the block (the
+    built block's: its plans' levels and the typical floors' runs; another block's: the levels the brief or the titles gave its plans,
+    which are not stacked into the built house). ``placement`` says whether the site plan puts the block on its own parcel: this round
+    reads no parcel positions, so the answer is always ``not_read`` and a block that is not built is ``listed`` (a reason for
+    ``needs_review``), never built silently."""
+    built = rec["built"]
+    site = sorted(r.id for r in regions if getattr(r, "cls", None) == "site_plan")
+    out = []
+    for b in rec["blocks"]:
+        tag = b["tag"]
+        mine = [x for x in rows if owns(x, tag)]
+        if tag == built:
+            lv = {q.level["id"] for q in kept if getattr(q, "level", None)}
+            for run in runs:
+                lv |= set(run.get("level_ids") or []) | set(run.get("inferred") or [])
+        else:
+            lv = {x["level_id"] for x in mine}
+        placement = {"state": "not_read", "site_plans": site,
+                     "reason": ("the site plan's parcels are not matched to the blocks' outlines in this reading: no block is placed on its own "
+                                "parcel (a second block is built only where the site plan places it unambiguously)")}
+        listed = None
+        if tag != built:
+            listed = (f"block {tag} (plan(s) {', '.join(x['region'] for x in mine) or 'none'}; table {b['table']}) is another building of the "
+                      f"project, listed and not built: block {built} is built ({rec['built_reason']}); {placement['reason']}")
+        out.append({"tag": tag, "table": b.get("table"), "plans": [x["region"] for x in mine], "storeys": sorted(lv),
+                    "built": tag == built, "placement": placement, "listed": listed})
+    return {"rule": "project_blocks", "label": "inferred", "built": built, "blocks": out, "site_plans": site,
+            "unidentified": [lo["region"] for lo in left_out]}
+
+
+def tag_levels(rec: Optional[dict], levels: list) -> None:
+    """Put ``block`` on every level record that is a storey of the built block (in place; round S15)."""
+    pb = rec.get("project_blocks") if isinstance(rec, dict) else None
+    if not isinstance(pb, dict):
+        return
+    owner = {}
+    for b in pb.get("blocks") or []:
+        if not b.get("built"):
+            continue                    # a block that is not built has no level in this building (its plans' level ids are the brief's)
+        for lid in b.get("storeys") or []:
+            owner.setdefault(lid, []).append(b["tag"])
+    for lv in levels or []:
+        tags = owner.get(lv.get("id")) if isinstance(lv, dict) else None
+        if tags and len(tags) == 1:
+            lv["block"] = tags[0]
+    from wenart.schema import contracts as CT
+
+    CT.enforce(CT.check_level_blocks(levels, pb) + [m for lv in levels or [] if isinstance(lv, dict) and "block" in lv
+                                                    for m in CT.check_level({"id": lv.get("id"), "elevation": 0, "ceiling_height": 1, "block": lv["block"]})],
+               "the block of the levels")
 
 
 def report_lines(rec: Optional[dict], heading: str = "## Blocks") -> list:

@@ -9119,6 +9119,46 @@
    "request": "Build the shape from the drawn elevations through the reasoning reader (user, 17 Dec 2026: focus on structure shape, general fixes, use of AI models).",
    "lesson": "A drawn elevation or section is a source of the building's shape. The rule reader splits a sheet by its titles (one record per facade), reads storey lines, ground line, roof silhouette, parapet, balconies, set-backs and cornice bands, and RC19 compares each with the built model. The agent proposes features (kind elevation_feature) by pointing at drawn ids, level mark texts or image boxes, never with numbers; code measures every proposal against the drawing and the level marks: a line at a built floor is from_documents, one at an assumed floor is inferred, one that contradicts a measured floor or the roof profile is rejected with the measurement. Accepted storey lines pin the pitch of assumed floors, ground lines set the ground per side (winning over isolated ramp marks), a roof spring mark sets the eaves; bands, balconies, set-backs and parapets become shape deltas and gaps until the build can make them. A sheet with a block-area table is a site plan, never an elevation. Two drawn values that disagree (a ground line against the level marks, a spring mark against the section's eaves) never override each other silently: the drawn mark or section stays, a conflict finding lists both values and ids, and the reader may decide for the elevation. The level reading is not changed by this (UL863).",
    "question": null
+  },
+  {
+   "id": "UL880",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_outdoor_20261217.py::test_a_balcony_no_pass_closes_is_the_rectangle_the_drawing_draws_when_its_area_is_the_printed_one",
+    "test:tests/test_roundS15_outdoor_20261217.py::test_a_canopy_over_the_entrance_is_built_from_its_drawn_outline_not_the_default_depth",
+    "test:tests/test_roundS15_outdoor_area_20261217.py::test_a_built_space_off_its_printed_area_by_more_than_the_tolerance_is_an_outdoor_area_finding"
+   ],
+   "request": "Round S15 (D20 R5): an outdoor space is the rectangle the drawing draws round its label, never a rectangle scaled to the printed area; every space is measured against its printed area (outdoor_area finding); a canopy is built from its drawn outline.",
+   "lesson": "Close an outdoor label from the drawn lines of every layer that is no annotation (the classes come from the shared layer table, any language, Defpoints included; object layers only with a printed area), four sides drawn (a side is drawn when strokes cover most of it or reach both its ends), pick the rectangle within 10 % of the printed area, record both values, keep a replaced drawn outline with its polygon, and never scale a drawn outline or fit its open fourth side to a number.",
+   "question": null
+  },
+  {
+   "id": "UL881",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_blocks_20261217.py::test_the_project_holds_a_block_table_with_the_storeys_of_every_block_and_what_is_built",
+    "test:tests/test_roundS15_blocks_20261217.py::test_a_block_that_is_not_built_is_listed_for_review_with_the_reason_and_is_never_built_silently"
+   ],
+   "request": "Round S15 (D20 R4): a drawing with two blocks holds a block table, not storeys; a plan is matched to a block by its outline area (2 %), the block the code does not build is listed for review, the brief is never changed.",
+   "lesson": "Resolve blocks from the title, the area table and the outline area (2 %); write project_blocks and a block on every level of the BUILT block (sheets.json and building.json); list every block that is not built and every plan no block fits in project_blocks, the warnings and the report (block_reading.list_in_review: true sends them to needs_review, which stops the project: an open user decision); a brief's plan-to-storey answer that stacks a plan into the wrong house is a conflict row, never changed.",
+   "question": null
+  },
+  {
+   "id": "UL882",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_reader_20261217.py::test_a_candidate_within_the_tolerance_is_the_outline_from_the_documents_and_one_within_the_band_is_inferred_never_scaled",
+    "test:tests/test_roundS15_reader_20261217.py::test_a_region_whose_outline_area_is_a_table_entry_of_the_block_is_that_blocks_from_the_documents"
+   ],
+   "request": "Round S15: the reasoning reader decides the doubtful cases of outdoor outlines and blocks by pointing at ids (candidate, block); code verifies and applies, the answer is text only.",
+   "lesson": "Proposal kinds outdoor_outline and region_block are verified against the drawn candidates and the block table; a candidate with an open side is listed and refused (four_sides_drawn blocks); room_add of a balcony box also accepts a rectangle of drawn lines and the facade.",
+   "question": null
   }
  ]
 }

@@ -200,6 +200,25 @@ levels:
   outer_line_area_tol: 0.15        # ... its area is `confirmed` when within this share of the area the plan writes for it
   outer_line_area_max_off: 0.35    # ... drawn geometry beats the text: a closed region up to this share off the written area is kept as `differs` (reason in the record), a larger one is no match; with no written area a balcony or porch region must be within its typical area (reading_agent: strip_area_m2, one source), any other kind needs a written area
   slab_box_tol_m: 0.25            # ... a rectangle built in an inner corner (no line closes it) is cut to the oriented bounding box of the level's outline widened by this: it never hangs past the slab's edge
+  # Round S15 (17 Dec 2026): an outdoor space is the outline the drawing draws, checked against the area the plan prints (levels.outdoor.drawn_rectangle; the reading takes these from here at import)
+  outdoor_area_tol: 0.10           # a built outdoor space within this share of its printed area holds; further off is an `outdoor_area` finding, and a drawn rectangle within it replaces a smaller outline
+  rect_side_cover: 0.75            # a side of a drawn rectangle is drawn when strokes (or the building's wall lines) lie on at least this share of it ...
+  rect_ends_cover: 0.3             # a line with a gap that reaches both ends of a side is that side only when its pieces cover at least this share of it (two short stubs at the ends are no side)
+  rect_sides_min: 4                # ... and all four sides are drawn (a side is drawn when strokes cover rect_side_cover of it or reach both its ends)
+  rect_sides_min_candidate: 3      # a candidate for the reasoning reader (outline_candidates) may have an open side; it is never built (four_sides_drawn blocks)
+  rect_object_unstated_kinds: []   # OPEN DECISION: kinds whose rectangle may lean on lines of object layers (doors, windows, furniture) with no printed area; none until data shows one (real13's canopy lies on a room-name layer)
+  rect_finish_max: 400             # at most this many candidate rectangles (smallest area error first) are tried against the building's outline
+  rect_short_lines_max: 5          # of the lines too short to be a side by themselves only this many nearest ones are candidate lines (the open side's stub)
+  rect_snap_m: 0.03                # a stroke lies on a side when within this of its line
+  rect_axis_tol: 0.02              # a stroke is parallel to an axis of the rectangle's frame when its slope is within this
+  rect_facade_overlap_max: 0.05    # a drawn rectangle may lie inside the building's outline by at most this share of its area (it is outdoors)
+  outline_candidate_band: 0.35     # the drawn rectangles within this share of a printed area are the candidates the reasoning reader chooses from (the same share as outer_line_area_max_off)
+  outline_candidates_max: 4        # ... at most this many per space, nearest the printed area first
+  rect_coords_max: 30              # the search takes at most this many stroke lines per axis (the nearest to the label)
+  rect_unstated_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0], canopy: [1.0, 30.0]}   # a drawn rectangle with no printed area is accepted only for these kinds, within their typical area (m2; balcony and porch = reading_agent strip_area_m2)
+  rect_min_side_m: 0.6             # a drawn rectangle's sides are at least this long ...
+  rect_max_side_m: 15.0            # ... and at most this
+  rect_lean_m: 0.35                # with no printed area a drawn rectangle must lean on the building: its ring runs within this of the outline for railing_facade_min_m
   balcony_door_edge_m: 0.10        # round S3: an inferred balcony door (ingest.completion) keeps this far from the corner its face ends in (a notch balcony's face is 1.2 m long: with a window's 0.30 m no 0.90 m door fits); from another opening it keeps the window's 0.30 m
   # Round S7 (13 Dec 2026): a canopy label (saçak, canopy, auvent ...) is a roof over the outer door it stands in front of, never a floor
   canopy_door_reach_m: 4.5         # the door a canopy covers lies within this of its label (in front of the door), on the label's storey or the one under it
@@ -238,6 +257,8 @@ block_reading:
   carry_near_m: 1.5                # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
   tie_residual_m: 0.25             # a second label fit is a tie only when its summed label residual is within this of the best fit's (and moves a label more than carry_near_m)
   outline_ents_max: 200000         # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
+  outline_match: 0.02              # a plan's outline area within this share of one entry of a block's area table is that block's (round S15, R4)
+  list_in_review: false            # a block that is not built (and a plan no block fits) goes to sheets.json needs_review, which STOPS the project, when true; else to project_blocks, the warnings and the report
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:
@@ -927,6 +948,9 @@ reading_agent:
   strip_depth_max_m: 3.5           # round R7 (review pass 1): a strip of the facade (balcony, porch) reaches at most this far out of the facade; a deeper closed space is a terrace or a yard
   strip_area_m2: {balcony: [1.5, 12.0], porch: [1.5, 15.0]}   # ... the area (m2) of such a strip: the named range of each outdoor type of the strip closer (not the indoor types' table)
   strip_touch_tol_m: 0.01          # ... a drawn ring touches the facade within this (m)
+  outdoor_outline_tol: 0.10        # round S15 (R5): a candidate outline of an outdoor space within this share of its printed area is the outline, from the documents (the same value as levels outdoor_area_tol: a test keeps them equal)
+  outdoor_outline_off_max: 0.35    # ... within this share it is the outline and a finding (inferred); beyond it the proposal is refused (= levels outline_candidate_band)
+  region_block_tol: 0.02           # round S15 (R4): a plan's outline area within this share of an entry of the block's table confirms its block (= block_reading outline_match)
   frame_touch_tol_m: 0.001         # round R7 (cause 2): a wall pair's overlap with a frame line is measured within this much more than their distance (m)
   stacking_flip_tol_m: 0.15        # round R5 (cause 2): two anchor pairs demand a reflection when the second pair lands within this of it (m)
   stacking_flip_axis_tol_deg: 1.0  # ... the mirror axis counts as the drawing's own x or y axis within this (degrees); another axis is recorded only

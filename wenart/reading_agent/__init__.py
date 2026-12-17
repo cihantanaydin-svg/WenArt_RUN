@@ -100,6 +100,9 @@ BUILTIN = {
     "strip_reach_m": 4.0,
     "strip_depth_max_m": 3.5,
     "strip_area_m2": {"balcony": [1.5, 12.0], "porch": [1.5, 15.0]},
+    "outdoor_outline_tol": 0.10,    # round S15 (R5): a candidate outline within this share of the printed area is the outline, from the documents (= levels outdoor_area_tol)
+    "outdoor_outline_off_max": 0.35,   # ... within this share it is the outline and a finding (inferred); beyond it refused (= levels outline_candidate_band)
+    "region_block_tol": 0.02,       # round S15 (R4): a plan's outline area within this share of an entry of the block's table confirms its block (= block_reading outline_match)
     "strip_touch_tol_m": 0.01,
     "frame_touch_tol_m": 0.001,
     "stacking_flip_tol_m": 0.15,

@@ -340,6 +340,10 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
                                     if (g.get("margin") is not None and g["margin"] < p["margin_low"])
                                     or (g.get("rule_confidence") is not None and g["rule_confidence"] < p["rule_confidence_low"])][:80]}
     storeys = src.sheets.get("storeys") or {}
+    from wenart.schema import contracts as CT
+
+    if isinstance(src.sheets.get("blocks"), dict):
+        CT.enforce(CT.check_draft_blocks({k: src.sheets["blocks"].get(k) for k in ("tags", "built", "blocks", "project_blocks")}), "the draft's block table")
     return {"project": src.project, "source": source_kind, "version": 1,
             "reading_commit": src.sheets.get("code_commit") or (src.building.get("project") or {}).get("pipeline_commit"),
             "status": src.building.get("status"),
@@ -350,6 +354,8 @@ def build(src: Source, check: dict, loop: list, completions: list, p: dict, loop
             "regions": region_rows(src), "elevations": elevation_rows(src), "levels": level_rows(src), "level_marks": level_mark_rows(src),
             "storeys": {k: storeys.get(k) for k in ("count", "rule", "drawn", "note", "inferred") if storeys.get(k) not in (None, [])},
             "storey_splits": src.sheets.get("storey_splits") or [], "conflicts": conflict_rows(src),
+            **({"blocks": {k: src.sheets["blocks"].get(k) for k in ("tags", "built", "blocks", "project_blocks")}}
+               if isinstance(src.sheets.get("blocks"), dict) else {}),          # round S15 (R4): the block table the packet shows
             "per_level": levels, "stairs": stair_rows(src),
             "self_check": {"verdict": check.get("verdict"), "counts": check.get("counts"), "error": check.get("error"),
                            "findings": check_r},

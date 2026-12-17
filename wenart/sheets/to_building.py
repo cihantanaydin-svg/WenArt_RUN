@@ -60,6 +60,9 @@ def level_fields(level: dict, record, sheets: dict, warn) -> None:
     level["variant_slug"] = record.variant_slug or ("base" if not record.base_level_id else None)
     level["base_level_id"] = record.base_level_id
     level["region_id"] = record.region_id
+    block = next((lv.get("block") for lv in sheets.get("levels") or [] if lv.get("id") == base_id and lv.get("block")), None)
+    if block:
+        level["block"] = block                    # round S15: the building the level belongs to (the build and the report read it)
     if any(lv.get("id") == base_id and lv.get("roof_terrace") for lv in sheets.get("levels") or []):
         level["roof_terrace"] = True              # real10: the roof terrace floor (its stair house over a flat roof)
     h = _heights_by_level(sheets).get(base_id)

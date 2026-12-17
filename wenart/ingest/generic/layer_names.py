@@ -66,9 +66,16 @@ ROLES.update({
                  # windows): the washbasin itself
                  "LAVABO", "BASIN", "WASHBASIN"),
     # 12 Nov 2026 (review B2 FC-01/FC-04, real06: its windows' sills on 'DENIZLIK' on both faces): a window sill
+    # 17 Dec 2026 (round S15): the level marks (a mark draws a triangle and a text, never an edge of a space); 'LEVEL' also names a floor's own
+    # layers in some drawings ('LEVEL_01'), so the role has no 'LEVEL' word
+    "levelmark": ("KOT", "KOTA", "KOTLAR", "KOTEN", "HOEHENKOTE"),
     "sill": ("DENIZLIK", "DENIZLIKLER", "SILL", "SILLS", "FENSTERBANK", "APPUI", "APPUIS", "DAVANZALE", "ALFEIZAR"),
 })
 WALL_ROLES: tuple[str, ...] = ("wall", "plaster", "structure")
+# 17 Dec 2026 (round S15): the layer roles that annotate: their lines are never an edge of anything (a dimension, a hatch, a text, an axis, a
+# section mark, a level mark); a layer a plotter never prints (Defpoints) is one too (``is_annotation``)
+ANNOTATION_ROLES: tuple[str, ...] = ("dimension", "axis", "text", "hatch", "section", "levelmark")
+NEVER_PLOTTED = ("DEFPOINTS",)
 _WORD_RE = re.compile(r"[A-Z]+(?:-[A-Z]+)?")
 
 
@@ -171,3 +178,13 @@ def geometry_role(name: Optional[str]) -> Optional[str]:
 def names_silent() -> bool:
     """True while the roles of a document whose layer names say nothing are registered (``set_geometry_roles``)."""
     return bool(_GEOMETRY)
+
+
+def is_annotation(name: Optional[str]) -> bool:
+    """True when a layer only annotates: a word of its name has an annotation role (``ANNOTATION_ROLES``, any language of the table) or it is a layer
+    no plotter prints (Defpoints). Round S15. Pure."""
+    if not name:
+        return False
+    if str(name).upper() in NEVER_PLOTTED:
+        return True
+    return bool(layer_roles(name) & set(ANNOTATION_ROLES))

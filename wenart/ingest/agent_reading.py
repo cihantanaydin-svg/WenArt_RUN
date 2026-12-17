@@ -46,7 +46,7 @@ ACCEPTED_NAME = "accepted.json"
 ENV_DIR = "WENART_READING_AGENT_DIR"
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO / "results" / "reading_agent"
-SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section", "stacking_anchor")
+SHEET_OPS = ("region_class", "storey", "repeat_of", "storey_from_section", "stacking_anchor", "region_block")
 RECORDED_OPS = ("keep",)
 OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
@@ -617,6 +617,51 @@ def storey_decisions(pins: Optional[dict], regions: Optional[list] = None) -> li
                     "section": e.get("section_region"), "pitch_m": e.get("pitch_m"), "elevation": e.get("elevation"),
                     "message": str(dec.get("message") or "")[:200], "model": dec.get("model"), "round": dec.get("round"),
                     "confidence": dec.get("confidence"), "label": dec.get("label")})
+    return out
+
+
+def block_decisions(pins: Optional[dict], regions: Optional[list] = None) -> list:
+    """The ``region_block`` decisions as the block reading takes them (``wenart.sheets.blocks.resolve(decisions=...)``): ``[{region, block, margin,
+    reason, model, round}]`` (round S15); one whose region is not the region of that id in this reading is left to ``block_outcomes`` (refused)."""
+    out = []
+    by_id = {r.id: r for r in regions or []}
+    for dec in decisions(pins, "region_block"):
+        e = dec["effect"]
+        if regions is not None and refused(by_id, e):
+            continue
+        out.append({"region": e["region"], "block": e["block"], "margin": float(e.get("margin") or 0.5),
+                    "reason": str(dec.get("message") or dec.get("reason") or "decided by the reading agent")[:200],
+                    "model": dec.get("model"), "round": dec.get("round"), "decision": dec.get("id")})
+    return out
+
+
+def block_outcomes(pins: Optional[dict], blocks: Optional[dict], warnings: list, regions: Optional[list] = None) -> list:
+    """What became of the ``region_block`` decisions (round S15): ``applied`` when the block reading took the agent's block for the plan,
+    ``confirmed`` when its own evidence says the same, ``failed`` otherwise (refused region, no block table, another block by the title)."""
+    rows = {x.get("region"): x for x in (blocks or {}).get("plans") or []}
+    by_id = {r.id: r for r in regions or []}
+    out = []
+    for dec in decisions(pins, "region_block"):
+        e = dec["effect"]
+        why = refused(by_id, e) if regions is not None else None
+        if why:
+            out.append(outcome(dec, "failed", f"refused: {why}"))
+            warnings.append(f"the reasoning reader's region_block decision {dec['id']} is refused: {why}")
+            continue
+        row = rows.get(e["region"])
+        if blocks is None or row is None:
+            out.append(outcome(dec, "failed", "the drawing holds no block table or the region is no plan of it in this reading"))
+            continue
+        if row.get("decided_by") == "agent" and row.get("block") == e["block"]:
+            out.append(outcome(dec, "applied", f"{e['region']} belongs to block {e['block']} (decided by the reading agent)",
+                               {"region": e["region"], "block": e["block"]}))
+            warnings.append(f"plan {e['region']}: block {e['block']} by the reasoning reader ({dec.get('model')}, round {dec.get('round')}, "
+                            f"{dec.get('label')}): {dec.get('reason')}")
+        elif row.get("block") == e["block"]:
+            out.append(outcome(dec, "confirmed", f"the block reading places {e['region']} in block {e['block']} already ({row.get('decided_by')})"))
+        else:
+            out.append(outcome(dec, "failed", f"the block reading keeps {e['region']} in block {row.get('block')} ({row.get('decided_by')}): "
+                                              f"an agent decision decides only a plan the code left undecided"))
     return out
 
 
@@ -1294,6 +1339,9 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
             elif op == "room_add":
                 from wenart.ingest import agent_build as AB
                 outs.append(AB.add_room(building, dec, p, decisions, shifts))
+            elif op == "outdoor_outline":
+                from wenart.ingest import agent_outdoor as AO
+                outs.append(AO.apply(building, dec, outcome, adjusted))
             elif op == "opening_merge":
                 from wenart.ingest import agent_build as AB
                 outs.append(AB.merge_openings(building, dec, p))

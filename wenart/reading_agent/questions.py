@@ -42,9 +42,10 @@ from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
                 "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class",
-                "elevation_roof_conflict": "elevation_feature", "elevation_ground_conflict": "elevation_feature"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region", "region_split",
-            "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
+                "elevation_roof_conflict": "elevation_feature", "elevation_ground_conflict": "elevation_feature",
+                "outdoor_outline": "outdoor_outline", "region_block": "region_block"}
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region",
+            "outdoor_outline", "region_block", "region_split", "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
 
@@ -316,6 +317,36 @@ def build(src: Source, draft: dict, p: dict) -> list:
     for c in draft["completions"]:
         add("completion", c.get("level"), list(c.get("items") or [])[:6] or [c["id"]], None,
             {"rule": c["rule"], "kind": c["kind"], "label": c["label"]}, c["reason"], completion=c["id"])
+    # round S15 (R5): an outdoor space whose built outline and printed area disagree: the drawn rectangles near the printed area are the choices
+    for sid, sp in sorted(src.spaces.items()):
+        cands = [c for c in sp.get("outline_candidates") or [] if isinstance(c, dict) and c.get("candidate_id")]
+        if not cands:
+            continue
+        stated = sp.get("stated_area_m2")
+        add("outdoor_outline", sp.get("level_id"), [sid], None,
+            {"stated_m2": stated, "built_m2": sp.get("area_m2"), "method": sp.get("method"),
+             "off": (round(abs(sp["area_m2"] - stated) / stated, 3) if stated and sp.get("area_m2") else None),
+             "candidates": [{"candidate_id": c["candidate_id"], "area_m2": c["area_m2"], "off": c.get("off"),
+                             "sides_drawn": (c.get("drawn_rectangle") or {}).get("sides_drawn"),
+                             "edge_ids": ((c.get("drawn_rectangle") or {}).get("edge_ids") or [])[:12],
+                             "crop_box_m": (c.get("drawn_rectangle") or {}).get("crop_box_m")} for c in cands]},
+            f"outdoor space {sid} ('{sp.get('label')}'): the plan prints {stated} m2 and the built outline ({sp.get('method')}) is "
+            f"{sp.get('area_m2')} m2; the drawing draws {len(cands)} rectangle(s) round the label: "
+            + ", ".join(f"{c['candidate_id']} {c['area_m2']} m2" + (" (open side: refused by code)" if (c.get("drawn_rectangle") or {}).get("sides_drawn") != 4 else "")
+                        for c in cands),
+            options=[c["candidate_id"] for c in cands] + ["keep"])
+    # round S15 (R4): a plan whose block the code did not settle, or that is another block's than the one built (the block table is in the packet)
+    bl = (src.sheets or {}).get("blocks")
+    if isinstance(bl, dict):
+        for row in bl.get("plans") or []:
+            if not (row.get("decided_by") == "undecided" or row.get("table_vs_title") or (row.get("built") is False and row.get("block"))):
+                continue
+            tab = {b["tag"]: b.get("table") for b in bl.get("blocks") or []}
+            add("region_block", None, [row["region"]], None,
+                {"block": row.get("block"), "decided_by": row.get("decided_by"), "gross_m2": row.get("gross_m2"),
+                 "outline_table": row.get("outline_table"), "table": tab, "built": bl.get("built")},
+                f"plan {row['region']}: {row.get('reason')}" + (f"; {row['table_vs_title']}" if row.get("table_vs_title") else ""),
+                region=row["region"], options=list(bl.get("tags") or []))
     # a region that holds two drawings: recorded only (no proposal kind answers it)
     for sp in region_splits(src, draft, p):
         add("region_split", sp["level"], [sp["region"]], None, {"titles": sp["titles"]},
