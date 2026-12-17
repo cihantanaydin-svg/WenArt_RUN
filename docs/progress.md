@@ -15996,4 +15996,7 @@ with the swing the plan rules give it, not read from the elevation; the pass ove
 only (no pod, no render).
 
 **Open for the user:** the thresholds above are proposals; the north of the real13 elevations is a guess to confirm (it releases 16
-openings).
+openings); the 15 openings of real13 capped at their wall (the wall height is `assumed_default`: 2.50 m of a 2.70 m storey less the slab;
+a reader question for them is a later round). Advisory, not changed: an elevation opening on a glazed (curtain) wall with no
+openings is cut into the glass (a valid single carrier). A size an elevation gives on a guessed side is labelled inferred with the
+orientation; the `elevation_opening` question is answered by `opening_type` (door, window, `closed` to remove) or `keep`.
