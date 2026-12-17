@@ -166,6 +166,8 @@ def test_exterior_reads_pitched_not_flat_when_the_heights_section_draws_no_roof(
                       heights={"datum": {"relative": 0.2, "value": 0.2}}, sections=[flat, sloped])
     assert out["roof"]["type"] == "hip" and out["roof"]["type_source"] == "section" and out["roof"]["inferred"] is True
     assert out["roof"]["ridge_height"]["value"] == 10.3
+    # the pitch of one cut is a record, not the roof's pitch: the builder keeps the drawn eaves and ridge and derives the pitch over its outline
+    assert not out["roof"].get("pitches_deg") and out["roof"]["section_pitch_deg"]["value"] > 20
     flat_only = EX.exterior(None, flat._section, [], [], None, lambda *a, **k: "c", [], heights={}, sections=[flat])
     assert flat_only["roof"]["type"] == "flat"
 

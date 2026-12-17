@@ -1867,9 +1867,12 @@ def roof_from_sloped_top(roof: dict, top_read: dict, heights: dict, warnings: li
     ridge, eaves = top_read["ridge_mark"], top_read["eaves_mark"]
     roof["inferred"] = True
     roof["inference"] = {"rule": "sloped_section_top", "reason": top_read["reason"], "model": None, "round": "S17"}
-    roof["pitches_deg"] = [{"value": top_read["pitch_deg"], "method": "vector", "confidence": 0.8,
-                            "evidence": [_ev(g.region, i, "roof_line") for i in top_read["run"]["line_ids"][:2]],
-                            "note": f"the run of one pitch in the roof profile of section {rid}"}]
+    # the run's pitch is a drawn fact of ONE section's cut; the building's roof rises over its own half width, so the pitch is kept
+    # as a record (``section_pitch_deg``) and not as the roof's ``pitches_deg``: the builder then keeps the drawn eaves and ridge
+    # heights and derives the pitch from them over the outline it builds (the printed heights win over a pitch read across a cut)
+    roof["section_pitch_deg"] = {"value": top_read["pitch_deg"], "method": "vector", "confidence": 0.8,
+                                 "evidence": [_ev(g.region, i, "roof_line") for i in top_read["run"]["line_ids"][:2]],
+                                 "note": f"the run of one pitch in the roof profile of section {rid}"}
     roof["roof_top"] = {k: v for k, v in top_read.items() if k != "geometry"}
     if rel is None:
         roof.setdefault("assumed", []).append("eaves and ridge heights (no ground-floor mark gives the frame of the printed marks)")
