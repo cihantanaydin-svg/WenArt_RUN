@@ -15937,3 +15937,41 @@ builder's fixes (`review/S12/pass1.md`). Its commits are kept outside the reposi
 `storey_marks` (2-6 m, 1.8 m ceiling guard, 0.6 confidence, `ground_frame_pitch_tol_m` 1.0); R26-D `angled_rebuild`
 keys, `run_on_ink_share` 0.8, `free_support_min` 0.02; the S8 roof defaults; the real26 and 26 Nov regression baselines
 (not refreshed); the polish A/B pod (about $6.67, over $5).
+
+## Structure round S14 (17 Dec 2026)
+
+Window sizes of real13 (D20 diagnosis rule R2). Cause: the plan writes a window size as two numbers one over the other beside a
+circled mark; the text records that reached the binding step had no height and rotation, so the joiner never ran, and 12 of the
+79 windows had a tag size; the west glazed bay (P4 355/270) has no opening (the reasoning reader builds its wall on the glazing
+lines after the binding); the four elevations of one region were read as one view and, with no north arrow, never placed on the plan.
+Five commits on branch `struct-S14` (from e750c4d0), one cause each, each with its test
+(`tests/test_structure_s14_size_tags_20261217.py`, 30 tests):
+
+| Commit | Change |
+|---|---|
+| 1 | `size_tag_stacks` (two numbers one over the other, mark beside them, any rotation), texts carry height and rotation, binding by nearest facing opening or drawn leader, rows `level_inference.size_tag_bindings` (candidates, margin, status), conflict `size_tag_vs_gap` (tag wins the height, drawn gap the width), `size_from_tag`, schema and contracts |
+| 2 | `elevation_sizes`: one region with several titled views is cut per view; calibrated view gives a paired window its height and sill less the trim (`size_from_elevation`); an elevation opening with no plan opening is a `shopfront` / `opening_missing_in_plan` row and is built inferred when a wall carries it |
+| 2b | a compass view without a north arrow is placed by the north hypothesis (0, 90, 180, 270) that pairs most openings (gain 1.5 over the second) |
+| 3 | the reasoning reader's `tag_binding` proposal (tag -> opening or notation), questions for doubtful, conflicting, kept and unbound tags, verified by reach and width ratio, applied as the binding |
+| 4, 4b | a window tag as wide as a facade wall run that holds no opening is a glazed bay of the tag's size (fixed window, `glazed_bay`, `adjusted_by_ai` rule `size_tag_bay`); made after the reader's walls are in |
+
+**real13, fresh reading** (base e750c4d0 against this branch): windows with a tag size 12 of 79 -> 64 of 83; window glass area
+155 m2 -> 244 m2; binding rows 0 -> 72 (42 bound, 10 width conflicts, 3 kept gaps, 4 bays, 13 tags with no opening, still listed);
+the four west bays of L0-L3 are built 3.35 m by 2.70 m at the floor (were a wall); the 120/150 windows are 1.50 m high on a 0.70 m sill
+(were 1.20 m on 0.90 m). The elevations are placed (north 0 deg, 25 to 30 pairs against 9) and list 7 east and 9 south openings
+that the plan has not; none was built (no single wall carries them, or a plan opening overlaps); no shopfront was found: the arched
+shop fronts exceed the facade reader's window size limits.
+
+**Gates (branch tip):** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7, as before); `fuzz --gate` holds
+against 850329063b84 (mean 94.74, 34 failing, as before); replay real13 and real19 ok (22 ok, 2 warning each); `regress --projects
+real13` ok; tests: 30 of this round pass, the targeted openings, tag, contract and reading-agent files pass except the known
+base failures (UL330 in `test_lessons`; real17's corner balconies in `test_audit_round5a`). Two defects of the first version
+were found by these tests and fixed before the commit: the conflict kind was missing from the building schema (real15 became
+`needs_review`), and the new proposal kind needed its own example id.
+
+**Not verified:** a three-number tag (width, height, sill) is not read; the bay needs a wall on the glazing lines (the reader's);
+real leader lines are read through `Drawn` but no real13 tag is bound by one; the arched shop fronts of real13's elevations exceed the
+facade reader's window limits, so no shopfront was found; the pass over all 20 real projects after the change is the replay and the
+score only (no pod, no render).
+
+**Open for the user:** the new thresholds (`size_tags:`, `elevation_match:`, `reading_agent:` tag keys) are proposals.

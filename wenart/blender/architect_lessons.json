@@ -9006,6 +9006,22 @@
    "request": "User, 17 Dec 2026: \"focus on structure shape not the render quality\"; \"all those polish you can ignore at the moment we need to focus on structure shape more we need to improve it massively\".",
    "lesson": "The render-quality rounds (L10 vegetation look, L11 hard sun, L13 street foreground) and the AI polish pod are set aside; the work is the built shape against the drawings: every section and elevation region is read for its shape (storey lines, heights, parapets, balconies, overhangs, set-backs, roof lines, openings per storey) and compared with the built model by code (round S13, findings `elevation_shape`), unclassified regions are classified, and each measured shape delta becomes a completion or reading rule; every structure round carries a measured shape meter and a before/after of the model's elevations, not of the renders.",
    "question": null
+  },
+  {
+   "id": "UL867",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_stacked_tags_give_the_windows_their_height_and_sill",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_window_tag_wide_as_a_wall_run_that_holds_no_opening_is_a_glazed_bay_of_its_size",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_an_elevation_opening_gives_the_plan_opening_its_height_and_sill_less_the_trim",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_openings",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_the_readers_verdict_decides_the_binding_in_the_next_reading_and_a_notation_binds_nothing"
+   ],
+   "request": "Window sizes of real13 were not read: only 1 of 33 plain windows had its tag size, the glazed bays were built as 1.2 m ribbons and every 120/150 window was 1.20 m high (structure round S14, 17 Dec 2026).",
+   "lesson": "A size tag written as two numbers one over the other beside a mark is one tag; it binds to the nearest facing opening (or the one its leader line points at) and gives the height and sill, the drawn gap keeps the width; a tag that labels no opening but is as wide as a facade wall run is a glazed bay of its size; an elevation gives the plan's openings their height and sill and its unmatched openings are findings; a compass view without a north arrow is placed by the hypothesis that pairs most openings; doubtful bindings are a question to the reasoning reader (kind tag_binding) that code verifies.",
+   "question": null
   }
  ]
 }
