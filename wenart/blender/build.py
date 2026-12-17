@@ -4243,7 +4243,8 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
         turns = {h.get("north_turn_deg") for h in planned.values() if h.get("north_turn_deg") is not None}
         res = DL.choose_project(views, north, drawn, lat, c, accept=accept, held=l5_sun,
                                 turn_deg=(sorted(turns)[0] if turns else None),
-                                first_hours={n: h["hour"] for n, h in planned.items()})
+                                first_hours={n: h["hour"] for n, h in planned.items()},
+                                first_measured=[n for n, h in planned.items() if h.get("status") != "sunlit"])
         held = res.get("held_views") or []
         took = [n for n, h in res["views"].items() if h.get("planned")]
         summary = (f"{len(res['feasible_views'])} of {len(views)} view(s) have an hour with the sun behind the "
@@ -4268,11 +4269,13 @@ def apply_daylight(model, plans: list[dict], style: dict, building: dict, sun_ap
 def daylight_warnings(rec: Optional[dict]) -> list[str]:
     """The build warnings of a daylight record (pure): a view with no hour that puts the sun behind the camera (the nearest hour
     was taken) and a view whose every hour the sunlit check refused (review L7 R2: the next hour or round L5's sun was taken). A drawn
-    north's kept sun is a decision, not a warning."""
+    north's kept sun is a decision, not a warning. Looks round L9 (review R5): a view whose planned hour was refused, missing from the
+    ranking or kept as measured (``hour.planned_note``) is a warning too."""
     out = []
     for n, v in ((rec or {}).get("views") or {}).items():
         h = v.get("hour") or {}
-        if h.get("note") and (h.get("fallback") in ("refused", "next_hour") or (not h.get("fallback") and not v.get("feasible"))):
+        if h.get("note") and (h.get("fallback") in ("refused", "next_hour") or (not h.get("fallback") and not v.get("feasible"))
+                              or h.get("planned_note")):
             out.append(f"exterior daylight {n}: {h['note']}")
     return out
 

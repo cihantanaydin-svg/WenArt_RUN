@@ -243,7 +243,7 @@ def held_hour(view_az: float, facades: Sequence[dict], sun_az: float, sun_el: fl
 
 def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], frame_offset_deg: float,
                 cfg: Optional[dict] = None, accept: Optional[Callable[[dict], Optional[str]]] = None,
-                held: Optional[dict] = None, first_hour: Optional[float] = None) -> dict:
+                held: Optional[dict] = None, first_hour: Optional[float] = None, first_as_measured: bool = False) -> dict:
     """The hour of one view (pure). ``accept(candidate)`` returns None when the caller's own check (the build's sunlit check on
     the model) lets the hour stand, else why not; the next candidate is tried (``verify_tries`` at most), the refusals are kept.
     Returns the chosen candidate (``hour_candidates``) plus ``rule`` (text), ``note`` (None, or why no hour gives a sun behind the
@@ -254,19 +254,29 @@ def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], f
     the first is kept with ``fallback: "refused"``. Each of these has a ``note``.
     Looks round L9: ``first_hour`` (the hour the exterior planner chose for this view, ``exterior.plan_exterior``: its sunlit
     share was measured with that sun) is taken as the FIRST try, ahead of the ranking: there is no second search; the ranking
-    runs on only when ``accept`` refuses it. The record then has ``planned: True`` (the hour stood) and its rule says so."""
+    runs on only when ``accept`` refuses it. The record then has ``planned: True`` (the hour stood) and its rule says so.
+    Review L9 R5: the plan's hour and the rendered hour never disagree silently: a ``first_hour`` that the check refuses, or that
+    is not in the day's ranking, gives a ``planned_note`` (also in ``note``, so ``build.daylight_warnings`` reports it). With
+    ``first_as_measured`` (the planner found no hour that is sunlit, and kept the best share of the day) the hour is taken as
+    the planner measured it: ``accept`` is not asked again, the ranking is not searched, and ``planned_note`` says so."""
     c = cfg_of(cfg)
     ranked = hour_candidates(view_az, facades, path, frame_offset_deg, c)
     if not ranked:
         raise ValueError("choose_hour: the sun path has no hour")
-    planned = False
+    planned, planned_note = False, None
     if first_hour is not None:
         at = next((i for i, r in enumerate(ranked) if abs(float(r["hour"]) - float(first_hour)) < 1e-6), None)
         if at is not None:
             ranked = [ranked[at]] + ranked[:at] + ranked[at + 1:]
             planned = True
+        else:
+            planned_note = (f"the hour the exterior view planner chose, {clock_text(first_hour)}, is not in the day's ranking: "
+                            f"the ranking is searched")
     chosen, refused, fallback = ranked[0], [], None
-    if accept is not None:
+    if planned and first_as_measured:
+        planned_note = (f"the exterior view planner found no hour of the day that is sunlit on the model; its best, "
+                        f"{ranked[0]['clock']}, is kept as it measured it (not asked again, not searched again)")
+    elif accept is not None:
         tries = max(1, int(c["verify_tries"]))
         for cand in ranked[:tries]:
             why = accept(cand)
@@ -311,8 +321,14 @@ def choose_hour(view_az: float, facades: Sequence[dict], path: Sequence[dict], f
                    and abs(float(chosen["hour"]) - float(first_hour)) < 1e-6 and not fallback)
     if planned:
         rule = f"{rule}; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try"
+    elif first_hour is not None and planned_note is None:
+        why_ = next((r["why"] for r in refused if abs(float(r["hour"]) - float(first_hour)) < 1e-6), "refused")
+        planned_note = (f"the hour the exterior view planner chose, {clock_text(first_hour)}, was refused by the sunlit check "
+                        f"({why_}): {chosen['clock']} is taken")
+    if planned_note:
+        note = f"{note}; {planned_note}" if note else planned_note
     return dict(chosen, rule=rule, note=note, refused=refused, decided_by="code", inferred=True,
-                candidates=len(ranked), behind_max_deg=limit, fallback=fallback, planned=planned)
+                candidates=len(ranked), behind_max_deg=limit, fallback=fallback, planned=planned, planned_note=planned_note)
 
 
 def turn_choices(north_drawn: bool, cfg: Optional[dict] = None) -> list[float]:
@@ -348,7 +364,8 @@ def best_turn(views: dict, north_deg: float, north_drawn: bool, path: Sequence[d
 
 def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_deg: float, cfg: Optional[dict] = None,
                    accept: Optional[Callable[[str, dict], Optional[str]]] = None, held: Optional[dict] = None,
-                   turn_deg: Optional[float] = None, first_hours: Optional[dict] = None) -> dict:
+                   turn_deg: Optional[float] = None, first_hours: Optional[dict] = None,
+                   first_measured: Optional[Sequence[str]] = None) -> dict:
     """The hours of every exterior view of a project (pure). ``views``: ``{name: {"facades": [...], "view_az"}}`` (the
     ``sunny.view_facades`` groups and ``sunny.view_direction_az``, building frame). ``north_deg``: the compass bearing of the
     building's +Y axis (``site.north_deg``). A drawn north fixes the sun path's frame; where none is drawn the path is
@@ -357,7 +374,7 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
     ``choose_hour``; ``held``: round L5's sun (``{azimuth_deg, elevation_deg}``, building frame) for a view whose hours are all
     refused. Looks round L9: ``turn_deg`` fixes the turn (the one the exterior planner measured its views with: the project
     has one north) and ``first_hours`` (``{name: hour}``) the hour each planned view is tried at first (``choose_hour``'s
-    ``first_hour``). Returns ``{"latitude_deg", "declination_deg", "north_deg", "north_drawn", "north_turn_deg", "frame_offset_deg",
+    ``first_hour``); ``first_measured`` names the views whose planned hour is taken as the planner measured it (``first_as_measured``). Returns ``{"latitude_deg", "declination_deg", "north_deg", "north_drawn", "north_turn_deg", "frame_offset_deg",
     "hour_range", "views": {name: choose_hour record}, "feasible_views": [names with an hour and a sun behind the camera], "held_views": [names that kept round L5's sun: every hour
     tried was refused], "inferred": True, "decided_by": "code"}``."""
     c = cfg_of(cfg)
@@ -374,7 +391,7 @@ def choose_project(views: dict, north_deg: float, north_drawn: bool, latitude_de
     for n, v in views.items():
         out_views[n] = choose_hour(v["view_az"], v["facades"], path, offset, c,
                                    accept=(lambda cand, n=n: accept(n, cand)) if accept else None, held=held,
-                                   first_hour=(first_hours or {}).get(n))
+                                   first_hour=(first_hours or {}).get(n), first_as_measured=n in (first_measured or ()))
     return {"latitude_deg": float(latitude_deg), "declination_deg": float(c["declination_deg"]), "north_deg": float(north_deg),
             "north_drawn": bool(north_drawn), "north_turn_deg": float(turn), "frame_offset_deg": round(offset, 3),
             "hour_range": list(c["hour_range"]), "views": out_views,

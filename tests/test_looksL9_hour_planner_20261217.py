@@ -308,6 +308,55 @@ def test_the_planners_hour_is_the_first_try_of_the_daylight_choice():
     assert res["north_turn_deg"] == 75.0 and res["frame_offset_deg"] == 75.0 and "planned" in res["views"]["a"]
 
 
+def test_a_planned_hour_that_is_not_taken_or_not_in_the_ranking_leaves_a_note_and_a_warning():
+    """Review R5: the plan's hour and the rendered hour never disagree silently."""
+    f = [{"normal_az": 180.0, "share": 1.0}]
+    path = DL.sun_path(50.0)
+    ranked = DL.hour_candidates(0.0, f, path, 0.0)
+    pick = ranked[3]["hour"]
+    got = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: "shaded (sunlit share 0.2)" if c["hour"] == pick else None, first_hour=pick)
+    assert got["planned"] is False and got["hour"] == ranked[0]["hour"]
+    assert "the hour the exterior view planner chose, %s, was refused by the sunlit check (shaded (sunlit share 0.2))" % DL.clock_text(pick) \
+        in got["note"] and got["planned_note"] in got["note"]
+    missing = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: None, first_hour=3.0)
+    assert missing["planned"] is False and "03:00, is not in the day's ranking" in missing["note"]
+    # both reach the build warnings; a planned hour that stood says nothing
+    ok = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: None, first_hour=pick)
+    assert ok["planned_note"] is None and ok["note"] is None
+    rec = {"views": {n: {"hour": h, "feasible": h["feasible"]} for n, h in (("a", got), ("b", missing), ("c", ok))}}
+    warned = B.daylight_warnings(rec)
+    assert len(warned) == 2 and warned[0].startswith("exterior daylight a:") and warned[1].startswith("exterior daylight b:")
+
+
+def test_a_fixed_view_kept_in_shade_takes_the_planners_best_hour_as_measured_and_is_not_searched_again(box, monkeypatch):
+    """Review R5: a view the planner kept although no hour is sunlit has its best-share hour; round L7 does not ask the check again
+    (it would refuse it), does not rank the hours the planner measured as shaded, and does not fall back to round L5's sun."""
+    f = [{"normal_az": 180.0, "share": 1.0}]
+    path = DL.sun_path(50.0)
+    pick = DL.hour_candidates(0.0, f, path, 0.0)[5]["hour"]
+    asked = []
+    got = DL.choose_hour(0.0, f, path, 0.0, accept=lambda c: asked.append(c["hour"]) or "shaded", first_hour=pick, first_as_measured=True,
+                         held={"azimuth_deg": 100.0, "elevation_deg": 35.0})
+    assert asked == [] and got["hour"] == pick and got["planned"] is True and got["fallback"] is None and got["hour"] is not None
+    assert "kept as it measured it" in got["planned_note"] and got["refused"] == []
+    # through the build: a plan whose hour record says shaded
+    b, m, _plan_ = box
+    plans, _d, _log = _plan(box, 225.0, _day(b))
+    style, elev = B.apply_sun_elevation(dict(STYLE, lighting=dict(STYLE["lighting"], sun_azimuth_deg=225.0)))
+    style, sunny = B.apply_sun_modelling(m, plans, style, b)
+    target = plans[0]
+    target["sun_hour"] = dict(target["sun_hour"], status="shaded")
+    real = E.sun_view_record
+    calls = []
+    monkeypatch.setattr(E, "sun_view_record", lambda model, p, sun: (calls.append(p["name"]), real(model, p, sun))[1])
+    rec = B.apply_daylight(m, plans, style, b, None, dict(sunny, elevation=elev))
+    h = rec["views"][target["name"]]["hour"]
+    assert h["planned"] is True and h["hour"] == target["sun_hour"]["hour"] and h["fallback"] is None
+    assert "kept as it measured it" in h["planned_note"]
+    assert calls.count(target["name"]) == 1                      # only the record's own measure, no sunlit check, no search
+    assert any(w.startswith(f"exterior daylight {target['name']}:") for w in B.daylight_warnings(rec))
+
+
 def test_build_apply_daylight_takes_the_planned_hour_with_no_second_search(box, monkeypatch):
     b, m, plan = box
     plans, _d, log = _plan(box, 225.0, _day(b))
