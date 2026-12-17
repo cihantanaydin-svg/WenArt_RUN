@@ -1400,7 +1400,7 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
             for clone, entry, first in took.get(k, []):        # the copies take the second pass too, as the source did
                 if entry["outcome"] not in ("applied", "confirmed"):
                     continue                                   # a copy that could not take the first pass was restored: nothing to add to
-                snap = AC.snapshot(building, clone["effect"]["level"])
+                snap = AC.snapshot(building, clone["effect"]["level"], clone.get("carried_from"))
                 try:
                     merged = AH.merge_passes(first, AH.apply_hull(building, clone, AB._p(), decisions))
                 except Exception as exc:  # noqa: BLE001 - the first pass of that copy stands

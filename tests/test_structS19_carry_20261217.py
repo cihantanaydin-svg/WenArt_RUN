@@ -364,3 +364,15 @@ def test_s19_m4_the_gate_table_names_the_levels_each_decision_reached():
     text = GT._counts({"applied": 1, "carried": 2}, {"p032": ["L0", "L1", "L2"]})
     assert text == "applied 1, carried 2 (reached: p032 L0, L1, L2)" and GT._counts({"applied": 1}) == "applied 1"
     assert "carried n" in GT.__doc__
+
+
+def test_s19_pass2_an_edit_that_lands_on_another_level_is_really_undone(monkeypatch):
+    b = _building()
+
+    def wrong(building, clone, p, decisions=None, shifts=None):
+        next(o for o in building["openings"] if o["id"] == "o_L0_001")["width"] = 5.0          # the clone edits the SOURCE level's item
+        return {"outcome": "applied", "message": "edited", "changed": {"opening": "o_L0_001"}, "id": clone["id"]}
+    monkeypatch.setattr(AC, "apply_clone", wrong)
+    row = _run(b, [_door()])[0]
+    assert [d["outcome"] for d in row["carried_detail"]] == ["failed", "failed"] and "undone" in row["carried_detail"][0]["message"]
+    assert next(o for o in b["openings"] if o["id"] == "o_L0_001")["width"] == 0.9

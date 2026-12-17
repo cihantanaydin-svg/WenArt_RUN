@@ -188,13 +188,14 @@ def _ids_of(value):
             yield from _ids_of(v)
 
 
-def snapshot(building: dict, dst: str) -> dict:
-    """What a clone on ``dst`` can edit: the item lists (their order and the items of ``dst``, deep), the site, the completion rows."""
+def snapshot(building: dict, *levels: str) -> dict:
+    """What a clone on a copy can edit: the item lists (their order, and the items of the given levels, deep: the copy and the level it was carried
+    from, where a wrong edit lands), the site, the completion rows."""
     snap = {"lists": {}, "site": copy.deepcopy(building.get("site")) if "site" in building else None, "has_site": "site" in building}
     for key in SNAPSHOT_LISTS:
         lst = building.get(key)
         if isinstance(lst, list):
-            snap["lists"][key] = (lst, list(lst), [(it, copy.deepcopy(it)) for it in lst if isinstance(it, dict) and (it.get("level_id") == dst or key in ("agent_completions",))])
+            snap["lists"][key] = (lst, list(lst), [(it, copy.deepcopy(it)) for it in lst if isinstance(it, dict) and (it.get("level_id") in levels or key in ("agent_completions",))])
     return snap
 
 
@@ -237,7 +238,7 @@ def carry(building: dict, dec: dict, row: dict, decisions_of_file: list, p: dict
             r = {"outcome": "failed", "message": f"{', '.join(stuck)} {'is' if len(stuck) == 1 else 'are'} not level-scoped (the id holds no level name): the decision "
                                                  f"cannot be moved to {dst}; nothing is changed there"}
         else:
-            snap = snapshot(building, dst)
+            snap = snapshot(building, dst, src)
             try:
                 r = apply_clone(building, clone, p, decisions, shifts)
                 levels = item_levels(building)
