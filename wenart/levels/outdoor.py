@@ -50,6 +50,7 @@ stay):
 """
 from __future__ import annotations
 
+import copy
 import math
 import re
 from typing import Optional, Sequence
@@ -731,7 +732,10 @@ def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, 
         rect = drawn_rectangle(anchor, strokes, facade, stated, outer, kind, reaches[-1])
         if rect is not None and (got is None or got.get("off") is None or rect["off"] < got["off"]):
             if got is not None:
-                rect["replaces"] = {"pass": got.get("pass"), "area_m2": got.get("area_m2"), "off": got.get("off"), "entities": list(got.get("entities") or [])[:20]}
+                rect["replaces"] = {"pass": got.get("pass"), "area_m2": got.get("area_m2"), "off": got.get("off"), "entities": list(got.get("entities") or [])[:20],
+                                    "polygon": copy.deepcopy(got.get("polygon")),
+                                    "reason": f"its area is {got.get('off') * 100:.1f} % off the printed {stated:g} m², more than {SPACE['outdoor_area_tol'] * 100:.0f} %, "
+                                              f"and the drawn rectangle is {rect['off'] * 100:.1f} % off (a drawn value is replaced by a drawn value, never deleted)"}
                 rect["reason"] += (f"; it replaces the {got.get('pass')} region of {got.get('area_m2'):.2f} m² ({got['off'] * 100:.1f} % off the "
                                    f"printed area)")
             return rect

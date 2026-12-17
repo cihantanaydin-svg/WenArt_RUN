@@ -44,7 +44,8 @@ def apply(building: dict, dec: dict, outcome, adjusted) -> dict:
     sp["area_m2"] = cand["area_m2"]
     sp["method"] = "strokes"
     sp["outline"] = {"layers": cand.get("layers"), "entities": cand.get("entities"), "bridges": [], "drawn_rectangle": dr,
-                     "replaces": {"method": was["method"], "area_m2": was["area_m2"]}}
+                     "replaces": {"method": was["method"], "area_m2": was["area_m2"], "polygon": was["polygon"],
+                              "reason": f"the reasoning reader chose drawn candidate {cand.get('candidate_id')} ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}"}}
     sp["reason"] = (f"{sp.get('kind')} '{sp.get('label')}' on {sp.get('level_id')}: the outline is the rectangle the drawing draws round the label "
                     f"({cand['area_m2']:.2f} m2), chosen by the reasoning reader ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}; "
                     f"it replaces the {was['method']} outline of {was['area_m2']} m2 (inferred)")

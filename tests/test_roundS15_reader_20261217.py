@@ -123,6 +123,8 @@ def test_the_decision_puts_the_drawn_rectangle_in_as_the_outline_and_labels_it_a
     s = b["site"]["outdoor_spaces"][0]
     assert s["area_m2"] == pytest.approx(5.7, abs=0.02) and s["method"] == "strokes" and s["adjusted_by_ai"]["by"] == "agent" and s["adjusted_by_ai"]["changed"]["area_m2"][0] == 1.8
     assert s["outline"]["drawn_rectangle"]["decided_by"] == "agent" and s["outline"]["replaces"]["method"] == "rectangle in the inner corner"
+    rep = s["outline"]["replaces"]
+    assert rep["polygon"] == [[0.2, 0.0], [2.0, 0.0], [2.0, -1.0], [0.2, -1.0]] and "candidate oc_1" in rep["reason"], "the replaced outline is kept with the reason"
     assert s["outdoor_area"]["state"] == "off" and s["outdoor_area"]["from"] == "drawn", "a drawn outline off the printed area stays a finding"
     assert any(e["rule"] == "reading_agent_outdoor_outline" for e in s["evidence"])
     assert AO.apply(b, dec, *out)["outcome"] == "confirmed"

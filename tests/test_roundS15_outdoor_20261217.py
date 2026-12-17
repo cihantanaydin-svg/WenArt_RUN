@@ -115,6 +115,17 @@ def test_a_closed_region_further_off_the_printed_area_than_the_tolerance_gives_w
         assert rec["area_m2"] == pytest.approx(5.7, abs=0.6)
 
 
+def test_the_outline_a_drawn_rectangle_replaces_is_kept_with_its_polygon_and_the_reason(monkeypatch):
+    """Round S15 review R6: a drawn value is never deleted."""
+    facade, lines = west_wing_balcony(with_pipe=False)
+    old = [[1.0, 0.0], [4.0, 0.0], [4.0, -1.6], [1.0, -1.6]]
+    monkeypatch.setattr(OD, "_close_within", lambda *a, **k: {"polygon": old, "area_m2": 4.8, "stated_m2": 5.7, "off": 0.158, "layers": ["X"], "entities": ["e1"],
+                                                              "bridges": [], "pass": "strokes", "method": "strokes", "reason": "r"})
+    rec = OD.close_region((2.0, -0.7), lines, facade, 5.7, kind="balcony")
+    assert rec["pass"] == "drawn_rectangle"
+    assert rec["replaces"]["polygon"] == old and rec["replaces"]["area_m2"] == 4.8 and "never deleted" in rec["replaces"]["reason"]
+
+
 # ------------------------------------------------------------------------------------------------ the model builds it
 def _canopy_building(rec, area_label="GİRİŞ SAÇAĞI", at=(8.0, -1.0)):
     b = _box_building()
