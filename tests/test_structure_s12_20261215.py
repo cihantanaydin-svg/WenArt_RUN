@@ -355,6 +355,16 @@ def test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_list
     assert len(b["columns"]) == 4 and len(b["level_inference"]["columns"]["candidates"]) == 3
 
 
+def _apply_texts(build, drawn_by_level, texts_by_level):
+    """``COL.apply`` with the level texts; a version of the rule that takes none is called without them, so a test of the
+    text rule fails on behaviour there and not on the signature."""
+    import inspect
+
+    if "texts_by_level" in inspect.signature(COL.apply).parameters:
+        return COL.apply(build, drawn_by_level, texts_by_level)
+    return COL.apply(build, drawn_by_level)
+
+
 def test_pass2_R1_a_square_that_holds_a_text_or_lies_outside_the_building_is_a_candidate_never_a_column():
     from tests.test_structure_s12_20261215 import _set as mk
 
@@ -363,14 +373,14 @@ def test_pass2_R1_a_square_that_holds_a_text_or_lies_outside_the_building_is_a_c
         b, d, build = cut_building(layer="KOLON")
         sq = mk("0", (1.0, 2.5, 6.5), x=3.7, side=0.4, prefix="K")
         texts = [{"text": word, "x": 3.7, "y": y, "entity": f"TEXT:{k}"} for k, y in enumerate((1.0, 2.5, 6.5))]
-        rec = COL.apply(build, {"L0": with_squares(d, *sq)}, {"L0": texts})
+        rec = _apply_texts(build, {"L0": with_squares(d, *sq)}, {"L0": texts})
         assert not [c for c in b["columns"] if c["evidence"][0]["entity"].startswith("LWPOLYLINE:K")]
         cand = [c for c in rec["candidates"] if c["entity"].startswith("LWPOLYLINE:K")]
         assert len(cand) == 3 and all(word in c["reason"] and ("names furniture" in c["reason"]) == named for c in cand)
         # a structure layer keeps its column even with a tag text inside (the layer is the evidence)
     b, d, build = cut_building(layer="KOLON")
     sq = mk("KOLON", (1.0, 2.5, 6.5), x=3.7, side=0.4, prefix="K")
-    COL.apply(build, {"L0": with_squares(d, *sq)}, {"L0": [{"text": "K1", "x": 3.7, "y": 1.0, "entity": "TEXT:1"}]})
+    _apply_texts(build, {"L0": with_squares(d, *sq)}, {"L0": [{"text": "K1", "x": 3.7, "y": 1.0, "entity": "TEXT:1"}]})
     assert len([c for c in b["columns"] if c["evidence"][0]["entity"].startswith("LWPOLYLINE:K")]) == 3
     # outside every room and wall: a candidate
     b, d, build = cut_building(layer="KOLON")
