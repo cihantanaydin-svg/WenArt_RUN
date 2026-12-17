@@ -441,7 +441,8 @@ def read_view(view: dict, region_id: str, file: Optional[str], mpu: float, p: Op
     if gl:
         cand = [g for g in gl if base is None or z(g["y"]) >= base - 0.01] or gl
         g = cand[0]
-        ground = {"id": f"es_{vid}_ground_001", "z": round(z(g["y"]), 3), "evidence": ev(g["ids"])}
+        ground = {"id": f"es_{vid}_ground_001", "z": round(z(g["y"]), 3), "evidence": ev(g["ids"]),
+                  "profile_z": sorted({round(z(q["y"]), 2) for q in cand})[:6]}       # the heights of the long ground lines (a ramp or a step shows as more than one)
     for m in marks:
         if m["kind"] == "ground":
             ground = ground or {"id": f"es_{vid}_ground_001", "z": round(m["value"], 3), "evidence": [{"entity": m["id"], "method": "vector",

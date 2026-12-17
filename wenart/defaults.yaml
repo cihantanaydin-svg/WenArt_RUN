@@ -948,6 +948,15 @@ reading_agent:
   finding_reach_size_share: 0.5    # round R8 (cause 2): a reach test of a finding's evidence (the floor: finding_evidence_reach_m, opening_wall_reach_m) grows by this share of the thing's box diagonal ...
   finding_reach_cap_m: 4.0         # ... to at most this (never below its floor): a stair of 3 m or a small room of 2 m may lie farther off the vision model's point than a door
   loop_title_reach_m: 2.5          # round R8 (cause 2): a loop point beyond the plan reach but within this of the plan lies on the plan's title area: it counts as on the plan (its place is kept, the ring is drawn), the evidence reach test is still waived
+  elevation_line_tol_m: 0.15      # verify elevation_feature: a drawn line this close in z to a built floor (a level mark, a ground mark) is that height
+  elevation_line_min_m: 1.0       # verify/measure: a drawn horizontal line in a picture box is at least this long
+  elevation_mark_reach_m: 0.25    # verify elevation_feature: a level mark prints a line's height when within this of it
+  elevation_ground_tol_m: 0.15    # verify elevation_feature: a ground mark confirms a ground line within this
+  elevation_roof_tol_m: 0.30      # verify elevation_feature: the roof's eaves or ridge read by the proposal and by the rule reader agree within this
+  elevation_zoom_m: 4.0           # packet: the zoom windows at a storey line and at the roof are this high (m of the drawing)
+  elevation_views_max: 12         # packet: at most this many drawn elevation views get their own pictures
+  elevation_image_px: 1800        # packet: a view's picture is this wide
+  elevation_pin_floors_min: 2     # apply: the storey lines of accepted proposals pin the heights when they name this many levels
 
 # Looks round L1 (13 Dec 2026, user: "Terrible renders continues you need to fix them"): the white point of the renders (a copy
 # is LOOKS_BUILTIN in wenart/blender/render.py: Blender's Python has no PyYAML; tests/test_looks_L1_20261213.py pins the two).

@@ -1404,7 +1404,8 @@ def check(out_dir, reference: Optional[str] = None) -> dict:
         from wenart.reading_check import elevation as EL
         built, built_from = EL.built_model(out_dir, building)
         shape, drawn_shapes = EL.findings(out_dir, built, sheets, shape_notes)
-        shape_deltas = EL.shape_deltas(shape)
+        shape_deltas = EL.shape_deltas(shape) + [d for d in (building.get("shape_deltas") or []) if d.get("decided_by") == "agent"]
+        shape += EL.agent_gaps(building)
     except Exception as exc:  # noqa: BLE001 - an advisory check never stops the reading check
         shape, drawn_shapes, shape_deltas, built_from = [{"check": "RC19", "name": "elevation shape", "severity": "info", "level_id": None,
                                                           "kind": "elevation_error", "claim": "elevation_shape", "element_ids": [],

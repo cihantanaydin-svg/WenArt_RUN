@@ -167,6 +167,8 @@ class Source:
         self._docs: dict = {}
         self._decisions: dict = {}
         self._line_sets: dict = {}
+        self._elev: Optional[dict] = None
+        self._elev_regions: dict = {}
 
     # ------------------------------------------------------------------------------------------------ opening
     @classmethod
@@ -569,11 +571,63 @@ class Source:
                      mpu=fr.metres_per_unit if fr else None, points=pts, bpoints=[tuple(p) for p in bpts],
                      box=box_of(pts), closed=closed, handles=handles or [], text=text, data=data)
 
+    # ------------------------------------------------------------------------------------------------ elevations (round S13)
+    ELEVATION_ITEMS = (("storey", "storey_line", "storey_lines"), ("ground", "ground_line", "ground"), ("roof", "roof_line", "roof"),
+                       ("parapet", "parapet", "parapet"), ("balcony", "balcony", "balconies"), ("sil", "setback", "silhouette"),
+                       ("band", "band", "bands"))
+
+    def elevations(self) -> dict:
+        """``{view id: drawn_elevation record}`` of the project's section and elevation regions (and ``other`` regions that
+        ``sheets.elevation_shape.classify_region`` takes for a view), read once from the converted drawings; ``{}`` where there are none."""
+        if self._elev is None:
+            self._elev = {}
+            try:
+                from wenart.reading_check import elevation as EL
+
+                notes: list = []
+                recs = EL.drawn_records(self.reading_dir or Path("."), self.building, self.sheets, notes, dxf_of=self.dxf_path,
+                                        regions_out=self._elev_regions)
+                self._elev = {r["id"]: r for r in recs}
+                self.elevation_notes = notes
+            except Exception as exc:  # noqa: BLE001 - a project without readable drawings has no elevations
+                self.elevation_notes = [f"elevations not read: {type(exc).__name__}: {str(exc)[:160]}"]
+        return self._elev
+
+    def elevation_item(self, ref: str):
+        """``(record, feature, item)`` of an elevation id (``es_<region>_<side>[_<kind>_<nnn>]``), or None. ``feature`` is the proposal's
+        feature of that item (``schemas.ELEVATION_FEATURES``), ``view`` for the record itself."""
+        recs = self.elevations()
+        if ref in recs:
+            return recs[ref], "view", recs[ref]
+        for rec in recs.values():
+            if not ref.startswith(rec["id"] + "_"):
+                continue
+            tail = ref[len(rec["id"]) + 1:]
+            for token, feature, key in self.ELEVATION_ITEMS:
+                if not tail.startswith(token + "_"):
+                    continue
+                rows = rec.get(key)
+                for row in (rows if isinstance(rows, list) else [rows]):
+                    if isinstance(row, dict) and row.get("id") == ref:
+                        return rec, feature, row
+        return None
+
+    def elevation_region(self, rid: str):
+        self.elevations()
+        return self._elev_regions.get(rid)
+
     def resolve(self, ref: str) -> Thing:
         """The drawn thing a reference names (the module docstring); ``ResolveError`` says what is wrong with a bad one."""
         ref = str(ref).strip()
         if not ref:
             raise ResolveError("empty reference")
+        if ref.startswith("es_"):
+            hit = self.elevation_item(ref)
+            if hit is None:
+                raise ResolveError(f"{ref}: no view or item of the drawn elevations of {self.project} has this id")
+            rec, feature, row = hit
+            return Thing(id=ref, kind="elevation_item", region=rec["region"], file=rec.get("file"), mpu=rec.get("mpu"),
+                         text=f"{feature} of {rec['id']}", data={"view": rec["id"], "feature": feature, "item": row})
         if ref.startswith("image:"):
             return self.image_box(ref)
         if ref in self.regions:

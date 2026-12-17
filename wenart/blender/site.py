@@ -366,6 +366,18 @@ def side_of(direction: Sequence[float], north: float = 0.0, north_known: bool = 
 # Terrain
 # --------------------------------------------------------------------------
 
+GROUND_FROM_ELEVATION = "ground_from_elevation"      # ``ingest.agent_reading.GROUND_RULE``: a side's ground the drawn elevation gives (round S13, review D20 R3)
+GROUND_FROM_ELEVATION_SIDES_MIN = 2                  # the drawn grounds of this many sides win over a terrain surface of isolated marks
+
+
+def drawn_ground_wins(ground: dict) -> bool:
+    """Round S13 (review D20 R3: real13's terrain was a TIN of two ramp marks and a door pin, the elevations draw the grade): the ground levels
+    the drawn elevations gave (rule ``ground_from_elevation``, verified against the level marks) of at least ``GROUND_FROM_ELEVATION_SIDES_MIN``
+    sides win over a terrain surface of isolated marks (pure)."""
+    sides = {x.get("side") for x in (ground or {}).get("levels") or [] if isinstance(x, dict) and x.get("rule") == GROUND_FROM_ELEVATION}
+    return len(sides) >= GROUND_FROM_ELEVATION_SIDES_MIN
+
+
 def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z: float = 0.0,
                   overrides: Optional[dict] = None) -> dict:
     """The ground levels around the building (pure; see the module docstring).
@@ -383,6 +395,9 @@ def terrain_model(building: dict, outline: Sequence[Sequence[float]], default_z:
     rect = [min(xs), min(ys), max(xs), max(ys)]
     assumed, warnings, sides = [], [], []
     surface = ground.get("surface") if isinstance(ground.get("surface"), dict) else None
+    if surface is not None and drawn_ground_wins(ground):
+        warnings.append("the ground of the drawn elevations (rule ground_from_elevation) replaces the terrain surface of isolated level marks")
+        surface = None
     if surface and surface.get("kind") in ("planar", "tin") and len(surface.get("points") or []) >= 3:
         # Milestone 12: the terrain surface from ground marks (wenart.levels.terrain).
         for axis in sorted(overrides or {}):

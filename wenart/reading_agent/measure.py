@@ -10,6 +10,7 @@ What: ``measure(src, what, at, to=None)`` answers one question about drawn thing
 | ``layers`` | the layers of the entities at a place: name, what the name means, number of entities, entity ids, and the dxf types |
 | ``zoom`` | a zoomed crop of a place or a region, written into the packet's ``images/`` (a packet image: a pixel box on it resolves) |
 | ``lines`` | the line sets at a place with the draft's roles, deciders and margins, and the walls the reading built there |
+| ``elevation`` | round S13: for an elevation id (``es_...``) its numbers, the level marks that print them and their building heights; for a view or a region the view tables; for a pixel box on a view's picture the horizontal drawn lines in it (z printed and building, the mark that prints it); for a level the drawn storey line nearest its floor in every view |
 
 Why: an image is not always enough to decide a wall from a notation or a floor mark from a dimension; the reader asks the drawing.
 Pure measurement: nothing here decides, edits or calls a model; the numbers are those the verifier uses.
@@ -31,7 +32,7 @@ from wenart.reading_agent import params
 from wenart.reading_agent.source import ResolveError, Source, Thing, poly_area, write_json
 
 AREA_TEXT_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:m2|m²|M2|M²|sqm)\b")
-WHATS = ("distance", "area", "text", "layers", "zoom", "lines")
+WHATS = ("distance", "area", "text", "layers", "zoom", "lines", "elevation")
 
 
 def r3(v):
@@ -226,4 +227,11 @@ def measure(src: Source, what: str, at: str, to: Optional[str] = None, packet: O
         return layers(src, a, p)
     if what == "lines":
         return lines(src, a, p)
+    if what == "elevation":
+        from wenart.reading_agent import shape as SH
+
+        try:
+            return SH.measure_elevation(src, a, p)
+        except ResolveError as exc:
+            return {"what": what, "error": str(exc)}
     return zoom(src, a, b, Path(packet or src.packet or "."), p)

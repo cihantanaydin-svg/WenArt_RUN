@@ -41,9 +41,9 @@ from typing import Optional
 from wenart.reading_agent.source import Source
 
 ANSWER_KINDS = {"line_set": "line_role", "gap": "opening_type", "stair": "stair_route", "completion": "completion",
-                "region": "region_class", "level_low": "storey"}
-PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "region_split", "self_check_major", "loop_finding",
-            "line_set", "gap", "region", "self_check_other")
+                "region": "region_class", "level_low": "storey", "elevation_view": "elevation_feature", "elevation_region": "region_class"}
+PRIORITY = ("self_check_critical", "completion", "stair", "level_low", "elevation_view", "elevation_region", "region_split",
+            "self_check_major", "loop_finding", "line_set", "gap", "region", "self_check_other")
 # the loop kinds whose object stands inside a plan: their point must lie on the plan, else the model's point is on blank paper
 PLACE_KINDS = ("balcony_missing", "lift_missing", "stair_missing", "room_missing", "mirror_twin_missing")
 
@@ -326,6 +326,27 @@ def build(src: Source, draft: dict, p: dict) -> list:
             f"region {up['region']} (class {next((r.get('class') for r in draft['regions'] if r['id'] == up['region']), None)}) holds the title of a "
             f"plan the reading made no level of: " + "; ".join(f"{t['id']} '{t['text']}' ({t['class']})" for t in up["titles"][:4]),
             region=up["region"])
+    # round S13: every drawn elevation or section view gets its typed question (the rule reader's table is the draft the reader corrects), and
+    # every region of class section, elevation or other that read no view is asked its class
+    views = draft.get("elevations") or []
+    for v in views[:p["elevation_views_max"]]:
+        add("elevation_view", None, [v["id"]], None,
+            {"side": v.get("side"), "class": v.get("class"), "width_m": v.get("width_m"), "storey_lines": [s["id"] for s in v["storey_lines"] if s["floor"]],
+             "ground": (v.get("ground") or {}).get("id"), "roof": {"id": v["roof"].get("id"), "type": v["roof"].get("type")},
+             "parapet": (v.get("parapet") or {}).get("id"), "balconies": [b["id"] for b in v.get("balconies") or []],
+             "bands": [b["id"] for b in v.get("bands") or []], "setbacks": len(v.get("silhouette") or []), "openings": v.get("openings")},
+            f"the drawn {v.get('class')} {v['id']} ({v.get('side')}, {v.get('title')!r}, {v['width_m']} m wide, heights {v['z_is']}): which "
+            f"line is the floor of which level (`storey_line`), the ground line (`ground_line`), the roof's lines and type (`roof_line`), the parapet, the "
+            f"balcony slabs and the cornice bands, the set-backs per storey; point at the ids of `draft.json` `elevations` or a box on the view's pictures",
+            region=v["region"], options=["storey_line", "ground_line", "roof_line", "parapet", "balcony", "setback", "band"])
+    seen_regions = {v["region"] for v in views}
+    for r in draft["regions"]:
+        if r.get("class") in ("section", "elevation", "other") and r["id"] not in seen_regions and (r.get("features") or {}).get("entities", 0) >= 20 \
+                and r.get("use") != "ignored":
+            add("elevation_region", None, [r["id"]], None, {"class": r.get("class"), "method": r.get("class_method"), "title": r.get("title")},
+                f"region {r['id']} (class {r.get('class')}) read no elevation or section view: is it a section, an elevation (which side), a "
+                f"detail, a site sheet or none of these? A section has a cut line, an elevation a facade side", region=r["id"],
+                options=["section", "elevation", "detail", "site_plan", "other"])
     # regions no rule decided
     for r in draft["regions"]:
         if r.get("use") == "ignored" and r.get("class") in ("detail", "title_block", "legend", "table", "schedule"):

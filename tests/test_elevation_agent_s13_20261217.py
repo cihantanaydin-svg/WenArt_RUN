@@ -1,0 +1,290 @@
+"""Structure round S13 (17 Dec 2026, "use of AI models"): the drawn elevation through the reasoning reader's harness.
+
+A synthetic elevation DXF is the drawing; its stored reading is a building whose floors are assumed or measured. An ``elevation_feature``
+proposal is resolved to the rule reader's items (``es_...`` ids), measured against the drawn lines and level marks (verify), applied
+(heights pinned, shape deltas written) and its schema, packet and questions are the harness's. A site sheet is not an elevation.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from wenart.reading_agent import params as agent_params
+from wenart.reading_agent import schemas as SC
+from wenart.reading_agent import verify as V
+from wenart.reading_agent.source import Source
+from wenart.sheets import elevation_shape as ES
+from wenart.sheets import titles as T
+from wenart.synthetic import elevation as SE
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = {"floors": [0.0, 3.0, 6.0, 9.0], "top": 12.0, "parapet": 1.0, "balconies": [(1, 0.5, 3.0)], "slab_overhang": 0.0}
+
+
+def _source(tmp_path, floors=(0.0, 2.7, 5.4, 8.1), source="assumed_default", datum=0.0, spec=None):
+    """A Source whose reading is a four-storey building (the floors and where their heights come from are the arguments) and whose
+    one region is the synthetic elevation drawn into ``converted/e.dxf``."""
+    conv = tmp_path / "reading" / "converted"
+    conv.mkdir(parents=True)
+    SE.draw_elevation(conv / "e.dxf", dict(SPEC, **(spec or {})))
+    reg = ES.region_from_dxf(conv / "e.dxf", "e.dxf", cls="elevation")
+    levels = [{"id": f"L{i}", "order": i, "elevation": z, "ceiling_height": 2.7, "elevation_source": source} for i, z in enumerate(floors)]
+    building = {"project": {"name": "syn"}, "levels": levels, "walls": [], "openings": [], "rooms": [], "slabs": [], "furniture": [],
+                "site": {"outdoor_spaces": [], "plinth": {"top_z": -0.5}}}
+    sheets = {"regions": [{"id": "r1", "file": "e.dxf", "page": 1, "class": "elevation", "box": list(reg.box), "metres_per_unit": reg.metres_per_unit,
+                           "title": None, "features": {"entities": 99}}],
+              "levels": [], "heights": {"datum": {"relative": datum}}}
+    return Source("syn", building, sheets, tmp_path / "reading", tmp_path)
+
+
+def _ctx(src):
+    return V.Ctx(src, {"regions": [{"id": "r1", "class": "elevation", "features": {}}]}, [], agent_params())
+
+
+def _prop(pid, points, feature, level, **extra):
+    return {"id": pid, "kind": "elevation_feature", "points_at": points, "answer": dict({"feature": feature, "level": level}, **extra),
+            "reason": "test", "confidence": 0.8}
+
+
+def _line_id(src, z):
+    rec = next(iter(src.elevations().values()))
+    return next(s["id"] for s in rec["storey_lines"] if abs(s["z"] - z) < 0.05)
+
+
+def test_the_new_params_are_pinned_to_the_defaults():
+    from wenart.reading_agent import BUILTIN
+
+    block = yaml.safe_load((ROOT / "wenart" / "defaults.yaml").read_text(encoding="utf-8"))["reading_agent"]
+    for k in ("elevation_line_tol_m", "elevation_line_min_m", "elevation_mark_reach_m", "elevation_ground_tol_m", "elevation_roof_tol_m",
+              "elevation_zoom_m", "elevation_views_max", "elevation_image_px", "elevation_pin_floors_min"):
+        assert BUILTIN[k] == block[k]
+
+
+def test_the_schema_knows_the_kind_and_refuses_a_number():
+    assert "elevation_feature" in SC.KINDS and "elevation_feature" in SC.EXAMPLES
+    assert SC.problems({"model": "m", "round": 1, "project": "p", "proposals": [SC.EXAMPLES["elevation_feature"]]}) == []
+    bad = dict(SC.EXAMPLES["elevation_feature"], answer={"feature": "storey_line", "level": "L1", "z": 3.0})
+    assert SC.problems({"model": "m", "round": 1, "project": "p", "proposals": [bad]})
+    assert "elevation_feature" in SC.format_md()
+
+
+def test_the_source_resolves_every_item_of_a_view(tmp_path):
+    src = _source(tmp_path)
+    views = src.elevations()
+    assert len(views) == 1
+    rec = next(iter(views.values()))
+    ids = [rec["id"], rec["roof"]["id"], rec["ground"]["id"] if rec.get("ground") else None, rec["parapet"]["id"]] \
+        + [s["id"] for s in rec["storey_lines"]] + [b["id"] for b in rec["balconies"]] + [b["id"] for b in rec["silhouette"]]
+    for i in [x for x in ids if x]:
+        t = src.resolve(i)
+        assert t.kind == "elevation_item" and t.region == "r1"
+    with pytest.raises(Exception):
+        src.resolve("es_r1_nothing_999")
+
+
+def test_a_storey_line_on_an_assumed_floor_is_accepted_inferred_and_measured(tmp_path):
+    src = _source(tmp_path)                           # L1 is assumed at 2.7 m, the drawn line stands at 3.0 m
+    cx = _ctx(src)
+    v = V.verdict_of(cx, _prop("p1", [_line_id(src, 3.0)], "storey_line", "L1"))
+    assert v["verdict"] == V.FROM_DOCUMENTS, v["message"]          # the level mark +3.00 prints the line's height
+    assert v["effect"]["mark"] and v["changes_draft"]
+    from wenart.schema import contracts as K
+    assert K.check_elevation_effect(v["effect"]) == []
+    assert K.check_elevation_effect(dict(v["effect"], feature="wall"))
+    cx.p["elevation_mark_reach_m"] = -1.0                          # no level mark prints it: nothing contradicts it, it is inferred
+    v = V.verdict_of(cx, _prop("p1", [_line_id(src, 3.0)], "storey_line", "L1"))
+    assert v["verdict"] == V.INFERRED, v["message"]
+    e = v["effect"]
+    assert e["op"] == "elevation_feature" and e["order"] == 1 and abs(e["z_building"] - 3.0) < 0.05 and abs(e["delta_m"] - 0.3) < 0.05
+    assert any(c["name"] == "level_floor_is_assumed" for c in v["checks"])
+
+
+def test_a_storey_line_on_a_floor_the_reading_has_is_from_documents(tmp_path):
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    v = V.verdict_of(_ctx(src), _prop("p1", [_line_id(src, 6.0)], "storey_line", "L2"))
+    assert v["verdict"] == V.FROM_DOCUMENTS and not v["changes_draft"]
+
+
+def test_a_storey_line_against_a_measured_floor_is_rejected_with_the_measurement(tmp_path):
+    src = _source(tmp_path, floors=(0.0, 2.7, 5.4, 8.1), source="section")
+    v = V.verdict_of(_ctx(src), _prop("p1", [_line_id(src, 3.0)], "storey_line", "L1"))
+    assert v["verdict"] == V.REJECTED
+    assert "measured" in v["message"] and "2.70" in v["message"]
+
+
+def test_the_order_of_the_storeys_is_checked(tmp_path):
+    src = _source(tmp_path, floors=(0.0, 2.7, 5.4, 8.1), source="assumed_default")
+    src.levels["L0"]["elevation_source"] = "section"       # L0 is measured at 0.0: a line at 9.0 as the floor of L1 is fine, a line at -3 is not
+    v = V.verdict_of(_ctx(src), _prop("p1", [_line_id(src, 9.0)], "storey_line", "L0"))
+    assert v["verdict"] == V.REJECTED
+
+
+def test_a_wrong_feature_for_the_id_is_rejected(tmp_path):
+    src = _source(tmp_path)
+    rec = next(iter(src.elevations().values()))
+    v = V.verdict_of(_ctx(src), _prop("p1", [rec["roof"]["id"]], "parapet", "none"))
+    assert v["verdict"] == V.REJECTED and "roof_line" in v["message"]
+
+
+def test_a_roof_type_the_drawing_contradicts_is_rejected(tmp_path):
+    src = _source(tmp_path, spec={"roof": "flat"} if False else None)
+    rec = next(iter(src.elevations().values()))
+    other = "curved" if rec["roof"]["type"] != "curved" else "flat"
+    v = V.verdict_of(_ctx(src), _prop("p1", [rec["roof"]["id"]], "roof_line", "none", roof_type=other))
+    assert v["verdict"] == V.REJECTED and rec["roof"]["type"] in v["message"]
+    ok = V.verdict_of(_ctx(src), _prop("p2", [rec["roof"]["id"]], "roof_line", "none", roof_type=rec["roof"]["type"]))
+    assert ok["verdict"] != V.REJECTED
+
+
+def test_a_balcony_is_measured_and_recorded_as_a_shape_delta(tmp_path):
+    from wenart.ingest import agent_reading as AGR
+    from wenart.schema import contracts as K
+
+    src = _source(tmp_path)
+    rec = next(iter(src.elevations().values()))
+    bid = rec["balconies"][0]["id"]
+    v = V.verdict_of(_ctx(src), _prop("p1", [bid], "balcony", "L1"))
+    assert v["verdict"] == V.FROM_DOCUMENTS
+    dec = {"id": "p1", "kind": "elevation_feature", "effect": v["effect"], "label": "from_documents", "model": "m", "round": 1, "reason": "r"}
+    building = {"levels": [], "site": {}}
+    out = AGR.apply_elevation(building, dec, agent_params())
+    assert out["outcome"] == "recorded"
+    assert K.check_shape_deltas(building["shape_deltas"]) == []
+    assert building["shape_deltas"][0]["kind"] == "balcony" and building["shape_gaps"][0]["kind"] == "shape_gap"
+
+
+def test_a_box_with_no_drawn_line_is_rejected(tmp_path):
+    src = _source(tmp_path)
+    rec = next(iter(src.elevations().values()))
+    src.images = {"v": {"name": "v", "file": "e.dxf", "window": [rec["body"]["x0_units"] - 100, 0, rec["body"]["x1_units"] + 100, 10000],
+                        "size": [1000, 1000], "banner_px": 34, "region": "r1"}}
+    v = V.verdict_of(_ctx(src), _prop("p1", ["image:v:500,500,520,520"], "storey_line", "L1"))
+    assert v["verdict"] == V.REJECTED
+
+
+def test_the_accepted_storey_lines_pin_the_pitch_and_the_heights(tmp_path):
+    from wenart.ingest import agent_reading as AGR
+    from wenart.sheets import heights as HT
+
+    src = _source(tmp_path)
+    cx = _ctx(src)
+    decs = []
+    for i, z in ((1, 3.0), (2, 6.0), (3, 9.0)):
+        v = V.verdict_of(cx, _prop(f"p{i}", [_line_id(src, z)], "storey_line", f"L{i}"))
+        assert v["verdict"] != V.REJECTED, v["message"]
+        decs.append({"id": f"p{i}", "kind": "elevation_feature", "effect": v["effect"], "label": "inferred", "verdict": v["verdict"],
+                     "model": "m", "round": 1, "reason": "r"})
+    pins = {"decisions": decs}
+    got = AGR.elevation_pitch(pins)
+    assert got and abs(got["pitch_m"] - 3.0) < 0.05 and got["decisions"] == ["p1", "p2", "p3"]
+    # one decision alone pins nothing
+    assert AGR.elevation_pitch({"decisions": decs[:1]}) is None
+    warnings: list = []
+    outs = AGR.elevation_outcomes(pins, got, True, warnings)
+    assert [o["outcome"] for o in outs] == ["applied"] * 3 and warnings
+    heights = {"levels": [{"level_id": f"L{i}", "floor_z": {"method": "assumed", "value": 2.7 * i}, "ceiling_height": {"method": "assumed"}}
+                          for i in range(4)], "slabs": []}
+    base = [{"id": f"L{i}", "order": i} for i in range(4)]
+    lines = HT.apply_pitch(heights, base, got["pitch_m"], 0.2, "e.dxf", "the reasoning reader's storey lines", rule=AGR.ELEVATION_PITCH_RULE,
+                           evidence=got["evidence"])
+    assert lines and abs(heights["levels"][3]["floor_z"]["value"] - 9.0) < 0.2
+    assert any(x.get("rule") == AGR.ELEVATION_PITCH_RULE for x in heights["levels"][3]["floor_z"]["evidence"])
+
+
+def test_the_sheets_stage_pins_the_agents_pitch_before_the_rule_readers():
+    text = (ROOT / "wenart" / "sheets" / "__init__.py").read_text(encoding="utf-8")
+    a, b = text.index("AGR.elevation_pitch(pins)"), text.index("ESH.pitch_from_regions")
+    assert a < b and "AGR.elevation_outcomes" in text
+
+
+def test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it():
+    from wenart.blender import site as S
+    from wenart.ingest import agent_reading as AGR
+
+    building = {"levels": [], "site": {"ground": {"surface": {"kind": "tin", "points": [[0, 0, -1.0], [5, 0, -1.2], [0, 5, -1.7]]}}}}
+    for side, z in (("south", -2.5), ("east", -2.7)):
+        e = {"op": "elevation_feature", "feature": "ground_line", "side": side, "view": f"es_r2_{side}", "z_building": z, "plinth_top": -3.0,
+             "evidence": [], "region": "r2"}
+        out = AGR.apply_elevation(building, {"id": f"g_{side}", "kind": "elevation_feature", "effect": e, "model": "m", "round": 1,
+                                             "reason": "r", "label": "from_documents"}, agent_params())
+        assert out["outcome"] == "applied"
+    assert S.drawn_ground_wins(building["site"]["ground"])
+    t = S.terrain_model(building, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    assert t["kind"] == "sides" and abs(t["z"]["-y"] - -2.5) < 1e-6 and abs(t["z"]["+x"] - -2.7) < 1e-6
+    one = {"levels": [], "site": {"ground": {"surface": building["site"]["ground"]["surface"], "levels": building["site"]["ground"]["levels"][:1]}}}
+    assert not S.drawn_ground_wins(one["site"]["ground"])         # one side is no grade: the surface of marks stays
+
+
+def test_a_region_class_of_a_site_sheet_is_confirmed_and_an_elevation_answer_rejected(tmp_path):
+    src = _source(tmp_path)
+    rows = [type("T", (), {"text": t}) for t in ()]
+
+    class Row(dict):
+        pass
+    cx = _ctx(src)
+    cx.texts_of_region = lambda rid, limit=3000: [{"text": "A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2"}, {"text": "B BLOK 19582 OTURUM 206 M2 NORMAL 289 M2"}]
+    cx.src.regions["r1"]["class"] = "other"
+    cx.regions["r1"]["class"] = "other"
+    ok = V.verdict_of(cx, {"id": "p1", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "site_plan"}, "reason": "t", "confidence": 0.9})
+    assert ok["verdict"] == V.FROM_DOCUMENTS and any(c["name"] == "block_area_table" for c in ok["checks"])
+    bad = V.verdict_of(cx, {"id": "p2", "kind": "region_class", "points_at": ["r1"], "answer": {"class": "elevation"}, "reason": "t", "confidence": 0.9})
+    assert bad["verdict"] == V.REJECTED and "site sheet" in bad["message"]
+
+
+def test_the_packet_asks_each_view_its_typed_question(tmp_path):
+    from wenart.reading_agent import draft as DR
+    from wenart.reading_agent import questions as QS
+
+    src = _source(tmp_path)
+    rows = DR.elevation_rows(src)
+    assert len(rows) == 1 and rows[0]["storey_lines"] and rows[0]["roof"]["id"]
+    draft = {"elevations": rows, "regions": [{"id": "r1", "class": "elevation", "features": {"entities": 99}}], "self_check": {"findings": []},
+             "loop_findings": {"rows": []}, "per_level": {}, "levels": [], "stairs": [], "completions": []}
+    qs = QS.build(src, draft, agent_params())
+    q = next(x for x in qs if x["kind"] == "elevation_view")
+    assert q["answer_kind"] == "elevation_feature" and q["points_at"] == [rows[0]["id"]] and "storey_line" in q["options"]
+
+
+def _mark_id(src, value):
+    rec = next(iter(src.elevations().values()))
+    return next(m["id"] for m in rec["marks"] if abs(m["value"] - value) < 0.01)
+
+
+def test_a_roof_spring_mark_at_a_drawn_line_is_accepted_and_becomes_the_eaves(tmp_path):
+    from wenart.ingest import agent_reading as AGR
+
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section", spec={"parapet": 0.0, "cornice": (0.6, 1.0)})
+    cx = _ctx(src)
+    ref = _mark_id(src, 12.0)
+    # the mark of the cornice top: a drawn horizontal line stands at its height
+    v = V.verdict_of(cx, _prop("p1", [ref], "roof_spring", "none", part="spring"))
+    assert v["verdict"] == V.FROM_DOCUMENTS, v["message"]
+    assert any(c["name"] == "drawn_line_at_the_mark" and c["ok"] for c in v["checks"]) and abs(v["effect"]["z_building"] - 12.0) < 0.05
+    dec = {"id": "p1", "kind": "elevation_feature", "effect": v["effect"], "label": "from_documents", "model": "m", "round": 1, "reason": "r"}
+    building = {"roof": {"type": "flat", "eaves_height": {"value": 12.0, "method": "assumed"}}, "site": {}}
+    out = AGR.apply_elevation(building, dec, agent_params())
+    assert out["outcome"] == "applied" and abs(building["roof"]["eaves_from_elevation"]["value"] - 12.0) < 0.05
+    from wenart.blender import roof as R
+    new, note = R.elevation_eaves(building["roof"])
+    assert abs(new["eaves_height"]["value"] - 12.0) < 0.05 and note["field"] == "eaves_from_elevation"
+    # a mark under the top floor line is no part of the roof profile
+    low = V.verdict_of(cx, _prop("p2", [_mark_id(src, 3.0)], "roof_spring", "none"))
+    assert low["verdict"] == V.REJECTED and "roof profile" in low["message"]
+    # an elevation item cannot stand for a spring: the reader points at the mark text
+    rec = next(iter(src.elevations().values()))
+    bad = V.verdict_of(cx, _prop("p3", [rec["roof"]["id"]], "roof_spring", "none"))
+    assert bad["verdict"] == V.REJECTED
+
+
+def test_a_ground_line_with_a_mark_text_that_prints_another_height_is_rejected(tmp_path):
+    src = _source(tmp_path, floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    rec = next(iter(src.elevations().values()))
+    gid = rec["ground"]["id"]
+    ok = V.verdict_of(_ctx(src), _prop("p1", [gid, _mark_id(src, 0.0)], "ground_line", "none", side="south"))
+    assert ok["verdict"] != V.REJECTED, ok["message"]
+    bad = V.verdict_of(_ctx(src), _prop("p2", [gid, _mark_id(src, 3.0)], "ground_line", "none", side="south"))
+    assert bad["verdict"] == V.REJECTED and "prints" in bad["message"]

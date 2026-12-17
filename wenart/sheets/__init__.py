@@ -530,6 +530,23 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                "the storey pitch of the drawing's unused section blocks of the same building")
         hw += lines
         warnings.extend(lines)
+    # 17 Dec 2026 (structure round S13, "use of AI models"): the storey lines the reasoning reader pointed at (``elevation_feature``, each measured
+    # against the drawing and the datum by ``reading_agent.verify``) pin the heights that only an assumption holds; the rule reader's own pitch
+    # (the next block) is the fallback
+    pin_pitch, pin_done = None, False
+    if pins and all((e.get("floor_z") or {}).get("method") in (None, "assumed") for e in heights_json.get("levels") or []) \
+            and heights_json.get("levels"):
+        pin_pitch = AGR.elevation_pitch(pins)
+        if pin_pitch:
+            lines = HT.apply_pitch(heights_json, base_levels, float(pin_pitch["pitch_m"]), float(values.get("slab_thickness", 0.20)),
+                                   read_plans[0].file if read_plans else None,
+                                   f"the storey lines the reasoning reader pointed at on the drawn elevations ({', '.join(pin_pitch['decisions'])})",
+                                   rule=AGR.ELEVATION_PITCH_RULE, evidence=pin_pitch["evidence"])
+            pin_done = bool(lines)
+            hw += lines
+            warnings.extend(lines)
+    if pins:
+        agent_outcomes += AGR.elevation_outcomes(pins, pin_pitch, pin_done, warnings)
     # 17 Dec 2026 (structure round S13, user: "focus on structure shape"): floors that are still the assumed 3.00 m (no section, no
     # plan marks, no block pitch) take the storey pitch the drawn elevation's storey lines measure, inferred with their evidence
     # (``elevation_shape.storey_pitch``; the assumed pitch is the last resort)

@@ -52,7 +52,7 @@ OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found")
 
 # the heights a retyped opening takes where the drawing gives none (metres; the wall height decides where lower)
 RETYPE = {"door_height_m": 2.1, "window_height_m": 1.2, "window_sill_m": 0.9, "place_tol_m": 0.35, "pin_box_tol": 0.01,
-          "reach_min_m": 1.0, "top_of_stair_above_share": 0.2}   # fallback: defaults.yaml reading_agent: apply_*
+          "reach_min_m": 1.0, "top_of_stair_above_share": 0.2, "elevation_pin_floors_min": 2}   # fallback: defaults.yaml reading_agent: apply_*
 
 
 def params() -> dict:
@@ -644,6 +644,120 @@ def storey_outcomes(pins: Optional[dict], storeys: Optional[dict], warnings: lis
     return out
 
 
+# ------------------------------------------------------------------------------------------------------ the drawn elevation (round S13)
+ELEVATION_PITCH_RULE = "elevation_storey_lines_agent"
+
+
+def elevation_pitch(pins: Optional[dict], p: Optional[dict] = None) -> Optional[dict]:
+    """The storey pitch the accepted ``elevation_feature`` storey lines give (round S13): the median of ``(z_j - z_i) / (order_j - order_i)``
+    over the consecutive orders at and above the ground floor that the lines name, at least ``elevation_pin_floors_min`` levels; None
+    otherwise. ``{pitch_m, orders, decisions, evidence}``; the sheets stage pins the heights that only an assumption holds to it."""
+    p = p or params()
+    rows = {}
+    for d in decisions(pins, "elevation_feature"):
+        e = d["effect"]
+        if e.get("feature") == "storey_line" and e.get("order") is not None and int(e["order"]) >= 0 and e.get("z_building") is not None:
+            rows[int(e["order"])] = (float(e["z_building"]), d)
+    if len(rows) < p["elevation_pin_floors_min"]:
+        return None
+    orders = sorted(rows)
+    steps = sorted((rows[b][0] - rows[a][0]) / (b - a) for a, b in zip(orders, orders[1:]) if b > a)
+    if not steps:
+        return None
+    return {"pitch_m": round(steps[len(steps) // 2], 3), "orders": orders, "decisions": [rows[o][1]["id"] for o in orders],
+            "evidence": [x for o in orders for x in (rows[o][1]["effect"].get("evidence") or [])][:8]}
+
+
+def elevation_outcomes(pins: Optional[dict], pitch: Optional[dict], applied: bool, warnings: list) -> list:
+    """What became of the storey lines among the ``elevation_feature`` decisions in the sheets stage (``sheets.__init__``): applied when the
+    heights took the pitch, recorded otherwise (the heights were measured by a drawing, the file names too few levels)."""
+    out = []
+    for dec in decisions(pins, "elevation_feature"):
+        if dec["effect"].get("feature") != "storey_line":
+            continue
+        if applied and pitch and dec["id"] in pitch["decisions"]:
+            out.append(outcome(dec, "applied", f"the storey lines of the file pin the pitch {pitch['pitch_m']:.2f} m a storey "
+                                               f"(levels {pitch['orders']})", {"pitch_m": pitch["pitch_m"], "orders": pitch["orders"]}))
+            warnings.append(f"heights: the reasoning reader's storey lines ({', '.join(pitch['decisions'])}) pin {pitch['pitch_m']:.2f} m a storey "
+                            f"({dec.get('model')}, round {dec.get('round')})")
+        elif dec.get("verdict") == "accepted_from_documents" and abs(float(dec["effect"].get("delta_m") or 0.0)) <= 0.15:
+            out.append(outcome(dec, "confirmed", "the drawn line is the reading's floor already"))
+        else:
+            out.append(outcome(dec, "recorded", "the heights were measured by a drawing, or the file names too few levels to pin a pitch"))
+    return out
+
+
+def shape_row(dec: dict) -> dict:
+    """The ``shape_deltas`` row of an accepted ``elevation_feature`` decision (contract ``check_shape_deltas``)."""
+    e = dec["effect"]
+    kind = {"storey_line": "storey_height", "ground_line": "ground", "roof_line": "roof", "roof_spring": "roof"}.get(e.get("feature"), e.get("feature"))
+    item = e.get("item_row") or {}
+    msg = f"{e.get('feature')} of the {e.get('side')} elevation ({e.get('view')}), z {e.get('z_building')} m"
+    if kind == "ground" and item.get("falls_m"):
+        msg += f"; the ground line steps or falls {item['falls_m']} m along the facade (levels {item['profile_z']}): a ramp or a retaining wall"
+    if kind == "band":
+        msg = (f"a cornice band z {item.get('z0')} to {item.get('z1')} printed ({item.get('left_m')}/{item.get('right_m')} m beyond the walls) "
+               f"is drawn on the {e.get('side')} elevation")
+    return {"kind": kind, "facade": e.get("side"), "level": e.get("level"), "drawn": e.get("z_building"), "built": e.get("was"),
+            "delta": e.get("delta_m"), "view": e.get("view"), "region": e.get("region"), "message": msg, "evidence": e.get("evidence") or [],
+            "decided_by": "agent", "decision": dec["id"], "model": dec.get("model"), "round": dec.get("round"), "label": dec.get("label"),
+            "item": item}
+
+
+def apply_elevation(building: dict, dec: dict, p: dict) -> dict:
+    """Round S13: what an accepted ``elevation_feature`` changes in the finished reading. A storey line is the sheets stage's (heights);
+    a ground line writes the drawn ground of its facade into ``site.ground.levels`` (rule ``ground_from_elevation``: the terrain model
+    keeps a drawn side level over a surface of isolated marks); every other feature (roof line, parapet, balcony, set-back, band) is a
+    ``shape_deltas`` row with a ``shape_gap`` finding where the build cannot yet make it (``SHAPE_BUILT``): the next round's build reads them."""
+    from wenart.schema import contracts as K
+
+    e = dec["effect"]
+    feat = e.get("feature")
+    bad = K.check_elevation_effect(e)
+    if bad:
+        return outcome(dec, "failed", bad[0])
+    if feat == "storey_line":
+        return outcome(dec, "recorded", "a storey line is applied in the sheets stage (the heights); it was not part of this run")
+    row = shape_row(dec)
+    bad = K.check_shape_deltas([row])
+    if bad:
+        return outcome(dec, "failed", bad[0])
+    gaps = building.setdefault("shape_deltas", [])
+    gaps[:] = [g for g in gaps if g.get("decision") != dec["id"]]
+    gaps.append(row)
+    ch = {"shape_delta": row["kind"], "facade": row["facade"]}
+    if feat == "ground_line" and e.get("z_building") is not None and e.get("side") in ("north", "south", "east", "west"):
+        site = building.setdefault("site", {})
+        ground = site.setdefault("ground", {})
+        levels = ground.setdefault("levels", [])
+        levels[:] = [x for x in levels if x.get("decision") != dec["id"] and not (x.get("rule") == GROUND_RULE and x.get("side") == e["side"])]
+        levels.append({"side": e["side"], "z": {"value": float(e["z_building"]), "method": "derived", "confidence": 0.7,
+                                                "note": f"the drawn ground line of the {e['side']} elevation {e.get('view')}"},
+                       "rule": GROUND_RULE, "decision": dec["id"], "evidence": e.get("evidence") or [], "decided_by": "agent",
+                       "inferred": True, "reason": str(dec.get("reason") or "")[:200]})
+        ch["ground_level"] = {"side": e["side"], "z": e["z_building"]}
+        return outcome(dec, "applied", f"the {e['side']} ground is drawn at z {e['z_building']} m ({e.get('view')}); "
+                                       f"{'the reading had the plinth at ' + str(e.get('plinth_top')) if e.get('plinth_top') is not None else 'no plinth known'}", ch)
+    if feat == "roof_spring" and e.get("part", "spring") in ("spring", "eaves") and e.get("z_building") is not None \
+            and isinstance(building.get("roof"), dict):
+        # the build (``blender.roof.elevation_eaves``) takes this as the eaves where the roof has no drawn eaves height
+        building["roof"]["eaves_from_elevation"] = {"value": float(e["z_building"]), "kind": e.get("part", "spring"), "mark": e.get("mark_text"),
+                                                    "evidence": e.get("evidence") or [], "decided_by": "agent", "inferred": True, "decision": dec["id"],
+                                                    "reason": str(dec.get("reason") or "")[:200], "model": dec.get("model"), "round": dec.get("round")}
+        ch["roof_eaves_from_elevation"] = e["z_building"]
+        return outcome(dec, "applied", f"the roof's {e.get('part', 'spring')} is at z {e['z_building']} m ({e.get('mark_text')!r} at a drawn line of {e.get('view')}); "
+                                       f"the build takes it as the eaves where the roof has no drawn height", ch)
+    built = SHAPE_BUILT.get(feat, False)
+    if not built:
+        building.setdefault("shape_gaps", []).append({"kind": "shape_gap", "severity": "minor", "feature": feat, "facade": e.get("side"),
+                                                       "decision": dec["id"], "message": f"the build cannot make a {feat} from the drawn elevation yet: {row['message']}"})
+    return outcome(dec, "recorded", f"a {feat} of the drawn elevation is recorded as a shape delta ({row['message'][:100]})", ch)
+
+
+GROUND_RULE = "ground_from_elevation"
+SHAPE_BUILT = {}            # a feature the build makes from a shape delta (none yet: a delta is a ``shape_gap`` finding until the build reads it)
+
+
 def mark_levels(building: dict, pins: Optional[dict]) -> list:
     """``reading_confidence: low``, its reason and an ``inferred`` evidence entry on every level the agent rung of the storey
     ladder built (``level_inference.storeys.inferred``, rule ``agent``); returns the level ids."""
@@ -1089,6 +1203,8 @@ def apply_building(building: dict, pins: Optional[dict], sheet_outcomes: Optiona
                 outs.append(AB.add_opening(building, dec, p, shifts))
             elif op == "finding_verdict":
                 outs.append(refute_finding(building, dec))
+            elif op == "elevation_feature":
+                outs.append(apply_elevation(building, dec, p))
             elif op in RECORDED_OPS:
                 what = {"stacking_anchor": "the registration of the levels is the rule reader's; the anchor is recorded",
                         "keep": "the draft's answer stands"}[op]

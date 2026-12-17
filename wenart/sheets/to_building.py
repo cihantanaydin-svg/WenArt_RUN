@@ -80,7 +80,7 @@ def level_fields(level: dict, record, sheets: dict, warn) -> None:
         # names, a plan's title mark): a printed storey mark is already the plans' height frame (``levels.model``)
         level["elevation_rule"] = rules[0]
     inferred_rule = next((e.get("rule") for e in floor.get("evidence") or []
-                          if isinstance(e, dict) and e.get("rule") in ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines")), None)
+                          if isinstance(e, dict) and e.get("rule") in ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines", "elevation_storey_lines_agent")), None)
     if inferred_rule:
         # 20 Nov 2026 (R03-01): the storey pitch of the drawing's unused section blocks (``storeys.dwg_rung``): the
         # schema's source stays 'section', the inference is stated beside it. 15 Dec 2026 (round S11): the same for a

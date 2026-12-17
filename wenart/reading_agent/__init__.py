@@ -125,6 +125,10 @@ BUILTIN = {
     "finding_reach_size_share": 0.5,
     "finding_reach_cap_m": 4.0,
     "loop_title_reach_m": 2.5,
+    # round S13: the drawn elevation's features (verify ``elevation_feature``, measure ``elevation``, packet)
+    "elevation_line_tol_m": 0.15, "elevation_line_min_m": 1.0, "elevation_mark_reach_m": 0.25, "elevation_ground_tol_m": 0.15,
+    "elevation_roof_tol_m": 0.30, "elevation_zoom_m": 4.0, "elevation_views_max": 12, "elevation_image_px": 1800,
+    "elevation_pin_floors_min": 2,
 }
 
 

@@ -20,10 +20,10 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS
+from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELEVATION_FEATURES, ELEVATION_ROOF_TYPES, ROOF_SPRING_PARTS
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto", "elevation_feature")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
@@ -44,6 +44,7 @@ def _room_add_types() -> tuple:
 COMMERCIAL_ROOM_TYPES = ("shop",)       # round R4 (cause 4): a commercial unit; the schema's room type is ``other``, ``room_use`` says shop (``agent_build.add_room``)
 ROOM_ADD_TYPES = _room_add_types()
 
+FACADE_SIDES = ("north", "south", "east", "west", "cut")       # round S13: the side an elevation shows (the title's word class), ``cut``: a section
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
 PROPOSAL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
@@ -122,8 +123,9 @@ SPEC = {
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
     "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
+    "elevation_feature": ((1, 2), {"feature": _enum(ELEVATION_FEATURES), "level": _idv}),   # round S13: a line or band of a drawn elevation, the level it belongs to (or ``none``)
 }
-OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
+OPTIONAL = {"elevation_feature": {"roof_type": _enum(ELEVATION_ROOF_TYPES), "side": _enum(FACADE_SIDES), "part": _enum(ROOF_SPRING_PARTS)}, "storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
             "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
 
 EXAMPLES = {
@@ -150,6 +152,9 @@ EXAMPLES = {
                             "answer": {"level_name": "3. Kat", "repeat_plan": "r5"},
                             "reason": "the section marks a third floor that no plan draws; the typical floor repeats",
                             "confidence": 0.6},
+    "elevation_feature": {"id": "p015", "kind": "elevation_feature", "points_at": ["es_r2_north_storey_003", "TEXT:9B1191"],
+                          "answer": {"feature": "storey_line", "level": "L1"},
+                          "reason": "the drawn line at the level mark +5.20 is the floor of the first floor on the north elevation", "confidence": 0.8},
     "finding_verdict": {"id": "p011", "kind": "finding_verdict", "points_at": ["TEXT:C4A1", "TEXT:C476E"],
                         "answer": {"finding": "sc004", "verdict": "false", "because": "the wall the finding misses is built and its room text is drawn"},
                         "reason": "the finding says the wall is not built; the reading holds it at the place and the drawing names its room",
@@ -419,6 +424,10 @@ def _answer_cell(kind: str) -> str:
                        'opening of the wall that hosts the line, the tag as evidence)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
+        "elevation_feature": '`{"feature": "' + _alt(ELEVATION_FEATURES) + '", "level": "<level id or none>"}` (optional `"roof_type": "'
+                             + _alt(ELEVATION_ROOF_TYPES) + '"` for a roof line, `"side": "' + _alt(FACADE_SIDES) + '"`, `"part": "' + _alt(ROOF_SPRING_PARTS)
+                             + '"` for a `roof_spring`: the printed level mark of the vault\'s spring, the eaves or the cornice); code measures the line or band against the '
+                             'drawing\'s lines and level marks',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
                          'every standing decision you do not veto and do not answer again stays, code measures it again)',
     }[kind]
@@ -448,6 +457,11 @@ POINTS_CELL = {
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge); "
                    "or a line-set id on a door or window layer whose size tag stands beside it with no opening",
     "question_answer": "the question's own ids",
+    "elevation_feature": "the elevation item's id (`es_<region>_<side>_storey_003`, `_ground_001`, `_roof_001`, `_parapet_001`, `_balcony_001`, `_sil_003`, "
+                         "`_band_001`; the packet's elevation table lists them) and, for a `storey_line`, optionally the level mark text that prints its height; "
+                         "or a pixel box on the line or band in a view's picture (code reads the drawn lines in the box); a `ground_line` (the street or ground of a facade side) "
+                         "may add the level mark text that prints its height, a `roof_spring` points at the level mark text (`TEXT:<handle>`) of the spring, eaves or cornice "
+                         "(code checks that a drawn horizontal line of the view stands at the mark's height)",
     "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }
 
