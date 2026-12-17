@@ -4,7 +4,7 @@ Round S1 already matched every plan to its block (title, area table, size) and b
 r5 left out with one warning, the brief's region-to-storey answers not questioned, no table of the project's blocks): the outline area
 against the block table is not a tight match of its own; the project holds no record of its blocks with their storeys and where the site
 plan places them; the levels carry no block; the brief's answer that stacks a plan into the wrong house raises no conflict; a block that
-is not built is no `needs_review` entry. All on generated drawings (no project, layer or block word in the code)."""
+is not built is no listed entry (`list_in_review`: `needs_review`, which stops the project, or the warnings and the block table). All on generated drawings (no project, layer or block word in the code)."""
 from __future__ import annotations
 
 import pytest
@@ -72,11 +72,21 @@ def test_every_level_names_its_block(tmp_path):
     assert [(lv["id"], lv.get("block")) for lv in doc["levels"]] == [("L0", "B"), ("L1", "B"), ("L2", "B")]
 
 
-def test_a_block_that_is_not_built_is_listed_for_review_with_the_reason_and_is_never_built_silently(tmp_path):
+def test_a_block_that_is_not_built_is_listed_for_review_with_the_reason_and_is_never_built_silently(tmp_path, monkeypatch):
     doc = read(tmp_path)
+    # default: listed in the project's block table, the warnings and the report; it does not stop the project (``list_in_review`` false)
+    assert BK.BUILTIN["list_in_review"] is False and not any("block A" in n["reason"] for n in doc["needs_review"])
+    row = next(b for b in doc["blocks"]["project_blocks"]["blocks"] if not b["built"])
+    assert row["tag"] == "A" and "listed and not built" in row["listed"] and "parcel" in row["listed"]
+    assert any(w.startswith("blocks: listed for review, not built") and "block A" in w for w in doc["warnings"])
+    assert all(r["use"] == "ignored" for r in doc["regions"] if r["id"] in ("r2", "r4"))
+    # switched on: the entry is a needs_review entry of the sheets stage
+    base_params = BK.params
+    monkeypatch.setattr(BK, "params", lambda: dict(base_params(), list_in_review=True))
+    (tmp_path / "on").mkdir()
+    doc = read(tmp_path / "on")
     mine = [n for n in doc["needs_review"] if "block A" in n["reason"]]
     assert len(mine) == 1 and mine[0]["region"] == "r2, r4" and "listed and not built" in mine[0]["reason"] and "parcel" in mine[0]["reason"]
-    assert all(r["use"] == "ignored" for r in doc["regions"] if r["id"] in ("r2", "r4"))
 
 
 def test_a_drawing_that_names_one_block_gets_no_block_table_and_no_review_entry(tmp_path):

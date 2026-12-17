@@ -255,6 +255,7 @@ block_reading:
   tie_residual_m: 0.25             # a second label fit is a tie only when its summed label residual is within this of the best fit's (and moves a label more than carry_near_m)
   outline_ents_max: 200000         # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
   outline_match: 0.02              # a plan's outline area within this share of one entry of a block's area table is that block's (round S15, R4)
+  list_in_review: false            # a block that is not built (and a plan no block fits) goes to sheets.json needs_review, which STOPS the project, when true; else to project_blocks, the warnings and the report
 
 # The CPU pre-flight (wenart.preflight): the regression-set projects every set leaves out.
 preflight:

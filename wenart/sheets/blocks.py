@@ -64,6 +64,7 @@ BUILTIN = {
     "carry_near_m": 1.5,          # a room label of a repeated copy is carried into the typical floor's plan unless that plan labels a room this near
     "tie_residual_m": 0.25,       # a second label fit is a tie only when its summed label residual is within this of the best fit's (and moves a label more than carry_near_m)
     "outline_ents_max": 200000,   # a plan drawn with more entities than this is measured by its geometry box (its outline cannot be measured in a bounded time)
+    "list_in_review": False,      # S15, R4: a block that is not built (and a plan no block fits) is listed in sheets.json needs_review (it STOPS the project) when True; else in project_blocks, the warnings and the report
     "outline_match": 0.02,        # a plan's outline area within this share of one area of a block's table is that table entry (S15, R4: a block's polygon)
 }
 _WORDS = "(?:" + "|".join(TF.BLOCK_TITLE_WORDS) + ")"     # the shared word table (wenart/textfold.py)
@@ -868,19 +869,20 @@ def resolve(plans: list, regions: list, docs: list, values: dict, warnings: list
             conflict("other", [x["region"]],
                      f"the brief's plan_levels answer puts plan {x['region']} at '{x['user_level']}' ({ids_before[x['region']]}) in the house of "
                      f"block {built}, but the block evidence puts it in block {x['block']} ({x['reason']})",
-                     f"the plan is not stacked into block {built} (a brief input is not truth); block {x['block']} is listed in needs_review, "
+                     f"the plan is not stacked into block {built} (a brief input is not truth); block {x['block']} is listed for review (project_blocks), "
                      f"not built; the question {OPEN_POINT_KEY} asks which block")
         if x.get("table_vs_title"):
             conflict("other", [x["region"]], f"plan {x['region']}: {x['table_vs_title']}",
                      f"the title is kept (block {x['block']}); the table entry is listed for review")
-    if needs_review is not None:
-        for x in rec["project_blocks"]["blocks"]:
-            if x["listed"]:
-                needs_review.append({"region": ", ".join(x["plans"]) or None, "file": None, "reason": x["listed"]})
-        for lo in left_out:
-            needs_review.append({"region": lo["region"], "file": None,
-                                 "reason": f"plan {lo['region']} matches no block of the area table: an unidentified block or an earlier design; "
-                                           f"it is left out, not stacked and not built ({lo['reason']})"})
+    listed = [{"region": ", ".join(x["plans"]) or None, "file": None, "reason": x["listed"]}
+              for x in rec["project_blocks"]["blocks"] if x["listed"]]
+    listed += [{"region": lo["region"], "file": None,
+                "reason": f"plan {lo['region']} matches no block of the area table: an unidentified block or an earlier design; "
+                          f"it is left out, not stacked and not built ({lo['reason']})"} for lo in left_out]
+    if needs_review is not None and p["list_in_review"]:
+        needs_review.extend(listed)
+    else:
+        warnings.extend(f"blocks: listed for review, not built: {n['reason']}" for n in listed)
     if choice["by"] != "brief" and choice["by"] != "architect":
         conflict("other", [x["region"] for x in rows],
                  f"the plans belong to {len(block_tags)} blocks ({', '.join(block_tags)}) that the brief's plan_levels stack into "
