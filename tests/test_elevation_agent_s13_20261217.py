@@ -819,3 +819,20 @@ def test_changes_draft_is_set_only_for_a_decision_that_changes_the_reading(tmp_p
     src.building["site"]["ground"] = {"surface": {"kind": "tin", "points": [[5, -3, 0.0], [13, 5, 0.0], [5, 13, 0.0]]}}
     written = V.verify_all(_ctx(src), [dict(prop, id="gc2")])[0]
     assert written["verdict"] != V.REJECTED and written["changes_draft"] is False                 # written, not built: one confirmed side
+
+
+def test_a_storey_line_on_assumed_floors_changes_the_draft_and_on_drawn_floors_does_not(tmp_path):
+    """Review S13 pass 7 R1: the sheets stage pins the pitch the storey lines give where the floors are only assumed; that decision changes the draft
+    (also after ``verify_all``, which measures the other features with apply's own function). Floors a drawing measured stay False."""
+    src = _source(tmp_path / "a")                                       # floors 0, 2.7, 5.4, 8.1 assumed; the drawing has 0, 3, 6, 9
+    props = [_prop(f"s{i}", [_line_id(src, z)], "storey_line", f"L{i}") for i, z in enumerate((0.0, 3.0, 6.0, 9.0))]
+    done = V.verify_all(_ctx(src), props)
+    got = {v["id"]: v["changes_draft"] for v in done.values()}
+    assert got == {"s0": False, "s1": True, "s2": True, "s3": True}, got        # L0 is the drawn floor already
+    only = V.verify_all(_ctx(src), props[:2])                           # two levels name a pitch; one alone does not
+    assert {v["id"]: v["changes_draft"] for v in only.values()} == {"s0": False, "s1": True}
+    one = V.verify_all(_ctx(src), props[1:2])
+    assert [v["changes_draft"] for v in one.values()] == [False]
+    drawn = _source(tmp_path / "b", floors=(0.0, 3.0, 6.0, 9.0), source="section")
+    props = [_prop(f"d{i}", [_line_id(drawn, z)], "storey_line", f"L{i}") for i, z in enumerate((0.0, 3.0, 6.0, 9.0))]
+    assert [v["changes_draft"] for v in V.verify_all(_ctx(drawn), props).values()] == [False] * 4

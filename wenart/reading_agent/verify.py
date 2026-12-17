@@ -4126,8 +4126,13 @@ def elevation_changes_pass(cx: Ctx, done: dict) -> None:
     if not todo:
         return
     rows = AP.decisions_of({"verdicts": todo, "round": getattr(cx, "round", 0) or 0, "model": "reader"})
-    outs = {o["id"]: o for o in AR.apply_building(copy.deepcopy(cx.src.building), {"decisions": rows, "model": "reader", "round": getattr(cx, "round", 0) or 0}, None, None)}
-    for v in todo:
+    pins = {"decisions": rows, "model": "reader", "round": getattr(cx, "round", 0) or 0}
+    outs = {o["id"]: o for o in AR.apply_building(copy.deepcopy(cx.src.building), pins, None, None)}
+    pitch = AR.elevation_pitch(pins)       # review S13 pass 7: a storey line is applied by the sheets stage, not by apply_building: it changes the draft
+    for v in todo:                         # when the stage's own pitch takes it (assumed floors, not drawn ones) and its own verdict says the floor moves
+        if (v.get("effect") or {}).get("feature") == "storey_line":
+            v["changes_draft"] = bool(v.get("changes_draft")) and bool(pitch) and v["id"] in pitch["decisions"]
+            continue
         o = outs.get(v["id"])
         v["changes_draft"] = bool(o is not None and o["outcome"] == "applied")
 
