@@ -138,10 +138,120 @@ def test_a_drawn_leader_line_binds_a_far_tag_to_the_window_it_points_at():
 
 
 # ------------------------------------------------------------------------------------------- the elevation match (C2)
+from wenart.sheets import elevation_sizes as ES
+
+
+def _elev(positions, side="south", bearing=90.0, walls=("w_s",)):
+    return {"region_id": "r2.south", "side": side, "view_bearing_deg": bearing, "plan_check": {"walls": list(walls)},
+            "positions_m": positions}
+
+
+def _pos(kind, x, width, sill, head, ent):
+    return {"kind": kind, "x": x, "x_left": x - width / 2.0, "width": width, "sill": sill, "head": head, "entity": ent,
+            "evidence": [{"file": "e.dwg", "method": "vector", "entity": ent}]}
+
+
+class _Ids:
+    def __init__(self):
+        self.n = 0
+
+    def next(self, kind, lid):
+        self.n += 1
+        return f"win_{lid}_{900 + self.n}"
+
+
+def _facade_building():
+    b = _building([_win("w1", "w_s", (2.0, 0.0), 1.2), _win("w2", "w_s", (6.0, 0.0), 1.2)])
+    # the elevation's left end lies 3 m east of the plan's origin: its x = plan x + 3; each frame 1.6 m wide with 0.2 m trim
+    b["facade"] = {"elevations": [_elev([_pos("window", 5.0, 1.6, 0.7, 2.5, "R1"), _pos("window", 9.0, 1.6, 0.7, 2.5, "R2"),
+                                         _pos("door", 12.0, 2.4, 0.0, 2.2, "R3")])]}
+    return b
+
+
+def test_an_elevation_opening_gives_the_plan_opening_its_height_and_sill_less_the_trim():
+    b = _facade_building()
+    rows = ES.match(b, _Ids().next)
+    for o in b["openings"][:2]:
+        assert o["height"] == pytest.approx(1.4) and o["sill_height"] == pytest.approx(0.9)
+        assert o["size_from_elevation"]["trim_m"] == pytest.approx(0.2) and "height" not in o["assumed"]
+        assert o["size_from_elevation"]["entity"] in ("R1", "R2")
+    assert rows[0]["calibrated"] and rows[0]["offset_m"] == pytest.approx(3.0) and len(rows[0]["matched"]) == 2
+
+
+def test_an_elevation_opening_with_no_plan_opening_is_a_shopfront_finding_and_is_built_inferred():
+    b = _facade_building()
+    rows = ES.match(b, _Ids().next)
+    miss = rows[0]["missing_in_plan"]
+    assert len(miss) == 1 and miss[0]["kind"] == "shopfront" and miss[0]["built"]
+    o = next(x for x in b["openings"] if x["id"] == miss[0]["built"])
+    assert o["inferred"] and o["shopfront"] and o["width"] == pytest.approx(2.4) and o["sill_height"] == pytest.approx(0.0)
+    assert o["center"][0] == pytest.approx(9.0, abs=1e-3) and o["adjusted_by_ai"]["rule"] == ES.RULE_MISSING
+
+
+def test_a_size_tag_wins_over_the_elevation_and_a_drawn_height_stays():
+    b = _facade_building()
+    TBN.bind(b, {"L0": _stack(120, 150, 2.0, -0.45, "P2")})
+    b["openings"][1]["assumed"] = ["sill_height"]            # the drawing gave w2's height
+    b["openings"][1]["height"] = 1.35
+    ES.match(b, _Ids().next)
+    assert b["openings"][0]["height"] == pytest.approx(1.5) and "size_from_elevation" not in b["openings"][0]
+    assert b["openings"][1]["height"] == pytest.approx(1.35) and "size_from_elevation" not in b["openings"][1]
+
+
+def test_an_elevation_that_pairs_too_few_openings_is_not_trusted():
+    b = _facade_building()
+    b["facade"]["elevations"][0]["positions_m"] = [_pos("window", 20.0, 1.6, 0.7, 2.5, "R9")]
+    rows = ES.match(b, _Ids().next)
+    assert not rows[0]["calibrated"] and b["openings"][0]["height"] == pytest.approx(1.2) and len(b["openings"]) == 2
+
+
+def test_the_view_bearing_orients_the_facade_for_every_side():
+    # an east elevation: the viewer looks west (180 degrees): his right is +y... north; the wall w_e at x = 12
+    b = _building([_win("e1", "w_e", (12.0, 2.0), 1.2), _win("e2", "w_e", (12.0, 6.0), 1.2)])
+    b["openings"][0]["wall_id"] = b["openings"][1]["wall_id"] = "w_e"
+    b["facade"] = {"elevations": [_elev([_pos("window", 2.0 - 1.0, 1.6, 0.7, 2.5, "A"), _pos("window", 6.0 - 1.0, 1.6, 0.7, 2.5, "B")],
+                                        side="east", bearing=180.0, walls=("w_e",))]}
+    rows = ES.match(b, _Ids().next)
+    assert rows[0]["calibrated"] and b["openings"][0]["height"] == pytest.approx(1.4)
+
+
+def test_the_elevation_thresholds_match_defaults_yaml():
+    import yaml
+    from wenart.brief import DEFAULTS_PATH
+    assert yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8"))["elevation_match"] == ES.BUILTIN and ES.params() == ES.BUILTIN
+
+
+def test_a_region_with_several_titled_views_is_cut_into_one_region_per_view():
+    from wenart.sheets import model as M
+
+    def txt(i, s, x, h):
+        return M.Txt(id=i, text=s, box=(x, 0.0, x + 100.0, h), height=h)
+
+    def ent(i, x):
+        from wenart.ingest.generic.model import Stroke
+        return M.Ent(id=i, kind="LINE", layer="L", box=(x, 10.0, x + 50.0, 400.0), strokes=[object()])
+
+    texts = [txt("t1", "SOUTH ELEVATION", 100.0, 20.0), txt("t2", "EAST ELEVATION", 900.0, 20.0)] + [txt(f"m{i}", "+2.50", 50.0 * i, 3.0) for i in range(5)]
+    reg = M.Region(id="r2", file="e.dwg", sheet=None, box=(0, 0, 1100, 500), geometry_box=(0, 0, 1100, 500),
+                   ents=[ent("a", 120.0), ent("b", 700.0), ent("c", 950.0)], texts=texts, cls="elevation", metres_per_unit=0.01)
+    views = ES.split_views(reg)
+    assert len(views) == 2 and [v.id for v in views] == ["r2.south", "r2.east"] and [len(v.ents) for v in views] == [1, 2]
+    one = M.Region(id="r3", file="e.dwg", sheet=None, box=(0, 0, 1100, 500), geometry_box=(0, 0, 1100, 500),
+                   ents=reg.ents, texts=texts[:1] + texts[2:], cls="elevation", metres_per_unit=0.01)
+    assert ES.split_views(one) == [one]
 
 
 # ------------------------------------------------------------------------------- the reading agent's tag binding (C3)
 # ----------------------------------------------------------------------------------------------- the glazed bay (C4)
+def test_the_elevation_rows_and_sizes_pass_their_contract_and_a_broken_row_does_not():
+    eb = _facade_building()
+    rows = ES.match(eb, lambda kind, lid: "win_x")
+    eb.setdefault("level_inference", {})["elevation_openings"] = rows
+    assert K.check_elevation_openings(eb) == []
+    eb["level_inference"]["elevation_openings"] = [dict(rows[0], matched="no")]
+    assert K.check_elevation_openings(eb)
+
+
 def test_the_conflict_kind_of_a_tag_against_its_gap_is_in_the_building_schema():
     import json
     from wenart.ingest import pipeline as PL  # noqa: F401  (the schema file sits beside it)

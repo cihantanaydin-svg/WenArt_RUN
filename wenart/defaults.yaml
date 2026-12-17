@@ -1036,6 +1036,24 @@ size_tags:
   bay_overhang_m: 0.3           # ... and at most this much wider than it
   bay_max_w_cm: 600             # a glazed bay is at most this wide
 
+# Structure round S14 (17 Dec 2026): the openings an elevation draws against the plan's openings of that facade
+# (wenart/sheets/elevation_sizes.py BUILTIN, read through params(); tests/test_structure_s14_size_tags_20261217.py pins the copy).
+# New thresholds, proposals pending the user's OK.
+elevation_match:
+  title_height_ratio: 1.5      # a view's title letters are this many times the region's median text height
+  x_tol_m: 0.35                # a plan opening and an elevation opening this close along the facade are one (= elevation_data.MATCH_M)
+  calibrate_share: 0.5         # the plan openings that must pair before the elevation is trusted on this facade
+  pairs_min: 2                 # ... and at least this many pairs
+  trim_max_m: 0.35             # the trim the elevation draws round a window: at most this each side
+  height_min_m: 0.3            # an elevation opening lower than this gives no size
+  band_margin_m: 0.1           # an elevation opening belongs to a storey when its middle lies in the storey's band grown by this
+  shop_min_w_m: 1.8            # a missing opening this wide at a floor is a shopfront
+  shop_sill_max_m: 0.3         # ... whose sill is at most this over the floor
+  missing_min_w_m: 0.6         # a missing opening narrower than this is not built
+  missing_door_max_w_m: 1.3    # a missing door-kind opening this narrow is listed, not built (a door needs its swing)
+  wall_margin_m: 0.1           # a missing opening needs this much wall at either end
+  build_missing: true          # build the missing openings (inferred); false only lists them
+
 # Structure round S2, review pass 2 (13 Dec 2026): a band round the top storey's rooms that no text names is its terrace
 # (wenart/ingest/open_ring.py; tests/test_structure_s2_20261213.py pins the copies).
 open_ring:

@@ -1,0 +1,313 @@
+"""The openings an elevation draws, matched to the plan's openings of that facade (structure round S14, 17 Dec 2026).
+
+What:
+1. ``split_views(region)``: a region that holds several titled views (real13's r2: four elevations, each with its title) is cut
+   at the midpoints between its titles, one sub-region per view with its own title, so every view has its side, its left end
+   and its own openings (``exterior.facade_of`` reads each view). A region with one title (or none) is returned whole.
+2. ``match(b)`` (``apply(build)`` calls it): for each elevation of ``facade.elevations`` that knows the walls facing its side
+   (``plan_check.walls``) and its viewing bearing, the plan openings of those walls are projected along the facade (the
+   viewer's right) and paired with the elevation's openings of the same storey band by their x position: the offset between
+   the two frames is the one that pairs the most openings, within ``x_tol_m``. A pair gives the plan opening its height and
+   sill from the elevation (``size_from_elevation``: the elevation's frame is the window and its trim, so the trim, half of
+   the elevation's extra width, is taken off both sides), unless a size tag gave them (``size_from_tag`` wins) or the drawing
+   gave them. An elevation opening no plan opening pairs with, on a facing wall that has no opening there, is a finding
+   (``shopfront`` for a wide opening at a floor, else ``opening_missing_in_plan``) and is built (``inferred``, a fixed pane
+   or a window, ``adjusted_by_ai`` rule ``elevation_opening_missing_in_plan``) unless ``build_missing`` is off.
+
+Why: real13's windows were built 1.20 m high on a 0.90 m sill whatever the elevations draw, and the shop floor's east
+shopfronts, drawn on the east elevation, are no opening of the plan. The facade's elevation was only counted
+(``to_building.plan_check``), never used.
+
+How: pure geometry on the building JSON and the elevation records (no AI, no word of a language or a project). The
+thresholds are the ``elevation_match:`` block of ``wenart/defaults.yaml`` (``params()``; ``BUILTIN`` is its copy, pinned by a
+test). A model's reading of the facade, when one exists, enters through the same records.
+"""
+from __future__ import annotations
+
+import copy
+import dataclasses
+import math
+from typing import Optional
+
+RULE_SIZE = "elevation_size"
+RULE_MISSING = "elevation_opening_missing_in_plan"
+KIND_SHOP = "shopfront"
+KIND_MISSING = "opening_missing_in_plan"
+
+BUILTIN = {
+    "title_height_ratio": 1.5,     # a view's title letters are this many times the region's median text height
+    "x_tol_m": 0.35,               # a plan opening and an elevation opening this close along the facade are one (= elevation_data.MATCH_M)
+    "calibrate_share": 0.5,        # the plan openings that must pair before the elevation is trusted on this facade
+    "pairs_min": 2,                # ... and at least this many pairs
+    "trim_max_m": 0.35,            # the trim the elevation draws round a window: at most this each side
+    "height_min_m": 0.3,           # an elevation opening lower than this gives no size
+    "band_margin_m": 0.1,          # an elevation opening belongs to a storey when its middle lies in the storey's band grown by this
+    "shop_min_w_m": 1.8,           # a missing opening this wide at a floor is a shopfront
+    "shop_sill_max_m": 0.3,        # ... whose sill is at most this over the floor
+    "missing_min_w_m": 0.6,        # a missing opening narrower than this is not built
+    "missing_door_max_w_m": 1.3,   # a missing door-kind opening this narrow is listed, not built (a door needs its swing)
+    "wall_margin_m": 0.1,          # a missing opening needs this much wall at either end
+    "build_missing": True,         # build the missing openings (inferred); False only lists them
+}
+
+
+def _block() -> dict:
+    try:
+        import yaml
+        from wenart.brief import DEFAULTS_PATH
+
+        return (yaml.safe_load(DEFAULTS_PATH.read_text(encoding="utf-8")) or {}).get("elevation_match") or {}
+    except (ImportError, OSError, ValueError):
+        return {}
+
+
+def params() -> dict:
+    """``BUILTIN`` over defaults.yaml's ``elevation_match:`` block."""
+    out = copy.deepcopy(BUILTIN)
+    out.update({k: v for k, v in _block().items() if k in BUILTIN})
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------ the views
+def split_views(region, p: Optional[dict] = None) -> list:
+    """The views of an elevation region (module docstring, 1): ``[region]`` when it holds fewer than two titles that name a
+    side, else one sub-region per title (id ``<region>.<side>``), its entities and texts those whose middle lies between the
+    midpoints to the neighbouring titles, ``title`` its own."""
+    from wenart.sheets import exterior as EX
+
+    p = p or params()
+    texts = list(getattr(region, "texts", None) or [])
+    heights = sorted(float(t.height) for t in texts if getattr(t, "height", None))
+    if not heights:
+        return [region]
+    med = heights[len(heights) // 2]
+    titles = [t for t in texts if EX.side_of(t.text) and float(t.height or 0) >= float(p["title_height_ratio"]) * med]
+    if len({EX.side_of(t.text) for t in titles}) < 2:
+        return [region]
+    titles.sort(key=lambda t: t.box[0])
+    cx = [(t.box[0] + t.box[2]) / 2.0 for t in titles]
+    cuts = [-math.inf] + [(a + b) / 2.0 for a, b in zip(cx, cx[1:])] + [math.inf]
+    out = []
+    for k, t in enumerate(titles):
+        lo, hi = cuts[k], cuts[k + 1]
+        ents = [e for e in region.ents if e.strokes and lo <= 0.5 * (e.box[0] + e.box[2]) < hi]
+        if not ents:
+            continue
+        tx = [q for q in texts if lo <= 0.5 * (q.box[0] + q.box[2]) < hi]
+        gb = (min(e.box[0] for e in ents), min(e.box[1] for e in ents), max(e.box[2] for e in ents), max(e.box[3] for e in ents))
+        out.append(dataclasses.replace(region, id=f"{region.id}.{EX.side_of(t.text)}", ents=ents, texts=tx, geometry_box=gb, box=gb,
+                                       title={"text": t.text}, title_txt=t))
+    return out or [region]
+
+
+# ------------------------------------------------------------------------------------------------------------- the match
+def _along(bearing_deg: float) -> tuple:
+    """The viewer's right along the facade: the viewer looks along ``bearing_deg`` (towards the building), so the right hand is
+    the bearing turned by minus 90 degrees."""
+    a = math.radians(bearing_deg)
+    return math.sin(a), -math.cos(a)
+
+
+def _levels(b: dict) -> list:
+    base = [lv for lv in b.get("levels") or [] if not lv.get("base_level_id")]
+    base.sort(key=lambda lv: float(lv.get("elevation") or 0.0))
+    out = []
+    for k, lv in enumerate(base):
+        lo = float(lv.get("elevation") or 0.0)
+        hi = float(base[k + 1]["elevation"]) if k + 1 < len(base) else lo + float(lv.get("ceiling_height") or 3.0) + 0.3
+        out.append((lv, lo, hi))
+    return out
+
+
+def _band(e: dict, lo: float, hi: float, margin: float) -> list:
+    return [q for q in e.get("positions_m") or [] if q.get("sill") is not None and q.get("head") is not None
+            and lo - margin <= (float(q["sill"]) + float(q["head"])) / 2.0 <= hi + margin]
+
+
+def _pair(xs: list, ps: list, offset: float, tol: float) -> list:
+    """Nearest pairs first, one each: ``[(plan opening, elevation opening, distance)]``."""
+    cands = sorted(((abs(x + offset - float(q["x"])), i, j) for i, (x, _o) in enumerate(xs) for j, q in enumerate(ps)
+                    if abs(x + offset - float(q["x"])) <= tol), key=lambda c: c[0])
+    used_i, used_j, out = set(), set(), []
+    for d, i, j in cands:
+        if i in used_i or j in used_j:
+            continue
+        used_i.add(i)
+        used_j.add(j)
+        out.append((xs[i][1], ps[j], d))
+    return out
+
+
+def _plan_xs(b: dict, lid: str, walls: set, u: tuple) -> list:
+    return [(o["center"][0] * u[0] + o["center"][1] * u[1], o) for o in b.get("openings") or []
+            if o.get("level_id") == lid and o.get("wall_id") in walls and o.get("type") in ("window", "door", "opening")
+            and o.get("center") is not None and not o.get("virtual")]
+
+
+def _keep(o: dict, field: str) -> None:
+    from wenart.drawn import keep_drawn
+
+    keep_drawn(o, field, o.get(field))
+
+
+def _apply_size(o: dict, q: dict, lo: float, dist: float, e: dict, p: dict) -> Optional[dict]:
+    """The elevation opening ``q``'s size on plan opening ``o`` (module docstring, 2), or None when it does not apply."""
+    if o.get("type") not in ("window", "opening") or o.get("size_from_tag") or o.get("size_from_elevation"):
+        return None
+    listed = [x for x in (o.get("assumed") or [])] if isinstance(o.get("assumed"), (list, tuple)) else []
+    if o.get("height") is not None and "height" not in listed:
+        return None                                   # the drawing gave the height
+    hq = float(q["head"]) - float(q["sill"])
+    if hq < float(p["height_min_m"]):
+        return None
+    wq = float(q.get("width") or 0.0)
+    wp = float(o.get("width") or 0.0)
+    trim = min(float(p["trim_max_m"]), max(0.0, (wq - wp) / 2.0)) if wp > 0 else 0.0
+    sill_e = float(q["sill"]) - lo
+    sill = 0.0 if sill_e <= 0.05 else sill_e + trim
+    height = hq - trim * (1 if sill_e <= 0.05 else 2)
+    if height < float(p["height_min_m"]):
+        return None
+    before = {"height": o.get("height"), "sill_height": o.get("sill_height")}
+    _keep(o, "height")
+    _keep(o, "sill_height")
+    o["height"], o["sill_height"] = round(height, 3), round(sill, 3)
+    o["assumed"] = [x for x in listed if x not in ("height", "sill_height")]
+    src = f"elevation {e.get('region_id')} ({e.get('side')})"
+    o["height_source"] = o["sill_height_source"] = src
+    ev = {"file": next((x.get("file") for x in o.get("evidence") or [] if isinstance(x, dict) and x.get("file")), "") or "elevation",
+          "method": "vector", "confidence": 0.7, "rule": RULE_SIZE, "entity": q.get("entity"),
+          "note": f"the elevation draws an opening {wq:.2f} x {hq:.2f} m ({dist:.2f} m from it along the facade), trim {trim:.2f} m each side"}
+    o.setdefault("evidence", []).append(ev)
+    o["size_from_elevation"] = {"region_id": e.get("region_id"), "side": e.get("side"), "entity": q.get("entity"), "x": q.get("x"),
+                                "elevation_width": round(wq, 3), "elevation_sill_z": q.get("sill"), "elevation_head_z": q.get("head"),
+                                "trim_m": round(trim, 3), "height": o["height"], "sill": o["sill_height"], "distance": round(dist, 3),
+                                "rule": RULE_SIZE, "before": before, "evidence": list(q.get("evidence") or [])[:2]}
+    return o["size_from_elevation"]
+
+
+def _missing_row(e: dict, lid: str, q: dict, lo: float, p: dict) -> dict:
+    wq, sill_e = float(q.get("width") or 0.0), float(q["sill"]) - lo
+    kind = KIND_SHOP if (wq >= float(p["shop_min_w_m"]) and sill_e <= float(p["shop_sill_max_m"])) else KIND_MISSING
+    return {"kind": kind, "level_id": lid, "region_id": e.get("region_id"), "side": e.get("side"), "x": q.get("x"),
+            "width": round(wq, 3), "sill": round(sill_e, 3), "head": round(float(q["head"]) - lo, 3), "elevation_kind": q.get("kind"),
+            "entity": q.get("entity"), "evidence": list(q.get("evidence") or [])[:2], "built": None}
+
+
+def _build_missing(b: dict, row: dict, wall_ids: set, u: tuple, offset: float, p: dict, next_id) -> Optional[dict]:
+    """The opening of a ``missing`` row on a facing wall of its level that has none there (None when no wall carries it)."""
+    x = float(row["x"]) - offset
+    w = float(row["width"])
+    if w < float(p["missing_min_w_m"]) or (row["elevation_kind"] == "door" and w <= float(p["missing_door_max_w_m"])):
+        return None
+    for wall in b.get("walls") or []:
+        if wall.get("id") not in wall_ids or wall.get("level_id") != row["level_id"] or not wall.get("start"):
+            continue
+        (ax, ay), (bx, by) = wall["start"][:2], wall["end"][:2]
+        s0, s1 = ax * u[0] + ay * u[1], bx * u[0] + by * u[1]
+        lo_s, hi_s = min(s0, s1), max(s0, s1)
+        m = float(p["wall_margin_m"])
+        if not (lo_s + m <= x - w / 2.0 and x + w / 2.0 <= hi_s - m):
+            continue
+        if any(o.get("wall_id") == wall["id"] and o.get("center") is not None
+               and abs((o["center"][0] * u[0] + o["center"][1] * u[1]) - x) < (float(o.get("width") or 0.0) + w) / 2.0
+               for o in b.get("openings") or []):
+            continue
+        f = 0.0 if abs(s1 - s0) < 1e-9 else (x - s0) / (s1 - s0)
+        centre = [round(ax + f * (bx - ax), 4), round(ay + f * (by - ay), 4)]
+        sill, head = float(row["sill"]), float(row["head"])
+        oid = next_id("window", row["level_id"])
+        shop = row["kind"] == KIND_SHOP
+        reason = (f"the {row['side']} elevation {row['region_id']} draws an opening {w:.2f} m wide, sill {sill:.2f} m, head {head:.2f} m "
+                  f"over {row['level_id']}'s floor at {x:.2f} m along the facade; no opening of the plan stands there and {wall['id']} (a wall "
+                  f"facing that side) has none: a {'shopfront pane' if shop else 'window'} (inferred)")
+        o = {"id": oid, "type": "window", "level_id": row["level_id"], "wall_id": wall["id"], "center": centre, "width": round(w, 3),
+             "height": round(head - sill, 3), "sill_height": round(sill, 3), "swing_side": None, "status": "unverified", "inferred": True,
+             "assumed": [], "height_source": f"elevation {row['region_id']}", "sill_height_source": f"elevation {row['region_id']}",
+             "operation": "fixed", "operation_source": "assumed", **({"type_raw": KIND_SHOP, "shopfront": True} if shop else {}),
+             "size_from_elevation": {"region_id": row["region_id"], "side": row["side"], "entity": row["entity"], "x": row["x"],
+                                     "elevation_width": w, "height": round(head - sill, 3), "sill": round(sill, 3), "rule": RULE_MISSING},
+             "evidence": list(wall.get("evidence") or [])[:1] if isinstance(wall.get("evidence"), list) else [],
+             "adjusted_by_ai": {"by": "code", "rule": RULE_MISSING, "reason": reason, "changed": {"added": [None, oid]}}}
+        o["evidence"] = [x for x in o["evidence"] if isinstance(x, dict)] + [
+            {"file": "elevation", "method": "inferred", "confidence": 0.6, "rule": RULE_MISSING, "entity": row["entity"], "note": reason}]
+        b.setdefault("openings", []).append(o)
+        return o
+    return None
+
+
+def match(b: dict, next_id=None, p: Optional[dict] = None) -> list:
+    """The rows of ``level_inference.elevation_openings`` (module docstring, 2); the plan openings change in place."""
+    p = p or params()
+    rows = []
+    levels = _levels(b)
+    for e in (b.get("facade") or {}).get("elevations") or []:
+        walls = set(((e.get("plan_check") or {}).get("walls")) or [])
+        bearing = e.get("view_bearing_deg")
+        if not walls or bearing is None or not e.get("positions_m"):
+            continue
+        u = _along(float(bearing))
+        per = []
+        for lv, lo, hi in levels:
+            xs, ps = _plan_xs(b, lv["id"], walls, u), _band(e, lo, hi, float(p["band_margin_m"]))
+            if xs or ps:
+                per.append((lv, lo, hi, xs, ps))
+        cand = sorted({round(float(q["x"]) - x, 3) for _lv, _lo, _hi, xs, ps in per for x, _o in xs for q in ps})
+        best = None
+        for d in cand:
+            n = sum(len(_pair(xs, ps, d, float(p["x_tol_m"]))) for _lv, _lo, _hi, xs, ps in per)
+            if best is None or n > best[0]:
+                best = (n, d)
+        total = sum(len(xs) for _lv, _lo, _hi, xs, _ps in per)
+        row = {"region_id": e.get("region_id"), "side": e.get("side"), "walls": sorted(walls), "plan_openings": total,
+               "offset_m": None, "calibrated": False, "matched": [], "missing_in_plan": [], "not_drawn": []}
+        rows.append(row)
+        if best is None or best[0] < int(p["pairs_min"]) or best[0] < float(p["calibrate_share"]) * total:
+            row["note"] = (f"{0 if best is None else best[0]} of {total} plan openings pair with the elevation's: it is not trusted on "
+                           f"this facade")
+            continue
+        pairs_all = [(lv, lo, _pair(xs, ps, best[1], float(p["x_tol_m"]))) for lv, lo, _hi, xs, ps in per]
+        offs = sorted(float(q["x"]) - (o["center"][0] * u[0] + o["center"][1] * u[1]) for _lv, _lo, pr in pairs_all for o, q, _d in pr)
+        offset = offs[len(offs) // 2]
+        row.update(offset_m=round(offset, 3), calibrated=True)
+        for lv, lo, hi, xs, ps in per:
+            prs = _pair(xs, ps, offset, float(p["x_tol_m"]))
+            paired_o = {id(o) for o, _q, _d in prs}
+            paired_q = {id(q) for _o, q, _d in prs}
+            for o, q, d in prs:
+                got = _apply_size(o, q, lo, d, e, p)
+                row["matched"].append({"opening": o["id"], "level_id": lv["id"], "x_plan": round(o["center"][0] * u[0] + o["center"][1] * u[1], 3),
+                                       "x_elevation": q.get("x"), "distance": round(d, 3), "applied": bool(got),
+                                       "height": got and got["height"], "sill": got and got["sill"]})
+            row["not_drawn"] += [o["id"] for _x, o in xs if id(o) not in paired_o]
+            for q in ps:
+                if id(q) in paired_q:
+                    continue
+                m = _missing_row(e, lv["id"], q, lo, p)
+                if p.get("build_missing") and next_id is not None:
+                    made = _build_missing(b, m, walls, u, offset, p, next_id)
+                    if made is not None:
+                        m["built"] = made["id"]
+                row["missing_in_plan"].append(m)
+    return rows
+
+
+def apply(build) -> list:
+    """The pipeline's step after the size tags (``completion.complete``): ``match`` on the building, the rows in
+    ``level_inference.elevation_openings``, every size or opening it set listed in the warnings and the completions."""
+    b = build.building
+    try:
+        rows = match(b, lambda kind, lid: build.ids.next(kind, lid))
+    except Exception as exc:  # noqa: BLE001 - logged: the plan's openings stay as read
+        build.warn(f"elevation openings not matched to the plan ({type(exc).__name__}: {str(exc)[:160]})")
+        return []
+    if rows:
+        b.setdefault("level_inference", {})["elevation_openings"] = rows
+    for r in rows:
+        done = [m for m in r["matched"] if m["applied"]]
+        if done:
+            build.warn(f"elevation {r['region_id']} ({r['side']}): {len(done)} plan opening(s) took their height and sill from it")
+        for m in r["missing_in_plan"]:
+            build.warn(f"elevation {r['region_id']} ({r['side']}): {m['kind']} {m['width']:.2f} m wide over {m['level_id']} at x {m['x']} "
+                       f"has no opening in the plan" + (f"; built as {m['built']}" if m["built"] else " (not built)"))
+    return rows

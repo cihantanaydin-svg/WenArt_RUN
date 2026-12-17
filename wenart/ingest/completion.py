@@ -1036,6 +1036,9 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
     bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level)
     if bound:
         b["level_inference"]["size_tags_bound"] = bound
+    # round S14: the openings the elevations draw against the plan's openings of each facade (height, sill, the missing ones)
+    from wenart.sheets import elevation_sizes as ESZ
+    ESZ.apply(build)
     # 27 Nov 2026 (audit fix round 5a, R08): a facade gap at the floor with steps, a ground mark or a small recess behind
     # it is an open entrance (a covered porch and its door, or an entrance door), before the core rules check entrances
     from wenart.ingest import porches as PCH

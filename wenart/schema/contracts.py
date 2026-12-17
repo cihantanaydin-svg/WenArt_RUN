@@ -1809,6 +1809,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_outline_reductions(building)
     out += check_wall_decisions(building)
     out += check_size_tag_bindings(building)
+    out += check_elevation_openings(building)
     return out
 
 
@@ -1952,6 +1953,40 @@ def check_size_tag_bindings(building) -> list:
         if not (isinstance(sft, dict) and _text(sft.get("text")) and _num(sft.get("width")) and _num(sft.get("height"))
                 and sft["width"] > 0 and sft["height"] > 0):
             out.append(f"{w}: needs text, width and height (positive numbers)")
+    return out
+
+
+def check_elevation_openings(building) -> list:
+    """``level_inference.elevation_openings`` (round S14, 17 Dec 2026; producer ``elevation_sizes.match``): one row per elevation view:
+    ``region_id``, ``side``, ``walls`` (a list), ``plan_openings`` (an int), ``calibrated`` (a bool), ``matched`` / ``missing_in_plan``
+    / ``not_drawn`` (lists); a matched entry names its ``opening``; a ``missing_in_plan`` entry has a ``kind`` of ``shopfront`` or
+    ``opening_missing_in_plan``, a width, and the ``built`` opening id when one was made. Every ``size_from_elevation`` of an opening
+    is a record with a height and a sill (numbers)."""
+    out = []
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("elevation_openings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            return ["level_inference/elevation_openings: not a list"]
+        for j, r in enumerate(rows):
+            w = f"level_inference/elevation_openings/{j}"
+            if not isinstance(r, dict):
+                out.append(f"{w}: a row is {type(r).__name__}")
+                continue
+            if not isinstance(r.get("walls"), list) or not isinstance(r.get("plan_openings"), int) or not isinstance(r.get("calibrated"), bool):
+                out.append(f"{w}: needs walls (a list), plan_openings (an int) and calibrated (a bool)")
+            for k in ("matched", "missing_in_plan", "not_drawn"):
+                if not isinstance(r.get(k), list):
+                    out.append(f"{w}: {k} is not a list")
+            for m in r.get("matched") if isinstance(r.get("matched"), list) else []:
+                if not (isinstance(m, dict) and _text(m.get("opening"))):
+                    out.append(f"{w}/matched: an entry names its opening")
+            for m in r.get("missing_in_plan") if isinstance(r.get("missing_in_plan"), list) else []:
+                if not (isinstance(m, dict) and m.get("kind") in ("shopfront", "opening_missing_in_plan")):
+                    out.append(f"{w}/missing_in_plan: an entry has the kind shopfront or opening_missing_in_plan")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
+        if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):
+            out.append(f"openings/{i} {_id(o)}/size_from_elevation: needs height and sill (numbers)")
     return out
 
 

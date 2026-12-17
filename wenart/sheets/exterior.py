@@ -2047,7 +2047,10 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
                                  covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline, outlines))
     out["roof"] = attic_over_roof(out["roof"], section, warnings)
-    for r in elevations:
+    from wenart.sheets import elevation_sizes as ESZ
+    # round S14: a region that holds several titled views (four elevations side by side) is read one view at a time
+    views = [v for r in elevations for v in ESZ.split_views(r)]
+    for r in views:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):
             warnings.append(zmap["warning"])
