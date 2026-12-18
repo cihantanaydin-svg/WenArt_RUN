@@ -80,6 +80,24 @@ def visible_ids(building: dict, kind: str, level_id: Optional[str] = None, facad
     return {k: [x for x in v if x] for k, v in ids.items()}
 
 
+def draft_ids(draft: dict, level_id: str, images: Optional[dict] = None, packet: Optional[Path] = None) -> dict:
+    """The reading-agent packet's ids of a level (``draft.json``, pure): its base region, line sets (``ls_*``), the gaps
+    typed with low margin (``gp_*``), the draft's stairs and walls, and the packet's crop image of the region (``images.json``)."""
+    lv = next((x for x in draft.get("levels") or [] if x.get("id") == level_id), {})
+    per = (draft.get("per_level") or {}).get(level_id) or {}
+    ls = per.get("line_sets") or {}
+    region = lv.get("base_region") or lv.get("region")
+    out = {"regions": [region] if region else [],
+           "line_sets": [r["id"] for r in (ls.get("rows") or []) if isinstance(r, dict) and r.get("id")] if isinstance(ls, dict) else [],
+           "gaps": [g.get("id") for g in per.get("gaps_low") or [] if isinstance(g, dict) and g.get("id")],
+           "stairs_draft": [s.get("id") for s in draft.get("stairs") or [] if s.get("level") == level_id or s.get("from") == level_id],
+           "walls": [w[0] for w in (per.get("walls") or {}).get("walls") or []]}
+    img = (images or {}).get(f"region-{region}") if region else None
+    if img and packet is not None:
+        out["packet_region_image"] = str(Path(packet) / img["path"])
+    return out
+
+
 def view_record(vid: str, kind: str, images: dict, px_per_m: Optional[float], ids: dict, *, level: Optional[str] = None,
                 side: Optional[str] = None, region_id: Optional[str] = None, source: Optional[dict] = None,
                 frame: Optional[dict] = None, notes=()) -> dict:
@@ -120,6 +138,10 @@ def caption(img, text: str, sub: str = ""):
     return out
 
 
+SHEET_MAX_W = 2200         # a side-by-side picture is at most this wide (a vision model reads about 1500 px): the model, drawing
+                           # and overlay pictures of a view are kept at full size beside it
+
+
 def side_by_side(left, right, gap: int = 12):
     from PIL import Image
 
@@ -127,6 +149,8 @@ def side_by_side(left, right, gap: int = 12):
     out = Image.new("RGB", (left.width + right.width + gap, h), (255, 255, 255))
     out.paste(left, (0, 0))
     out.paste(right, (left.width + gap, 0))
+    if out.width > SHEET_MAX_W:
+        out = out.resize((SHEET_MAX_W, int(out.height * SHEET_MAX_W / out.width)), Image.LANCZOS)
     return out
 
 
@@ -264,6 +288,7 @@ def planned_views(building: dict, drawings: Drawings, notes: list) -> dict:
     before Blender runs. Pure of Blender."""
     from wenart.audit import plan_vs_model as PV
     from wenart.reading_check import elevation as EL
+    from wenart.sheets import elevation_shape as ES
 
     out = {"storeys": [], "facades": [], "sections": []}
     pad = PV.PAD_PX
@@ -307,9 +332,17 @@ def planned_views(building: dict, drawings: Drawings, notes: list) -> dict:
             continue
         out["facades"].append(facade_item(building, drawings, built, by_side.get(side), side, sheets=drawings.sheets, p=p,
                                           north=north))
+    read = {r["region"] for r in recs}
     for r in recs:
         if r.get("class") == "section":
             sec = section_item(building, drawings, r, p)
+            if sec:
+                out["sections"].append(sec)
+    for reg in drawings.sheets.get("regions") or []:
+        title = (reg.get("title") or {}).get("text") if isinstance(reg.get("title"), dict) else None
+        if reg.get("class") == "section" and not reg.get("ignored_reason") and reg["id"] not in read and reg.get("box") \
+                and reg.get("metres_per_unit") and not ES.is_detail(title):
+            sec = section_item(building, drawings, None, p, region=reg)
             if sec:
                 out["sections"].append(sec)
     out["recs"] = recs
@@ -391,14 +424,16 @@ def facade_item(building: dict, drawings: Drawings, built: dict, rec: Optional[d
     return item
 
 
-def section_item(building: dict, drawings: Drawings, rec: dict, p: dict) -> Optional[dict]:
+def section_item(building: dict, drawings: Drawings, rec: Optional[dict], p: dict, region: Optional[dict] = None) -> Optional[dict]:
     """A drawn section as a facade-like pair: the model cut through the building's middle, looking along the axis whose
-    extent is nearest to the drawn section's width (the reading knows no cut line: said in the item)."""
+    extent is nearest to the drawn section's width (the reading knows no cut line: said in the item). A section RC19
+    could not read (``rec`` None, ``region`` the sheets' region): the whole drawn region at its own scale, the model at the
+    same scale centred on it (not aligned on a datum), looking along the building's longer axis."""
     from wenart.reading_check import elevation as EL
 
     ext = built_extent(building)
-    wd = float(rec["body"]["width_m"])
     ex, ey = ext["x"][1] - ext["x"][0], ext["y"][1] - ext["y"][0]
+    wd = float(rec["body"]["width_m"]) if rec else max(ex, ey)
     if abs(wd - ex) <= abs(wd - ey):
         n, axis, built_w = (0.0, -1.0), "looking north (the cut shows the x extent)", ex
         side = "south"
@@ -408,6 +443,8 @@ def section_item(building: dict, drawings: Drawings, rec: dict, p: dict) -> Opti
     built = EL.project_built(building, side, None, p)
     if built is None or not built["rows"]:
         return None
+    if rec is None:
+        return unread_section(building, drawings, built, region, side, n, axis, ext, ex, ey)
     item = facade_item(building, drawings, built, rec, side, sheets=drawings.sheets, p=p, north=None)
     item["notes"] = [f"section: no cut line is known to the reading: cut through the building's middle, {axis} "
                      f"(drawn body {wd:.1f} m, built x {ex:.1f} m, y {ey:.1f} m)"] + [x for x in item["notes"] if "north" not in x]
@@ -415,6 +452,35 @@ def section_item(building: dict, drawings: Drawings, rec: dict, p: dict) -> Opti
     item["clip_d"] = cx * n[0] + cy * n[1]
     item["cut_source"] = "building middle"
     item["view_axis"] = axis
+    return item
+
+
+def unread_section(building, drawings, built, region, side, n, axis, ext, ex, ey) -> dict:
+    """The pair of a drawn section no drawn-elevation record exists for (RC19's ``read_view`` gave none): see ``section_item``."""
+    from wenart.audit import plan_vs_model as PV
+
+    pad = PV.PAD_PX
+    mpu, box = float(region["metres_per_unit"]), region["box"]
+    wm, hm = (box[2] - box[0]) * mpu, (box[3] - box[1]) * mpu
+    drawn, px = drawings.crop(region["id"], (0.0, 0.0, wm, hm), MAX_SIDE)
+    rows = built["rows"]
+    z_lo = min(r["floor"] for r in rows) - 3.0
+    item = {"side": side, "built": built, "rec": None, "region": region, "drawn": drawn, "notes": [
+        f"section {region['id']}: RC19 read no record of it (no level frame or a body wider than its limit): the whole drawn "
+        f"region and the model cut through the building's middle {axis}, at the same scale, centred on each other and NOT "
+        "aligned on a datum (the drawn lowest floor and the built z of the pictures are unknown)"], "datum": None,
+        "datum_how": "not aligned", "cut_source": "building middle", "view_axis": axis, "pad": pad}
+    cx, cy = ext["centre"]
+    cu = (cx * built["u"][0] + cy * built["u"][1])
+    item["clip_d"] = cx * n[0] + cy * n[1]
+    if drawn is None:
+        item["notes"].append(f"the drawn region {region['id']} could not be read: model view only")
+        px = min((MAX_SIDE - 2 * pad) / (ex if n[0] == 0 else ey), 40.0)
+        wm = (ex if n[0] == 0 else ey) + 4.0
+        hm = max(r["ceiling"] for r in rows) - z_lo + 2.0
+    size = drawn.size if drawn is not None else (int(wm * px + 2 * pad), int(hm * px + 2 * pad))
+    item.update(px_per_m=px, size=size, u_range=(cu - wm / 2.0, cu + wm / 2.0), z_range=(z_lo, z_lo + hm),
+                u_frame=(cu - wm / 2.0 - pad / px, cu + wm / 2.0 + pad / px), z_frame=(z_lo - pad / px, z_lo + hm + pad / px))
     return item
 
 
@@ -439,8 +505,20 @@ def wanted(only, kind: str, vid: str) -> bool:
     return not only or kind in only or vid in only
 
 
+def make_packet(project: str, work, project_out: Path, log=print) -> Optional[Path]:
+    """The reading-agent packet of the project's output (``python -m wenart.reading_agent packet --reading``): its draft
+    gives the ids of walls, line sets and gaps the views cannot show. None when it fails."""
+    out = Path(work) / project / "packet"
+    cmd = [sys.executable, "-m", "wenart.reading_agent", "packet", "--project", project, "--out", str(out), "--reading", str(project_out)]
+    rc = subprocess.run(cmd, cwd=str(REPO), env={**os.environ, "PYTHONPATH": str(REPO)}, capture_output=True, text=True)
+    if rc.returncode != 0 or not (out / "draft.json").is_file():
+        log(f"packet failed: {rc.stderr[-300:]}")
+        return None
+    return out
+
+
 def make_views(project: str, work, blender: Optional[str] = None, building=None, fresh: bool = False, project_out=None,
-               only=None, log=print) -> dict:
+               only=None, packet: bool = False, reuse_renders: bool = False, log=print) -> dict:
     """Everything of ``views``: the build, the drawings, the renders, the pictures, ``views.json``; returns the document."""
     from PIL import Image
 
@@ -462,7 +540,7 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
     t_draw = round(time.monotonic() - t0, 1)
     plan["storeys"] = [i for i in plan["storeys"] if wanted(only, "storey", f"storey_{i['level']}")]
     plan["facades"] = [i for i in plan["facades"] if wanted(only, "facade", f"facade_{i['side']}")]
-    plan["sections"] = [i for i in plan["sections"] if wanted(only, "section", f"section_{i['rec']['id']}")]
+    plan["sections"] = [i for i in plan["sections"] if wanted(only, "section", f"section_{i['rec']['id'] if i['rec'] else i['region']['id']}")]
     log(f"drawings: {t_draw} s, {len(plan['storeys'])} storey(s), {len(plan['facades'])} facade(s), {len(plan['sections'])} section(s)")
     pad = PV.PAD_PX
     # --- the Blender jobs
@@ -473,7 +551,8 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
                           "res_xy": list(it["size"]), "cut_m": CUT_M, "out": it["out"]})
     for kind, items in (("facade", plan["facades"]), ("section", plan["sections"])):
         for it in items:
-            it["id"] = f"{kind}_{it['side']}" if kind == "facade" else f"section_{it['rec']['id']}"
+            it["id"] = f"{kind}_{it['side']}" if kind == "facade" else \
+                f"section_{it['rec']['id'] if it['rec'] else it['region']['id']}"
             it["out"] = str(img / f"model_{it['id']}.png")
             n = it["built"]["n"]
             job = {"kind": "ortho", "id": it["id"], "n": list(n), "u_range": list(it["u_frame"]), "z_range": list(it["z_frame"]), "res_xy": list(it["size"]), "out": it["out"]}
@@ -484,6 +563,9 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
     for az in birds:
         ext_jobs.append({"kind": "bird", "id": f"birdseye_{int(az)}", "azimuth": az, "tilt": 40.0, "res": MAX_SIDE,
                          "out": str(img / f"model_birdseye_{int(az)}.png")})
+    if reuse_renders:         # the pictures again from the renders already made (the same model; never after a rebuild)
+        plan_jobs = [j for j in plan_jobs if not Path(j["out"]).is_file()]
+        ext_jobs = [j for j in ext_jobs if not Path(j["out"]).is_file()]
     secs = {"plans": run_blender(b["blender"], b["scene"], plan_jobs, rdir, "blender_plans"),
             "exterior": run_blender(b["blender"], b["scene"], ext_jobs, rdir, "blender_exterior")}
     log(f"blender: {secs}")
@@ -497,6 +579,23 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
         views.append(facade_pictures(it, "section", built_b, img))
     for az in birds:
         views.append(bird_picture(az, built_b, img))
+    old = rdir / "views.json"
+    if only and old.is_file():        # a partial run keeps the records of the views it did not make again
+        kept = {v["id"]: v for v in json.loads(old.read_text(encoding="utf-8")).get("views") or []}
+        kept.update({v["id"]: v for v in views})
+        views = list(kept.values())
+    if packet:
+        pk = make_packet(project, work, b["project_out"], log)
+        if pk is not None:
+            draft = json.loads((pk / "draft.json").read_text(encoding="utf-8"))
+            imgs = json.loads((pk / "images.json").read_text(encoding="utf-8")) if (pk / "images.json").is_file() else {}
+            for v in views:
+                if v["kind"] == "storey":
+                    v["reading_agent"] = draft_ids(draft, v["level"], imgs, pk)
+            for v in views:
+                if v["kind"] in ("facade", "section") and v.get("region_id"):
+                    v["reading_agent"] = {"regions": [v["region_id"]], "elevation_rows": [e.get("id") for e in draft.get("elevations") or []
+                                                                                          if e.get("region") == v["region_id"]]}
     doc = {"project": project, "work": str(work), "building": str(b["built"]), "scene": str(b["scene"]),
            "project_out": str(b["project_out"]), "built_with": "building json" if building else "pre-flight path",
            "seconds": {**b["seconds"], "drawings": t_draw, **{f"blender_{k}": v for k, v in secs.items()},
@@ -558,6 +657,7 @@ def facade_pictures(it: dict, kind: str, building: dict, img: Path) -> dict:
     nts = list(it["notes"])
     s, pad = it["px_per_m"], it["pad"]
     rec, built = it["rec"], it["built"]
+    region_id = rec["region"] if rec else (it.get("region") or {}).get("id")
     levels = [{"id": r["level"], "floor": r["floor"]} for r in built["rows"]]
     if model is None:
         nts.append("the model view failed (see blender_exterior.log)")
@@ -581,25 +681,27 @@ def facade_pictures(it: dict, kind: str, building: dict, img: Path) -> dict:
         title = f"{vid}  {it['side']} side" + ("" if kind == "facade" else "  (section)")
         if it["drawn"] is not None:
             d2 = it["drawn"].copy()
-            level_lines(d2, levels, z_hi, s, pad)
+            if it["datum"] is not None:
+                level_lines(d2, levels, z_hi, s, pad)
             scale_bar(d2, s)
             images["drawing"] = save_jpg(it["drawn"], img / f"{vid}_drawing.jpg")
-            sub = (f"left: the built model; right: the drawing {rec['region']}; both {s:.2f} px/m, levels aligned on the datum "
-                   f"({it['datum_how']}; printed z = built z + {it['datum']:.2f}); blue lines: the built floors")
+            aligned = (f"levels aligned on the datum ({it['datum_how']}; printed z = built z + {it['datum']:.2f})"
+                       if it["datum"] is not None else "NOT aligned on a datum")
+            sub = f"left: the built model; right: the drawing {region_id}; both {s:.2f} px/m, {aligned}; blue lines: the built floors"
             images["side_by_side"] = save_jpg(caption(side_by_side(m2, d2), title, sub), img / f"{vid}_side_by_side.jpg")
         else:
             sub = "the model alone (no drawn elevation of this side); blue lines: the built floors with their level ids"
             images["side_by_side"] = save_jpg(caption(m2, title, sub), img / f"{vid}_side_by_side.jpg")
     src = {}
-    if rec:
-        region = rec["region"]
-        src = {"region_id": region, "drawn_view": rec.get("id"), "datum": it.get("datum"), "datum_how": it.get("datum_how")}
+    if region_id:
+        src = {"region_id": region_id, "drawn_view": rec.get("id") if rec else None, "datum": it.get("datum"),
+               "datum_how": it.get("datum_how")}
     extra = {"u_range": [round(v, 3) for v in it["u_range"]], "z_range": [round(v, 3) for v in it["z_range"]],
              "size_px": list(it["size"]), "n": list(built["n"]), "u": list(built["u"])}
     if kind == "section":
         extra.update(clip_d=round(it["clip_d"], 3), cut_source=it["cut_source"], view_axis=it["view_axis"])
     return view_record(vid, kind, images, s, visible_ids(building, kind, facade=built, drawn=rec), side=it["side"],
-                       region_id=rec["region"] if rec else None, source=src, frame=extra, notes=nts)
+                       region_id=region_id, source=src, frame=extra, notes=nts)
 
 
 def bird_picture(az: float, building: dict, img: Path) -> dict:

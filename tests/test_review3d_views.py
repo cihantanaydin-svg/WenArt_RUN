@@ -60,3 +60,14 @@ def test_before_after_sheet_pairs_the_same_view_ids(tmp_path):
     paths = SH.make_sheets("p", run("w1", (200, 0, 0)), run("w2", (0, 200, 0)), tmp_path / "out")
     assert [p.split("/")[-1] for p in paths] == ["p_storey_L0_before_after.jpg"]
     assert Image.open(paths[0]).width > 300
+
+
+def test_draft_ids_of_a_level_and_the_view_filter():
+    draft = {"levels": [{"id": "L1", "base_region": "r4"}], "stairs": [{"id": "f_L1_005", "level": "L1", "from": "L1"}],
+             "per_level": {"L1": {"line_sets": {"rows": [{"id": "ls_L1_001"}]}, "gaps_low": [{"id": "gp_L1_007"}],
+                                  "walls": {"walls": [["w_L1_001", 0, 0, 1, 0, 0.2, "verified"]]}}}}
+    ids = V.draft_ids(draft, "L1", {"region-r4": {"path": "images/region-r4.jpg"}}, "/p")
+    assert ids["regions"] == ["r4"] and ids["line_sets"] == ["ls_L1_001"] and ids["gaps"] == ["gp_L1_007"]
+    assert ids["walls"] == ["w_L1_001"] and ids["stairs_draft"] == ["f_L1_005"] and ids["packet_region_image"] == "/p/images/region-r4.jpg"
+    assert V.wanted(None, "storey", "storey_L1") and V.wanted({"storey"}, "storey", "storey_L1")
+    assert V.wanted({"storey_L1"}, "storey", "storey_L1") and not V.wanted({"facade"}, "storey", "storey_L1")
