@@ -13783,22 +13783,6 @@ record; 192 x 108, 24 samples, 9 s): before (the stored white point) the sunlit 
 (5,947 K) the wall is (119,128,115) B/R 0.97, the lawn (65,89,44) green, the sky (49,86,116); the car park candidate is recorded rejected ("no light on its surfaces").
 Not measured on a pod: real13/real19 renders (no GPU in this round); check on the next pod: brightest-5 % B/R of every real13 exterior 0.95-1.05.
 
-**Review pass 1 (18 Dec 2026), every item fixed, one cause per commit.**
-
-| item | fix | commit |
-|---|---|---|
-| R1 | a stroke whose layer has a role of a stair, furniture, sanitary ware, door, window, glass, sill, finish or any annotation (`layer_names`, any language) forms no outer line or end line; a bay with more than `strip_room_share_max` (0.5) of its area inside a closed face of the walls of its page is dropped with a note | 005534c3 |
-| R2 | `duplicates_dropped` is called on the built and the listed rows (a bay found twice stays once, with a note) | 7c133f56 |
-| M1 | nine unnamed numbers named in `defaults.yaml` and BUILTIN (`strip_wall_min_m`, `strip_wall_t_m`, `strip_wall_t_min_m`, `strip_window_tol_m`, `strip_cross_axis_tol`, `strip_outer_min_m`, `strip_inset_m`, `strip_partner_cover_min`, `strip_confidence`) | b227b87b |
-| M3 | a reader answer equal to the code's kind (or `keep` on a built strip) is applied as a confirmation: `decided_by agent`, `confirmed`, model, round; the question is not asked again (the same at the next levels run) | 35088526 |
-| M2 | the question says "the glazing wall carries N window(s) over X %" and either "no door or opening of the level reaches it" or the doors that do | 0a55deb9 |
-| R3 | the claim that the R1 CLI test fails after any new commit is removed (it passes at the base and at HEAD; the failure seen earlier was not reproduced) | docs |
-| M4 | real03, real06, real07 were measured at 22151539: they REGRESS there too, with identical lines | docs |
-
-Measured after the fixes: real02 reads the same four loggias (4.67 / 6.25 / 6.25 / 4.67 m2); real13 lists 0 strips (9 before: all inside a room
-with their outer line on a stair layer) and builds none; `reading_check check --sheets` on real13 has no unlabelled space; replay real02, real04,
-real13, real19 ok (22 ok, 2 warning each); tests of S21, S15, R1 to R5 and `test_rule_guards_20261112.py`: 525 passed.
-
 Lesson (text for lessons add, the coordinator numbers it): The project white point is the colour of the scene's own daylight, never one room's light: an interior meter takes cameras
 by storey (above ground first), needs light in proportion to the sun and a daylight Kelvin reading, a stored value that fails the rule is metered again, and a view under the exterior
 sky takes the daylight white point. A basement car park at 0.0108 incident set 2,890.7 K and turned every real13 exterior blue; ordering cameras by name hid it ('-' < '0').
@@ -16658,7 +16642,7 @@ wall stub, unglazed wall rejected; yaml value read; reader format, verify, apply
 | real02 RC17 advisory "no door reaches it" | 0 | 4 (info, the loggias open on windows only) |
 | real02 bare build (preflight) | ready, 0 critical, 8 major | ready, 0 critical, 8 major; 4 railings, 5 site platforms, 571 objects; RC17 on the built scene: no finding |
 | real04 outdoor spaces L0 | 0 | 4 loggias, same four sizes (the drawing carries the same strip) |
-| real13 / real19 / real26 | - | no strip built (`outdoor_strips` 0, no space with method "unlabelled strip"); real13 lists 9 strips with no furniture and no label for the reader |
+| real13 / real19 / real26 | - | no strip built (`outdoor_strips` 0, no space with method "unlabelled strip"); real13 lists 0 strips (9 before review pass 1: all inside a room) |
 | replay real02, real04, real13, real19 | - | all ok (22 ok, 2 warning each) |
 | `reading_check regress` (6 shards, stopped after the first 6 of 38 baselines, 90 min under load 12) | - | real01, real02, real04 ok; real03, real06, real07 REGRESSED in rooms, walls and openings; measured at 22151539 (a clean `git archive` of the base): the same three REGRESSED with identical lines, and none of them has a strip, so S21 does not cause them |
 
@@ -16667,11 +16651,29 @@ The stored readings of real13, real19 and real26 are of an older commit (acd95e6
 
 **Open user decisions.** The 29 new `levels:` defaults (19, plus 10 named in review pass 1: the room share and nine former literals) are a coordinator decision (a changed default). Real02's loggias get a
 railing, not a parapet, because the outer line is single: if a parapet is wanted for every loggia the rule would be by kind, not by
-line. The reader questions on real13's 9 listed strips may be noise: whether a strip with no furniture and no label should be asked about at all is open.
+line. Whether a strip with no furniture and no label (listed, never built) should be asked about at all is open: after review pass 1 real13 has none.
 
 **Not verified / not done.** No pod, no render: the look of the four railings is unseen. A drawn glazing line without a wall (the brief's "or a
 drawn glazing line") is not read, only glazed walls; raster pages are skipped; only strokes that are not walls form the outer line; a reader
 answer loggia to balcony does not re-plan the roof.
+
+**Review pass 1 (18 Dec 2026), every item fixed, one cause per commit.**
+
+| item | fix | commit |
+|---|---|---|
+| R1 | a stroke whose layer has a role of a stair, furniture, sanitary ware, door, window, glass, sill, finish or any annotation (`layer_names`, any language) forms no outer line or end line; a bay with more than `strip_room_share_max` (0.5) of its area inside a closed face of the walls of its page is dropped with a note | 005534c3 |
+| R2 | `duplicates_dropped` is called on the built and the listed rows (a bay found twice stays once, with a note) | 7c133f56 |
+| M1 | nine unnamed numbers named in `defaults.yaml` and BUILTIN (`strip_wall_min_m`, `strip_wall_t_m`, `strip_wall_t_min_m`, `strip_window_tol_m`, `strip_cross_axis_tol`, `strip_outer_min_m`, `strip_inset_m`, `strip_partner_cover_min`, `strip_confidence`) | b227b87b |
+| M3 | a reader answer equal to the code's kind (or `keep` on a built strip) is applied as a confirmation: `decided_by agent`, `confirmed`, model, round; the question is not asked again (the same at the next levels run) | 35088526 |
+| M2 | the question says "the glazing wall carries N window(s) over X %" and either "no door or opening of the level reaches it" or the doors that do | 0a55deb9 |
+| R3 | the claim that the R1 CLI test fails after any new commit is removed (it passes at the base and at HEAD; the failure seen earlier was not reproduced) | docs |
+| M4 | real03, real06, real07 were measured at 22151539: they REGRESS there too, with identical lines | docs |
+| R4 (pass 2) | the bays of a strip shared their `glazing`, `outer_line` and furniture records (and `furniture` shared dicts with `strip_furniture`), so the page shift moved each record once per owner: on real02 the guard edges, lines and symbols ended about 20 km away and no railing was built. Every bay now owns deep copies; the shift also moves a shared record once | R4 commit |
+| R5 (pass 2) | the review table sits in this paragraph (it had been inserted in the Looks L1 paragraph); the stale "real13 lists 9" lines say 0 | docs |
+
+Measured after the fixes: real02 reads the same four loggias (4.67 / 6.25 / 6.25 / 4.67 m2); real13 lists 0 strips (9 before: all inside a room
+with their outer line on a stair layer) and builds none; `reading_check check --sheets` on real13 has no unlabelled space; replay real02, real04,
+real13, real19 ok (22 ok, 2 warning each); tests of S21, S15, R1 to R5 and `test_rule_guards_20261112.py`: 526 passed after pass 2. Pass 2, real02 bare build (`preflight run --projects real02`): the four loggias at their own place (guard edge on the outer line y 0.001), `site_platform` 5 -> 9 (a slab and a railing for each of `os_ss_001_L0` to `os_ss_004_L0`), RC17 `slab_beyond_walls` 0.
 
 Lesson (text for lessons add, the coordinator numbers it): a strip between a glazed wall and one continuous outer line that holds
 outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a
