@@ -24,7 +24,56 @@ def main(argv=None) -> int:
     s.add_argument("--before", required=True)
     s.add_argument("--after", required=True)
     s.add_argument("--out", required=True)
+    ip = sub.add_parser("inspect-pack", help="a fresh packet and one folder per view for the inspector subagents")
+    ip.add_argument("--project", required=True)
+    ip.add_argument("--work", required=True)
+    ip.add_argument("--out", required=True)
+    ip.add_argument("--round", type=int, default=1, dest="round_n")
+    ip.add_argument("--blender", default=None)
+    ip.add_argument("--reuse-packet", action="store_true", help="keep the packet already in <work>/<project> (same commit only)")
+    ip.add_argument("--reuse-renders", action="store_true", help="keep the model renders already in <work> (same model only)")
+    co = sub.add_parser("collect", help="the inspectors' answer files (<view id>.json) -> one strict proposals file for reading_agent verify")
+    co.add_argument("--project", required=True)
+    co.add_argument("--work", required=True)
+    co.add_argument("--answers", required=True)
+    co.add_argument("--out", required=True)
+    co.add_argument("--model", default="Claude inspector", help="the model name written into the proposals file")
+    co.add_argument("--round", type=int, default=1, dest="round_n")
+    rd = sub.add_parser("round", help="verify, apply, rebuild with the accepted edits, render the touched views, write the judging spec")
+    rd.add_argument("--project", required=True)
+    rd.add_argument("--work", required=True)
+    rd.add_argument("--proposals", required=True)
+    rd.add_argument("--round", type=int, required=True, dest="round_n")
+    rd.add_argument("--out", required=True)
+    rd.add_argument("--blender", default=None)
+    st = sub.add_parser("settle", help="keep the edits the judges favoured, undo the rest, rebuild once, sheets and edits.md")
+    st.add_argument("--project", required=True)
+    st.add_argument("--work", required=True)
+    st.add_argument("--round-dir", required=True)
+    st.add_argument("--tally", required=True, help="results.json of `python -m wenart.judging tally`")
+    st.add_argument("--blender", default=None)
     a = ap.parse_args(argv)
+    if a.cmd == "inspect-pack":
+        from wenart.review3d import inspectpack as IP
+
+        IP.inspect_pack(a.project, a.work, a.out, a.round_n, a.blender, a.reuse_packet, a.reuse_renders, log=lambda m: print(m, flush=True))
+        return 0
+    if a.cmd == "collect":
+        from wenart.review3d import collect as CO
+
+        res = CO.collect(a.project, a.work, a.answers, a.out, a.model, a.round_n)
+        print(res)
+        return 1 if res["format_problems"] else 0
+    if a.cmd == "round":
+        from wenart.review3d import rounds as RD
+
+        RD.run_round(a.project, a.work, a.proposals, a.round_n, a.out, a.blender, log=lambda m: print(m, flush=True))
+        return 0
+    if a.cmd == "settle":
+        from wenart.review3d import rounds as RD
+
+        RD.settle(a.project, a.work, a.round_dir, a.tally, a.blender, log=lambda m: print(m, flush=True))
+        return 0
     if a.cmd == "views":
         from wenart.review3d import views as V
 
