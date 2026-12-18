@@ -1925,7 +1925,11 @@ def strip_areas(site: dict, levels: Sequence[dict], outlines: dict, params: Opti
             continue
         sk, decision = strip_kind(r, r["level_id"], levels, outlines, params)
         ans = r.get("answer") if isinstance(r.get("answer"), dict) else None
-        if ans and ans.get("kind") in ("loggia", "balcony", "terrace") and ans["kind"] != sk["kind"]:
+        if ans and ans.get("kind") == sk["kind"]:
+            # review pass 1, M3: the reasoning reader's answer equals the code's kind: the decision is the reader's, confirmed (not asked again)
+            decision = dict(decision, decided_by="agent", confirmed=True, model=ans.get("model"), round=ans.get("round"),
+                            reason=f"{decision['reason']}; confirmed by the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")
+        elif ans and ans.get("kind") in ("loggia", "balcony", "terrace"):
             # the reasoning reader named it (``ingest.agent_outdoor.apply_kind``; code checked it against the storey above)
             decision = dict(decision, kind=ans["kind"], decided_by="agent", was=sk["kind"], model=ans.get("model"), round=ans.get("round"),
                             reason=f"{ans['kind']}: the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")

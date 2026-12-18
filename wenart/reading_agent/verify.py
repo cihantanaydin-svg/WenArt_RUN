@@ -4006,6 +4006,8 @@ def v_outdoor_kind(cx: Ctx, rec: dict):
     now = sp.get("kind") if built else None
     effect.update(was=now, above=dec.get("above"), above_cover=cover)
     if want == "keep":
+        if built:      # review pass 1, M3: the reader looked and the code's kind stays: recorded as the reader's confirmation (not asked again)
+            return INFERRED, f"{ref}: the draft ({now}) stays, confirmed by the reader", checks, dict(effect, kind=now), True
         return INFERRED, f"{ref}: the draft ({now or 'listed, not built'}) stays", checks, {"op": "keep", "target": ref}, False
     if want == "not_outdoor":
         if listed:
@@ -4021,8 +4023,8 @@ def v_outdoor_kind(cx: Ctx, rec: dict):
     if want != "loggia" and spanned:
         return REJECTED, (f"{ref}: the storey above spans {cover * 100:.0f} % of the strip: a {want} has nothing over it (a covered strip is a loggia)"), \
             checks, effect, True
-    if built and want == now:
-        return INFERRED, f"{ref}: already a {now}", checks, {"op": "keep", "target": ref}, False
+    if built and want == now:      # the reader agrees with the code: applied as a confirmation (``decided_by agent``, ``confirmed``)
+        return INFERRED, f"{ref}: already a {now}, confirmed by the reader", checks, effect, True
     return INFERRED, (f"{ref}: {want} (the storey above covers {cover * 100:.0f} % of it)"
                       + (f"; the {now} becomes a {want}" if built else "; the listed strip is built as a " + want + " by the next levels run")), \
         checks, effect, True

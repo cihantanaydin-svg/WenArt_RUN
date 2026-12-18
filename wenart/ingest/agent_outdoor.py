@@ -105,7 +105,11 @@ def apply_kind(building: dict, dec: dict, outcome, adjusted) -> dict:
             row["space"] = {"built": False, "reason": f"not outdoor: {reason}", "finding": "answer"}
         return outcome(dec, "applied", f"{ref}: the {was} built from the strip is withdrawn (not outdoor)", {"space": ref, "kind": [was, "not_outdoor"]})
     if want == was:
-        return outcome(dec, "confirmed", f"{ref} is a {was} already")
+        # review pass 1, M3: the reasoning reader agrees with the code: the decision says so (``decided_by agent``, ``confirmed``) and the question is not asked again
+        if (st.get("decision") or {}).get("decided_by") != "agent":
+            st["decision"] = dict(st["decision"], decided_by="agent", confirmed=True, model=dec.get("model"), round=dec.get("round"),
+                                  reason=f"{st['decision'].get('reason')}; confirmed by {reason}")
+        return outcome(dec, "confirmed", f"{ref} is a {was} already: the code's reading is confirmed")
     sp["kind"], sp["cover"] = want, ("building" if want == "loggia" else None)
     st["decision"] = dict(st["decision"], kind=want, decided_by="agent", model=dec.get("model"), round=dec.get("round"),
                           reason=f"{want}: {reason}", was=was)

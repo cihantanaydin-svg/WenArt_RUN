@@ -44,10 +44,12 @@ def test_the_proposal_format_lists_outdoor_kind_with_a_text_answer():
 def test_code_checks_the_answer_against_the_storey_above():
     out, b = _built()                                            # a storey spans it: a loggia
     ref = out[0]["id"]
-    assert VF.v_outdoor_kind(_cx(b), _prop(ref, "loggia"))[4] is False, "already a loggia"
+    v = VF.v_outdoor_kind(_cx(b), _prop(ref, "loggia"))
+    assert v[0] == VF.INFERRED and v[4] is True and v[3]["kind"] == "loggia" and "confirmed" in v[1], "already a loggia: recorded as confirmed"
     assert VF.v_outdoor_kind(_cx(b), _prop(ref, "balcony"))[0] == VF.REJECTED, "a covered strip is no balcony"
     assert VF.v_outdoor_kind(_cx(b), _prop(ref, "terrace"))[0] == VF.REJECTED
-    assert VF.v_outdoor_kind(_cx(b), _prop(ref, "keep"))[4] is False
+    v = VF.v_outdoor_kind(_cx(b), _prop(ref, "keep"))
+    assert v[4] is True and v[3]["kind"] == "loggia", "keep on a built strip confirms the code's kind"
     v = VF.v_outdoor_kind(_cx(b), _prop(ref, "not_outdoor"))
     assert v[0] == VF.INFERRED and v[4] is True and v[3]["kind"] == "not_outdoor"
     out, b = _built(upper=False)                                 # nothing above: a balcony
@@ -96,3 +98,36 @@ def test_the_question_names_the_built_strips_and_the_listed_ones_and_a_listed_st
     levels = [{"id": "L0", "elevation": 0.0, "order": 0}]
     again = OD.outdoor_spaces(b, levels, {"L0": [[0, 5.1], [12, 5.1], [12, 12], [0, 12]]}, [], [], lambda x, y: 0.0, [], [])
     assert len(again) == 1 and again[0]["kind"] == "balcony"
+
+
+# ------------------------------------------------------------------------------------------------ review pass 1, M3
+def _asked(b):
+    return [q for q in QS.build(SR.Source("p", b, {}), {"self_check": {"findings": []}, "loop_findings": {"rows": []}, "per_level": {}, "levels": [],
+                                                         "stairs": [], "completions": [], "regions": []}, VF.params()) if q["kind"] == "outdoor_kind"]
+
+
+def test_an_answer_that_agrees_with_the_code_is_recorded_and_the_question_is_not_asked_again():
+    out, b = _built()                                            # a loggia
+    ref = out[0]["id"]
+    assert ref in [q["points_at"][0] for q in _asked(b)]
+    n = len(_asked(b))
+    v = VF.v_outdoor_kind(_cx(copy.deepcopy(b)), _prop(ref, "loggia"))
+    res = AO.apply_kind(b, _dec(v), AGR.outcome, AGR.adjusted)
+    assert res["outcome"] == "confirmed", res
+    d = b["site"]["outdoor_spaces"][0]["strip"]["decision"]
+    assert d["decided_by"] == "agent" and d["confirmed"] is True and d["kind"] == "loggia" and d["model"] == "m" and "confirmed by" in d["reason"]
+    assert len(_asked(b)) == n - 1, "the confirmed space is not asked again"
+    assert CT.check_outdoor_space(b["site"]["outdoor_spaces"][0], b) == []
+
+
+def test_a_stored_answer_equal_to_the_codes_kind_gives_the_reader_the_decision_at_the_next_levels_run():
+    out, b = _built()
+    for r in b["site"]["outdoor_strips"]:
+        r["answer"] = {"kind": "loggia", "decided_by": "agent", "model": "m", "round": 2, "decision": "p1", "reason": "the plan above covers it"}
+    levels = [{"id": "L0", "elevation": 0.0, "order": 0}, {"id": "L1", "elevation": 3.15, "order": 1}]
+    again = OD.outdoor_spaces(b, levels, {"L0": [[0, 5.1], [12, 5.1], [12, 12], [0, 12]], "L1": [[0, 3.3], [12, 3.3], [12, 12], [0, 12]]},
+                              [], [], lambda x, y: -3.0, [], [])
+    assert again and all(s["kind"] == "loggia" and s["strip"]["decision"]["decided_by"] == "agent" and s["strip"]["decision"]["confirmed"] for s in again)
+    assert CT.check_outdoor_space(again[0], b) == []
+    b["site"]["outdoor_spaces"] = again
+    assert not _asked(b), "nothing is asked again"
