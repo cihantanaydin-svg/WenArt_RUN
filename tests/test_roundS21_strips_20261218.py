@@ -276,3 +276,23 @@ def test_the_duplicate_rule_keeps_bays_that_only_touch():
     rows = [{"id": "a", "polygon": [[0, 0], [2, 0], [2, 1], [0, 1]]}, {"id": "b", "polygon": [[2, 0], [4, 0], [4, 1], [2, 1]]},
             {"id": "c", "polygon": [[0.1, 0], [2.1, 0], [2.1, 1], [0.1, 1]]}]
     assert [r["id"] for r in OS.duplicates_dropped(rows)] == ["a", "b"]
+
+
+# ---------------------------------------------------------------------------------------------- review pass 1, M1
+def test_the_numbers_the_reader_used_unnamed_are_named_thresholds_that_change_the_result():
+    base = dict(LR._default_params())
+    assert len(OS.read_strips(*plan()[:3], plan()[3], [], plan()[4], base)["strips"]) == 2
+    for key, value in (("strip_wall_min_m", 20.0),          # the glazing wall (12 m) is too short
+                       ("strip_window_tol_m", -1.0),        # no window belongs to it
+                       ("strip_outer_min_m", 20.0),         # the outer line is too short
+                       ("strip_partner_cover_min", 0.5)):   # (single line: no change below)
+        w, o, st, d, b = plan()
+        got = OS.read_strips(w, o, st, d, [], b, dict(base, **{key: value}))
+        assert (len(got["strips"]) == 0) == (key != "strip_partner_cover_min"), key
+    w, o, st, d, b = plan(outer="double")
+    assert OS.read_strips(w, o, st, d, [], b, dict(base))["strips"][0]["outer_line"]["kind"] == "double"
+    got = OS.read_strips(w, o, st, d, [], b, dict(base, strip_partner_cover_min=1.5))     # the partner no longer covers enough
+    assert got["strips"][0]["outer_line"]["kind"] == "single"
+    w, o, st, d, b = plan()
+    ev = OS.read_strips(w, o, st, d, [], b, dict(base, strip_confidence=0.4))["strips"][0]["evidence"][0]
+    assert ev["confidence"] == 0.4

@@ -30,7 +30,8 @@ RULE = "unlabelled_strip"
 KEYS = ("strip_depth_min_m", "strip_depth_max_m", "strip_glazing_share_min", "strip_outer_cover_min", "strip_end_cover_min",
         "strip_double_gap_m", "strip_double_gap_min_m", "strip_line_snap_m", "strip_axis_tol", "strip_line_min_m",
         "strip_furniture_min", "strip_above_cover_min", "strip_cell_min_m", "strip_cell_min_m2", "strip_cell_max_m2",
-        "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m", "strip_room_share_max")
+        "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m", "strip_room_share_max",
+        "strip_wall_min_m", "strip_wall_t_m", "strip_wall_t_min_m", "strip_window_tol_m", "strip_cross_axis_tol", "strip_outer_min_m", "strip_inset_m", "strip_partner_cover_min", "strip_confidence")
 # the decor kinds (``levels.outdoor.DECOR_WORDS`` values) that are outdoor furniture
 OUTDOOR_DECOR = ("furniture", "planter")
 # 18 Dec 2026 (review pass 1, R1): the outer line of a strip is a wall or outline line, never a stair, a piece of furniture, sanitary ware, a door or
@@ -92,9 +93,10 @@ def _covered(spans: list, lo: float, hi: float) -> float:
     return sum(max(0.0, min(b, hi) - max(a, lo)) for a, b in _union(spans))
 
 
-def _wall_poly(w):
+def _wall_poly(w, P):
     from shapely.geometry import LineString
-    return LineString([tuple(w.start), tuple(w.end)]).buffer(max(float(w.thickness or 0.1), 0.02) / 2.0, cap_style=2)
+    return LineString([tuple(w.start), tuple(w.end)]).buffer(max(float(w.thickness or P["strip_wall_t_m"]), P["strip_wall_t_min_m"]) / 2.0,
+                                                             cap_style=2)
 
 
 def _ents(item) -> list:
@@ -158,14 +160,14 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
     from shapely.ops import unary_union
     room_union = unary_union([r for r in rooms or () if r is not None and not r.is_empty]) if rooms else None
     wall_list = [w for w in walls if w.start is not None and w.end is not None]
-    polys = [_wall_poly(w) for w in wall_list]
+    polys = [_wall_poly(w, P) for w in wall_list]
     seq = 0
     for wi, W in enumerate(wall_list):
         fr = _frame(W)
-        if fr is None or fr[3] < 1.0:
+        if fr is None or fr[3] < P["strip_wall_min_m"]:
             continue
         o, u, n, L = fr
-        h = float(W.thickness or 0.1) / 2.0
+        h = float(W.thickness or P["strip_wall_t_m"]) / 2.0
         wins = []
         for op in openings or ():
             if getattr(op, "kind", None) != "window" or getattr(op, "virtual", False):
@@ -173,7 +175,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
             cx, cy = op.center
             ou = (cx - o[0]) * u[0] + (cy - o[1]) * u[1]
             ov = (cx - o[0]) * n[0] + (cy - o[1]) * n[1]
-            if abs(ov) <= h + 0.1 and -0.1 <= ou <= L + 0.1:
+            if abs(ov) <= h + P["strip_window_tol_m"] and -P["strip_window_tol_m"] <= ou <= L + P["strip_window_tol_m"]:
                 wins.append((ou - float(op.width) / 2.0, ou + float(op.width) / 2.0, op))
         if not wins:
             continue
@@ -220,10 +222,10 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                 fx = _frame(X)
                 if fx is None:
                     continue
-                if abs(fx[1][0] * u[0] + fx[1][1] * u[1]) > P["strip_axis_tol"] * 5.0:
+                if abs(fx[1][0] * u[0] + fx[1][1] * u[1]) > P["strip_cross_axis_tol"]:
                     continue
                 (s0, s1), (e0, e1) = loc(X.start), loc(X.end)
-                cross.append({"u": (s0 + e0) / 2.0, "t": float(X.thickness or 0.1), "vlo": min(s1, e1), "vhi": max(s1, e1),
+                cross.append({"u": (s0 + e0) / 2.0, "t": float(X.thickness or P["strip_wall_t_m"]), "vlo": min(s1, e1), "vhi": max(s1, e1),
                               "wall": X, "j": wj})
             tol = P["strip_span_tol_m"]
             for ci, c in enumerate(clusters):
@@ -233,7 +235,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                 spans = [s["span"] for s in c["segs"]]
                 lo, hi = min(a for a, _ in spans), max(b for _, b in spans)
                 lo, hi = max(lo, 0.0), min(hi, L)
-                if hi - lo < max(1.0, P["strip_cell_min_m"]):
+                if hi - lo < max(P["strip_outer_min_m"], P["strip_cell_min_m"]):
                     continue
                 span_walls = [x for x in cross if x["vlo"] <= h + tol and x["vhi"] >= vo - tol]
                 cover = (_covered(spans + [(x["u"] - x["t"] / 2.0, x["u"] + x["t"] / 2.0) for x in span_walls], lo, hi)
@@ -270,7 +272,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                                         f"the strip is open at an end (no cross wall or drawn line closes it): not a strip")
                     continue
                 inner = [x for x in cross if x["vlo"] <= h + tol and x["vhi"] >= vo - tol and lo - 1e-6 <= x["u"] <= hi + 1e-6]
-                rect_local = box(lo, h + 0.02, hi, vo - 0.02)
+                rect_local = box(lo, h + P["strip_inset_m"], hi, vo - P["strip_inset_m"])
                 world = Polygon([glob(a, b) for a, b in rect_local.exterior.coords[:-1]])
                 span_ids = {x["j"] for x in span_walls}
                 obstacle = None
@@ -287,7 +289,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                     continue
                 # double or single: a second line parallel within strip_double_gap_m on the outside of the first
                 partner = next((d for d in clusters[ci + 1:] if P["strip_double_gap_min_m"] <= d["v"] - c["v_hi"] <= P["strip_double_gap_m"]
-                                and _covered([s["span"] for s in d["segs"]], lo, hi) / (hi - lo) >= P["strip_outer_cover_min"] * 0.9), None)
+                                and _covered([s["span"] for s in d["segs"]], lo, hi) / (hi - lo) >= P["strip_partner_cover_min"]), None)
                 outer = {"kind": "double" if partner else "single", "entities": sorted({s["id"] for s in c["segs"]})[:12],
                          "layers": sorted({str(s["layer"]) for s in c["segs"] if s["layer"] is not None}),
                          "line": [[round(v, 4) for v in glob(lo, vo)], [round(v, 4) for v in glob(hi, vo)]],
@@ -334,7 +336,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                     seq += 1
                     poly = [[round(p[0], 4), round(p[1], 4)] for p in list(cell.exterior.coords)[:-1]]
                     rec = dict(base, id=f"ss_{seq:03d}", polygon=poly, area_m2=round(area, 3), cell=k + 1, cells=len(cells),
-                               furniture=own, evidence=[{"method": "vector", "confidence": 0.7, "rule": RULE,
+                               furniture=own, evidence=[{"method": "vector", "confidence": P["strip_confidence"], "rule": RULE,
                                                          "entity": ",".join(outer["entities"][:4] + glazing["wall"][:2]),
                                                          "text": "the glazing wall, the outer line and the furniture symbols"}])
                     if keep:
