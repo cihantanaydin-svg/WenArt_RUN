@@ -61,3 +61,60 @@ def apply(building: dict, dec: dict, outcome, adjusted) -> dict:
         return outcome(dec, "failed", "the space no longer meets its contract: " + "; ".join(problems[:2]))
     return outcome(dec, "applied", f"{sp['id']}: outline {was['area_m2']} m2 -> {sp['area_m2']} m2 (the drawn rectangle {cand.get('candidate_id')})",
                    {"space": sp["id"], "area_m2": [was["area_m2"], sp["area_m2"]]})
+
+
+def apply_kind(building: dict, dec: dict, outcome, adjusted) -> dict:
+    """An ``outdoor_kind`` decision (round S21, 18 Dec 2026, rule R5; ``reading_agent.verify.v_outdoor_kind`` measured it against the storey above).
+    A built unlabelled strip (``strip`` on the space): ``loggia`` / ``balcony`` / ``terrace`` set the space's kind (cover ``building`` for a loggia, none
+    else), its strip decision (``decided_by agent`` with the model, the round and the reason) and ``adjusted_by_ai``; ``not_outdoor`` takes the space out
+    of ``site.outdoor_spaces`` and lists it on ``outdoor_spaces_refused`` with the reason (its reading row says so and is never built again). A listed
+    strip answered with a kind moves to ``site.outdoor_strips`` with the ``answer``; the next levels run builds it (``levels.outdoor.strip_areas``).
+    The guard stays the drawn outer line's; a roof the old kind planned is not planned again here (the next levels run does)."""
+    from wenart.schema import contracts as CT
+
+    e = dec.get("effect") or {}
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    want, ref = e.get("kind"), e.get("space")
+    reason = f"the reasoning reader's decision ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}"
+    sp = next((s for s in site.get("outdoor_spaces") or [] if s.get("id") == ref), None)
+    if sp is None:
+        row = next((r for r in site.get("outdoor_strips_listed") or [] if r.get("id") == ref), None)
+        if row is None:
+            done = next((r for r in site.get("outdoor_strips") or [] if r.get("id") == ref and (r.get("answer") or {}).get("decision") == dec.get("id")), None)
+            return outcome(dec, "confirmed" if done else "not_found", f"strip {ref} " + ("is answered already" if done else "is not in this reading"))
+        if want not in ("loggia", "balcony", "terrace"):
+            return outcome(dec, "not_found", f"listed strip {ref}: no change for {want}")
+        row["answer"] = {"kind": want, "decided_by": "agent", "model": dec.get("model"), "round": dec.get("round"), "decision": dec.get("id"), "reason": dec.get("reason")}
+        row.pop("why_not", None)
+        row["reason"] = f"a listed strip with no outdoor furniture, named {want} by {reason}"
+        row["space"] = {"built": False, "reason": "answered by the reasoning reader: built by the next levels run", "finding": "answer_pending"}
+        site["outdoor_strips_listed"] = [r for r in site["outdoor_strips_listed"] if r is not row]
+        site.setdefault("outdoor_strips", []).append(row)
+        return outcome(dec, "applied", f"listed strip {ref} moved to the strips to build as a {want} at the next levels run", {"strip": ref, "kind": [None, want]})
+    st = sp.get("strip") if isinstance(sp.get("strip"), dict) else None
+    if st is None:
+        return outcome(dec, "failed", f"{ref} is no unlabelled strip")
+    was = sp.get("kind")
+    row = next((r for r in site.get("outdoor_strips") or [] if r.get("id") == st.get("id")), None)
+    if want == "not_outdoor":
+        site["outdoor_spaces"] = [s for s in site["outdoor_spaces"] if s is not sp]
+        site.setdefault("outdoor_spaces_refused", []).append({"area_id": sp.get("area_id"), "label": sp.get("label"), "level_id": sp.get("level_id"),
+                                                                "polygon": sp.get("polygon"), "method": sp.get("method"),
+                                                                "refused": {"rule": "reading_agent_outdoor_kind", "reason": f"not outdoor: {reason}"}})
+        if row is not None:
+            row["space"] = {"built": False, "reason": f"not outdoor: {reason}", "finding": "answer"}
+        return outcome(dec, "applied", f"{ref}: the {was} built from the strip is withdrawn (not outdoor)", {"space": ref, "kind": [was, "not_outdoor"]})
+    if want == was:
+        return outcome(dec, "confirmed", f"{ref} is a {was} already")
+    sp["kind"], sp["cover"] = want, ("building" if want == "loggia" else None)
+    st["decision"] = dict(st["decision"], kind=want, decided_by="agent", model=dec.get("model"), round=dec.get("round"),
+                          reason=f"{want}: {reason}", was=was)
+    sp["adjusted_by_ai"] = adjusted(dec, "outdoor_kind", {"kind": [was, want]})
+    sp.setdefault("evidence", []).append({"file": "", "method": "inferred", "confidence": float(dec.get("confidence") or 0.6), "rule": "reading_agent_outdoor_kind",
+                                          "text": f"decision {dec.get('id')} ({dec.get('model')}, round {dec.get('round')}): {dec.get('reason')}",
+                                          "model": dec.get("model"), "round": dec.get("round")})
+    problems = CT.check_outdoor_space(sp, building)
+    if problems:
+        sp["kind"], sp["cover"] = was, ("building" if was == "loggia" else None)
+        return outcome(dec, "failed", "the space no longer meets its contract: " + "; ".join(problems[:2]))
+    return outcome(dec, "applied", f"{ref}: {was} -> {want}", {"space": ref, "kind": [was, want]})

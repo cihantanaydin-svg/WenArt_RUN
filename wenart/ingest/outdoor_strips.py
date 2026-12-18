@@ -277,7 +277,7 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                          "bridged_by": sorted({e for x in span_walls for e in _ents(x["wall"])})[:8]}
                 if partner:
                     outer["partner_entities"] = sorted({s["id"] for s in partner["segs"]})[:12]
-                glazing = {"wall": _ents(W), "line": [[round(v, 4) for v in glob(lo, 0.0)], [round(v, 4) for v in glob(hi, 0.0)]],
+                glazing = {"wall": _ents(W) or [f"wall({W.start[0]:.3f},{W.start[1]:.3f})-({W.end[0]:.3f},{W.end[1]:.3f})"], "line": [[round(v, 4) for v in glob(lo, 0.0)], [round(v, 4) for v in glob(hi, 0.0)]],
                            "window_share": round(glaz, 3),
                            "windows": sorted({e for a, b, op in wins if b > lo and a < hi for e in _ents(op)})[:12]}
                 sym, indoor = _furniture_in(world, decor, pieces)
