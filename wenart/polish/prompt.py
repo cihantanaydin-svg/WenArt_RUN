@@ -356,6 +356,20 @@ PHASE3_LAMPS_TAIL = ("light with the lamps switched on and the last real dayligh
 # What a render looks like and a photograph does not (the user's words of 13 Dec 2026: flat, plastic, cartoon, an empty
 # plane). Recorded per view; Turbo takes no negative prompt (guidance 0.0), see the module docstring.
 NEGATIVE_WORDS = ("cartoon", "flat shading", "plastic look", "CGI render", "empty flat plane", "uniform untextured surfaces")
+# First look 1A (Milestone 16, 18 Dec 2026): the prompt of a polish at full strength. It asks for a real photograph and
+# keeps the project's style words (family, materials, mood, lens). ``build_prompt`` and ``build_exterior_prompt`` take
+# ``photo=True`` for it.
+PHOTO_INTERIOR_FIRST = "Interiors-magazine photograph of"
+PHOTO_INTERIOR_TAIL = ("natural window light, real materials and fabrics with fine texture and slight wear, shot on a "
+                       "full-frame camera, sharp focus")
+PHOTO_INTERIOR_LAMPS_TAIL = ("lamps switched on and the last real daylight at the windows, real materials and fabrics with "
+                             "fine texture and slight wear, shot on a full-frame camera, sharp focus")
+PHOTO_EXTERIOR_FIRST = ("A real photograph of the built house by an architecture photographer, full-frame camera, natural "
+                        "daylight")
+PHOTO_EXTERIOR_CONTEXT = ("a real street in front of the plot with pavement and kerb, neighbouring buildings of the same "
+                          "scale, a few parked cars, one or two people, mature trees, real planting and real grass")
+PHOTO_EXTERIOR_TAIL = ("a real architectural photograph with real materials, real planting, street and sky, "
+                       f"{PHASE3_REALISM}")
 
 
 def _words(table: dict, key, what: str, warnings: list) -> Optional[str]:
@@ -505,7 +519,7 @@ def lens_words(lens_mm) -> Optional[str]:
 
 def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[str],
                  lens_mm: Optional[float] = None, room_subtype: Optional[str] = None,
-                 decor: Optional[list[str]] = None, phase3: bool = False) -> dict:
+                 decor: Optional[list[str]] = None, phase3: bool = False, photo: bool = False) -> dict:
     """The prompt of one view and the words it was made from; ``lens_mm``: the view camera's own lens;
     Milestone 10: ``room_subtype`` (``child``) and ``decor`` (decor types of the view, deduplicated, at most
     ``MAX_DECOR``).
@@ -513,9 +527,12 @@ def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[
     Returns ``{"prompt", "room_type", "room_words", "family", "walls", "walls_colour", "accent", "floor",
     "floor_colour", "mood", "lamps_on", "furniture": [types], "decor": [types], "lens_mm", "warnings": [...]}``;
     ``phase3`` (round P1): the real-daylight tail with the realism words, and ``"phase3": True``, ``"negative"``
-    (``NEGATIVE_WORDS``) and ``"negative_applied": False`` in the record.
+    (``NEGATIVE_WORDS``) and ``"negative_applied": False`` in the record; ``photo`` (first look 1A, Milestone 16): an
+    interiors-magazine photograph with natural window light, real materials and fabrics (``"photo": True`` in the record;
+    it also sets ``phase3``).
     """
     warnings: list[str] = []
+    phase3 = bool(phase3 or photo)
     profile = style_profile or {}
     room = ROOM_WORDS.get(room_type or "unknown")
     if room is None:
@@ -546,7 +563,8 @@ def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[
     decor_types = decor_types[:MAX_DECOR]
     decor_words = [_words(DECOR_WORDS, d, "decor type", warnings) for d in decor_types]
 
-    first = f"Photorealistic interior photograph of {_article(room)} {room}"
+    first = (f"{PHOTO_INTERIOR_FIRST} {_article(room)} {room}" if photo
+             else f"Photorealistic interior photograph of {_article(room)} {room}")
     if family_words:
         first += f" in {family_words} style"
     parts = []
@@ -564,17 +582,22 @@ def build_prompt(style_profile: dict, room_type: Optional[str], furniture: list[
     lens = lens_words(lens_mm)
     if lens is None:
         warnings.append("no camera lens for the view; prompt names no lens")
-    if phase3:
+    if photo:
+        tail = PHOTO_INTERIOR_LAMPS_TAIL if lamps_on(mood) else PHOTO_INTERIOR_TAIL
+    elif phase3:
         tail = PHASE3_LAMPS_TAIL if lamps_on(mood) else PHASE3_TAIL
     else:
         tail = LAMPS_TAIL if lamps_on(mood) else PROMPT_TAIL
-    sentences.append(f"{mood_words} {tail}" + (f", {lens}." if lens else "."))
+    sentences.append((f"{mood_words} light, {tail}" if photo else f"{mood_words} {tail}")
+                     + (f", {lens}." if lens else "."))
     out = {"prompt": " ".join(sentences), "room_type": room_type, "room_words": room, "family": family,
            "walls": surf["walls"], "walls_colour": surf["walls_colour"], "accent": accent, "floor": surf["floor"],
            "floor_colour": surf["floor_colour"], "mood": mood, "lamps_on": lamps_on(mood), "furniture": furniture,
            "decor": decor_types, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
     if phase3:
         out.update(phase3=True, negative=list(NEGATIVE_WORDS), negative_applied=False)
+    if photo:
+        out["photo"] = True
     return out
 
 
@@ -769,7 +792,7 @@ def phase3_sun_words(mood) -> Optional[str]:
 
 
 def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], lens_mm: Optional[float] = None,
-                          view: Optional[str] = None, phase3: bool = False) -> dict:
+                          view: Optional[str] = None, phase3: bool = False, photo: bool = False) -> dict:
     """The prompt of one exterior view and the words it was made from.
 
     ``exterior_looks``: the scene manifest's block (``{slot: {material, colour, ...}}``); ``view``: the camera's
@@ -777,8 +800,11 @@ def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], l
 
     Returns ``{"prompt", "view_kind": "exterior", "view", "family", "mood", "looks": {slot: words}, "lens_mm",
     "warnings": [...]}``; ``phase3`` (round P1): the facade scheme by name (``scheme``), the site context (``context``), the
-    real-photograph tail, and ``"phase3": True``, ``"negative"`` and ``"negative_applied": False``."""
+    real-photograph tail, and ``"phase3": True``, ``"negative"`` and ``"negative_applied": False``; ``photo`` (first look
+    1A, Milestone 16, implies ``phase3``): the words of an architecture photographer's photograph of the built house, with
+    a real street, real planting and a real sky (``"photo": True`` in the record)."""
     warnings: list[str] = []
+    phase3 = bool(phase3 or photo)
     profile = style_profile or {}
     family = style_family(profile)
     family_words = _words(FAMILY_WORDS, family, "style family", warnings)
@@ -792,9 +818,9 @@ def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], l
     view_words = EXTERIOR_VIEW_WORDS.get(view) if view else None
     if view and view_words is None:
         warnings.append(f"no prompt words for exterior view {view!r}; used a neutral phrase")
-    first = "Photorealistic architectural photograph of a house exterior"
+    first = PHOTO_EXTERIOR_FIRST if photo else "Photorealistic architectural photograph of a house exterior"
     if family_words:
-        first += f" in {family_words} style"
+        first += f", in {family_words} style" if photo else f" in {family_words} style"
     first += f", seen {view_words or EXTERIOR_DEFAULT_VIEW}."
     sentences = [first]
     building = [words[s] for s in ("facade", "roof", "window_frame") if s in words]
@@ -810,7 +836,7 @@ def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], l
         sentences.append(third[:1].upper() + third[1:] + ".")
     context = None
     if phase3 and mood not in PHASE3_NIGHT_MOODS:
-        context = PHASE3_CONTEXT
+        context = PHOTO_EXTERIOR_CONTEXT if photo else PHASE3_CONTEXT
         sentences.append(context[:1].upper() + context[1:] + ".")
     lens = lens_words(lens_mm)
     if lens is None:
@@ -819,11 +845,14 @@ def build_exterior_prompt(style_profile: dict, exterior_looks: Optional[dict], l
         light = phase3_sun_words(mood) or mood_words
         if mood in PHASE3_SKY_SUFFIX:
             light += PHASE3_SKY_SUFFIX[mood]
-        sentences.append(f"{light}, {PHASE3_EXTERIOR_TAIL}" + (f", {lens}." if lens else "."))
+        tail = PHOTO_EXTERIOR_TAIL if photo else PHASE3_EXTERIOR_TAIL
+        sentences.append(f"{light}, {tail}" + (f", {lens}." if lens else "."))
     else:
         sentences.append(f"{mood_words}, {EXTERIOR_TAIL}" + (f", {lens}." if lens else "."))
     out = {"prompt": " ".join(sentences), "view_kind": "exterior", "view": view, "family": family, "mood": mood,
            "looks": words, "lens_mm": float(lens_mm) if lens else None, "warnings": warnings}
     if phase3:
         out.update(phase3=True, scheme=scheme, context=context, negative=list(NEGATIVE_WORDS), negative_applied=False)
+    if photo:
+        out["photo"] = True
     return out

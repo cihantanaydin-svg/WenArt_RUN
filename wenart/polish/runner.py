@@ -443,6 +443,10 @@ class PolishRun:
         self._control_masks: dict = {}
         try:
             if kind == "run":
+                named = PC.ladder_name(self.cfg)
+                if named is not None:
+                    raise PolishError(f"ladder {named!r} (WENART_POLISH_LADDER) is not a gated ladder: it is made by "
+                                      f"`python -m wenart.polish first_look` (no rung is decided, the gate only measures)")
                 self.attempts = PC.ladder(self.cfg, self.phase3)
             else:
                 self.attempts = PC.grid(self.cfg, grid_name or kind)

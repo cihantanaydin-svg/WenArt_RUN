@@ -24,6 +24,8 @@ POLISH_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = POLISH_DIR / "polish.yaml"
 POLISH_CODE_VERSION = "m5.1"            # part of every attempt key; bump when the polish maths change
 PHASE3_ENV = "WENART_POLISH_PHASE3"     # on | off: overrides polish.yaml phase3.enabled (the CLI's --phase3 sets it)
+LADDER_ENV = "WENART_POLISH_LADDER"    # a named ladder of polish.yaml (``ladder_<name>``), e.g. first_look (the job's POLISH_LADDER)
+FIRST_LOOK = "first_look"
 CONTROL_TYPES = ("depth", "canny", "geometry")
 MODES = ("plain", "anchor")
 ROLES = ("ladder", "grid", "presumed_bad")
@@ -168,6 +170,43 @@ def ladder_entries(cfg: dict, phase3: Optional[bool] = None) -> list:
     if entries is None:
         raise KeyError(key)
     return entries
+
+
+def ladder_name(cfg: dict, override=None) -> Optional[str]:
+    """The named ladder asked for by ``override`` or the environment ``WENART_POLISH_LADDER`` (None when neither is set).
+
+    A name ``<n>`` needs a ``ladder_<n>`` list in the config; ``phase3`` and ``m13`` are the two built-in ladders and
+    are returned as None (they follow the phase-3 switch). ValueError for a name the config does not know."""
+    for value in (override, os.environ.get(LADDER_ENV)):
+        if value is None or not str(value).strip():
+            continue
+        name = str(value).strip().lower()
+        if name in ("phase3", "m13"):
+            return None
+        if not isinstance(cfg.get(f"ladder_{name}"), list):
+            known = sorted(k[len("ladder_"):] for k in cfg if k.startswith("ladder_"))
+            raise ValueError(f"unknown ladder {name!r}: polish.yaml has {', '.join(known)}")
+        return name
+    return None
+
+
+def named_ladder(cfg: dict, name: str) -> list[dict]:
+    """The rungs of ``ladder_<name>`` (role ``ladder``); every rung leaves at least ``phase3.min_forwards`` forwards."""
+    if not isinstance(cfg.get(f"ladder_{name}"), list):
+        raise ValueError(f"unknown ladder {name!r}")
+    attempts = attempts_from(cfg[f"ladder_{name}"], "ladder")
+    check_forwards(attempts, int(cfg.get("steps") or 8), int(phase3_params(cfg).get("min_forwards") or 1))
+    return attempts
+
+
+def first_look_ladder(cfg: dict, extra_rung: bool = False) -> list[dict]:
+    """The rungs of the first look (``ladder_first_look``), plus ``first_look.extra_rungs`` when ``extra_rung`` is set."""
+    attempts = named_ladder(cfg, FIRST_LOOK)
+    if extra_rung:
+        extra = attempts_from((cfg.get(FIRST_LOOK) or {}).get("extra_rungs"), "ladder")
+        check_forwards(extra, int(cfg.get("steps") or 8), int(phase3_params(cfg).get("min_forwards") or 1))
+        attempts = attempts + extra
+    return attempts
 
 
 def ladder(cfg: dict, phase3: Optional[bool] = None) -> list[dict]:

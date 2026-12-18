@@ -98,6 +98,38 @@ ladder_m13:
   - {strength: 0.25, control: canny, scale: 0.8, size: native, mode: plain}
   - {strength: 0.125, control: depth, scale: 0.8, size: native, mode: plain}
 
+# ladder_first_look (Milestone 16, first look 1A of 18 Dec 2026): the strengths of the first look at what the AI can paint over the 3D
+# model, from the full strength down. Selected with env WENART_POLISH_LADDER=first_look or `--ladder first_look` of
+# `python -m wenart.polish first_look` (the job passes POLISH_LADDER). Strength 1.0 runs all 8 forwards from pure noise: the
+# picture is made from the prompt and the control image alone (8 forwards; 0.875 runs 7, 0.75 runs 6). The pipeline takes ONE
+# control image per call (diffusers 0.40.0 ZImageControlNetPipeline.control_image is a single image and
+# controlnet_conditioning_scale a plain float; the Union 2.1 model card says "supports multiple control conditions", one
+# image per call), so the lines (`geometry`) and the depth cannot be given together: each strength is made twice, once with
+# each control, six rungs in all, scale 1.0 (the top of the card's 0.65 to 1.0). With this ladder there is no probe, every rung
+# is made, the gate only measures (no rung is rejected, no rung is "the final"; the decision is recorded as measured_only).
+ladder_first_look:
+  - {strength: 1.0, control: geometry, scale: 1.0, size: native, mode: plain}
+  - {strength: 1.0, control: depth, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.875, control: geometry, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.875, control: depth, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.75, control: geometry, scale: 1.0, size: native, mode: plain}
+  - {strength: 0.75, control: depth, scale: 1.0, size: native, mode: plain}
+
+# first_look: the settings of `python -m wenart.polish first_look` that are not rungs.
+first_look:
+  # One optional rung, off by default (`--extra-rung`, env POLISH_EXTRA_RUNG=1): the ControlNet card says the control was
+  # trained at 512 to 1536 px, so this makes the full strength once inside that range (the render and the depth control are
+  # resized to 1536x864 and back, `size: 1536x864`); it is the last rung of the ladder (k = 7).
+  extra_rungs:
+    - {strength: 1.0, control: depth, scale: 1.0, size: 1536x864, mode: plain}
+  # A view whose passes are gone is polished from its committed preview JPEG (controls_from: render): the lines are the
+  # Canny edges of the render, the depth the gate's own monocular depth model (wenart/gate/models.yaml); the gate's
+  # reference edges are the render's Canny edges, the ones that form a line of at least `edge_min_px` pixels.
+  edge_min_px: 40
+  # Pseudo depth of a render without a depth pass (millimetres from the model's relative disparity): disparity is
+  # normalised to 0..1 (p2 .. p98) and depth = near_mm / (floor + (1 - floor) * disparity).
+  pseudo_depth: {near_mm: 1000, floor: 0.05}
+
 # Named grids for `python -m wenart.polish sweep --grid <name>` and `smoke`.
 grids:
   # 10 combinations + the presumed-bad control (§3.6); all scale 0.8.

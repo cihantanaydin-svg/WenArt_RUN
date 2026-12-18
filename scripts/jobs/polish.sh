@@ -43,6 +43,21 @@
 #     --env POLISH_MODE=final --env POLISH_PHASES=polish --env POLISH_PROJECTS='real13 real19' \
 #     --env POLISH_VIEWS=exterior --env POLISH_ALL_RUNGS=1 --env POLISH_PREVIEWS=all --env POLISH_OUT=polish_ab
 #
+# First look 1A (Milestone 16, 18 Dec 2026): the AI paints the photograph over renders that are already on the volume, at
+# FULL strength, to judge the approach (docs/progress.md, `wenart/polish/first_look.py`). Phase 'polish' alone, no Blender, no
+# look phase, no building file needed. Env: POLISH_VIEW_LIST (the switch: "real13:ext_1,ext_2 real19:ext_1 real10:cam_r_L0_salon_1",
+# project:camera list, made round-robin over the projects; POLISH_LADDER=first_look alone uses the default list of 15 views),
+# POLISH_LADDER (named ladder of polish.yaml, default first_look: strengths 1.0 / 0.875 / 0.75, each with the lines control and
+# with the depth control, the pipeline takes one control image per call), POLISH_RUNGS (only these rungs, e.g. "1,2"),
+# POLISH_EXTRA_RUNG=1 (one more rung: strength 1.0, depth, 1536x864, the ControlNet's trained range). The gate only measures
+# (no rung is rejected, none is "the final"). A view whose passes are gone is polished from its committed preview JPEG with
+# controls made from the render itself. Results: first_look/ (inventory.json of the volume, first_look_manifest.json, JPEG
+# previews of the Cycles render, every rung and every control) in the job's results; the sheets are made on the CPU:
+# `python -m wenart.polish first_look_sheets --results <results> --out <dir>`.
+#   scripts/gpu_run.py run --job scripts/jobs/polish.sh --gpu 'RTX PRO 6000' --disk 150 --grace 600 --max-minutes 120 --over-5-ok \
+#     --env POLISH_MODE=final --env POLISH_PHASES=polish --env POLISH_LADDER=first_look \
+#     --env POLISH_VIEW_LIST='real13:ext_1,ext_2,ext_4,ext_5,ext_7,ext_9 real19:ext_1,ext_2,ext_5,ext_6 real10:cam_r_L0_salon_1,cam_r_L0_mutfak_1,cam_r_L0_e_yatak_od_1,cam_r_L0_banyo_1,cam_r_L-1_salon_2'
+#
 # CPU threads: os.cpu_count() and /proc/meminfo show the host (run 0b: 112 CPUs, 251 GiB) while the
 # pod runs under a cgroup CPU quota; numpy/OpenBLAS, OpenCV and torch each started 112 threads and
 # the gate's CPU work ran 10-50x slower. The job exports OMP_NUM_THREADS, OPENBLAS_NUM_THREADS,
@@ -152,6 +167,17 @@ if [ "$MODE" = "final" ]; then
   if [ -n "${POLISH_PREVIEWS:-}" ]; then POLISH_RUN_ARGS+=(--previews "$POLISH_PREVIEWS"); fi
 fi
 POLISH_SHEETS="${POLISH_SHEETS:-$([ -n "$POLISH_OUT" ] && echo 1 || echo 0)}"
+# First look 1A: POLISH_VIEW_LIST (or POLISH_LADDER=first_look) switches the polish phase to `wenart.polish first_look`.
+POLISH_VIEW_LIST="${POLISH_VIEW_LIST:-}"
+POLISH_LADDER="${POLISH_LADDER:-}"
+POLISH_RUNGS="${POLISH_RUNGS:-}"
+POLISH_EXTRA_RUNG="${POLISH_EXTRA_RUNG:-0}"
+FIRST_LOOK=0
+FL_OUT=outputs/_first_look/first_look
+case "$POLISH_VIEW_LIST$POLISH_LADDER$POLISH_RUNGS" in
+  *[!A-Za-z0-9_.:,\;\ -]*) echo "polish: POLISH_VIEW_LIST / POLISH_LADDER / POLISH_RUNGS hold a character outside letters, digits and _ . : , ; - space" >&2; exit 2 ;;
+esac
+if [ -n "$POLISH_VIEW_LIST" ] || [ "$POLISH_LADDER" = "first_look" ]; then FIRST_LOOK=1; fi
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 log() { echo "[$(ts)] polish: $*"; }
@@ -171,6 +197,14 @@ for phase in "${PHASES[@]}"; do
   esac
 done
 read -r -a PROJECTS <<< "${POLISH_PROJECTS:-synthetic-01 synthetic-03}"
+if [ "$FIRST_LOOK" = "1" ]; then
+  # The first look names its own projects and views; the phases are 'polish' alone (no look, no building file).
+  if [ "${PHASES[*]}" != "polish" ]; then log "first look (POLISH_VIEW_LIST / POLISH_LADDER=first_look) needs POLISH_PHASES=polish"; exit 2; fi
+  if [ "$MODE" != "final" ]; then log "first look needs POLISH_MODE=final"; exit 2; fi
+  if [ -n "$POLISH_VIEW_LIST" ]; then
+    read -r -a PROJECTS <<< "$(printf '%s\n' "${POLISH_VIEW_LIST//;/ }" | tr ' ' '\n' | sed -n 's/:.*//p' | sort -u | tr '\n' ' ')"
+  fi
+fi
 read -r -a CHECK_KEYS <<< "${CHECK_MODELS:-qwen glm}"
 export POLISH_MODE="$MODE" POLISH_PHASES="${PHASES[*]}" CHECK_MODELS="${CHECK_KEYS[*]}"
 case "${WENART_DEADLINE:-}" in
@@ -274,6 +308,9 @@ copy_results() {
     copy_files "$src/check" "$RESULTS/check/$p"
     copy_files "$src/final" "$RESULTS/final/$p"
   done
+  if [ "$FIRST_LOOK" = "1" ]; then       # first look 1A: one folder for all projects (previews end in _preview.jpg)
+    copy_files "$REPO/$FL_OUT" "$RESULTS/first_look"
+  fi
   mkdir -p "$RESULTS/logs" 2>/dev/null || true
   for f in "$LOGS"/vllm-*.log "$LOGS"/setup-polish-*.log "$LOGS"/hf-download-*.log "$LOGS/setup_polish.json"; do
     if [ -f "$f" ] && [ "$f" -nt "$START_STAMP" ] && changed "$f"; then
@@ -564,6 +601,7 @@ phase_controls() {
 }
 
 phase_polish() {
+  if [ "$FIRST_LOOK" = "1" ]; then phase_first_look; return 0; fi     # first look 1A: its own command, see phase_first_look
   local p
   local -a args=()
   case "$MODE" in
@@ -590,6 +628,23 @@ phase_polish() {
       run_stage "sheets-$p" "$POLISH_PY" -m wenart.polish sheets "outputs/$p/${POLISH_OUT:-polish}/polish_manifest.json"
     fi
   done
+}
+
+# phase_first_look: first look 1A (Milestone 16): `wenart.polish first_look` over the views of POLISH_VIEW_LIST (see the header).
+# The inventory of the volume is written first (CPU, seconds), so it exists even when the polish stops early.
+phase_first_look() {
+  if ! polish_venv_ready; then
+    log "venv-polish is not ready (pod_setup_polish.sh did not stamp it): first look skipped"
+    FAILED+=("polish-venv"); return 0
+  fi
+  if stage_failed setup-polish; then log "warning: setup-polish failed (see setup_polish.json); trying the first look anyway"; fi
+  local -a args=(first_look --outputs outputs --out "$FL_OUT")
+  if [ -n "$POLISH_VIEW_LIST" ]; then args+=(--view-list "$POLISH_VIEW_LIST"); fi
+  if [ -n "$POLISH_LADDER" ]; then args+=(--ladder "$POLISH_LADDER"); fi
+  if [ -n "$POLISH_RUNGS" ]; then args+=(--rungs "$POLISH_RUNGS"); fi
+  if [ "$POLISH_EXTRA_RUNG" = "1" ]; then args+=(--extra-rung); fi
+  run_stage first-look-inventory "$POLISH_PY" -m wenart.polish first_look --outputs outputs --out "$FL_OUT" --inventory-only
+  heavy "first-look" env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "$POLISH_PY" -m wenart.polish "${args[@]}"
 }
 
 phase_gate() {
@@ -703,7 +758,7 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || lo
 copy_loop &
 COPY_PID=$!
 
-ensure_buildings
+if [ "$FIRST_LOOK" = "1" ]; then ACTIVE=("${PROJECTS[@]}"); else ensure_buildings; fi
 run_stage setup-polish bash scripts/pod_setup_polish.sh
 export HF_HUB_OFFLINE=1       # every model is in HF_HOME now; nothing is fetched behind our back
 

@@ -5,6 +5,9 @@
     python -m wenart.polish smoke --project-out outputs/<p> [--views auto|cam,...] [--grid smoke|<file>] ...
     python -m wenart.polish report <polish_manifest.json> [--out polish_report.md]
     python -m wenart.polish sheets <polish_manifest.json> [--out DIR]      # A/B sheets: Cycles | polished | gate overlay
+    python -m wenart.polish first_look [--view-list "real13:ext_1,ext_2 real19:ext_1"] [--ladder first_look] [--rungs 1,2]
+                                       [--extra-rung] [--outputs outputs] [--out DIR] [--inventory-only]   # first look 1A
+    python -m wenart.polish first_look_sheets --results <results dir or first_look dir> --out DIR          # CPU: one sheet a view
 
 ``run`` writes into ``outputs/<p>/polish/`` (``<cam>_a<k>.png``,
 ``<cam>_control_<type>.png``, ``<cam>_a<k>_preview.jpg`` of the final
@@ -73,6 +76,39 @@ def has_errors(m: dict) -> bool:
     return False
 
 
+def run_first_look(args, deps=None) -> int:
+    """The ``first_look`` command (see ``wenart.polish.first_look``)."""
+    from wenart.polish import first_look as FL
+    from wenart.polish.config import load_config
+    try:
+        deadline = args.deadline if args.deadline is not None else env_deadline()
+    except ValueError:
+        print("ERROR WENART_DEADLINE is not a number", file=sys.stderr)
+        return 2
+    env = os.environ
+    try:
+        cfg = load_config(args.config)
+        if args.inventory_only:
+            out = Path(args.out) if args.out else Path(args.outputs) / "_first_look" / "first_look"
+            out.mkdir(parents=True, exist_ok=True)
+            inv = FL.inventory(args.outputs)
+            FL._write_json(out / FL.INVENTORY_NAME, inv)
+            print(f"inventory -> {out / FL.INVENTORY_NAME}: {len(inv['projects'])} project folders")
+            return 0
+        specs = FL.parse_view_list(args.view_list or env.get("POLISH_VIEW_LIST", "").strip() or FL.DEFAULT_VIEW_LIST)
+        ladder = (args.ladder or env.get("WENART_POLISH_LADDER", "").strip() or FL.PC.FIRST_LOOK)
+        extra = args.extra_rung or env.get("POLISH_EXTRA_RUNG", "").strip() in ("1", "true", "yes", "on")
+        run = FL.FirstLookRun(specs, outputs_root=args.outputs, out_dir=args.out, cfg=cfg, ladder=ladder, extra_rung=extra,
+                              rungs=args.rungs or env.get("POLISH_RUNGS", "").strip() or None, device=args.device,
+                              deadline=deadline, deps=deps)
+    except (ValueError, FL.FirstLookError) as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
+    m = run.execute()
+    print(FL.summary(m))
+    return 1 if FL.has_errors(m) else 0
+
+
 def main(argv=None, deps: Optional[Deps] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m wenart.polish",
                                      description="AI polish of the Cycles renders (Z-Image-Turbo + ControlNet, gated)")
@@ -112,7 +148,32 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
     sp = sub.add_parser("sheets", help="A/B sheets of a run: Cycles | polished | gate overlay, one JPEG per view")
     sp.add_argument("manifest", help="polish_manifest.json of a run")
     sp.add_argument("--out", default=None, help="folder for <cam>_ab_preview.jpg (default: next to the manifest)")
+    fp = sub.add_parser("first_look", help="first look 1A: named views repainted at full strength, measured only (no decision)")
+    fp.add_argument("--view-list", default=None,
+                    help="project:cam,cam project:cam ... (default $POLISH_VIEW_LIST, else the first-look default list)")
+    fp.add_argument("--outputs", default="outputs", help="the volume's outputs/ folder (default outputs)")
+    fp.add_argument("--out", default=None, help="output folder (default <outputs>/_first_look/first_look)")
+    fp.add_argument("--ladder", default=None, help="named ladder of polish.yaml (default $WENART_POLISH_LADDER, else first_look)")
+    fp.add_argument("--rungs", default=None, help="only these rungs, 1-based: 1,2,5 (default $POLISH_RUNGS, else all)")
+    fp.add_argument("--extra-rung", action="store_true",
+                    help="add the optional rung strength 1.0, depth, 1536x864 (default $POLISH_EXTRA_RUNG=1)")
+    fp.add_argument("--inventory-only", action="store_true", help="write inventory.json of the volume and stop")
+    fp.add_argument("--deadline", type=float, default=None, help="epoch seconds (default: $WENART_DEADLINE)")
+    fp.add_argument("--device", default="cuda", help="torch device (default cuda)")
+    fp.add_argument("--config", default=None, help="polish.yaml to use")
+    fs = sub.add_parser("first_look_sheets", help="one JPEG sheet per view of a first-look run (CPU only)")
+    fs.add_argument("--results", required=True, help="a job's results folder, or the first_look folder itself")
+    fs.add_argument("--out", required=True, help="folder for <project>__<cam>_first_look.jpg")
     args = parser.parse_args(argv)
+
+    if args.command == "first_look_sheets":
+        from wenart.polish.first_look_sheets import write_first_look_sheets
+        written = write_first_look_sheets(Path(args.results), Path(args.out))
+        print(f"first_look sheets -> {len(written)} written: " + ", ".join(p.name for p in written))
+        return 0 if written else 2
+
+    if args.command == "first_look":
+        return run_first_look(args, deps if hasattr(deps, "gates_factory") else None)
 
     if args.command == "sheets":
         from wenart.polish.sheets import write_sheets
