@@ -257,3 +257,22 @@ def test_the_room_share_is_a_named_threshold():
     P = dict(LR._default_params(), strip_room_share_max=0.2)
     got = OS.read_strips(w, o, st, d, [], b, P, rooms=[part])
     assert len(got["strips"]) == 1                # over a lower share: that bay is a room
+
+
+# ---------------------------------------------------------------------------------------------- review pass 1, R2
+def test_a_bay_found_twice_stays_once_in_the_built_rows_and_in_the_listed_rows():
+    for furniture in (True, False):
+        w, o, st, d, b = plan(furniture=furniture)
+        w.append(wall((0.0, 5.0), (12.0, 5.0), 0.2, "GLZ_COPY"))        # the glazing wall drawn twice: the same two bays found again
+        got = OS.read_strips(w, o, st, d, [], b)
+        rows = got["strips" if furniture else "listed"]
+        assert len(rows) == 2, got["notes"]
+        assert not got["listed" if furniture else "strips"]
+        assert rows[0]["glazing"]["wall"] == ["GLZ"]                        # the first of each stays
+        assert any("found twice" in n for n in got["notes"])
+
+
+def test_the_duplicate_rule_keeps_bays_that_only_touch():
+    rows = [{"id": "a", "polygon": [[0, 0], [2, 0], [2, 1], [0, 1]]}, {"id": "b", "polygon": [[2, 0], [4, 0], [4, 1], [2, 1]]},
+            {"id": "c", "polygon": [[0.1, 0], [2.1, 0], [2.1, 1], [0.1, 1]]}]
+    assert [r["id"] for r in OS.duplicates_dropped(rows)] == ["a", "b"]

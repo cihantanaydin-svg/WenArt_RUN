@@ -349,17 +349,27 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                                           f"(listed for the reasoning reader, not built)")
                         res["listed"].append(rec)
                 break                      # the innermost outer line that holds is the strip's edge (a second line is its double, never a second strip)
+    # review pass 1, R2: a bay found twice (the glazing wall drawn or read as two walls) stays once, in the built rows and in the listed rows
+    for key in ("strips", "listed"):
+        kept = duplicates_dropped(res[key])
+        if len(kept) < len(res[key]):
+            gone = [r["id"] for r in res[key] if r not in kept]
+            res["notes"].append(f"outdoor strip: {len(gone)} bay(s) found twice ({', '.join(gone)}) of the {key} dropped, the first of each stays")
+        res[key] = kept
     return res
 
 
 def duplicates_dropped(rows: list) -> list:
-    """The rows of one page with a bay found twice (the glazing wall read as two walls) dropped (the first stays); pure."""
+    """The rows of one page with a bay found twice (the glazing wall read as two walls) dropped (the first stays); pure. Two bays are one when
+    their overlap is over half of the smaller."""
     from shapely.geometry import Polygon
 
     out: list = []
+    polys: list = []
     for r in rows:
         p = Polygon(r["polygon"])
-        if any(p.intersection(Polygon(q["polygon"])).area > 0.5 * min(p.area, Polygon(q["polygon"]).area) for q in out):
+        if any(p.intersection(q).area > 0.5 * min(p.area, q.area) for q in polys):
             continue
         out.append(r)
+        polys.append(p)
     return out
