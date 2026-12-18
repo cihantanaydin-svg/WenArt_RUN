@@ -4,8 +4,8 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | real01 | ready | structural | 1 | 1 | 13 | 0 | 0 | 0 | 0 | 122 s |
 | real02 | ready | structural | 4 | 3 | 63 | 0 | 8 | 0 | 0 | 1677 s |
-| real03 | ready | structural | 14 | 14 | 1795 | 0 | 4 | 0 | 0 | 2649 s |
-| real04 | ready | structural | 4 | 3 | 63 | 0 | 8 | 0 | 0 | 761 s |
+| real03 | ready | structural | 14 | 14 | 1795 | 0 | 4 | 0 | 0 | 3282 s |
+| real04 | ready | structural | 4 | 3 | 63 | 0 | 8 | 0 | 0 | 1344 s |
 | real06 | ready | structural | 2 | 2 | 75 | 0 | 2 | 0 | 0 | 377 s |
 | real07 | ready | structural | 2 | 2 | 123 | 0 | 4 | 0 | 0 | 436 s |
 | real09 | ready | structural | 5 | 5 | 301 | 0 | 7 | 0 | 0 | 1175 s |
