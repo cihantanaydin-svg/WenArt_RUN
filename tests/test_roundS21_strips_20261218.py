@@ -203,3 +203,57 @@ def test_the_reading_rows_and_the_space_keep_their_contract():
     assert CT.check_outdoor_space(dict(out[0], guard={"kind": "wall"}), building)
     assert CT.check_outdoor_space(dict(out[0], kind="balcony"), building), "the kind follows the decision"
 
+
+
+# ---------------------------------------------------------------------------------------------- review pass 1, R1
+def test_a_strip_whose_outer_line_is_drawn_on_a_stair_layer_is_no_candidate():
+    w, o, st, d, b = plan()
+    for s in st:
+        s.layer = "STAIR"                         # the line is a stair's edge, not a wall or an outline
+    got = OS.read_strips(w, o, st, d, [], b)
+    assert not got["strips"] and not got["listed"]
+
+
+@pytest.mark.parametrize("layer", ["FURNITURE", "SANITARY", "DIMENSION", "HATCH", "AXIS", "TEXT", "DOOR", "WINDOW", "DEFPOINTS"])
+def test_a_line_of_another_role_never_forms_the_outer_line(layer):
+    w, o, st, d, b = plan()
+    for s in st:
+        s.layer = layer
+    got = OS.read_strips(w, o, st, d, [], b)
+    assert not got["strips"] and not got["listed"], layer
+
+
+def test_a_line_on_a_wall_or_unnamed_layer_still_forms_the_outer_line():
+    for layer in ("WALL", "0", None):
+        w, o, st, d, b = plan()
+        for s in st:
+            s.layer = layer
+        assert len(OS.read_strips(w, o, st, d, [], b)["strips"]) == 2, layer
+
+
+def test_a_bay_inside_a_room_of_its_level_is_no_candidate_and_says_so():
+    from shapely.geometry import box as sbox
+
+    w, o, st, d, b = plan()
+    room = sbox(-0.5, 3.0, 12.5, 4.95)           # the strip lies inside a closed room of the level
+    got = OS.read_strips(w, o, st, d, [], b, rooms=[room])
+    assert not got["strips"] and not got["listed"]
+    assert any("inside a room" in n for n in got["notes"])
+    got = OS.read_strips(w, o, st, d, [], b, rooms=[sbox(100, 100, 110, 110)])       # a room elsewhere changes nothing
+    assert len(got["strips"]) == 2
+    # no furniture: still no candidate (the question flood of an indoor strip)
+    w, o, st, d, b = plan(furniture=False)
+    got = OS.read_strips(w, o, st, d, [], b, rooms=[room])
+    assert not got["strips"] and not got["listed"]
+
+
+def test_the_room_share_is_a_named_threshold():
+    from shapely.geometry import box as sbox
+
+    w, o, st, d, b = plan()
+    part = sbox(-0.5, 3.0, 2.0, 4.95)             # about a third of the left bay lies in a room
+    got = OS.read_strips(w, o, st, d, [], b, rooms=[part])
+    assert len(got["strips"]) == 2                # under the default share: still a strip
+    P = dict(LR._default_params(), strip_room_share_max=0.2)
+    got = OS.read_strips(w, o, st, d, [], b, P, rooms=[part])
+    assert len(got["strips"]) == 1                # over a lower share: that bay is a room

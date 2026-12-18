@@ -56,7 +56,7 @@ BUILTIN_PARAMS = {
     "strip_end_cover_min": 0.8, "strip_double_gap_m": 0.30, "strip_double_gap_min_m": 0.03, "strip_line_snap_m": 0.03, "strip_axis_tol": 0.02,
     "strip_line_min_m": 0.3, "strip_furniture_min": 1, "strip_above_cover_min": 0.8, "strip_cell_min_m": 0.6,
     "strip_cell_min_m2": 1.5, "strip_cell_max_m2": 40.0, "strip_span_tol_m": 0.15, "strip_obstacle_m2": 0.02,
-    "strip_parapet_m": 1.00, "strip_parapet_t_min_m": 0.10,
+    "strip_parapet_m": 1.00, "strip_parapet_t_min_m": 0.10, "strip_room_share_max": 0.5,
     "street_door_tol_m": 1.0, "entrance_pin_reach_m": 0.3,    # round S5 (13 Dec 2026): ``levels.model.street_storey`` and ``_entrance_pins``
 }
 
@@ -72,7 +72,7 @@ READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m"
                      # round S21: the strip reading (``ingest.outdoor_strips``) and the strip's guard (``levels.outdoor``)
                      "strip_depth_min_m", "strip_depth_max_m", "strip_glazing_share_min", "strip_outer_cover_min", "strip_end_cover_min",
                      "strip_double_gap_m", "strip_double_gap_min_m", "strip_line_snap_m", "strip_axis_tol", "strip_line_min_m", "strip_furniture_min",
-                     "strip_above_cover_min", "strip_cell_min_m", "strip_cell_min_m2", "strip_cell_max_m2", "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m")
+                     "strip_above_cover_min", "strip_cell_min_m", "strip_cell_min_m2", "strip_cell_max_m2", "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m", "strip_room_share_max")
 
 
 def entrance_eligible(rec) -> bool:

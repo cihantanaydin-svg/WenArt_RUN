@@ -30,9 +30,23 @@ RULE = "unlabelled_strip"
 KEYS = ("strip_depth_min_m", "strip_depth_max_m", "strip_glazing_share_min", "strip_outer_cover_min", "strip_end_cover_min",
         "strip_double_gap_m", "strip_double_gap_min_m", "strip_line_snap_m", "strip_axis_tol", "strip_line_min_m",
         "strip_furniture_min", "strip_above_cover_min", "strip_cell_min_m", "strip_cell_min_m2", "strip_cell_max_m2",
-        "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m")
+        "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m", "strip_room_share_max")
 # the decor kinds (``levels.outdoor.DECOR_WORDS`` values) that are outdoor furniture
 OUTDOOR_DECOR = ("furniture", "planter")
+# 18 Dec 2026 (review pass 1, R1): the outer line of a strip is a wall or outline line, never a stair, a piece of furniture, sanitary ware, a door or
+# window symbol or an annotation: a stroke whose layer has one of these roles (``generic.layer_names``, any language of the table) forms no line
+NOT_AN_OUTER_LINE_ROLES = ("stair", "furniture", "sanitary", "door", "window", "glass", "sill", "finish")
+
+
+def outline_stroke(st) -> bool:
+    """True when the stroke may form the outer line or an end line of a strip: its layer has no role of a stair, furniture, sanitary ware, a door or
+    window symbol (``NOT_AN_OUTER_LINE_ROLES``) and is no annotation layer (``layer_names.is_annotation``). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+
+    layer = getattr(st, "layer", None)
+    if layer is None:
+        return True
+    return not (LN.is_annotation(layer) or LN.layer_roles(layer) & set(NOT_AN_OUTER_LINE_ROLES))
 
 
 def strip_params(params: Optional[dict] = None) -> dict:
@@ -128,17 +142,21 @@ def _furniture_in(rect, decor: Sequence[dict], pieces: Sequence) -> tuple:
 
 # ---------------------------------------------------------------------------------------------------------------- the reader
 def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: Sequence[dict] = (), pieces: Sequence = (),
-                blocks: Sequence = (), params: Optional[dict] = None) -> dict:
+                blocks: Sequence = (), params: Optional[dict] = None, rooms: Sequence = ()) -> dict:
     """``{"strips": [...], "listed": [...], "notes": [...]}`` of one page (module docstring; pure apart from shapely).
 
     ``walls``: ``WallItem``s; ``openings``: ``OpeningItem``s; ``strokes``: the drawn strokes that are no wall (``generic.model.Stroke``);
     ``decor``: the site symbols (``{center, size, evidence}``); ``pieces``: the furniture pieces; ``blocks``: the label blocks (``anchor``).
-    A ``strips`` row is one bay: ``{id, polygon, area_m2, glazing, outer_line, furniture, strip_furniture, cell, cells, guard_kind, reason,
+    ``rooms``: the closed faces of the walls (shapely polygons, page metres): a bay that lies inside one is a room, not a strip (review pass 1, R1).
+    Only strokes of ``outline_stroke`` layers form a line. A ``strips`` row is one bay: ``{id, polygon, area_m2, glazing, outer_line, furniture, strip_furniture, cell, cells, guard_kind, reason,
     evidence}``; a ``listed`` row has the same shape and ``why_not``. Page metres."""
     from shapely.geometry import Point, Polygon, box
 
     P = strip_params(params)
     res: dict = {"strips": [], "listed": [], "notes": []}
+    strokes = [st for st in strokes or () if outline_stroke(st)]
+    from shapely.ops import unary_union
+    room_union = unary_union([r for r in rooms or () if r is not None and not r.is_empty]) if rooms else None
     wall_list = [w for w in walls if w.start is not None and w.end is not None]
     polys = [_wall_poly(w) for w in wall_list]
     seq = 0
@@ -301,6 +319,10 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                     cell = Polygon([glob(x, y) for x, y in cell_local.exterior.coords[:-1]])
                     area = cell.area
                     if not (P["strip_cell_min_m2"] <= area <= P["strip_cell_max_m2"]):
+                        continue
+                    if room_union is not None and cell.intersection(room_union).area > P["strip_room_share_max"] * area:
+                        res["notes"].append(f"outdoor strip bay {k + 1} of {len(cells)} near ({o[0]:.2f}, {o[1]:.2f}) lies inside a room of its "
+                                            f"level ({cell.intersection(room_union).area / area * 100:.0f} % of {area:.2f} m2): not a strip")
                         continue
                     labels = [getattr(bl, "name", None) or "?" for bl in blocks or ()
                               if getattr(bl, "anchor", None) is not None and cell.contains(Point(bl.anchor))]

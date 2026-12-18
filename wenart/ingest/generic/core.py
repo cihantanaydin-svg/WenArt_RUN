@@ -6257,7 +6257,7 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
         # strip between a glazing wall and a continuous drawn outer line, holding outdoor furniture, is an outdoor space (the levels
         # stage names it loggia or balcony from the storey above); a strip with no furniture is listed, never built
         from wenart.ingest import outdoor_strips as OSP
-        strips = OSP.read_strips(bwalls, b_openings, non_wall, decor, pieces, blocks)
+        strips = OSP.read_strips(bwalls, b_openings, non_wall, decor, pieces, blocks, rooms=TP.faces(bwalls, b_openings))
         site["outdoor_strips"], site["outdoor_strips_listed"] = strips["strips"], strips["listed"]
         ex.notes.extend(f"{where}: {n}" for n in strips["notes"])
         for r in strips["strips"]:
