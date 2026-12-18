@@ -245,6 +245,26 @@ def elevation_rows(src: Source, p: dict) -> list:
     return rows[:int(p["elevation_questions_max"])]
 
 
+
+def _reach_text(src, sp: Optional[dict], st: dict) -> str:
+    """Round S21, review pass 1 (M2): what the reader needs to judge an unlabelled strip: the glazing wall carries windows only and no door of the
+    level reaches the strip (``sp.doors``: the openings that open onto it), or the doors that do (a glazed door may be drawn as a window). A listed
+    row has no space (``sp`` None): only the glazing is said."""
+    ways = []
+    for d in (sp or {}).get("doors") or []:
+        o = (src.openings or {}).get(d) or {}
+        if o and o.get("type") != "window":
+            ways.append(f"{d} ({o.get('type')})")
+    share = (st.get("glazing") or {}).get("window_share")
+    wins = len((st.get("glazing") or {}).get("windows") or [])
+    glazed = f"the glazing wall carries {wins} window(s) over {share * 100:.0f} % of the strip" if isinstance(share, (int, float)) else "the glazing wall carries windows"
+    if sp is None:
+        return f"; {glazed}"
+    if ways:
+        return f"; {glazed}; door(s) onto it: {', '.join(ways[:4])}"
+    return (f"; {glazed} and no door or opening of the level reaches it (a window drawn for a glazed door would make it reachable: say so with the kind, "
+            f"or `keep`)")
+
 def build(src: Source, draft: dict, p: dict) -> list:
     qs: list = []
 
@@ -399,7 +419,8 @@ def build(src: Source, draft: dict, p: dict) -> list:
              "area_m2": sp.get("area_m2"), "furniture": [f.get("id") or f.get("as") for f in st.get("strip_furniture") or []][:8],
              "outer_line": (st.get("outer_line") or {}).get("kind"), "built": True},
             f"outdoor space {sid}: an unlabelled strip {sp.get('area_m2')} m2 between a glazing wall and a continuous {(st.get('outer_line') or {}).get('kind')} outer line, "
-            f"{len(st.get('strip_furniture') or [])} outdoor furniture symbol(s) in the strip; the code read a {sp.get('kind')} ({dec.get('reason')})",
+            f"{len(st.get('strip_furniture') or [])} outdoor furniture symbol(s) in the strip; the code read a {sp.get('kind')} ({dec.get('reason')})"
+            + _reach_text(src, sp, st),
             options=["loggia", "balcony", "terrace", "not_outdoor", "keep"])
     for row in strip_site.get("outdoor_strips_listed") or []:
         if not isinstance(row, dict) or not row.get("id") or row.get("answer"):
@@ -409,7 +430,7 @@ def build(src: Source, draft: dict, p: dict) -> list:
             {"kind": None, "above": dec.get("above"), "above_cover": dec.get("above_cover"), "guard": row.get("guard_kind"), "area_m2": row.get("area_m2"),
              "furniture": [], "outer_line": (row.get("outer_line") or {}).get("kind"), "built": False},
             f"strip {row['id']}: {row.get('area_m2')} m2 between a glazing wall and a continuous {(row.get('outer_line') or {}).get('kind')} outer line, closed at both ends; "
-            f"{row.get('why_not')}", options=["loggia", "balcony", "terrace", "not_outdoor", "keep"])
+            f"{row.get('why_not')}" + _reach_text(src, None, row), options=["loggia", "balcony", "terrace", "not_outdoor", "keep"])
     # round S15 (R4): a plan whose block the code did not settle, or that is another block's than the one built (the block table is in the packet)
     bl = (src.sheets or {}).get("blocks")
     if isinstance(bl, dict):
