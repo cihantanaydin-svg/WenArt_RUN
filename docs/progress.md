@@ -16599,3 +16599,66 @@ first) and `ingest.roof_storey.apply` builds nothing. S16's roof-plan heights (e
 +15.76) and `section_pitch_deg` become the listed cross-check, not the roof (S17's reader runs only when the heights section says flat, so a
 plan roof is not overwritten: verify after the merge). Dormer groups are no longer listed when the record is `from_plan` (the plan's openings
 build them). Both rounds touch `levels.storey_elevations(detail=...)` and `exterior.exterior(sections=...)`: merge the signatures.
+
+## Structure round S21: an unlabelled strip outside the glazing with outdoor furniture is a loggia or a balcony (18 Dec 2026)
+
+Builder of round S21 (diagnosis D21, rule R5; branch `struct-S21`, from 22151539). Focus: the shape of the structure.
+
+**Cause (real02, row 02-1).** The ground-floor plan draws four bays between a glazed wall (0.2 m, four windows) and one continuous outer
+line 1.6 m away, with garden chairs and tables in two of them and no room label in any. No reader looked at a strip with no label:
+`outdoor_spaces` starts from labels, so nothing was an outdoor space, the slab under the strips stuck out of the walls (4 RC17
+`slab_beyond_walls` findings) and the furniture sat in no space. The outer line of this drawing is a single line (the brief
+assumed a double one).
+
+**Rule (`wenart/ingest/outdoor_strips.py`, pure, any direction).** On each side of a glazed wall find the parallel strokes at a depth of
+0.6 to 3.0 m that cover 90 % of the wall's length (cross walls count), with the strip closed at both ends (a cross wall or a drawn
+line, 80 %), at least half of the wall glazed, no wall inside it. Cross walls cut it into bays (1.5 to 40 m², 0.6 m wide). A bay with a
+room label is left to the label pass; a bay with an indoor piece is a room; a bay without its own symbol shares the symbols of the strip
+(same glazing wall and outer line). A strip with at least one outdoor furniture symbol (`strip_furniture_min` 1) is an outdoor space;
+one with none is not built and is listed (`site.outdoor_strips_listed`, with `why_not`) for the reader. Kind (`levels/outdoor.py`):
+`loggia` when the outline of the storey above covers at least `strip_above_cover_min` (0.8) of it, else `balcony`. Guard: a double
+outer line (two lines 0.03 to 0.30 m apart) is a `parapet` (1.00 m, solid, thickness from the pair), a single line is a `railing`;
+both `inferred` with the line ids as evidence. The space goes through the S15 `site.outdoor_spaces` record (id `os_<row>`,
+method "unlabelled strip", `decided_by`, `decision` with the reason), so RC17 `slab_beyond_walls` is answered by it. All 19
+thresholds `strip_*` live in `defaults.yaml` `levels:`, `levels/rules.py` BUILTIN and `READING_TIME_KEYS` and are read through
+`outdoor_strips.strip_params()` (test: a changed yaml value changes the result). Reader: new kind `outdoor_kind` (loggia / balcony /
+terrace / not_outdoor / keep; verified against the storey above; a listed row answered with a kind is built at the next levels run;
+`not_outdoor` withdraws the space onto `outdoor_spaces_refused`), with a question for every built strip space and every listed row.
+Site builder (`blender/site.py`): the guard stands on the outer edge only; a parapet is a solid box on the edge. Contracts:
+`check_unlabelled_strip`, `check_strip_space`, `check_outdoor_strips`; `outdoor_kind` in `ACCEPTED_OPS`.
+
+**Files.** `wenart/ingest/outdoor_strips.py` (new), `ingest/generic/core.py`, `ingest/pipeline.py`, `levels/outdoor.py`,
+`levels/rules.py`, `defaults.yaml`, `schema/contracts.py`, `blender/site.py`, `reading_agent/{schemas,questions,source,verify}.py`,
+`ingest/agent_outdoor.py`, `ingest/agent_reading.py`. **Tests** (`tests/test_roundS21_*_20261218.py`, 20, generated plans with no
+project words, rotated 37 degrees too): strip with furniture and a storey above gives a loggia; none above gives a balcony; a double
+line gives a parapet, a single one a railing; a label bay is unchanged; no furniture and no label is listed and not built; open end,
+wall stub, unglazed wall rejected; yaml value read; reader format, verify, apply, question; guard geometry. The R1 reader test counts
+19 kinds now.
+
+| measure | before | after |
+|---|---|---|
+| real02 outdoor spaces L0 | 0 | 4 loggias, 4.67 / 6.25 / 6.25 / 4.67 m², guard railing (single line) |
+| real02 RC17 `slab_beyond_walls` | 4 | 0 |
+| real02 RC17 advisory "no door reaches it" | 0 | 4 (info, the loggias open on windows only) |
+| real02 bare build (preflight) | ready, 0 critical, 8 major | ready, 0 critical, 8 major; 4 railings, 5 site platforms, 571 objects; RC17 on the built scene: no finding |
+| real04 outdoor spaces L0 | 0 | 4 loggias, same four sizes (the drawing carries the same strip) |
+| real13 / real19 / real26 | - | no strip built (`outdoor_strips` 0, no space with method "unlabelled strip"); real13 lists 9 strips with no furniture and no label for the reader |
+| replay real02, real04, real13, real19 | - | all ok (22 ok, 2 warning each) |
+| `reading_check regress` (6 shards, stopped after the first 6 of 38 baselines, 90 min under load 12) | - | real01, real02, real04 ok; real03, real06, real07 REGRESSED in rooms, walls and openings, none of them has a strip (`outdoor_strips` 0, no space of method "unlabelled strip"), so the drift is of the base (stored baselines of an older commit; real06 and real03 regress the same way at the base per the S-round notes above) |
+
+The stored readings of real13, real19 and real26 are of an older commit (acd95e6d), so their space lists differ by earlier rounds
+(S15), not by S21; the comparison used is the strip lists and the method of each space.
+
+**Open user decisions.** The 19 new `levels:` defaults are a coordinator decision (a changed default). Real02's loggias get a
+railing, not a parapet, because the outer line is single: if a parapet is wanted for every loggia the rule would be by kind, not by
+line. The reader questions on real13's 9 listed strips may be noise: whether a strip with no furniture and no label should be asked about at all is open.
+
+**Not verified / not done.** No pod, no render: the look of the four railings is unseen. A drawn glazing line without a wall (the brief's "or a
+drawn glazing line") is not read, only glazed walls; raster pages are skipped; only strokes that are not walls form the outer line; a reader
+answer loggia to balcony does not re-plan the roof; the existing R1 CLI test `test_verify_cli_prints_the_counts_and_returns_one_for_a_refused_file`
+fails after any new commit (packet commit against code commit, not caused here).
+
+Lesson (text for lessons add, the coordinator numbers it): a strip between a glazed wall and one continuous outer line that holds
+outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a
+balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all `inferred` with the line ids; a strip
+with no furniture and no label is listed for the reader, never built; the thresholds are named in defaults.yaml and read through one accessor.
