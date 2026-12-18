@@ -64,10 +64,72 @@ def test_before_after_sheet_pairs_the_same_view_ids(tmp_path):
 
 def test_draft_ids_of_a_level_and_the_view_filter():
     draft = {"levels": [{"id": "L1", "base_region": "r4"}], "stairs": [{"id": "f_L1_005", "level": "L1", "from": "L1"}],
-             "per_level": {"L1": {"line_sets": {"rows": [{"id": "ls_L1_001"}]}, "gaps_low": [{"id": "gp_L1_007"}],
+             "per_level": {"L1": {"line_sets": {"line_sets": [{"id": "ls_L1_001"}]}, "gaps_low": [{"id": "gp_L1_007"}],
                                   "walls": {"walls": [["w_L1_001", 0, 0, 1, 0, 0.2, "verified"]]}}}}
     ids = V.draft_ids(draft, "L1", {"region-r4": {"path": "images/region-r4.jpg"}}, "/p")
     assert ids["regions"] == ["r4"] and ids["line_sets"] == ["ls_L1_001"] and ids["gaps"] == ["gp_L1_007"]
     assert ids["walls"] == ["w_L1_001"] and ids["stairs_draft"] == ["f_L1_005"] and ids["packet_region_image"] == "/p/images/region-r4.jpg"
     assert V.wanted(None, "storey", "storey_L1") and V.wanted({"storey"}, "storey", "storey_L1")
     assert V.wanted({"storey_L1"}, "storey", "storey_L1") and not V.wanted({"facade"}, "storey", "storey_L1")
+
+
+# ---- the review round: collect and the keep rule
+from wenart.review3d import collect as CO      # noqa: E402
+from wenart.review3d import rounds as RD       # noqa: E402
+
+
+def prop(i, kind="opening_type", points=("gp_L0_003",), answer=None, reason="a door swing arc stands in the gap"):
+    return {"id": i, "kind": kind, "points_at": list(points), "answer": answer or {"type": "door"}, "reason": reason, "confidence": 0.7}
+
+
+def test_collect_fence_duplicates_ids_and_bad_format():
+    a1 = {"view": "storey_L0", "differences": [{"rank": 1, "what": "no door", "where": "L0", "severity": "major", "proposal_ids": ["i1"]}],
+          "proposals": [prop("i1"), prop("i2", points=("gp_L0_009",)),
+                        dict(prop("i3"), extra="no"),                                   # an unknown key: refused by the format check
+                        prop("i4", answer={"type": "door", "width": 1.0})],             # a number in an answer: refused
+          "no_edit": [{"what": "a roof is missing", "reason": "no kind", "kind_needed": "roof"}]}
+    a2 = "Here is my answer:\n```json\n" + json.dumps({"view": "facade_north", "proposals": [prop("z9"), prop("z8", points=("gp_L1_001",))]}) + "\n```\nthanks"
+    doc, src, no_edit = CO.collect_answers({"storey_L0": json.dumps(a1), "facade_north": a2}, "real19", 2, "Claude X", {"fingerprint": "i4-abc", "code_commit": "d77f8469"})
+    ids = [p["id"] for p in doc["proposals"]]
+    assert ids == ["v001", "v002", "v003"] and len(set(ids)) == 3                      # the duplicate of gp_L0_003 is gone
+    assert doc["packet"] == {"fingerprint": "i4-abc", "commit": "d77f8469"} and doc["round"] == 2 and doc["model"] == "Claude X"
+    assert src["v001"]["views"] == ["facade_north", "storey_L0"] or sorted(src["v001"]["views"]) == ["facade_north", "storey_L0"]
+    assert src["v001"]["difference"] == "no door" or src["v001"]["views"][0] == "facade_north"
+    reasons = " ".join(str(n.get("reason")) for n in no_edit)
+    assert "extra" in reasons and "no kind" in reasons and len(no_edit) == 3
+    from wenart.reading_agent import schemas as SC
+    assert SC.problems(doc) == []
+
+
+def test_collect_an_unreadable_answer_goes_to_no_edit():
+    doc, src, no_edit = CO.collect_answers({"storey_L1": "I could not see anything"}, "p", 1, "m")
+    assert doc["proposals"] == [] and no_edit[0]["view"] == "storey_L1"
+
+
+def test_keep_rule():
+    assert RD.keep_rule(["y"])[0] and RD.keep_rule(["y", "tie"])[0] and RD.keep_rule(["y", "y"])[0]
+    assert not RD.keep_rule(["y", "x"])[0] and not RD.keep_rule(["x"])[0]
+    assert not RD.keep_rule(["tie"])[0] and not RD.keep_rule([])[0]
+    assert "not judged" in RD.keep_rule([])[1]
+
+
+def test_kept_accepted_removes_undone_new_decisions_only():
+    doc = {"decisions": [{"id": "p1", "label": "inferred", "inherited": {"round": 7}, "changes_draft": True},
+                         {"id": "v001", "label": "from_documents", "changes_draft": True}, {"id": "v002", "label": "inferred", "changes_draft": False}],
+           "counts": {"rejected": 3}}
+    out = RD.kept_accepted(doc, {"v001"})
+    assert [d["id"] for d in out["decisions"]] == ["p1", "v001"]
+    assert out["counts"]["accepted"] == 2 and out["counts"]["inherited"] == 1 and out["counts"]["from_documents"] == 1 and out["counts"]["rejected"] == 3
+
+
+def test_touched_views_and_window():
+    v = {"id": "v1", "points_at": ["ls_L1_004"], "answer": {"from": "L1", "to": "L2"}, "effect": {}}
+    assert RD.touched_views(v, ["facade_north"], ["L0", "L1", "L2"], ["facade_north", "storey_L1", "storey_L2", "storey_L0"]) == \
+        ["facade_north", "storey_L1", "storey_L2"]
+    view = {"kind": "storey", "level": "L0", "frame": {"frame_m": [0, 0, 10, 8]}, "px_per_m": 50.0}
+    b = building()
+    win = RD.window_m(view, b, {}, ["r_L0_a"])
+    assert win == [-2.5, -2.5, 6.5, 5.5]
+    box = RD.pixel_box(view, win, (500, 400))
+    assert box == [0, 102, 325, 400]          # the window, grown to the minimum height and clipped to the picture
+    assert RD.window_m(view, b, {}, ["TEXT:1"]) is None

@@ -89,7 +89,7 @@ def draft_ids(draft: dict, level_id: str, images: Optional[dict] = None, packet:
     ls = per.get("line_sets") or {}
     region = lv.get("base_region") or lv.get("region")
     out = {"regions": [region] if region else [],
-           "line_sets": [r["id"] for r in (ls.get("rows") or []) if isinstance(r, dict) and r.get("id")] if isinstance(ls, dict) else [],
+           "line_sets": [r["id"] for r in (ls.get("line_sets") or []) if isinstance(r, dict) and r.get("id")] if isinstance(ls, dict) else [],
            "gaps": [g.get("id") for g in per.get("gaps_low") or [] if isinstance(g, dict) and g.get("id")],
            "stairs_draft": [s.get("id") for s in draft.get("stairs") or [] if s.get("level") == level_id or s.get("from") == level_id],
            "walls": [w[0] for w in (per.get("walls") or {}).get("walls") or []]}
@@ -275,6 +275,23 @@ class Drawings:
                                          skip=PV.dimension_strokes(gp))
         du = frame_r[2] - frame_r[0]
         return img, (img.width - 2 * PV.PAD_PX) / du
+
+
+def drawn_features(rec: Optional[dict]) -> list:
+    """The drawn elevation record's items an edit can point at, each with a short description (pure)."""
+    if not rec:
+        return []
+    out = [{"id": r["id"], "what": f"storey line at printed z {r['z']}" + (" (ground)" if r.get("ground") else "")}
+           for r in rec.get("storey_lines") or []]
+    for k in ("roof", "parapet", "ground"):
+        r = rec.get(k)
+        if isinstance(r, dict) and r.get("id"):
+            out.append({"id": r["id"], "what": f"{k}" + (f" {r.get('type')}" if r.get("type") else "")})
+    out += [{"id": r["id"], "what": f"drawn {r.get('kind') or 'opening'} at x {r.get('x')} m, sill {r.get('sill')}, head {r.get('head')} (printed z)"}
+            for r in rec.get("openings") or []]
+    out += [{"id": r["id"], "what": "drawn balcony band"} for r in rec.get("balconies") or []]
+    out += [{"id": r["id"], "what": f"silhouette band z {r.get('z0')} to {r.get('z1')}"} for r in rec.get("silhouette") or []]
+    return out
 
 
 def pad_px() -> int:
@@ -509,11 +526,13 @@ def wanted(only, kind: str, vid: str) -> bool:
     return not only or kind in only or vid in only
 
 
-def make_packet(project: str, work, project_out: Path, log=print) -> Optional[Path]:
-    """The reading-agent packet of the project's output (``python -m wenart.reading_agent packet --reading``): its draft
-    gives the ids of walls, line sets and gaps the views cannot show. None when it fails."""
-    out = Path(work) / project / "packet"
-    cmd = [sys.executable, "-m", "wenart.reading_agent", "packet", "--project", project, "--out", str(out), "--reading", str(project_out)]
+def make_packet(project: str, work, round_n: int = 1, log=print) -> Optional[Path]:
+    """A FRESH reading-agent packet of the project (``python -m wenart.reading_agent packet --out <work>/<p> --work <work>``, never
+    ``--stored``): its draft gives the ids of walls, line sets (``ls_*``) and gaps (``gp_*``) the views cannot show. The reading
+    is the work folder's own when it is of this commit. None when it fails."""
+    out = Path(work) / project
+    cmd = [sys.executable, "-m", "wenart.reading_agent", "packet", "--project", project, "--out", str(out), "--work", str(work),
+           "--round", str(round_n)]
     rc = subprocess.run(cmd, cwd=str(REPO), env={**os.environ, "PYTHONPATH": str(REPO)}, capture_output=True, text=True)
     if rc.returncode != 0 or not (out / "draft.json").is_file():
         log(f"packet failed: {rc.stderr[-300:]}")
@@ -530,6 +549,7 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
 
     work = Path(work)
     t_all = time.monotonic()
+    pk = make_packet(project, work, 1, log) if packet else None      # first: it reads the project again at this commit
     b = RB.ensure_build(project, work, blender, building=building, fresh=fresh, project_out=project_out)
     log(f"build: {'reused' if b['reused'] else b['seconds']}")
     rdir = RB.review_dir(work, project)
@@ -589,7 +609,6 @@ def make_views(project: str, work, blender: Optional[str] = None, building=None,
         kept.update({v["id"]: v for v in views})
         views = list(kept.values())
     if packet:
-        pk = make_packet(project, work, b["project_out"], log)
         if pk is not None:
             draft = json.loads((pk / "draft.json").read_text(encoding="utf-8"))
             imgs = json.loads((pk / "images.json").read_text(encoding="utf-8")) if (pk / "images.json").is_file() else {}
@@ -701,7 +720,9 @@ def facade_pictures(it: dict, kind: str, building: dict, img: Path) -> dict:
         src = {"region_id": region_id, "drawn_view": rec.get("id") if rec else None, "datum": it.get("datum"),
                "datum_how": it.get("datum_how")}
     extra = {"u_range": [round(v, 3) for v in it["u_range"]], "z_range": [round(v, 3) for v in it["z_range"]],
-             "size_px": list(it["size"]), "n": list(built["n"]), "u": list(built["u"])}
+             "size_px": list(it["size"]), "n": list(built["n"]), "u": list(built["u"]), "drawn_features": drawn_features(rec),
+             "levels_z": {r["level"]: round(r["floor"], 3) for r in built["rows"]},
+             "openings_uz": {o["id"]: [round(o["u"], 3), round(o["sill"], 3), round(o["width"], 3)] for o in built["openings"]}}
     if kind == "section":
         extra.update(clip_d=round(it["clip_d"], 3), cut_source=it["cut_source"], view_axis=it["view_axis"])
     return view_record(vid, kind, images, s, visible_ids(building, kind, facade=built, drawn=rec), side=it["side"],

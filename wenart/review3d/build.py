@@ -33,8 +33,13 @@ def review_dir(work, project) -> Path:
 
 
 def finished(project_out: Path) -> bool:
-    scene = Path(project_out) / "scene"
-    return (scene / "scene.blend").is_file() and (scene / "building_built.json").is_file()
+    """A build is there and not older than the reading it stands on (a packet may read the project again at a newer commit)."""
+    out = Path(project_out)
+    scene = out / "scene"
+    if not ((scene / "scene.blend").is_file() and (scene / "building_built.json").is_file()):
+        return False
+    newer = [f for f in (out / "building.json", out / "building_final.json") if f.is_file() and f.stat().st_mtime > (scene / "scene.blend").stat().st_mtime]
+    return not newer
 
 
 def build_env(blender: str) -> dict:
