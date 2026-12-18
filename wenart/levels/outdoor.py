@@ -1878,6 +1878,92 @@ def roof_surface_parapet(space: dict, outline: Sequence, params: Optional[dict] 
             "look": "facade"}
 
 
+STRIP_RULE = "unlabelled_strip"          # round S21 (18 Dec 2026): ``ingest.outdoor_strips``
+
+
+def strip_kind(row: dict, level_id: str, levels: Sequence[dict], outlines: dict, params: Optional[dict] = None) -> tuple[dict, dict]:
+    """``(kind record, decision)`` of an unlabelled strip's bay (round S21; pure apart from shapely): a loggia when the storey above
+    spans it (its wall outline covers at least ``strip_above_cover_min`` of the bay), else a balcony. The decision says what was measured."""
+    from wenart.ingest.outdoor_strips import strip_params
+
+    P = strip_params(params)
+    me = next((lv for lv in levels if lv.get("id") == level_id), None)
+    above = None
+    if me is not None:
+        up = [lv for lv in levels if float(lv["elevation"]) > float(me["elevation"]) + 0.5]
+        above = min(up, key=lambda lv: float(lv["elevation"])) if up else None
+    share, why = 0.0, "no storey above"
+    if above is not None:
+        out = outlines.get(above["id"]) or []
+        if len(out) >= 3:
+            sp = _shp(row["polygon"])
+            share = _shp(out).intersection(sp).area / sp.area if sp.area > 0 else 0.0
+            why = f"the wall outline of {above['id']} covers {share * 100:.0f} % of it"
+        else:
+            why = f"{above['id']} has no wall outline"
+    loggia = above is not None and share >= P["strip_above_cover_min"]
+    kind = "loggia" if loggia else "balcony"
+    sk = {"kind": kind, "cover": "building" if loggia else None, "word": "strip", "walkable": True}
+    return sk, {"kind": kind, "above": above["id"] if above is not None else None, "above_cover": round(share, 3),
+                "reason": f"{kind}: {why} (a loggia when it covers at least {P['strip_above_cover_min'] * 100:.0f} %)",
+                "decided_by": "code", "rule": STRIP_RULE}
+
+
+def strip_areas(site: dict, levels: Sequence[dict], outlines: dict, params: Optional[dict] = None) -> list[dict]:
+    """The bays of ``site.outdoor_strips`` as area records the space loop reads (round S21): ``{id, level_id, label, polygon, anchor,
+    evidence, strip}`` with ``strip`` the reading's record and the kind decision (pure apart from shapely)."""
+    out = []
+    for r in site.get("outdoor_strips") or []:
+        if not isinstance(r, dict) or len(r.get("polygon") or []) < 3 or not r.get("level_id"):
+            continue
+        if r.get("space") and r["space"].get("built") is False and r["space"].get("finding") == "answer":
+            continue                                      # the reasoning reader answered not_outdoor
+        lv = [x for x in levels if x["id"] == r["level_id"]]
+        if not lv:
+            out.append({"id": f"sa_{r['id']}", "level_id": r["level_id"], "label": None, "polygon": r["polygon"], "anchor": r["polygon"][0],
+                        "evidence": r.get("evidence") or [], "strip": r, "strip_kind": None, "strip_row": r})
+            continue
+        sk, decision = strip_kind(r, r["level_id"], levels, outlines, params)
+        ans = r.get("answer") if isinstance(r.get("answer"), dict) else None
+        if ans and ans.get("kind") == sk["kind"]:
+            # review pass 1, M3: the reasoning reader's answer equals the code's kind: the decision is the reader's, confirmed (not asked again)
+            decision = dict(decision, decided_by="agent", confirmed=True, model=ans.get("model"), round=ans.get("round"),
+                            reason=f"{decision['reason']}; confirmed by the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")
+        elif ans and ans.get("kind") in ("loggia", "balcony", "terrace"):
+            # the reasoning reader named it (``ingest.agent_outdoor.apply_kind``; code checked it against the storey above)
+            decision = dict(decision, kind=ans["kind"], decided_by="agent", was=sk["kind"], model=ans.get("model"), round=ans.get("round"),
+                            reason=f"{ans['kind']}: the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")
+            sk = dict(sk, kind=ans["kind"], cover="building" if ans["kind"] == "loggia" else None)
+        c = _shp(r["polygon"]).representative_point()
+        out.append({"id": f"sa_{r['id']}", "level_id": r["level_id"], "label": f"unlabelled {sk['kind']}", "label_raw": None,
+                    "polygon": r["polygon"], "anchor": [round(c.x, 4), round(c.y, 4)], "evidence": [
+                        dict(e, file=e.get("file") or "") for e in (r.get("evidence") or []) if isinstance(e, dict)],
+                    "strip": r, "strip_kind": (sk, decision), "strip_row": r})
+    return out
+
+
+def strip_record(row: dict, decision: dict, params: Optional[dict] = None) -> dict:
+    """The fields a built bay of an unlabelled strip adds to its space record (round S21; contract ``check_unlabelled_strip``): ``strip``
+    (what the reading found: the glazing wall, the outer line, the symbols, the bay's place in its strip, and the kind decision), the guard on
+    the outer line (``guard``: its kind from the drawn line, parapet or railing, its height and the edge the site builder puts it on) and
+    ``decided_by: code``."""
+    from wenart.ingest.outdoor_strips import strip_params
+
+    P = strip_params(params)
+    outer = row["outer_line"]
+    kind = "parapet" if outer.get("kind") == "double" else "railing"
+    return {
+        "strip": {"rule": STRIP_RULE, "id": row["id"], "glazing": row["glazing"], "outer_line": outer, "cell": row.get("cell"),
+                  "cells": row.get("cells"), "depth_m": row.get("depth_m"), "furniture": row.get("furniture") or [],
+                  "strip_furniture": row.get("strip_furniture") or [], "decision": decision, "reason": row.get("reason")},
+        "guard": {"kind": kind, "height_m": P["strip_parapet_m"], "thickness_m": (round(max(float(outer["gap_m"]), P["strip_parapet_t_min_m"]), 3) if kind == "parapet" else None),
+                  "edge": [list(p) for p in outer["line"]], "source": "the drawn outer line",
+                  "reason": f"{'a double' if kind == 'parapet' else 'a single'} outer line is drawn: a {kind} {P['strip_parapet_m']:g} m high stands on it"},
+        "guard_edges": [[list(p) for p in outer["line"]]],
+        "decided_by": "code",
+    }
+
+
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
                    doors: Sequence[dict], gz, inferred: list, warnings: list,
                    conflicts: Optional[list] = None, params: Optional[dict] = None) -> list[dict]:
@@ -1935,11 +2021,14 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             if cand["door"] not in canopy_pick or rank > canopy_pick[cand["door"]][0]:
                 canopy_pick[cand["door"]] = (rank, a.get("id"))
 
-    for a in site.get("areas") or []:
+    strip_rows = strip_areas(site, levels, outlines, params)
+    for a in list(site.get("areas") or []) + strip_rows:
         if not isinstance(a, dict) or not a.get("anchor"):
             continue
-        sk = space_kind(a.get("label_raw") or a.get("label"))
+        sk = a["strip_kind"][0] if a.get("strip_kind") else (None if a.get("strip") else space_kind(a.get("label_raw") or a.get("label")))
         if sk is None:
+            if a.get("strip"):                          # round S21: a strip of a level that is no base level
+                a["strip_row"]["space"] = {"built": False, "reason": f"its level {a['level_id']} is no base level (an alternative)"}
             continue
         if a.get("level_id") and a["level_id"] not in by_id:
             a["space"] = {"built": False, "reason": f"its level {a['level_id']} is no base level (an alternative)"}
@@ -2014,7 +2103,11 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             inferred.append({"item": f"outdoor space {sid}", "value": part["polygon"], "reason": out[-1]["reason"]})
             continue
         poly, method, why, extra = None, None, "", {}
-        if len(a.get("polygon") or []) >= 3:
+        if a.get("strip"):
+            # round S21 (18 Dec 2026): a bay of an unlabelled strip (``ingest.outdoor_strips``), outdoors by what stands in it
+            poly, method = a["polygon"], "unlabelled strip"
+            why = a["strip"].get("reason") or "an unlabelled strip with outdoor furniture"
+        elif len(a.get("polygon") or []) >= 3:
             poly, method = a["polygon"], "drawn face"
             why = "the closed face the reading found around the label"
         elif isinstance(a.get("outline_inferred"), dict) and len(a["outline_inferred"].get("polygon") or []) >= 3:
@@ -2129,7 +2222,8 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         # the ground floor's balconies stand a storey over the garden, read as ground-floor spaces they got retaining
         # walls and planted steps down 3 m): a balcony is a cantilevered slab; high over the ground under it, it has a
         # guard on whichever floor it is
-        elevated = (upper or sk["kind"] == "balcony") and z - g["min"] > SPACE["elevated_min"]
+        # round S21: a bay of an unlabelled strip stands in the building's volume (the storey above rests on it or its outer line closes it) like a balcony
+        elevated = (upper or sk["kind"] == "balcony" or bool(a.get("strip"))) and z - g["min"] > SPACE["elevated_min"]
         sid = new_id(a, level_id)
         ev = [dict(e) for e in a.get("evidence") or [] if isinstance(e, dict)][:3]
         ev.append({"file": (ev[0].get("file") if ev else "") or "", "method": "inferred", "confidence": 0.6,
@@ -2144,6 +2238,8 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         drawn = (a.get("outline_inferred") or {}).get("steps") if method == "strokes" else None
         if drawn and not elevated:
             rec["steps"] = dict(drawn, source="drawn")
+        if a.get("strip"):
+            rec.update(strip_record(a["strip"], a["strip_kind"][1], params))
         for m in inside:
             # 27 Nov 2026 (audit H7): the marks a space takes its floor from are marked used (the report sees them)
             used = m.setdefault("used_for", [])
@@ -2190,6 +2286,12 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 rec["finding"] = one if not had else {"rule": had[0]["rule"], "reason": "; ".join(f["reason"] for f in rec["findings"])}
         out.append(rec)
         a["space"] = {"built": True, "id": sid}
+    for r in site.get("outdoor_strips_listed") or []:      # round S21: a listed strip carries the measure the reader's question needs
+        if isinstance(r, dict) and r.get("level_id") in by_id and len(r.get("polygon") or []) >= 3:
+            r["decision"] = strip_kind(r, r["level_id"], levels, outlines, params)[1]
+    for a in strip_rows:                                 # round S21: what became of each bay is written on its reading record
+        if a.get("space") is not None:
+            a["strip_row"]["space"] = a["space"]
     if not out:
         return out
     cols = _columns(building)

@@ -1439,6 +1439,10 @@ def apply_one(building: dict, dec: dict, p: dict, decisions=None, shifts=None, w
         from wenart.ingest import agent_outdoor as AO
 
         return AO.apply(building, dec, outcome, adjusted)
+    if op == "outdoor_kind":                      # round S21: what an unlabelled strip is
+        from wenart.ingest import agent_outdoor as AO
+
+        return AO.apply_kind(building, dec, outcome, adjusted)
     if op == "finding_verdict":
         return refute_finding(building, dec)
     if op == "elevation_feature":

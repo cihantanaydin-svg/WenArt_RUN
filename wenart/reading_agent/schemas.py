@@ -24,7 +24,7 @@ from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELE
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
          "storey_from_section", "finding_verdict", "room_add", "opening_add", "tag_binding", "question_answer", "standing_veto", "elevation_feature",
-         "outdoor_outline", "region_block")
+         "outdoor_outline", "region_block", "outdoor_kind")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
@@ -34,6 +34,7 @@ COMPLETIONS = tuple(k for k in COMPLETION_KINDS if k not in CODE_COMPLETION_KIND
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
+OUTDOOR_KINDS = ("loggia", "balcony", "terrace", "not_outdoor", "keep")   # round S21: what an unlabelled strip is (``keep``: the draft's kind stands)
 TAG_BINDS = ("opening", "notation")      # round S14: a size tag labels the opening it points at, or no opening (a notation)
 # round R3 (item 5): the room types a reader may name for a room it points at in the picture where no label is drawn (the project's vocabulary,
 # ``building.ROOM_TYPES`` without the types that say nothing)
@@ -126,6 +127,7 @@ SPEC = {
     "tag_binding": ((1, 2), {"binds": _enum(TAG_BINDS)}),   # round S14: [the tag's row id (stag_...), the opening id] or [the tag's row id] with ``notation`` (``verify.v_tag_binding``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
     "outdoor_outline": ((1, 1), {"candidate": _idv}),           # round S15 (R5): a drawn candidate ``oc_<n>`` of an outdoor space, or ``keep``
+    "outdoor_kind": ((1, 1), {"kind": _enum(OUTDOOR_KINDS)}),   # round S21 (R5): the kind of an unlabelled outdoor strip (``os_...``, or a listed strip ``ss_...``)
     "region_block": ((1, 1), {"block": _txt}),                # round S15 (R4): the block (tag) a plan region belongs to, as the block table names it
     "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
     "elevation_feature": ((1, 2), {"feature": _enum(ELEVATION_FEATURES), "level": _idv}),   # round S13: a line or band of a drawn elevation, the level it belongs to (or ``none``)
@@ -174,6 +176,9 @@ EXAMPLES = {
     "outdoor_outline": {"id": "p016", "kind": "outdoor_outline", "points_at": ["os_L1_balkon_1"], "answer": {"candidate": "oc_1"},
                         "reason": "the drawn railing and the facade close a rectangle round the label and the printed area is its area; the built outline is a smaller rectangle",
                         "confidence": 0.8},
+    "outdoor_kind": {"id": "p019", "kind": "outdoor_kind", "points_at": ["os_ss_001_L0"], "answer": {"kind": "terrace"},
+                     "reason": "the strip is open to the sky: the plan above is set back and draws no wall over it, the garden chairs stand on a deck",
+                     "confidence": 0.7},
     "region_block": {"id": "p017", "kind": "region_block", "points_at": ["r5"], "answer": {"block": "B"},
                      "reason": "the plan's outline is the polygon the site diagram draws for block B and its title says B; the brief stacks it with block A",
                      "confidence": 0.8},
@@ -447,6 +452,10 @@ def _answer_cell(kind: str) -> str:
         "outdoor_outline": '`{"candidate": "oc_1"}` (one of the candidate ids the packet lists for the outdoor space: a rectangle the drawing draws round the label, '
                            'four sides drawn, leaning on the facade (a candidate with an open side is listed for the record and refused by code); code checks its area against the printed area: within the tolerance it is the outline, '
                            'within the wide band it is the outline and a finding, beyond it is refused; the candidate is never scaled to a number) or `{"candidate": "keep"}` (the built outline is right)',
+        "outdoor_kind": '`{"kind": "loggia"}` (or `balcony`, `terrace`, `not_outdoor`, `keep`: what an unlabelled strip outside a glazing wall is; the packet lists the strips the code '
+                        'built, loggia when the storey above spans it, else balcony, and the strips it listed because no furniture stands in them; code checks a loggia against the storey above '
+                        '(it must cover the strip), a balcony or terrace against the same (nothing may span it) and never changes the guard the drawn outer line gives; `not_outdoor` withdraws a built '
+                        'strip and says why; `keep` says the draft is right)',
         "region_block": '`{"block": "A"}` (the tag of a block of the packet\'s block table; code checks the plan region\'s outline area against that block\'s '
                         'table entry and applies it where the evidence allows; a plan of another block than the one built is listed, never stacked)',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
@@ -487,6 +496,7 @@ POINTS_CELL = {
                          "(code checks that a drawn horizontal line of the view stands at the mark's height)",
     "outdoor_outline": "the id of the outdoor space (`os_...`) whose built outline and printed area disagree (the packet's question lists its candidates and shows "
                        "a crop with the outline and the area text), or the id of the text that holds its area",
+    "outdoor_kind": "the id of the outdoor space (`os_...`) the code built from an unlabelled strip, or of the strip it listed (`ss_...`) (the packet's question gives the lines, the symbols and the storey above)",
     "region_block": "the plan region's id (`r<n>`) whose outline area matches an entry of the block table (the packet's block table lists the blocks, their "
                     "plans and areas)",
     "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",

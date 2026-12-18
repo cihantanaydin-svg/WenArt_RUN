@@ -3979,6 +3979,57 @@ def v_outdoor_outline(cx: Ctx, rec: dict):
                       f"(the drawn outline is never scaled to the number)"), checks, effect, True
 
 
+# ------------------------------------------------------------------------------------------------------ outdoor_kind (round S21, R5)
+def v_outdoor_kind(cx: Ctx, rec: dict):
+    """Round S21 (18 Dec 2026): the reader names what an unlabelled strip outside a glazing wall is (``loggia``, ``balcony``, ``terrace``,
+    ``not_outdoor``, or ``keep``). The code built it (``levels.outdoor.strip_record``: loggia when the storey above spans it, else balcony) or
+    listed it (no outdoor furniture, no label). Code checks the answer against what it measured: a loggia needs the storey above to cover at least
+    ``strip_above_cover_min`` of the strip; a balcony or a terrace needs it not to (a roof over it is a loggia); ``not_outdoor`` withdraws a built
+    strip; a listed strip answered with a kind is built by the next levels run (``decided_by agent``). The guard stays the drawn outer line's.
+    Applied: ``ingest.agent_outdoor.apply_kind``."""
+    from wenart.ingest.outdoor_strips import strip_params
+
+    ref, want = rec["points_at"][0], rec["answer"]["kind"]
+    t = cx.thing(ref, "outdoor_space", "site_item")
+    sp = t.data or {}
+    listed = t.kind == "site_item"
+    built = t.kind == "outdoor_space"
+    st = sp.get("strip") if built else None
+    checks = [chk("is_an_unlabelled_strip", (built and isinstance(st, dict)) or (listed and bool(sp.get("why_not"))), ref)]
+    effect = {"op": "outdoor_kind", "space": ref, "kind": want, "level": t.level, "listed": listed}
+    if not checks[0]["ok"]:
+        return REJECTED, f"{ref} is no unlabelled outdoor strip (a space the code built from one, or a strip it listed)", checks, effect, True
+    dec = (st or {}).get("decision") if built else sp.get("decision")
+    dec = dec or {}
+    need = float(strip_params()["strip_above_cover_min"])
+    cover = dec.get("above_cover")
+    now = sp.get("kind") if built else None
+    effect.update(was=now, above=dec.get("above"), above_cover=cover)
+    if want == "keep":
+        if built:      # review pass 1, M3: the reader looked and the code's kind stays: recorded as the reader's confirmation (not asked again)
+            return INFERRED, f"{ref}: the draft ({now}) stays, confirmed by the reader", checks, dict(effect, kind=now), True
+        return INFERRED, f"{ref}: the draft ({now or 'listed, not built'}) stays", checks, {"op": "keep", "target": ref}, False
+    if want == "not_outdoor":
+        if listed:
+            return INFERRED, f"{ref}: the strip stays listed, not built (the reader says it is not outdoor)", checks, {"op": "keep", "target": ref}, False
+        return INFERRED, f"{ref}: the {now} built from this strip is withdrawn: not outdoor (the reader's reason is kept)", checks, effect, True
+    if not isinstance(cover, (int, float)):
+        return REJECTED, f"{ref}: the storey above was not measured for this strip: its kind cannot be checked", checks, effect, True
+    spanned = cover >= need
+    checks.append(chk("storey_above_spans_it", spanned if want == "loggia" else not spanned, r3(cover), need,
+                      f"the storey above covers {cover * 100:.0f} % of the strip"))
+    if want == "loggia" and not spanned:
+        return REJECTED, f"{ref}: the storey above covers {cover * 100:.0f} % of the strip, under {need * 100:.0f} %: not a loggia", checks, effect, True
+    if want != "loggia" and spanned:
+        return REJECTED, (f"{ref}: the storey above spans {cover * 100:.0f} % of the strip: a {want} has nothing over it (a covered strip is a loggia)"), \
+            checks, effect, True
+    if built and want == now:      # the reader agrees with the code: applied as a confirmation (``decided_by agent``, ``confirmed``)
+        return INFERRED, f"{ref}: already a {now}, confirmed by the reader", checks, effect, True
+    return INFERRED, (f"{ref}: {want} (the storey above covers {cover * 100:.0f} % of it)"
+                      + (f"; the {now} becomes a {want}" if built else "; the listed strip is built as a " + want + " by the next levels run")), \
+        checks, effect, True
+
+
 # ------------------------------------------------------------------------------------------------------ region_block (round S15, R4)
 def v_region_block(cx: Ctx, rec: dict):
     """Round S15 (17 Dec 2026): the reader names the block (a tag of the project's block table, ``sheets.json`` ``blocks``) a plan region belongs
@@ -4094,7 +4145,7 @@ DISPATCH = {"region_class": v_region_class, "storey": v_storey, "repeat_of": v_r
             "line_role": v_line_role, "opening_type": v_opening_type, "stair_route": v_stair_route, "completion": v_completion,
             "storey_from_section": v_storey_from_section, "finding_verdict": v_finding_verdict,
             "room_add": v_room_add, "opening_add": v_opening_add, "tag_binding": v_tag_binding, "question_answer": v_question_answer, "standing_veto": v_standing_veto,
-            "elevation_feature": v_elevation_feature, "outdoor_outline": v_outdoor_outline, "region_block": v_region_block}
+            "elevation_feature": v_elevation_feature, "outdoor_outline": v_outdoor_outline, "region_block": v_region_block, "outdoor_kind": v_outdoor_kind}
 
 
 # ------------------------------------------------------------------------------------------------------ the run

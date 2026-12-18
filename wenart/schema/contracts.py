@@ -1205,7 +1205,7 @@ def check_page_records(building) -> list:
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
                 "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "tag_binding", "keep",
-                "outdoor_outline", "region_block")
+                "outdoor_outline", "region_block", "outdoor_kind")
 
 
 def check_accepted(doc) -> list:
@@ -1274,7 +1274,7 @@ def check_accepted(doc) -> list:
                 "tag_binding": ("level", "tag", "entity", "text", "binds"),
                 "stacking_anchor": ("levels",), "keep": (),
                 "outdoor_outline": ("space", "candidate", "polygon", "area_m2", "stated_m2"),
-                "region_block": ("region", "block")}[e["op"]]
+                "region_block": ("region", "block"), "outdoor_kind": ("space", "kind")}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
@@ -1991,6 +1991,95 @@ def _ring_ok(poly) -> bool:
     return abs(area) > 1e-9
 
 
+STRIP_KINDS = ("loggia", "balcony", "terrace")      # round S21: what an unlabelled strip may be (the code decides loggia or balcony, the reasoning reader may say terrace)
+STRIP_GUARDS = ("parapet", "railing")
+
+
+def _line2_ok(v) -> bool:
+    return isinstance(v, list) and len(v) == 2 and all(isinstance(p, (list, tuple)) and len(p) == 2 and all(_num(c) for c in p) for p in v)
+
+
+def _strip_lines_ok(rec: dict, where: str) -> list:
+    out = []
+    g, o = rec.get("glazing"), rec.get("outer_line")
+    if not (isinstance(g, dict) and isinstance(g.get("wall"), list) and g["wall"] and _line2_ok(g.get("line"))
+            and _num(g.get("window_share")) and 0 <= g["window_share"] <= 1):
+        out.append(f"{where}: glazing is not {{wall: [entity ids], line: two points, window_share: 0..1}}")
+    if not (isinstance(o, dict) and o.get("kind") in ("single", "double") and isinstance(o.get("entities"), list) and o["entities"]
+            and _line2_ok(o.get("line")) and _num(o.get("cover")) and 0 <= o["cover"] <= 1):
+        out.append(f"{where}: outer_line is not {{kind: single|double, entities, line: two points, cover: 0..1}}")
+    elif (o["kind"] == "double") != _num(o.get("gap_m")):
+        out.append(f"{where}: outer_line.gap_m is {o.get('gap_m')!r}: a number exactly for a double line")
+    return out
+
+
+def check_unlabelled_strip(rec, where: str) -> list:
+    """The reading's record of one bay of an unlabelled outdoor strip (round S21, 18 Dec 2026; ``ingest.outdoor_strips.read_strips`` writes it into
+    ``site.outdoor_strips`` (built bays) and ``site.outdoor_strips_listed`` (strips with no furniture and no label: never built); ``levels.outdoor``
+    and the reasoning reader's question ``outdoor_kind`` read it): ``id``, a ``polygon`` that is a ring, ``area_m2`` above 0, ``glazing`` (the
+    wall's entity ids, its line, ``window_share`` 0..1), ``outer_line`` (``kind`` single or double, the drawn entities, its line, ``cover`` 0..1,
+    ``gap_m`` exactly for a double line), ``guard_kind`` (parapet for a double line, railing for a single), ``furniture`` (the symbols in the bay) and
+    ``strip_furniture`` (in the whole strip) with a centre each, ``depth_m`` above 0, ``cell`` and ``cells`` (1 <= cell <= cells), a ``reason`` (a
+    listed bay: ``why_not``) and evidence."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is not a record"]
+    out = []
+    if not _text(rec.get("id")):
+        out.append(f"{where}: id is missing")
+    if not _ring_ok(rec.get("polygon")):
+        out.append(f"{where}: polygon is not a ring")
+    if not (_num(rec.get("area_m2")) and rec["area_m2"] > 0):
+        out.append(f"{where}: area_m2 is {rec.get('area_m2')!r}, not above 0")
+    if not (_num(rec.get("depth_m")) and rec["depth_m"] > 0):
+        out.append(f"{where}: depth_m is {rec.get('depth_m')!r}, not above 0")
+    out += _strip_lines_ok(rec, where)
+    o = rec.get("outer_line")
+    if isinstance(o, dict) and rec.get("guard_kind") != ("parapet" if o.get("kind") == "double" else "railing"):
+        out.append(f"{where}: guard_kind {rec.get('guard_kind')!r} does not follow the outer line ({o.get('kind')!r}: double = parapet, single = railing)")
+    for key in ("furniture", "strip_furniture"):
+        v = rec.get(key)
+        if not (isinstance(v, list) and all(isinstance(f, dict) and isinstance(f.get("center"), list) and len(f["center"]) == 2 for f in v)):
+            out.append(f"{where}: {key} is not a list of symbols with a centre")
+    c, n = rec.get("cell"), rec.get("cells")
+    if not (isinstance(c, int) and isinstance(n, int) and 1 <= c <= n):
+        out.append(f"{where}: cell {c!r} of {n!r} is not a bay of the strip")
+    if not (_text(rec.get("reason")) or _text(rec.get("why_not"))):
+        out.append(f"{where}: no reason (or why_not for a listed bay)")
+    if not (isinstance(rec.get("evidence"), list) and rec["evidence"]):
+        out.append(f"{where}: no evidence")
+    return out
+
+
+def check_strip_space(rec: dict, name: str) -> list:
+    """The part of a ``site.outdoor_spaces`` record that an unlabelled strip adds (round S21): ``strip`` (rule ``unlabelled_strip``, the reading's lines, the
+    ``decision`` {kind loggia|balcony|terrace, ``above`` level or None, ``above_cover`` 0..1, reason, ``decided_by`` code or agent}), ``guard`` (``kind``
+    parapet or railing, ``height_m`` above 0, ``edge`` two points) and ``guard_edges`` (the segments the site builder puts it on); the space's ``kind`` is
+    the decision's (an answer of the reasoning reader changes both, ``adjusted_by_ai``)."""
+    out = []
+    st, g = rec.get("strip"), rec.get("guard")
+    if not (isinstance(st, dict) and st.get("rule") == "unlabelled_strip" and _text(st.get("id"))):
+        return [f"{name}: strip is not an unlabelled_strip record"]
+    out += _strip_lines_ok(st, f"{name}.strip")
+    d = st.get("decision")
+    if not (isinstance(d, dict) and d.get("kind") in STRIP_KINDS and _num(d.get("above_cover")) and 0 <= d["above_cover"] <= 1
+            and _text(d.get("reason")) and d.get("decided_by") in ("code", "agent")):
+        out.append(f"{name}: strip.decision is not {{kind, above, above_cover, reason, decided_by: code|agent}}")
+    elif d["kind"] != rec.get("kind"):
+        out.append(f"{name}: kind {rec.get('kind')!r} differs from the strip decision {d['kind']!r}")
+    if not (isinstance(g, dict) and g.get("kind") in STRIP_GUARDS and _num(g.get("height_m")) and g["height_m"] > 0
+            and _line2_ok(g.get("edge")) and _text(g.get("reason"))):
+        out.append(f"{name}: guard is not {{kind: parapet|railing, height_m, edge: two points, reason}}")
+    elif isinstance(st.get("outer_line"), dict) and g["kind"] != ("parapet" if st["outer_line"].get("kind") == "double" else "railing") \
+            and not rec.get("adjusted_by_ai"):
+        out.append(f"{name}: guard {g['kind']} does not follow the drawn outer line {st['outer_line'].get('kind')!r}")
+    ge = rec.get("guard_edges")
+    if not (isinstance(ge, list) and ge and all(_line2_ok(e) for e in ge)):
+        out.append(f"{name}: guard_edges is not a list of segments")
+    if rec.get("inferred") is not True:
+        out.append(f"{name}: a strip is inferred (the drawing does not name it)")
+    return out
+
+
 def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list:
     """One record of ``site.outdoor_spaces`` (round S7, 13 Dec 2026; written by ``wenart.levels.outdoor.outdoor_spaces``, read
     by ``blender.site`` (the platforms), ``blender.outdoor_review`` (M10), ``blender.facade`` (the entrance canopy kit),
@@ -2066,6 +2155,8 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
             out.append(f"{name}: outdoor_area is not {{rule: outdoor_area, state: holds|off, stated_m2, built_m2, off, tol, from: drawn|inferred}}")
         elif (oa["state"] == "off") != (oa["off"] > oa["tol"] + 1e-9):
             out.append(f"{name}: outdoor_area state {oa['state']} does not match off {oa['off']} against tol {oa['tol']}")
+    if "strip" in rec or "guard" in rec:            # round S21: a bay of an unlabelled outdoor strip
+        out += check_strip_space(rec, name)
     if "not_walkable" in rec:
         nw = rec["not_walkable"]
         if not (isinstance(nw, dict) and _text(nw.get("rule")) and _text(nw.get("reason"))):
@@ -2126,6 +2217,29 @@ def _rooms_overlap(building: dict, rec: dict, level_ids) -> Optional[float]:
     if not rooms:
         return 0.0
     return Polygon(rec["polygon"]).buffer(0).intersection(unary_union(rooms)).area
+
+
+def check_outdoor_strips(building) -> list:
+    """``check_unlabelled_strip`` over ``site.outdoor_strips`` and ``site.outdoor_strips_listed`` of a building (round S21), each id once per list."""
+    site = building.get("site") if isinstance(building, dict) else None
+    if not isinstance(site, dict):
+        return []
+    out = []
+    for key in ("outdoor_strips", "outdoor_strips_listed"):
+        rows = site.get(key)
+        if not rows:
+            continue
+        if not isinstance(rows, list):
+            out.append(f"{key}: is {type(rows).__name__}, not a list")
+            continue
+        seen = set()
+        for i, r in enumerate(rows):
+            out += check_unlabelled_strip(r, f"{key}/{i} {_id(r)}")
+            if isinstance(r, dict):
+                if r.get("id") in seen:
+                    out.append(f"{key}/{i} {_id(r)}: id used twice")
+                seen.add(r.get("id"))
+    return out
 
 
 def check_outdoor_spaces(building, spaces=None) -> list:
@@ -2590,6 +2704,7 @@ def check_building(building, live: bool = False) -> list:
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
+    out += check_outdoor_strips(building)
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
                         "level_inference/storeys/blocks")
     out += check_completions(building)

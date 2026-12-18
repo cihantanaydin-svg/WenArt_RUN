@@ -30,7 +30,7 @@ from wenart.read_bakeoff import render as RN
 
 REPO = Path(__file__).resolve().parents[2]
 TEXT_TYPES = ("TEXT", "MTEXT", "ATTRIB", "ATTDEF")
-SITE_LISTS = ("areas", "platforms", "paving", "grass", "parking", "pools", "boundary_walls", "decor")   # round R3: the site's lists of drawn items
+SITE_LISTS = ("areas", "platforms", "paving", "grass", "parking", "pools", "boundary_walls", "decor", "outdoor_strips_listed")   # round R3: the site's lists of drawn items
 LINE_KINDS = ("wall_or_notation", "wall_fill", "thin_wall", "wall_join", "wall_part", "opening_wall")
 IMAGE_RE = re.compile(r"^image:([^:]+):(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$")
 HANDLE_ID_RE = re.compile(r"^(?:[A-Z]+:)?([0-9A-Fa-f]{1,12})$")

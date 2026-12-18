@@ -9247,6 +9247,26 @@
    "request": "Structure round S17 (17 Dec 2026), diagnosis D21 rows 26-2 and R2: real26's attic storey ('ÇATI A. PİYESİ', floor mark +12.78) under a pitched roof was never built and the roof was stored as flat. Build the roof storey the drawings name (inferred, with a contract) and read a roof flat only from a flat section top. Review pass 1: a roof terrace is no storey, a flat roof with a canopy or a lift overrun is not a hip, a drawn attic plan comes first, the built pitch against the drawn one is listed.",
    "lesson": "Structure round S17 (17 Dec 2026, D21 R2): a roof storey the drawings name is built, never left out. A section that prints a roof-storey name (also the abbreviated 'CATI A. PIYESI') at a floor mark that stands at least 1.5 m over the top plan storey's floor, with a floor line or the mark printed in both columns, gives an inferred roof storey from the typical outline of the storey below (record storeys.roof_storey with evidence and reason; a drawn plan replaces it). A lone mark, a plan title in a mixed region, a roof-space floor or a small rise over a drawn terrace level is no storey. A roof is flat only from a flat section top: another section with two or more slanted lines of one pitch and a repeated ridge mark over them gives a pitched roof with eaves and ridge heights from the printed marks; dormers and the stair tower are listed as roof features, not built.",
    "question": null
+  },
+  {
+   "id": "UL884",
+   "date": "2026-12-18",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_furniture_under_the_storey_above_is_a_loggia_with_a_railing_on_the_outer_line",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_no_storey_above_is_a_balcony",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_double_line_gives_a_loggia_with_a_parapet",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_no_furniture_and_no_label_is_listed_and_not_built",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_bay_with_a_room_label_is_a_room_and_is_left_out",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_whose_outer_line_is_drawn_on_a_stair_layer_is_no_candidate",
+    "test:tests/test_roundS21_strips_20261218.py::test_the_code_reads_the_defaults_file_value",
+    "test:tests/test_roundS21_guard_20261218.py::test_the_bays_of_a_shifted_strip_each_keep_their_own_records_and_the_guard_stands_on_the_outer_line",
+    "test:tests/test_roundS21_reader_20261218.py::test_the_decision_changes_the_kind_and_labels_it_agent_or_withdraws_the_space"
+   ],
+   "request": "Structure round S21 (18 Dec 2026, D21 R5): a strip between a glazed wall and one continuous outer line that holds outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all inferred with the line ids; a strip with no furniture and no label is listed for the reader (kind outdoor_kind), never built; the outer line is formed only by wall or outline lines and a bay inside a room is no strip; the thresholds are named in defaults.yaml and read through one accessor. Found on real02: four open bays with bare slab edges on the main facade.",
+   "lesson": "Structure round S21 (18 Dec 2026, D21 R5): a strip between a glazed wall and one continuous outer line that holds outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all inferred with the line ids; a strip with no furniture and no label is listed for the reader (kind outdoor_kind), never built; the outer line is formed only by wall or outline lines and a bay inside a room is no strip; the thresholds are named in defaults.yaml and read through one accessor. Found on real02: four open bays with bare slab edges on the main facade.",
+   "question": null
   }
  ]
 }
