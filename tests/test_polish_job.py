@@ -512,6 +512,19 @@ elif mod == "wenart.vision_check":
 elif mod == "wenart.style.photos":
     write(opt("--out"))
 elif mod == "wenart.polish":
+    if sub == "first_look":
+        d = Path(opt("--out"))
+        write(d / "inventory.json")
+        if "--inventory-only" not in argv:
+            write(d / "first_look_manifest.json")
+            write(d / "real13__ext_1_a1_preview.jpg", size=3000)
+            write(d / "real13__ext_1_a1.png", size=9000)
+            write(d / "real13__ext_1_a1_full.jpg", size=900_000)
+            for name in ("ext_1.png", "ext_1_index.png", "ext_1_depth_mm.png", "ext_1_normal.png"):
+                write(d / "real13" / "passes" / name, size=2_000_000)
+            write(d / "real13" / "passes" / "scene_manifest.json")
+            write(d / "real19" / "passes" / "huge.png", size=20_000_000)       # over the runner's 20 MB file cap: not copied
+        sys.exit(0)
     if sub == "sheets":
         write(Path(argv[3]).parent / "cam_a_ab_preview.jpg", size=3000)
         sys.exit(0)
@@ -1128,7 +1141,7 @@ def test_run_2_is_split_into_pods_that_each_fit():
             while lines[j].rstrip().endswith("\\") and j + 1 < len(lines):      # a command with its continuation lines
                 j += 1
             commands.append(" ".join(lines[i:j + 1]))
-    commands = [c for c in commands if "POLISH_OUT=" not in c]        # the round P1 A/B example (own test below)
+    commands = [c for c in commands if "POLISH_OUT=" not in c and "POLISH_LADDER=" not in c]   # the round P1 A/B and the first-look examples (own tests)
     phases = [re.search(r"POLISH_PHASES='([^']*)'", c).group(1) for c in commands]
     assert "look polish" in phases and "check report tests" in phases, phases
     assert "look polish check report tests" not in phases
@@ -1177,3 +1190,107 @@ def test_the_documented_polish_ab_job_line_is_accepted_by_the_runner():
     for item in ("--env POLISH_PHASES=polish", "--env POLISH_VIEWS=exterior", "--env POLISH_ALL_RUNGS=1",
                  "--env POLISH_PROJECTS='real13 real19'", "--max-minutes 160", "--over-5-ok"):
         assert item in flat, item
+
+
+def test_first_look_job_runs_polish_alone_and_copies_its_folder(tmp_path):
+    """First look 1A (Milestone 16): POLISH_VIEW_LIST switches the polish phase to `wenart.polish first_look`: no building file,
+    no look phase, the inventory first, the options reach the CLI, one results folder for all projects."""
+    box = Sandbox(tmp_path)
+    view_list = "real13:ext_1,ext_2 real19:ext_1 real10:cam_r_L0_salon_1"
+    proc = box.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_LADDER="first_look", POLISH_VIEW_LIST=view_list,
+                   POLISH_RUNGS="1,2", POLISH_EXTRA_RUNG="1")
+    assert proc.returncode == 0, box.output
+    calls = _find(box.calls(), "wenart.polish", "first_look")
+    inventory, run = calls
+    assert inventory["role"] == "POLISH_PY" and "--inventory-only" in inventory["argv"]
+    assert _arg(run, "--view-list") == view_list and _arg(run, "--ladder") == "first_look" and _arg(run, "--rungs") == "1,2"
+    assert "--extra-rung" in run["argv"] and _arg(run, "--out") == "outputs/_first_look/first_look"
+    assert run["env"]["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+    assert not _find(box.calls(), "wenart.style") and not _find(box.calls(), "wenart.blender.cli")
+    assert not _find(box.calls(), "wenart.polish", "run")
+    done = box.results / "first_look"
+    assert (done / "first_look_manifest.json").is_file() and (done / "inventory.json").is_file()
+    assert (done / "real13__ext_1_a1_preview.jpg").is_file() and not (done / "real13__ext_1_a1.png").exists()
+    assert "projects: real10 real13 real19" in box.output
+    assert "--no-copy-passes" not in run["argv"]
+    # Full-size rung JPEG, the render PNG, the three passes and the scene manifest come home (each under the 20 MB file cap).
+    assert (done / "real13__ext_1_a1_full.jpg").stat().st_size == 900_000
+    passes = done / "real13" / "passes"
+    assert sorted(f.name for f in passes.iterdir()) == ["ext_1.png", "ext_1_depth_mm.png", "ext_1_index.png",
+                                                        "ext_1_normal.png", "scene_manifest.json"]
+    assert not (done / "real19" / "passes" / "huge.png").exists()
+
+
+def test_first_look_job_copy_passes_switch(tmp_path):
+    box = Sandbox(tmp_path)
+    proc = box.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_LADDER="first_look",
+                   POLISH_VIEW_LIST="real13:ext_1", POLISH_COPY_PASSES="0")
+    assert proc.returncode == 0, box.output
+    (_inv, run) = _find(box.calls(), "wenart.polish", "first_look")
+    assert "--no-copy-passes" in run["argv"]
+    done = box.results / "first_look"
+    assert (done / "real13__ext_1_a1_full.jpg").is_file()           # the rung images always come home
+    assert not (done / "real13").exists()                           # the passes only with POLISH_COPY_PASSES != 0
+
+
+def test_first_look_job_refuses_other_phases_and_odd_characters(tmp_path):
+    bad = Sandbox(tmp_path / "a")
+    assert bad.run(POLISH_PHASES="look polish", POLISH_VIEW_LIST="real13:ext_1").returncode == 2
+    assert "POLISH_PHASES=polish" in bad.output
+    odd = Sandbox(tmp_path / "b")
+    assert odd.run(POLISH_PHASES="polish", POLISH_VIEW_LIST="real13:ext_1$(touch x)").returncode == 2
+    assert "outside letters" in odd.output
+    plain = Sandbox(tmp_path / "c")                      # without the switch the job is unchanged
+    assert plain.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_PROJECTS="synthetic-03").returncode == 0
+    assert not _find(plain.calls(), "wenart.polish", "first_look")
+
+
+def test_the_documented_first_look_job_line_is_complete():
+    text = _text(JOB)
+    line = re.search(r"#   scripts/gpu_run\.py run --job scripts/jobs/polish\.sh --gpu 'RTX PRO 6000' --disk 150 --grace 600 --max-minutes 120.*?cam_r_L-1_salon_2'",
+                     text, re.S)
+    assert line, "the first-look job line is not in the header of polish.sh"
+    flat = re.sub(r"\\\n#\s*", " ", line.group(0))
+    for item in ("--max-minutes 120", "--over-5-ok", "--env POLISH_PHASES=polish", "--env POLISH_LADDER=first_look",
+                 "--disk 150", "--grace 600"):
+        assert item in flat, item
+    view_list = re.search(r"--env POLISH_VIEW_LIST='([^']*)'", flat).group(1)
+    from wenart.polish.first_look import parse_view_list
+    assert len(parse_view_list(view_list)) == 15
+
+
+def test_runner_accepts_the_first_look_command_without_touching_runpod(tmp_path, monkeypatch):
+    """The documented first-look line goes through gpu_run's argument handling and limits; the API is faked."""
+    spec = importlib.util.spec_from_file_location("gpu_run_fl", ROOT / "scripts" / "gpu_run.py")
+    gpu_run = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gpu_run)
+    catalog = [{"name": "RTX PRO 6000", "id": "NVIDIA RTX PRO 6000", "memory": 96, "price": {"secure": 2.5},
+                "availability": "HIGH"}]
+    sent = {}
+
+    def fake_api(method, path, body=None, **_kw):
+        if method == "POST" and path == "/v2/pods":
+            sent.update(body)
+            raise gpu_run.ApiError("stop here: no pod in a test")
+        raise AssertionError(f"unexpected API call {method} {path}")
+
+    monkeypatch.setenv("RUNPOD_API_KEY", "test-key")
+    monkeypatch.setattr(gpu_run, "api", fake_api)
+    monkeypatch.setattr(gpu_run, "git", lambda *a: {"rev-parse": "abc123", "status": "", "branch": "origin/x"}.get(a[0], a[-1]))
+    monkeypatch.setattr(gpu_run, "all_pods", lambda: [])
+    monkeypatch.setattr(gpu_run, "find_volume", lambda: {"id": "vol1", "dataCenter": "EU-RO-1"})
+    monkeypatch.setattr(gpu_run, "catalog", lambda: catalog)
+    monkeypatch.setattr(gpu_run, "dc_availability", lambda dc: {"RTX PRO 6000": "HIGH"})
+    monkeypatch.setattr(gpu_run, "spent_today", lambda pods=None: 0.0)
+    monkeypatch.setattr(gpu_run, "log_run", lambda *a, **k: None)
+    monkeypatch.setattr(gpu_run, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(gpu_run.signal, "signal", lambda *a: None)
+    view_list = ("real13:ext_1,ext_2,ext_4,ext_5,ext_7,ext_9 real19:ext_1,ext_2,ext_5,ext_6 real10:cam_r_L0_salon_1,"
+                 "cam_r_L0_mutfak_1,cam_r_L0_e_yatak_od_1,cam_r_L0_banyo_1,cam_r_L-1_salon_2")
+    rc = gpu_run.main(["run", "--job", "scripts/jobs/polish.sh", "--gpu", "RTX PRO 6000", "--disk", "150", "--grace", "600",
+                       "--max-minutes", "120", "--over-5-ok", "--env", "POLISH_MODE=final", "--env", "POLISH_PHASES=polish",
+                       "--env", "POLISH_LADDER=first_look", "--env", f"POLISH_VIEW_LIST={view_list}"])
+    assert rc == 1 and sent, "the runner never built the pod request"
+    env = sent["env"]
+    assert env["MAX_RUNTIME_S"] == "7200" and env["GRACE_S"] == "600" and sent["disk"] == 150
+    assert env["POLISH_VIEW_LIST"] == view_list and env["POLISH_LADDER"] == "first_look" and env["POLISH_PHASES"] == "polish"
