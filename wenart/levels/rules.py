@@ -50,6 +50,13 @@ BUILTIN_PARAMS = {
     "canopy_storey_reach_m": 3.0, "canopy_door_height_m": 2.1, "canopy_min_area_m2": 0.3, "canopy_open_edge_m": 0.3,
     "canopy_mark_reach_m": 1.0, "canopy_slab_max_m": 0.5, "canopy_span_reach_m": 8.0, "canopy_span_max_m": 7.0, "canopy_wing_m": 0.5, "door_probe_m": 0.3,
     "roof_surface_support_min": 0.5, "roof_surface_parapet_m": 0.30, "roof_surface_parapet_t_m": 0.2,
+    # round S21 (18 Dec 2026): an unlabelled strip between a glazing wall and a continuous drawn outer line, holding outdoor furniture
+    # (``ingest.outdoor_strips``; read at reading time through ``outdoor_strips.strip_params``, which reads the defaults.yaml ``levels:`` block)
+    "strip_depth_min_m": 0.6, "strip_depth_max_m": 3.0, "strip_glazing_share_min": 0.5, "strip_outer_cover_min": 0.9,
+    "strip_end_cover_min": 0.8, "strip_double_gap_m": 0.30, "strip_double_gap_min_m": 0.03, "strip_line_snap_m": 0.03, "strip_axis_tol": 0.02,
+    "strip_line_min_m": 0.3, "strip_furniture_min": 1, "strip_above_cover_min": 0.8, "strip_cell_min_m": 0.6,
+    "strip_cell_min_m2": 1.5, "strip_cell_max_m2": 40.0, "strip_span_tol_m": 0.15, "strip_obstacle_m2": 0.02,
+    "strip_parapet_m": 1.00, "strip_parapet_t_min_m": 0.10,
     "street_door_tol_m": 1.0, "entrance_pin_reach_m": 0.3,    # round S5 (13 Dec 2026): ``levels.model.street_storey`` and ``_entrance_pins``
 }
 
@@ -61,7 +68,11 @@ READING_TIME_KEYS = ("railing_height_m", "railing_facade_min_m", "partner_gap_m"
                      "outer_line_gap_m", "outer_line_area_tol", "outer_line_area_max_off",
                      "slab_box_tol_m", "balcony_door_edge_m",
                      "outdoor_area_tol", "outline_candidate_band", "outline_candidates_max", "rect_side_cover", "rect_ends_cover", "rect_sides_min", "rect_sides_min_candidate", "rect_finish_max", "rect_object_unstated_kinds", "rect_short_lines_max", "rect_snap_m", "rect_axis_tol",
-                     "rect_facade_overlap_max", "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2")
+                     "rect_facade_overlap_max", "rect_coords_max", "rect_min_side_m", "rect_max_side_m", "rect_lean_m", "rect_unstated_m2",
+                     # round S21: the strip reading (``ingest.outdoor_strips``) and the strip's guard (``levels.outdoor``)
+                     "strip_depth_min_m", "strip_depth_max_m", "strip_glazing_share_min", "strip_outer_cover_min", "strip_end_cover_min",
+                     "strip_double_gap_m", "strip_double_gap_min_m", "strip_line_snap_m", "strip_axis_tol", "strip_line_min_m", "strip_furniture_min",
+                     "strip_above_cover_min", "strip_cell_min_m", "strip_cell_min_m2", "strip_cell_max_m2", "strip_span_tol_m", "strip_obstacle_m2", "strip_parapet_m", "strip_parapet_t_min_m")
 
 
 def entrance_eligible(rec) -> bool:

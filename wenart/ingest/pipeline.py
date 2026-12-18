@@ -1031,6 +1031,10 @@ def _add_site(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> None:
     for d in site.get("decor", []):
         target["decor"].append({"id": d.get("id"), "level_id": level_id,
                                 **{k: v for k, v in d.items() if k not in ("id", "box")}})
+    # round S21 (18 Dec 2026): the bays of an unlabelled outdoor strip and the strips listed for the reader (``ingest.outdoor_strips``)
+    for key in ("outdoor_strips", "outdoor_strips_listed"):
+        for r in site.get(key) or []:
+            target.setdefault(key, []).append(dict(r, id=f"{r['id']}_{level_id}", level_id=level_id))
     for k, o in enumerate(site.get("openings", [])):
         index = o.get("boundary_wall")
         item = {"id": f"so_{level_id}_{k + 1:03d}", "level_id": level_id, "type": o["type"], "center": o["center"],

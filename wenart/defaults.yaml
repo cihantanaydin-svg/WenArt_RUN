@@ -212,6 +212,26 @@ levels:
   rect_snap_m: 0.03                # a stroke lies on a side when within this of its line
   rect_axis_tol: 0.02              # a stroke is parallel to an axis of the rectangle's frame when its slope is within this
   rect_facade_overlap_max: 0.05    # a drawn rectangle may lie inside the building's outline by at most this share of its area (it is outdoors)
+  # Round S21 (18 Dec 2026): an unlabelled strip between a glazing wall and a continuous drawn outer line, holding outdoor furniture and no room label, is an outdoor space (ingest.outdoor_strips; the reading takes these from here through strip_params)
+  strip_depth_min_m: 0.6           # the strip is at least this deep (glazing wall face to outer line) ...
+  strip_depth_max_m: 3.0           # ... and at most this
+  strip_glazing_share_min: 0.5     # the glazing wall carries windows over at least this share of the strip's length
+  strip_outer_cover_min: 0.9       # the outer line (its pieces plus the cross walls that stand in its gaps) covers at least this share of the strip's length
+  strip_end_cover_min: 0.8         # the strip is closed at each end by a cross wall or a drawn line over at least this share of its depth
+  strip_double_gap_m: 0.30         # a second line parallel to the outer line within this (and at least strip_double_gap_min_m) is a double line: a parapet; a single line is a railing
+  strip_double_gap_min_m: 0.03     # ... closer than this it is the same line (a doubled stroke)
+  strip_line_snap_m: 0.03          # strokes within this of one line are that line
+  strip_axis_tol: 0.02             # a stroke is parallel to the glazing wall when its slope is within this
+  strip_line_min_m: 0.3            # a stroke piece shorter than this is no part of a line
+  strip_furniture_min: 1           # at least this many outdoor furniture symbols (garden chairs, tables, loungers, planters) stand in the strip
+  strip_above_cover_min: 0.8       # the strip is a loggia when the storey above covers at least this share of it, else a balcony
+  strip_cell_min_m: 0.6            # a bay between two cross walls is at least this wide ...
+  strip_cell_min_m2: 1.5           # ... and at least this large
+  strip_cell_max_m2: 40.0          # ... and at most this large
+  strip_span_tol_m: 0.15           # a cross wall spans the strip when it reaches within this of the glazing wall face and of the outer line
+  strip_obstacle_m2: 0.02          # a wall that is no cross wall and cuts this much out of the strip stops it being a strip
+  strip_parapet_m: 1.00            # the guard of a strip's outer line is this high (parapet or railing)
+  strip_parapet_t_min_m: 0.10      # a parapet on a double outer line is as thick as the gap between its two lines, at least this
   outline_candidate_band: 0.35     # the drawn rectangles within this share of a printed area are the candidates the reasoning reader chooses from (the same share as outer_line_area_max_off)
   outline_candidates_max: 4        # ... at most this many per space, nearest the printed area first
   rect_coords_max: 30              # the search takes at most this many stroke lines per axis (the nearest to the label)

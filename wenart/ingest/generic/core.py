@@ -396,6 +396,13 @@ def _shift_site(site: dict, sh: _Shift) -> None:
                 steps["edge"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(steps["edge"])]
     for d in site.get("decor", []):
         d["center"] = list(sh.p(d["center"]))
+    for key in ("outdoor_strips", "outdoor_strips_listed"):          # round S21: the strips' bays move with the page
+        for r in site.get(key) or []:
+            r["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(r["polygon"])]
+            for g in (r["glazing"], r["outer_line"]):
+                g["line"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(g["line"])]
+            for f in list(r.get("furniture") or []) + list(r.get("strip_furniture") or []):
+                f["center"] = [round(v, 4) for v in sh.p(f["center"])]
     for o in site.get("openings", []):
         o["center"] = list(sh.p(o["center"]))
     for r in site.get("ramp_outlines") or []:           # 12 Nov 2026 (A2-FC9): the drawn ramp symbols
@@ -6246,6 +6253,17 @@ def extract(page: GenericPage, level_id: str, file_rel: str, answers=None, no_ai
                                         notes=ex.notes, extra_out=extras, symbols_out=symbols)
     site["decor"] = decor
     if not is_raster:
+        # 18 Dec 2026 (round S21, real02: four 1.5 m bays outside the glazing with garden chairs, no label, built open): an unlabelled
+        # strip between a glazing wall and a continuous drawn outer line, holding outdoor furniture, is an outdoor space (the levels
+        # stage names it loggia or balcony from the storey above); a strip with no furniture is listed, never built
+        from wenart.ingest import outdoor_strips as OSP
+        strips = OSP.read_strips(bwalls, b_openings, non_wall, decor, pieces, blocks)
+        site["outdoor_strips"], site["outdoor_strips_listed"] = strips["strips"], strips["listed"]
+        ex.notes.extend(f"{where}: {n}" for n in strips["notes"])
+        for r in strips["strips"]:
+            ex.notes.append(f"{where}: outdoor strip {r['id']}: {r['reason']}")
+        for r in strips["listed"]:
+            ex.notes.append(f"{where}: outdoor strip {r['id']} ({r['area_m2']:.2f} m2): {r['why_not']}")
         # 3 Nov 2026 (real09, user: "each duplex flat has its inner stair (winders 1-17)"): stairs whose treads are
         # numbered, read from the numbers where the stair rule found none (generic.stair_numbers)
         from wenart.ingest.generic import stair_numbers as SN
