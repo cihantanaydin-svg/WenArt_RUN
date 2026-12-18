@@ -4301,7 +4301,22 @@ def space_platform(space: dict, gz) -> Optional[dict]:
             "elevated": bool(space.get("elevated")), "steps_drawn": space.get("steps"), "roof": space.get("roof"),
             "posts": list(space.get("posts") or []), "space_reason": space.get("reason"),
             "through_posts": list(space.get("through_posts") or []),
-            "guard_edges": [list(map(list, e)) for e in space.get("guard_edges") or []]}
+            "guard_edges": [list(map(list, e)) for e in space.get("guard_edges") or []],
+            "guard": space.get("guard") if isinstance(space.get("guard"), dict) else None,
+            "guard_only": bool(space.get("strip"))}
+
+
+def parapet_edges(pf: dict) -> list[int]:
+    """The edges of a platform that carry a solid parapet (pure; round S21, 18 Dec 2026): a space whose ``guard`` is a parapet (an unlabelled
+    strip whose drawn outer line is a double line, ``levels.outdoor.strip_record``) has it on the platform's edges that lie on the guard's
+    ``edge`` (``on_guard_edge``); the other open edges keep the balustrade. A railing guard, or none, gives no edge."""
+    g = pf.get("guard")
+    if not (isinstance(g, dict) and g.get("kind") == "parapet" and g.get("edge")):
+        return []
+    poly = pf.get("polygon") or []
+    n = len(poly)
+    return [i for i in range(n) if i not in (pf.get("against_edges") or [])
+            and on_guard_edge(poly[i], poly[(i + 1) % n], [g["edge"]])]
 
 
 def _nearest_edge(poly, p, skip=()) -> Optional[int]:
@@ -6494,6 +6509,11 @@ def platforms(site: dict, terrain: Optional[dict] = None, keep_out: Sequence = (
             asked = [i for i in range(n) if i != pf.get("steps_edge")
                      and on_guard_edge(pf["polygon"][i], pf["polygon"][(i + 1) % n], pf["guard_edges"])]
             pf["railing_edges"] = sorted(set(pf.get("railing_edges") or []) | set(asked))
+        if pf.get("guard_only") and pf.get("guard_edges"):
+            # round S21: an unlabelled strip is closed by the glazing wall and its cross walls; only its outer line carries a guard
+            n = len(pf["polygon"])
+            mine = [i for i in range(n) if on_guard_edge(pf["polygon"][i], pf["polygon"][(i + 1) % n], pf["guard_edges"])]
+            pf["railing_edges"] = [i for i in pf.get("railing_edges") or [] if i in mine] or mine
     for pf in out:
         if pf.get("steps_dir") != "up":
             continue
@@ -7414,6 +7434,7 @@ def platform_parts(pf: dict, terrain: dict) -> list[dict]:
     tol = PLATFORM["level_tol"]
     walls, kerbs, steps, rails, panels, wall_recs = [], [], [], [], [], []
     copings, tread_recs = [], []
+    parapets = set(parapet_edges(pf))                   # round S21: a solid parapet in place of the balustrade
     flight = up_flight(pf, terrain)
     if flight is not None and flight["edge"] not in shared:
         st, ch = up_flight_parts(flight, z, lambda x, y: ground_z(terrain, x, y))
@@ -7506,6 +7527,12 @@ def platform_parts(pf: dict, terrain: dict) -> list[dict]:
                     cm = G.point_along_segment(a, b, (s0 + s1) / 2.0 / length)
                     kerbs.append(geom2d.box((cm[0] + nx * kw / 2.0, cm[1] + ny * kw / 2.0, z + kh / 2.0 - 0.02),
                                             (s1 - s0 + kw, kw, kh + 0.04), angle))
+        if i in parapets:
+            gd = pf["guard"]
+            pt, ph = float(gd.get("thickness_m") or 0.15), float(gd.get("height_m") or 1.0)
+            pm = G.segment_midpoint(a, b)
+            walls.append(geom2d.box((pm[0] - nx * pt / 2.0, pm[1] - ny * pt / 2.0, z + ph / 2.0), (length, pt, ph), angle))
+            continue
         if i in (pf.get("railing_edges") or []) and pf.get("kind") in ("terrace", "pool") and not pf.get("parent") \
                 and not pf.get("elevated"):
             discs = column_discs(pf, z)
@@ -7524,7 +7551,7 @@ def platform_parts(pf: dict, terrain: dict) -> list[dict]:
     if pf.get("elevated") and pf.get("railing_edges") and pf.get("kind") in ("terrace", "pool") \
             and not pf.get("parent"):
         discs = column_discs(pf, z)
-        lines = guard_lines(poly, pf["railing_edges"], COLUMN["guard_inset_m"])
+        lines = guard_lines(poly, [e for e in pf["railing_edges"] if e not in parapets], COLUMN["guard_inset_m"])
         runs = [r for la, lb in lines for r in (free_runs(la, lb, discs, COLUMN["guard_gap_m"]) if discs
                                                  else [(la, lb, False, False)])]
         kind = pf.get("balustrade") or D.DEFAULT_KIND
