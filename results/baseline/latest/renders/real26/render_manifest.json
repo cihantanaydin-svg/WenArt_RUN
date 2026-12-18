@@ -1,0 +1,4800 @@
+{
+ "schema_version": "0.1",
+ "scene": "../scene/scene.blend",
+ "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+ "device": "OPTIX",
+ "device_requested": "auto",
+ "blender_version": "5.2.2 LTS",
+ "samples": 256,
+ "resolution": [
+  1920,
+  1080
+ ],
+ "denoiser": "OPENIMAGEDENOISE",
+ "render_code_version": "m13.10",
+ "view_transform": "AgX",
+ "look": "AgX - Punchy",
+ "exposure_mode": "auto",
+ "exposure_target": 0.9,
+ "exposure_limits": [
+  -2.0,
+  3.0
+ ],
+ "exposure_floor": {
+  "sun_wm2": 1000.0,
+  "reference_wm2": 3.0,
+  "shift_stops": 8.3808,
+  "view_limits": [
+   -10.3808,
+   3.0
+  ]
+ },
+ "white_balance_mode": "project",
+ "white_balance_project": {
+  "whitepoint": [
+   1.135584,
+   0.974457,
+   0.853786
+  ],
+  "from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+  "source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+  "residual": 0.35,
+  "metered_on": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+  "daylight_only": true,
+  "tried": [
+   "cam_r_L-1_dukkan_a_ait_eklenti_1",
+   "cam_r_L-1_dukkan_a_ait_eklenti_2",
+   "cam_r_L-1_dukkan_a_ait_eklenti_3"
+  ],
+  "candidates": [
+   {
+    "camera": "cam_r_L-1_dukkan_a_ait_eklenti_1",
+    "room_id": "r_L-1_dukkan_a_ait_eklenti",
+    "daylight": true,
+    "sunlit": true,
+    "incident_p50": 0.69904,
+    "kelvin": 4944.6
+   },
+   {
+    "camera": "cam_r_L-1_dukkan_a_ait_eklenti_2",
+    "room_id": "r_L-1_dukkan_a_ait_eklenti",
+    "daylight": true,
+    "sunlit": true,
+    "incident_p50": 0.574132,
+    "kelvin": 5075.9
+   },
+   {
+    "camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "room_id": "r_L-1_dukkan_a_ait_eklenti",
+    "daylight": true,
+    "sunlit": true,
+    "incident_p50": 0.867655,
+    "kelvin": 5499.7
+   }
+  ],
+  "rig_objects_hidden": 58,
+  "daylight_rooms": [
+   "r_L-1_dukkan_a_ait_eklenti",
+   "r_L0_dukkan",
+   "r_L0_dukkan_2",
+   "r_L1_cocuk_odasi",
+   "r_L1_hol_2",
+   "r_L1_mutfak",
+   "r_L1_salon",
+   "r_L1_yatak_odasi",
+   "r_L1_yatak_odasi_2",
+   "r_L2_cocuk_odasi",
+   "r_L2_hol_2",
+   "r_L2_mutfak",
+   "r_L2_salon",
+   "r_L2_yatak_odasi",
+   "r_L2_yatak_odasi_2",
+   "r_L3_cocuk_odasi",
+   "r_L3_mutfak",
+   "r_L3_salon",
+   "r_L3_yatak_odasi",
+   "r_L3_yatak_odasi_2"
+  ],
+  "sunlit_rooms": [
+   "r_L-1_dukkan_a_ait_eklenti",
+   "r_L0_dukkan",
+   "r_L0_dukkan_2",
+   "r_L1_cocuk_odasi",
+   "r_L1_mutfak",
+   "r_L1_salon",
+   "r_L1_yatak_odasi",
+   "r_L2_cocuk_odasi",
+   "r_L2_mutfak",
+   "r_L2_salon",
+   "r_L2_yatak_odasi",
+   "r_L3_cocuk_odasi",
+   "r_L3_mutfak",
+   "r_L3_salon",
+   "r_L3_yatak_odasi"
+  ],
+  "daylight_camera": true,
+  "sunlit_camera": true,
+  "kelvin": 5499.7,
+  "tint": 2.38,
+  "decision": "the stored white point (5499.7 K, metered on cam_r_L-1_dukkan_a_ait_eklenti_3) passes today's rule (light, 4195-8449 K): reused",
+  "exterior_daylight": {
+   "whitepoint": [
+    1.076216,
+    0.984341,
+    0.930687
+   ],
+   "residual": 0.35,
+   "source": "the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35",
+   "metered_on": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "sun_lamp_kelvin": 5200.0,
+   "sun_lamp_whitepoint": [
+    1.117937,
+    0.97813,
+    0.869362
+   ],
+   "kelvin": 5958.4,
+   "tint": 4.15
+  },
+  "exterior_daylight_views": [
+   "ext_1",
+   "ext_2",
+   "ext_3",
+   "ext_4",
+   "ext_5",
+   "ext_6"
+  ]
+ },
+ "light_variant": {
+  "render": null,
+  "build": null
+ },
+ "lighting_dark": [],
+ "look_from": null,
+ "hidden": [],
+ "plugged": [],
+ "alt_look": null,
+ "max_bounces": null,
+ "bounces": null,
+ "clamp": {
+  "direct": 0.0,
+  "indirect": 10.0
+ },
+ "ev_offset": 0.0,
+ "preview_quality": null,
+ "pass_index": {
+  "win_L-1_001": 1,
+  "win_L-1_002": 2,
+  "win_L-1_003": 3,
+  "d_L-1_001": 4,
+  "win_L-1_004": 5,
+  "win_L-1_005": 6,
+  "f_L-1_005": 7,
+  "f_L-1_001": 8,
+  "d_L0_001": 9,
+  "d_L0_002": 10,
+  "d_L0_003": 11,
+  "o_L0_002": 12,
+  "win_L0_001": 13,
+  "win_L0_002": 14,
+  "win_L0_003": 15,
+  "win_L0_004": 16,
+  "win_L0_005": 17,
+  "win_L0_006": 18,
+  "d_L0_004": 19,
+  "d_L0_005": 20,
+  "d_r_L0_asansor_lift": 21,
+  "f_L0_005": 22,
+  "f_L0_001": 23,
+  "f_L0_006": 24,
+  "d_L1_001": 25,
+  "d_L1_002": 26,
+  "d_L1_003": 27,
+  "d_L1_005": 28,
+  "d_L1_006": 29,
+  "d_L1_007": 30,
+  "win_L1_001": 31,
+  "win_L1_002": 32,
+  "d_L1_008": 33,
+  "d_L1_009": 34,
+  "win_L1_003": 35,
+  "win_L1_004": 36,
+  "win_L1_005": 37,
+  "win_L1_006": 38,
+  "f_L1_008": 39,
+  "f_L1_009": 40,
+  "f_L1_010": 41,
+  "f_L1_013": 42,
+  "f_L1_028": 43,
+  "f_L1_031": 44,
+  "f_L1_032": 45,
+  "f_L1_037": 46,
+  "f_L1_039": 47,
+  "f_L1_011": 48,
+  "d_L2_001": 49,
+  "d_L2_002": 50,
+  "d_L2_003": 51,
+  "d_L2_005": 52,
+  "d_L2_006": 53,
+  "d_L2_007": 54,
+  "win_L2_001": 55,
+  "win_L2_002": 56,
+  "d_L2_008": 57,
+  "d_L2_009": 58,
+  "win_L2_003": 59,
+  "win_L2_004": 60,
+  "win_L2_005": 61,
+  "win_L2_006": 62,
+  "f_L2_008": 63,
+  "f_L2_009": 64,
+  "f_L2_010": 65,
+  "f_L2_013": 66,
+  "f_L2_029": 67,
+  "f_L2_032": 68,
+  "f_L2_033": 69,
+  "f_L2_040": 70,
+  "f_L2_011": 71,
+  "d_L3_001": 72,
+  "d_L3_002": 73,
+  "d_L3_003": 74,
+  "d_L3_004": 75,
+  "d_L3_005": 76,
+  "d_L3_006": 77,
+  "d_L3_007": 78,
+  "win_L3_001": 79,
+  "win_L3_002": 80,
+  "d_L3_008": 81,
+  "win_L3_003": 82,
+  "win_L3_004": 83,
+  "win_L3_005": 84,
+  "win_L3_006": 85,
+  "f_L3_002": 86,
+  "f_L3_010": 87,
+  "f_L3_011": 88,
+  "f_L3_012": 89,
+  "f_L3_021": 90,
+  "f_L3_033": 91,
+  "f_L3_034": 92,
+  "f_L3_001": 93,
+  "f_L3_013": 94,
+  "d_L4_004": 95
+ },
+ "renders": [
+  {
+   "camera": "ext_1",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 35.0,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "sky_ev": -5.166667,
+    "sky_px": 863523,
+    "sky_share": 0.4164,
+    "haze_px": 382478,
+    "full_weight_share": 0.9405,
+    "ring_px": 89067,
+    "sun_offset_deg": 177.17,
+    "into_sun": false,
+    "median_before": 0.6932,
+    "saturation_before": 0.2108,
+    "median_after": 0.6932,
+    "saturation_after": 0.2108,
+    "rule": "the sky is under the shoulder and saturated as rendered: no pull",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [],
+    "seconds": 0.431
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9103,
+   "png": "ext_1.png",
+   "exr": "ext_1_passes.exr",
+   "preview": "ext_1_preview.jpg",
+   "depth_png": "ext_1_depth.png",
+   "index_png": "ext_1_index.png",
+   "files": {
+    "index": "ext_1_index.png",
+    "depth_mm": "ext_1_depth_mm.png",
+    "normal": "ext_1_normal.png",
+    "depth": "ext_1_depth.png"
+   },
+   "preview_bytes": 279353,
+   "seconds": 10.12,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 15.90359115600586,
+    "max": 2997.701171875,
+    "mean": 45.56244659423828,
+    "coverage": 0.7680145640432099
+   },
+   "index_values": [
+    1,
+    5,
+    10,
+    13,
+    14,
+    15,
+    35,
+    36,
+    38,
+    59,
+    60,
+    62,
+    82,
+    83,
+    85
+   ],
+   "index_stats": {
+    "1": {
+     "pixels": 706,
+     "box": [
+      1028,
+      1040,
+      1364,
+      1055
+     ]
+    },
+    "5": {
+     "pixels": 757,
+     "box": [
+      861,
+      1047,
+      1000,
+      1059
+     ]
+    },
+    "10": {
+     "pixels": 1525,
+     "box": [
+      762,
+      839,
+      774,
+      985
+     ]
+    },
+    "13": {
+     "pixels": 4813,
+     "box": [
+      866,
+      836,
+      928,
+      925
+     ]
+    },
+    "14": {
+     "pixels": 20915,
+     "box": [
+      1086,
+      846,
+      1366,
+      930
+     ]
+    },
+    "15": {
+     "pixels": 4837,
+     "box": [
+      934,
+      839,
+      995,
+      926
+     ]
+    },
+    "35": {
+     "pixels": 14437,
+     "box": [
+      874,
+      568,
+      973,
+      740
+     ]
+    },
+    "36": {
+     "pixels": 8107,
+     "box": [
+      1302,
+      628,
+      1368,
+      772
+     ]
+    },
+    "38": {
+     "pixels": 5785,
+     "box": [
+      1122,
+      603,
+      1191,
+      700
+     ]
+    },
+    "59": {
+     "pixels": 14272,
+     "box": [
+      874,
+      350,
+      973,
+      521
+     ]
+    },
+    "60": {
+     "pixels": 7976,
+     "box": [
+      1302,
+      444,
+      1368,
+      586
+     ]
+    },
+    "62": {
+     "pixels": 5762,
+     "box": [
+      1122,
+      404,
+      1191,
+      506
+     ]
+    },
+    "82": {
+     "pixels": 14122,
+     "box": [
+      874,
+      131,
+      973,
+      309
+     ]
+    },
+    "83": {
+     "pixels": 7896,
+     "box": [
+      1302,
+      260,
+      1368,
+      406
+     ]
+    },
+    "85": {
+     "pixels": 5738,
+     "box": [
+      1122,
+      206,
+      1191,
+      312
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -5.166667,
+    "ev_raw": -5.1331,
+    "at_limit": false,
+    "target": 7.5,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 211.09857,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 1.952,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 230,
+     "block_px": 6,
+     "interior_frac": 0.3166,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 0
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 72,
+     "lawn_bank_px": 75
+    },
+    "facade_basis": "sunlit wall (p90 of the 230 facade blocks)",
+    "incident_hi": 263.19239,
+    "wall_display_srgb": 230.0,
+    "wall_albedo": 0.91,
+    "ev_facade": -5.166667,
+    "ev_ground": null,
+    "ground_p50": null,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": false,
+    "ground_rule": "no ground in front of the haze to meter: the facade exposure",
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -5.166667,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 110866,
+    "pane_median": 0.2465,
+    "pane_p90": 0.4292,
+    "pane_saturation": 0.1923,
+    "wall_median": 0.729,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.1409,
+      "p90": 0.2925
+     }
+    ],
+    "seconds": 0.353
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.0049,
+    "saturation": 0.3841,
+    "median": 0.5187
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 213.746,
+     "elevation_deg": 27.797,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 15.5,
+     "clock": "15:30",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 36.573,
+     "sun_offset_from_view_deg": 171.573,
+     "camera_side": true,
+     "modelled_share": 1.0,
+     "facades": [
+      {
+       "normal_az": 181.045,
+       "share": 0.6345,
+       "offset_deg": 43.955,
+       "state": "modelled"
+      },
+      {
+       "normal_az": 268.918,
+       "share": 0.3655,
+       "offset_deg": 43.918,
+       "state": "modelled"
+      }
+     ],
+     "dominant": {
+      "normal_az": 181.045,
+      "share": 0.6345,
+      "offset_deg": 43.955,
+      "state": "modelled"
+     },
+     "ok": true,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.9106,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "hour": 15.5,
+       "clock": "15:30",
+       "compass_azimuth_deg": 243.746,
+       "behind_deg": 2.827
+      },
+      "hour": {
+       "hour": 15.5,
+       "clock": "15:30",
+       "azimuth_deg": 213.746,
+       "compass_azimuth_deg": 243.746,
+       "elevation_deg": 27.797,
+       "behind_deg": 2.827,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 1.0,
+       "in_l5_band": false,
+       "rule": "15:30 solar time: the sun 2.827 degrees off straight behind the camera (at most 60), 27.797 degrees up, models 100% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 36.573,
+       "fov_h_deg": 54.432,
+       "fov_v_deg": 32.269,
+       "pitch_deg": 0.0,
+       "top_deg": 27.12,
+       "band_deg": [
+        6.0,
+        27.12
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "offset_deg": 177.17,
+       "building_rays": 246,
+       "facing_share": 0.9919,
+       "shadowed_share": 0.082,
+       "sunlit_share": 0.9106,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 8.181684,
+       "elevation_deg": 27.797,
+       "sun_intensity": 0.122224
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "qwantani_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 87.799,
+         "score": 0.7296,
+         "consistent": true,
+         "consistent_score": 0.7296,
+         "consistent_rotation_deg": 87.799,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.7986); blue score 0.73; no allowed turn gains 0.02 or more",
+         "sun_u": 0.599854,
+         "gain": 24.522869,
+         "clip": 2.224381,
+         "file": "/workspace/assets/hdris/qwantani_puresky_2k.hdr"
+        },
+        {
+         "hdri": "rustig_koppie_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 88.678,
+         "score": 0.7964,
+         "consistent": true,
+         "consistent_score": 0.7964,
+         "consistent_rotation_deg": 88.678,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +88.6777); blue score 0.80; no allowed turn gains 0.02 or more",
+         "sun_u": 0.597412,
+         "gain": 15.993342,
+         "clip": 2.896956,
+         "file": "/workspace/assets/hdris/rustig_koppie_puresky_2k.hdr"
+        },
+        {
+         "hdri": "autumn_field_puresky",
+         "class": "clear",
+         "sun_deg": 29.0,
+         "sun_offset_deg": 1.203,
+         "rotation_deg": 87.447,
+         "score": 0.7474,
+         "consistent": true,
+         "consistent_score": 0.7474,
+         "consistent_rotation_deg": 87.447,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.4472); blue score 0.75; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 13.470449,
+         "clip": 4.323237,
+         "file": "/workspace/assets/hdris/autumn_field_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_mid_morning_puresky",
+         "class": "clear",
+         "sun_deg": 40.0,
+         "sun_offset_deg": 12.203,
+         "rotation_deg": 87.623,
+         "score": 0.562,
+         "consistent": true,
+         "consistent_score": 0.562,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.56; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 21.040399,
+         "clip": 3.469981,
+         "file": "/workspace/assets/hdris/qwantani_mid_morning_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": 13.203,
+         "rotation_deg": 87.623,
+         "score": 0.6249,
+         "consistent": true,
+         "consistent_score": 0.6249,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.62; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 27.581717,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_43d_clear_puresky",
+         "class": "clear",
+         "sun_deg": 43.0,
+         "sun_offset_deg": 15.203,
+         "rotation_deg": 87.623,
+         "score": 0.6682,
+         "consistent": true,
+         "consistent_score": 0.6682,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.67; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 13.33489,
+         "clip": 4.656475,
+         "file": "/workspace/assets/hdris/kloofendal_43d_clear_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 27.8 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 1,
+     "hdri": "rustig_koppie_puresky",
+     "rotation_deg": 88.678,
+     "measured": {
+      "azimuth_deg": 213.746,
+      "elevation_deg": 27.797,
+      "hdri": "rustig_koppie_puresky",
+      "rotation_node_deg": 88.678,
+      "hdri_sun_azimuth_deg": 213.746
+     },
+     "meter": {
+      "median": 0.6932,
+      "saturation": 0.2108,
+      "share": 0.4164,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": true,
+      "ok": false,
+      "reason": "median 0.6932 over 0.68 (above the shoulder)"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "qwantani_puresky",
+       "rotation_deg": 87.799,
+       "meter": {
+        "median": 0.7038,
+        "saturation": 0.1814,
+        "share": 0.4164,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.7038 over 0.68 (above the shoulder)"
+       },
+       "score": 1.0386,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "qwantani_puresky",
+        "rotation_node_deg": 87.799,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 2,
+       "candidate": 1,
+       "hdri": "rustig_koppie_puresky",
+       "rotation_deg": 88.678,
+       "meter": {
+        "median": 0.6932,
+        "saturation": 0.2108,
+        "share": 0.4164,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.6932 over 0.68 (above the shoulder)"
+       },
+       "score": 1.2647,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "rustig_koppie_puresky",
+        "rotation_node_deg": 88.678,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 3,
+       "candidate": 2,
+       "hdri": "autumn_field_puresky",
+       "rotation_deg": 87.447,
+       "meter": {
+        "median": 0.7276,
+        "saturation": 0.1787,
+        "share": 0.4164,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.7276 over 0.68 (above the shoulder)"
+       },
+       "score": 0.9265,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "autumn_field_puresky",
+        "rotation_node_deg": 87.447,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 2,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  },
+  {
+   "camera": "ext_2",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 35.0,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": -1.0,
+    "k": 1,
+    "sky_ev": -5.5,
+    "sky_px": 864432,
+    "sky_share": 0.4169,
+    "haze_px": 385364,
+    "full_weight_share": 0.959,
+    "ring_px": 74172,
+    "sun_offset_deg": 162.94,
+    "into_sun": false,
+    "median_before": 0.7903,
+    "saturation_before": 0.1023,
+    "median_after": 0.687,
+    "saturation_after": 0.1503,
+    "rule": "smallest k with the sky median <= 0.8 and saturation >= 0.12",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [
+     {
+      "k": 1,
+      "median": 0.687,
+      "saturation": 0.1503
+     }
+    ],
+    "edge_dot_px": 0,
+    "edge_px": 23333,
+    "seconds": 1.056
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9101,
+   "png": "ext_2.png",
+   "exr": "ext_2_passes.exr",
+   "preview": "ext_2_preview.jpg",
+   "depth_png": "ext_2_depth.png",
+   "index_png": "ext_2_index.png",
+   "files": {
+    "index": "ext_2_index.png",
+    "depth_mm": "ext_2_depth_mm.png",
+    "normal": "ext_2_normal.png",
+    "depth": "ext_2_depth.png"
+   },
+   "preview_bytes": 271009,
+   "seconds": 10.29,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 13.39422607421875,
+    "max": 2997.603759765625,
+    "mean": 47.49872589111328,
+    "coverage": 0.7689679783950617
+   },
+   "index_values": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    31,
+    32,
+    35,
+    36,
+    38,
+    55,
+    56,
+    59,
+    60,
+    62,
+    79,
+    80,
+    82,
+    83,
+    85
+   ],
+   "index_stats": {
+    "1": {
+     "pixels": 3278,
+     "box": [
+      727,
+      1040,
+      1109,
+      1066
+     ]
+    },
+    "2": {
+     "pixels": 1824,
+     "box": [
+      1161,
+      1034,
+      1232,
+      1064
+     ]
+    },
+    "3": {
+     "pixels": 1309,
+     "box": [
+      1243,
+      1028,
+      1303,
+      1053
+     ]
+    },
+    "5": {
+     "pixels": 1305,
+     "box": [
+      603,
+      1029,
+      704,
+      1048
+     ]
+    },
+    "6": {
+     "pixels": 448,
+     "box": [
+      1319,
+      1031,
+      1356,
+      1045
+     ]
+    },
+    "13": {
+     "pixels": 2814,
+     "box": [
+      602,
+      849,
+      647,
+      923
+     ]
+    },
+    "14": {
+     "pixels": 27537,
+     "box": [
+      775,
+      827,
+      1107,
+      921
+     ]
+    },
+    "15": {
+     "pixels": 3330,
+     "box": [
+      652,
+      846,
+      700,
+      923
+     ]
+    },
+    "16": {
+     "pixels": 7370,
+     "box": [
+      1146,
+      814,
+      1225,
+      920
+     ]
+    },
+    "17": {
+     "pixels": 5610,
+     "box": [
+      1231,
+      824,
+      1296,
+      922
+     ]
+    },
+    "18": {
+     "pixels": 1011,
+     "box": [
+      1309,
+      846,
+      1330,
+      923
+     ]
+    },
+    "31": {
+     "pixels": 5063,
+     "box": [
+      1270,
+      586,
+      1310,
+      747
+     ]
+    },
+    "32": {
+     "pixels": 3177,
+     "box": [
+      1388,
+      628,
+      1418,
+      770
+     ]
+    },
+    "35": {
+     "pixels": 7462,
+     "box": [
+      534,
+      628,
+      596,
+      769
+     ]
+    },
+    "36": {
+     "pixels": 13378,
+     "box": [
+      906,
+      566,
+      999,
+      736
+     ]
+    },
+    "38": {
+     "pixels": 5469,
+     "box": [
+      716,
+      599,
+      781,
+      696
+     ]
+    },
+    "55": {
+     "pixels": 4943,
+     "box": [
+      1270,
+      381,
+      1310,
+      540
+     ]
+    },
+    "56": {
+     "pixels": 3097,
+     "box": [
+      1389,
+      447,
+      1418,
+      586
+     ]
+    },
+    "59": {
+     "pixels": 7357,
+     "box": [
+      534,
+      447,
+      596,
+      586
+     ]
+    },
+    "60": {
+     "pixels": 13229,
+     "box": [
+      906,
+      350,
+      999,
+      520
+     ]
+    },
+    "62": {
+     "pixels": 5446,
+     "box": [
+      716,
+      402,
+      781,
+      504
+     ]
+    },
+    "79": {
+     "pixels": 4826,
+     "box": [
+      1270,
+      176,
+      1310,
+      342
+     ]
+    },
+    "80": {
+     "pixels": 3005,
+     "box": [
+      1389,
+      266,
+      1418,
+      408
+     ]
+    },
+    "82": {
+     "pixels": 7254,
+     "box": [
+      534,
+      266,
+      596,
+      410
+     ]
+    },
+    "83": {
+     "pixels": 13111,
+     "box": [
+      906,
+      134,
+      999,
+      311
+     ]
+    },
+    "85": {
+     "pixels": 5424,
+     "box": [
+      716,
+      205,
+      781,
+      312
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -4.5,
+    "ev_raw": -4.5599,
+    "at_limit": false,
+    "target": 7.5,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 139.854212,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 2.304,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 205,
+     "block_px": 6,
+     "interior_frac": 0.2943,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 0
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 137,
+     "lawn_bank_px": 90
+    },
+    "facade_basis": "sunlit wall (p90 of the 205 facade blocks)",
+    "incident_hi": 176.898019,
+    "wall_display_srgb": 230.0,
+    "wall_albedo": 0.91,
+    "ev_facade": -4.5,
+    "ev_ground": null,
+    "ground_p50": null,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": false,
+    "ground_rule": "no ground in front of the haze to meter: the facade exposure",
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -4.5,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 149333,
+    "pane_median": 0.2836,
+    "pane_p90": 0.4678,
+    "pane_saturation": 0.2593,
+    "wall_median": 0.7836,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.1699,
+      "p90": 0.325
+     }
+    ],
+    "seconds": 0.301
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.0065,
+    "saturation": 0.2599,
+    "median": 0.678
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 127.371,
+     "elevation_deg": 47.726,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 11.0,
+     "clock": "11:00",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 324.43,
+     "sun_offset_from_view_deg": 99.43,
+     "camera_side": true,
+     "modelled_share": 0.6833,
+     "facades": [
+      {
+       "normal_az": 181.385,
+       "share": 0.6833,
+       "offset_deg": 43.615,
+       "state": "modelled"
+      },
+      {
+       "normal_az": 90.237,
+       "share": 0.3167,
+       "offset_deg": 134.763,
+       "state": "behind"
+      }
+     ],
+     "dominant": {
+      "normal_az": 181.385,
+      "share": 0.6833,
+      "offset_deg": 43.615,
+      "state": "modelled"
+     },
+     "ok": true,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.7602,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 127.371,
+       "elevation_deg": 47.726,
+       "hour": 11.0,
+       "clock": "11:00",
+       "compass_azimuth_deg": 157.371,
+       "behind_deg": 17.059
+      },
+      "hour": {
+       "hour": 11.0,
+       "clock": "11:00",
+       "azimuth_deg": 127.371,
+       "compass_azimuth_deg": 157.371,
+       "elevation_deg": 47.726,
+       "behind_deg": 17.059,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 1.0,
+       "in_l5_band": true,
+       "rule": "11:00 solar time: the sun 17.059 degrees off straight behind the camera (at most 60), 47.726 degrees up, models 100% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 324.43,
+       "fov_h_deg": 54.432,
+       "fov_v_deg": 32.269,
+       "pitch_deg": 0.0,
+       "top_deg": 26.971,
+       "band_deg": [
+        6.0,
+        26.971
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 127.371,
+       "elevation_deg": 47.726,
+       "offset_deg": 162.94,
+       "building_rays": 246,
+       "facing_share": 0.9837,
+       "shadowed_share": 0.2273,
+       "sunlit_share": 0.7602,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 7.302688,
+       "elevation_deg": 47.726,
+       "sun_intensity": 0.136936
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "kloofendal_48d_partly_cloudy_puresky",
+         "class": "few_clouds",
+         "sun_deg": 48.0,
+         "sun_offset_deg": 0.274,
+         "rotation_deg": 30.0,
+         "score": 0.5353,
+         "consistent": false,
+         "consistent_score": 0.4941,
+         "consistent_rotation_deg": 3.181,
+         "hdri_sun_azimuth_deg": 154.19,
+         "rule": "turned +30 degrees: the field of view shows a blue score 0.54 instead of 0.49 at the sun-consistent turn; the HDRI's sun stands at 154, 170 degrees off the view (outside its field)",
+         "sun_u": 0.594971,
+         "gain": 18.469347,
+         "clip": 5.419244,
+         "file": "/workspace/assets/hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_48d_partly_cloudy_puresky",
+         "class": "few_clouds",
+         "sun_deg": 48.0,
+         "sun_offset_deg": 0.274,
+         "rotation_deg": 3.181,
+         "score": 0.4941,
+         "consistent": true,
+         "consistent_score": 0.4941,
+         "consistent_rotation_deg": 3.181,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the sun-consistent turn (the HDRI's sun at the lamp's azimuth)",
+         "sun_u": 0.594971,
+         "gain": 18.469347,
+         "clip": 5.419244,
+         "file": "/workspace/assets/hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_noon_puresky",
+         "class": "clear",
+         "sun_deg": 50.0,
+         "sun_offset_deg": 2.274,
+         "rotation_deg": 1.248,
+         "score": 0.6129,
+         "consistent": true,
+         "consistent_score": 0.6129,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.61; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 34.919001,
+         "clip": 2.395787,
+         "file": "/workspace/assets/hdris/qwantani_noon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_43d_clear_puresky",
+         "class": "clear",
+         "sun_deg": 43.0,
+         "sun_offset_deg": -4.726,
+         "rotation_deg": 1.248,
+         "score": 0.67,
+         "consistent": true,
+         "consistent_score": 0.67,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.67; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 13.264933,
+         "clip": 4.656475,
+         "file": "/workspace/assets/hdris/kloofendal_43d_clear_puresky_2k.hdr"
+        },
+        {
+         "hdri": "pizzo_pernice_puresky",
+         "class": "clear",
+         "sun_deg": 53.0,
+         "sun_offset_deg": 5.274,
+         "rotation_deg": 1.072,
+         "score": 0.6493,
+         "consistent": true,
+         "consistent_score": 0.6493,
+         "consistent_rotation_deg": 1.072,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.0722); blue score 0.65; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 25.564725,
+         "clip": 3.278756,
+         "file": "/workspace/assets/hdris/pizzo_pernice_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": -6.726,
+         "rotation_deg": 45.0,
+         "score": 0.634,
+         "consistent": false,
+         "consistent_score": 0.6122,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 171.123,
+         "rule": "turned +45 degrees: the field of view shows a blue score 0.63 instead of 0.61 at the sun-consistent turn; the HDRI's sun stands at 171, 153 degrees off the view (outside its field)",
+         "sun_u": 0.600342,
+         "gain": 27.437021,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 47.7 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 2,
+     "hdri": "qwantani_noon_puresky",
+     "rotation_deg": 1.248,
+     "measured": {
+      "azimuth_deg": 127.371,
+      "elevation_deg": 47.726,
+      "hdri": "qwantani_noon_puresky",
+      "rotation_node_deg": 1.248,
+      "hdri_sun_azimuth_deg": 127.371
+     },
+     "meter": {
+      "median": 0.687,
+      "saturation": 0.1503,
+      "share": 0.4169,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": true,
+      "ok": false,
+      "reason": "saturation 0.1503 under 0.16 (a grey or hazy sky); median 0.687 over 0.68 (above the shoulder)"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "kloofendal_48d_partly_cloudy_puresky",
+       "rotation_deg": 30.0,
+       "meter": {
+        "median": 0.6861,
+        "saturation": 0.1263,
+        "share": 0.4169,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "saturation 0.1263 under 0.16 (a grey or hazy sky); median 0.6861 over 0.68 (above the shoulder)"
+       },
+       "score": 0.765,
+       "measured": {
+        "azimuth_deg": 127.371,
+        "elevation_deg": 47.726,
+        "hdri": "kloofendal_48d_partly_cloudy_puresky",
+        "rotation_node_deg": 30.0,
+        "hdri_sun_azimuth_deg": 154.19
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 2,
+       "candidate": 1,
+       "hdri": "kloofendal_48d_partly_cloudy_puresky",
+       "rotation_deg": 3.181,
+       "meter": {
+        "median": 0.6777,
+        "saturation": 0.1421,
+        "share": 0.4169,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "saturation 0.1421 under 0.16 (a grey or hazy sky)"
+       },
+       "score": 0.8881,
+       "measured": {
+        "azimuth_deg": 127.371,
+        "elevation_deg": 47.726,
+        "hdri": "kloofendal_48d_partly_cloudy_puresky",
+        "rotation_node_deg": 3.181,
+        "hdri_sun_azimuth_deg": 127.371
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 3,
+       "candidate": 2,
+       "hdri": "qwantani_noon_puresky",
+       "rotation_deg": 1.248,
+       "meter": {
+        "median": 0.687,
+        "saturation": 0.1503,
+        "share": 0.4169,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "saturation 0.1503 under 0.16 (a grey or hazy sky); median 0.687 over 0.68 (above the shoulder)"
+       },
+       "score": 0.9114,
+       "measured": {
+        "azimuth_deg": 127.371,
+        "elevation_deg": 47.726,
+        "hdri": "qwantani_noon_puresky",
+        "rotation_node_deg": 1.248,
+        "hdri_sun_azimuth_deg": 127.371
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 3,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  },
+  {
+   "camera": "ext_3",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 35.0,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "sky_ev": -6.833333,
+    "sky_px": 976356,
+    "sky_share": 0.4709,
+    "haze_px": 439399,
+    "full_weight_share": 0.9667,
+    "ring_px": 65790,
+    "sun_offset_deg": 166.04,
+    "into_sun": false,
+    "median_before": 0.5091,
+    "saturation_before": 0.2081,
+    "median_after": 0.5091,
+    "saturation_after": 0.2081,
+    "rule": "the sky is under the shoulder and saturated as rendered: no pull",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [],
+    "seconds": 0.477
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9105,
+   "png": "ext_3.png",
+   "exr": "ext_3_passes.exr",
+   "preview": "ext_3_preview.jpg",
+   "depth_png": "ext_3_depth.png",
+   "index_png": "ext_3_index.png",
+   "files": {
+    "index": "ext_3_index.png",
+    "depth_mm": "ext_3_depth_mm.png",
+    "normal": "ext_3_normal.png",
+    "depth": "ext_3_depth.png"
+   },
+   "preview_bytes": 231477,
+   "seconds": 9.96,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 3.0246849060058594,
+    "max": 2994.1142578125,
+    "mean": 50.81410217285156,
+    "coverage": 0.7410508294753086
+   },
+   "index_values": [
+    1,
+    2,
+    3,
+    5,
+    9,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    31,
+    32,
+    35,
+    36,
+    38,
+    55,
+    56,
+    59,
+    60,
+    62,
+    79,
+    80,
+    82,
+    83,
+    85
+   ],
+   "index_stats": {
+    "1": {
+     "pixels": 729,
+     "box": [
+      667,
+      1030,
+      741,
+      1055
+     ]
+    },
+    "2": {
+     "pixels": 1,
+     "box": [
+      938,
+      1042,
+      939,
+      1043
+     ]
+    },
+    "3": {
+     "pixels": 6,
+     "box": [
+      978,
+      1039,
+      1045,
+      1042
+     ]
+    },
+    "5": {
+     "pixels": 263,
+     "box": [
+      619,
+      1016,
+      644,
+      1033
+     ]
+    },
+    "9": {
+     "pixels": 2692,
+     "box": [
+      1239,
+      839,
+      1262,
+      966
+     ]
+    },
+    "13": {
+     "pixels": 544,
+     "box": [
+      615,
+      854,
+      629,
+      921
+     ]
+    },
+    "14": {
+     "pixels": 7419,
+     "box": [
+      663,
+      825,
+      760,
+      918
+     ]
+    },
+    "15": {
+     "pixels": 626,
+     "box": [
+      631,
+      851,
+      644,
+      920
+     ]
+    },
+    "16": {
+     "pixels": 14539,
+     "box": [
+      806,
+      808,
+      954,
+      913
+     ]
+    },
+    "17": {
+     "pixels": 12798,
+     "box": [
+      974,
+      814,
+      1110,
+      914
+     ]
+    },
+    "18": {
+     "pixels": 2836,
+     "box": [
+      1139,
+      832,
+      1179,
+      915
+     ]
+    },
+    "31": {
+     "pixels": 16258,
+     "box": [
+      936,
+      563,
+      1048,
+      730
+     ]
+    },
+    "32": {
+     "pixels": 13074,
+     "box": [
+      1206,
+      587,
+      1302,
+      743
+     ]
+    },
+    "35": {
+     "pixels": 224,
+     "box": [
+      560,
+      668,
+      564,
+      785
+     ]
+    },
+    "36": {
+     "pixels": 1022,
+     "box": [
+      652,
+      590,
+      663,
+      743
+     ]
+    },
+    "38": {
+     "pixels": 252,
+     "box": [
+      600,
+      633,
+      607,
+      714
+     ]
+    },
+    "55": {
+     "pixels": 16071,
+     "box": [
+      936,
+      348,
+      1048,
+      513
+     ]
+    },
+    "56": {
+     "pixels": 12833,
+     "box": [
+      1206,
+      386,
+      1302,
+      539
+     ]
+    },
+    "59": {
+     "pixels": 206,
+     "box": [
+      560,
+      512,
+      563,
+      619
+     ]
+    },
+    "60": {
+     "pixels": 984,
+     "box": [
+      652,
+      390,
+      662,
+      535
+     ]
+    },
+    "62": {
+     "pixels": 252,
+     "box": [
+      600,
+      458,
+      607,
+      539
+     ]
+    },
+    "79": {
+     "pixels": 15903,
+     "box": [
+      936,
+      134,
+      1048,
+      303
+     ]
+    },
+    "80": {
+     "pixels": 12757,
+     "box": [
+      1206,
+      184,
+      1302,
+      341
+     ]
+    },
+    "82": {
+     "pixels": 199,
+     "box": [
+      560,
+      356,
+      563,
+      461
+     ]
+    },
+    "83": {
+     "pixels": 943,
+     "box": [
+      652,
+      191,
+      662,
+      336
+     ]
+    },
+    "85": {
+     "pixels": 249,
+     "box": [
+      600,
+      283,
+      607,
+      365
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -6.833333,
+    "ev_raw": -6.7745,
+    "at_limit": false,
+    "target": 7.5,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 172.042364,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 1.972,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 157,
+     "block_px": 6,
+     "interior_frac": 0.238,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 5
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 337,
+     "lawn_bank_px": 68
+    },
+    "facade_basis": "sunlit wall (p90 of the 157 facade blocks)",
+    "incident_hi": 194.161584,
+    "wall_display_srgb": 230.0,
+    "wall_albedo": 0.91,
+    "ev_facade": -4.666667,
+    "ev_ground": -8.2745,
+    "ground_p50": 278.692729,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": true,
+    "ground_rule": "the facade exposure would show the sunlit ground 3.58 stops over the target (more than 1.5): the ground exposure + 1.5 stops",
+    "ground_target": 0.9,
+    "stops_capped": 2.0803,
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -6.833333,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 126171,
+    "pane_median": 0.0681,
+    "pane_p90": 0.1625,
+    "pane_saturation": 0.5185,
+    "wall_median": 0.5026,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.0188,
+      "p90": 0.0782
+     }
+    ],
+    "seconds": 0.289
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.003,
+    "saturation": 0.5417,
+    "median": 0.3439
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 127.371,
+     "elevation_deg": 47.726,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 11.0,
+     "clock": "11:00",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 293.407,
+     "sun_offset_from_view_deg": 68.407,
+     "camera_side": false,
+     "modelled_share": 0.2062,
+     "facades": [
+      {
+       "normal_az": 90.359,
+       "share": 0.7938,
+       "offset_deg": 134.641,
+       "state": "behind"
+      },
+      {
+       "normal_az": 180.497,
+       "share": 0.2062,
+       "offset_deg": 44.503,
+       "state": "modelled"
+      }
+     ],
+     "dominant": {
+      "normal_az": 180.497,
+      "share": 0.2062,
+      "offset_deg": 44.503,
+      "state": "modelled"
+     },
+     "ok": false,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.8204,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 127.371,
+       "elevation_deg": 47.726,
+       "hour": 11.0,
+       "clock": "11:00",
+       "compass_azimuth_deg": 157.371,
+       "behind_deg": 13.964
+      },
+      "hour": {
+       "hour": 11.0,
+       "clock": "11:00",
+       "azimuth_deg": 127.371,
+       "compass_azimuth_deg": 157.371,
+       "elevation_deg": 47.726,
+       "behind_deg": 13.964,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 1.0,
+       "in_l5_band": true,
+       "rule": "11:00 solar time: the sun 13.964 degrees off straight behind the camera (at most 60), 47.726 degrees up, models 100% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 293.407,
+       "fov_h_deg": 54.432,
+       "fov_v_deg": 32.269,
+       "pitch_deg": 0.0,
+       "top_deg": 26.84,
+       "band_deg": [
+        6.0,
+        26.84
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 127.371,
+       "elevation_deg": 47.726,
+       "offset_deg": 166.04,
+       "building_rays": 206,
+       "facing_share": 0.9709,
+       "shadowed_share": 0.155,
+       "sunlit_share": 0.8204,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 7.302688,
+       "elevation_deg": 47.726,
+       "sun_intensity": 0.136936
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "kloofendal_48d_partly_cloudy_puresky",
+         "class": "few_clouds",
+         "sun_deg": 48.0,
+         "sun_offset_deg": 0.274,
+         "rotation_deg": 3.181,
+         "score": 0.5347,
+         "consistent": true,
+         "consistent_score": 0.5347,
+         "consistent_rotation_deg": 3.181,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +3.18144); blue score 0.53; no allowed turn gains 0.02 or more",
+         "sun_u": 0.594971,
+         "gain": 18.469347,
+         "clip": 5.419244,
+         "file": "/workspace/assets/hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_noon_puresky",
+         "class": "clear",
+         "sun_deg": 50.0,
+         "sun_offset_deg": 2.274,
+         "rotation_deg": 1.248,
+         "score": 0.607,
+         "consistent": true,
+         "consistent_score": 0.607,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.61; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 34.919001,
+         "clip": 2.395787,
+         "file": "/workspace/assets/hdris/qwantani_noon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_43d_clear_puresky",
+         "class": "clear",
+         "sun_deg": 43.0,
+         "sun_offset_deg": -4.726,
+         "rotation_deg": 1.248,
+         "score": 0.666,
+         "consistent": true,
+         "consistent_score": 0.666,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.67; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 13.264933,
+         "clip": 4.656475,
+         "file": "/workspace/assets/hdris/kloofendal_43d_clear_puresky_2k.hdr"
+        },
+        {
+         "hdri": "pizzo_pernice_puresky",
+         "class": "clear",
+         "sun_deg": 53.0,
+         "sun_offset_deg": 5.274,
+         "rotation_deg": 1.072,
+         "score": 0.6462,
+         "consistent": true,
+         "consistent_score": 0.6462,
+         "consistent_rotation_deg": 1.072,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.0722); blue score 0.65; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 25.564725,
+         "clip": 3.278756,
+         "file": "/workspace/assets/hdris/pizzo_pernice_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": -6.726,
+         "rotation_deg": 1.248,
+         "score": 0.6331,
+         "consistent": true,
+         "consistent_score": 0.6331,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.63; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 27.437021,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_mid_morning_puresky",
+         "class": "clear",
+         "sun_deg": 40.0,
+         "sun_offset_deg": -7.726,
+         "rotation_deg": 1.248,
+         "score": 0.5581,
+         "consistent": true,
+         "consistent_score": 0.5581,
+         "consistent_rotation_deg": 1.248,
+         "hdri_sun_azimuth_deg": 127.371,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +1.24788); blue score 0.56; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 20.930019,
+         "clip": 3.469981,
+         "file": "/workspace/assets/hdris/qwantani_mid_morning_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 47.7 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 0,
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "rotation_deg": 3.181,
+     "measured": {
+      "azimuth_deg": 127.371,
+      "elevation_deg": 47.726,
+      "hdri": "kloofendal_48d_partly_cloudy_puresky",
+      "rotation_node_deg": 3.181,
+      "hdri_sun_azimuth_deg": 127.371
+     },
+     "meter": {
+      "median": 0.5091,
+      "saturation": 0.2081,
+      "share": 0.4709,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": true,
+      "ok": true,
+      "reason": "a blue, bright sky"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "kloofendal_48d_partly_cloudy_puresky",
+       "rotation_deg": 3.181,
+       "meter": {
+        "median": 0.5091,
+        "saturation": 0.2081,
+        "share": 0.4709,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": true,
+        "reason": "a blue, bright sky"
+       },
+       "score": 1.3006,
+       "measured": {
+        "azimuth_deg": 127.371,
+        "elevation_deg": 47.726,
+        "hdri": "kloofendal_48d_partly_cloudy_puresky",
+        "rotation_node_deg": 3.181,
+        "hdri_sun_azimuth_deg": 127.371
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 1,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  },
+  {
+   "camera": "ext_4",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 35.0,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "sky_ev": -6.166667,
+    "sky_px": 1011237,
+    "sky_share": 0.4877,
+    "haze_px": 454596,
+    "full_weight_share": 0.9667,
+    "ring_px": 64873,
+    "sun_offset_deg": 145.62,
+    "into_sun": false,
+    "median_before": 0.587,
+    "saturation_before": 0.2458,
+    "median_after": 0.587,
+    "saturation_after": 0.2458,
+    "rule": "the sky is under the shoulder and saturated as rendered: no pull",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [],
+    "seconds": 0.494
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9103,
+   "png": "ext_4.png",
+   "exr": "ext_4_passes.exr",
+   "preview": "ext_4_preview.jpg",
+   "depth_png": "ext_4_depth.png",
+   "index_png": "ext_4_index.png",
+   "files": {
+    "index": "ext_4_index.png",
+    "depth_mm": "ext_4_depth_mm.png",
+    "normal": "ext_4_normal.png",
+    "depth": "ext_4_depth.png"
+   },
+   "preview_bytes": 273668,
+   "seconds": 8.97,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 3.5741004943847656,
+    "max": 2996.09423828125,
+    "mean": 50.46187210083008,
+    "coverage": 0.7315581597222223
+   },
+   "index_values": [
+    1,
+    5,
+    13,
+    14,
+    15,
+    35,
+    36,
+    38,
+    59,
+    60,
+    62,
+    82,
+    83,
+    85
+   ],
+   "index_stats": {
+    "1": {
+     "pixels": 1228,
+     "box": [
+      1215,
+      1027,
+      1306,
+      1051
+     ]
+    },
+    "5": {
+     "pixels": 373,
+     "box": [
+      1147,
+      1038,
+      1192,
+      1052
+     ]
+    },
+    "13": {
+     "pixels": 1452,
+     "box": [
+      1149,
+      836,
+      1172,
+      922
+     ]
+    },
+    "14": {
+     "pixels": 5647,
+     "box": [
+      1222,
+      850,
+      1309,
+      929
+     ]
+    },
+    "15": {
+     "pixels": 1227,
+     "box": [
+      1172,
+      841,
+      1192,
+      923
+     ]
+    },
+    "35": {
+     "pixels": 1809,
+     "box": [
+      1219,
+      587,
+      1235,
+      746
+     ]
+    },
+    "36": {
+     "pixels": 565,
+     "box": [
+      1340,
+      667,
+      1347,
+      790
+     ]
+    },
+    "38": {
+     "pixels": 497,
+     "box": [
+      1292,
+      635,
+      1303,
+      719
+     ]
+    },
+    "59": {
+     "pixels": 1658,
+     "box": [
+      1219,
+      382,
+      1235,
+      534
+     ]
+    },
+    "60": {
+     "pixels": 537,
+     "box": [
+      1340,
+      507,
+      1347,
+      622
+     ]
+    },
+    "62": {
+     "pixels": 493,
+     "box": [
+      1292,
+      457,
+      1303,
+      543
+     ]
+    },
+    "82": {
+     "pixels": 1649,
+     "box": [
+      1219,
+      176,
+      1235,
+      331
+     ]
+    },
+    "83": {
+     "pixels": 535,
+     "box": [
+      1340,
+      347,
+      1347,
+      461
+     ]
+    },
+    "85": {
+     "pixels": 491,
+     "box": [
+      1292,
+      279,
+      1303,
+      367
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -6.166667,
+    "ev_raw": -6.1658,
+    "at_limit": false,
+    "target": 7.5,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 187.793128,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 1.929,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 196,
+     "block_px": 6,
+     "interior_frac": 0.2524,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 5
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 330,
+     "lawn_bank_px": 44
+    },
+    "facade_basis": "sunlit wall (p90 of the 196 facade blocks)",
+    "incident_hi": 224.793798,
+    "wall_display_srgb": 230.0,
+    "wall_albedo": 0.91,
+    "ev_facade": -4.833333,
+    "ev_ground": -7.6658,
+    "ground_p50": 182.760215,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": true,
+    "ground_rule": "the facade exposure would show the sunlit ground 2.76 stops over the target (more than 1.5): the ground exposure + 1.5 stops",
+    "ground_target": 0.9,
+    "stops_capped": 1.2602,
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -6.166667,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 16083,
+    "pane_median": 0.1972,
+    "pane_p90": 0.358,
+    "pane_saturation": 0.0833,
+    "wall_median": 0.6036,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.1036,
+      "p90": 0.2324
+     }
+    ],
+    "seconds": 0.367
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.003,
+    "saturation": 0.4412,
+    "median": 0.3769
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 213.746,
+     "elevation_deg": 27.797,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 15.5,
+     "clock": "15:30",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 68.122,
+     "sun_offset_from_view_deg": 156.878,
+     "camera_side": true,
+     "modelled_share": 1.0,
+     "facades": [
+      {
+       "normal_az": 268.955,
+       "share": 0.858,
+       "offset_deg": 43.955,
+       "state": "modelled"
+      },
+      {
+       "normal_az": 181.533,
+       "share": 0.142,
+       "offset_deg": 43.467,
+       "state": "modelled"
+      }
+     ],
+     "dominant": {
+      "normal_az": 268.955,
+      "share": 0.858,
+      "offset_deg": 43.955,
+      "state": "modelled"
+     },
+     "ok": true,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.9138,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "hour": 15.5,
+       "clock": "15:30",
+       "compass_azimuth_deg": 243.746,
+       "behind_deg": 34.376
+      },
+      "hour": {
+       "hour": 15.5,
+       "clock": "15:30",
+       "azimuth_deg": 213.746,
+       "compass_azimuth_deg": 243.746,
+       "elevation_deg": 27.797,
+       "behind_deg": 34.376,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 1.0,
+       "in_l5_band": false,
+       "rule": "15:30 solar time: the sun 34.376 degrees off straight behind the camera (at most 60), 27.797 degrees up, models 100% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 68.122,
+       "fov_h_deg": 54.432,
+       "fov_v_deg": 32.269,
+       "pitch_deg": 0.0,
+       "top_deg": 27.022,
+       "band_deg": [
+        6.0,
+        27.022
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "offset_deg": 145.62,
+       "building_rays": 174,
+       "facing_share": 0.9943,
+       "shadowed_share": 0.0809,
+       "sunlit_share": 0.9138,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 8.181684,
+       "elevation_deg": 27.797,
+       "sun_intensity": 0.122224
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "qwantani_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 87.799,
+         "score": 0.7289,
+         "consistent": true,
+         "consistent_score": 0.7289,
+         "consistent_rotation_deg": 87.799,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.7986); blue score 0.73; no allowed turn gains 0.02 or more",
+         "sun_u": 0.599854,
+         "gain": 24.522869,
+         "clip": 2.224381,
+         "file": "/workspace/assets/hdris/qwantani_puresky_2k.hdr"
+        },
+        {
+         "hdri": "rustig_koppie_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 150.0,
+         "score": 0.8028,
+         "consistent": false,
+         "consistent_score": 0.7808,
+         "consistent_rotation_deg": 88.678,
+         "hdri_sun_azimuth_deg": 275.068,
+         "rule": "turned +150 degrees: the field of view shows a blue score 0.80 instead of 0.78 at the sun-consistent turn; the HDRI's sun stands at 275, 153 degrees off the view (outside its field)",
+         "sun_u": 0.597412,
+         "gain": 15.993342,
+         "clip": 2.896956,
+         "file": "/workspace/assets/hdris/rustig_koppie_puresky_2k.hdr"
+        },
+        {
+         "hdri": "rustig_koppie_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 88.678,
+         "score": 0.7808,
+         "consistent": true,
+         "consistent_score": 0.7808,
+         "consistent_rotation_deg": 88.678,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the sun-consistent turn (the HDRI's sun at the lamp's azimuth)",
+         "sun_u": 0.597412,
+         "gain": 15.993342,
+         "clip": 2.896956,
+         "file": "/workspace/assets/hdris/rustig_koppie_puresky_2k.hdr"
+        },
+        {
+         "hdri": "autumn_field_puresky",
+         "class": "clear",
+         "sun_deg": 29.0,
+         "sun_offset_deg": 1.203,
+         "rotation_deg": 87.447,
+         "score": 0.7497,
+         "consistent": true,
+         "consistent_score": 0.7497,
+         "consistent_rotation_deg": 87.447,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.4472); blue score 0.75; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 13.470449,
+         "clip": 4.323237,
+         "file": "/workspace/assets/hdris/autumn_field_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_mid_morning_puresky",
+         "class": "clear",
+         "sun_deg": 40.0,
+         "sun_offset_deg": 12.203,
+         "rotation_deg": 87.623,
+         "score": 0.5636,
+         "consistent": true,
+         "consistent_score": 0.5636,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.56; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 21.040399,
+         "clip": 3.469981,
+         "file": "/workspace/assets/hdris/qwantani_mid_morning_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": 13.203,
+         "rotation_deg": 135.0,
+         "score": 0.6332,
+         "consistent": false,
+         "consistent_score": 0.5992,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 261.123,
+         "rule": "turned +135 degrees: the field of view shows a blue score 0.63 instead of 0.60 at the sun-consistent turn; the HDRI's sun stands at 261, 167 degrees off the view (outside its field)",
+         "sun_u": 0.600342,
+         "gain": 27.581717,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 27.8 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 0,
+     "hdri": "qwantani_puresky",
+     "rotation_deg": 87.799,
+     "measured": {
+      "azimuth_deg": 213.746,
+      "elevation_deg": 27.797,
+      "hdri": "qwantani_puresky",
+      "rotation_node_deg": 87.799,
+      "hdri_sun_azimuth_deg": 213.746
+     },
+     "meter": {
+      "median": 0.587,
+      "saturation": 0.2458,
+      "share": 0.4877,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": true,
+      "ok": true,
+      "reason": "a blue, bright sky"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "qwantani_puresky",
+       "rotation_deg": 87.799,
+       "meter": {
+        "median": 0.587,
+        "saturation": 0.2458,
+        "share": 0.4877,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": true,
+        "reason": "a blue, bright sky"
+       },
+       "score": 1.5362,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "qwantani_puresky",
+        "rotation_node_deg": 87.799,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 1,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  },
+  {
+   "camera": "ext_5",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 23.55,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": -1.0,
+    "k": 1,
+    "sky_ev": -7.166667,
+    "sky_px": 336990,
+    "sky_share": 0.1625,
+    "haze_px": 162912,
+    "full_weight_share": 0.9819,
+    "ring_px": 5847,
+    "sun_offset_deg": 140.12,
+    "into_sun": false,
+    "median_before": 0.6917,
+    "saturation_before": 0.1105,
+    "median_after": 0.5626,
+    "saturation_after": 0.1687,
+    "rule": "smallest k with the sky median <= 0.8 and saturation >= 0.12",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [
+     {
+      "k": 1,
+      "median": 0.5626,
+      "saturation": 0.1687
+     }
+    ],
+    "edge_dot_px": 0,
+    "edge_px": 6549,
+    "seconds": 0.781
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9103,
+   "png": "ext_5.png",
+   "exr": "ext_5_passes.exr",
+   "preview": "ext_5_preview.jpg",
+   "depth_png": "ext_5_depth.png",
+   "index_png": "ext_5_index.png",
+   "files": {
+    "index": "ext_5_index.png",
+    "depth_mm": "ext_5_depth_mm.png",
+    "normal": "ext_5_normal.png",
+    "depth": "ext_5_depth.png"
+   },
+   "preview_bytes": 276734,
+   "seconds": 9.75,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 20.293502807617188,
+    "max": 2999.92578125,
+    "mean": 67.62010955810547,
+    "coverage": 0.9160503472222222
+   },
+   "index_values": [
+    2,
+    3,
+    6,
+    9,
+    12,
+    16,
+    17,
+    18,
+    31,
+    32,
+    55,
+    56,
+    79,
+    80,
+    93
+   ],
+   "index_stats": {
+    "2": {
+     "pixels": 1845,
+     "box": [
+      729,
+      855,
+      788,
+      909
+     ]
+    },
+    "3": {
+     "pixels": 2330,
+     "box": [
+      803,
+      886,
+      869,
+      948
+     ]
+    },
+    "6": {
+     "pixels": 788,
+     "box": [
+      886,
+      931,
+      934,
+      968
+     ]
+    },
+    "9": {
+     "pixels": 1071,
+     "box": [
+      996,
+      809,
+      1010,
+      898
+     ]
+    },
+    "12": {
+     "pixels": 394,
+     "box": [
+      1198,
+      722,
+      1212,
+      776
+     ]
+    },
+    "16": {
+     "pixels": 3459,
+     "box": [
+      727,
+      732,
+      793,
+      814
+     ]
+    },
+    "17": {
+     "pixels": 3994,
+     "box": [
+      807,
+      760,
+      879,
+      847
+     ]
+    },
+    "18": {
+     "pixels": 1063,
+     "box": [
+      894,
+      803,
+      919,
+      864
+     ]
+    },
+    "31": {
+     "pixels": 4369,
+     "box": [
+      731,
+      621,
+      787,
+      729
+     ]
+    },
+    "32": {
+     "pixels": 6109,
+     "box": [
+      880,
+      664,
+      946,
+      785
+     ]
+    },
+    "55": {
+     "pixels": 4781,
+     "box": [
+      724,
+      488,
+      781,
+      598
+     ]
+    },
+    "56": {
+     "pixels": 6740,
+     "box": [
+      877,
+      518,
+      945,
+      641
+     ]
+    },
+    "79": {
+     "pixels": 5284,
+     "box": [
+      717,
+      346,
+      776,
+      458
+     ]
+    },
+    "80": {
+     "pixels": 7507,
+     "box": [
+      875,
+      363,
+      945,
+      488
+     ]
+    },
+    "93": {
+     "pixels": 50,
+     "box": [
+      1122,
+      268,
+      1133,
+      286
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -6.166667,
+    "ev_raw": -6.1578,
+    "at_limit": false,
+    "target": 7.5,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 87.278785,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 2.097,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 84,
+     "block_px": 6,
+     "interior_frac": 0.1212,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 164
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 5518,
+     "lawn_bank_px": 2005
+    },
+    "facade_basis": "sunlit wall (p90 of the 84 facade blocks)",
+    "incident_hi": 261.51157,
+    "wall_display_srgb": 230.0,
+    "wall_albedo": 0.91,
+    "ev_facade": -5.166667,
+    "ev_ground": -7.6578,
+    "ground_p50": 181.748677,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": true,
+    "ground_rule": "the facade exposure would show the sunlit ground 2.53 stops over the target (more than 1.5): the ground exposure + 1.5 stops",
+    "ground_target": 0.9,
+    "stops_capped": 1.034,
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -6.166667,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 46547,
+    "pane_median": 0.1075,
+    "pane_p90": 0.2513,
+    "pane_saturation": 0.3043,
+    "wall_median": 0.519,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.0386,
+      "p90": 0.1449
+     }
+    ],
+    "seconds": 0.257
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.1924,
+    "saturation": 0.5524,
+    "median": 0.373
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 92.732,
+     "elevation_deg": 32.798,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 9.0,
+     "clock": "09:00",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 232.854,
+     "sun_offset_from_view_deg": 7.854,
+     "camera_side": false,
+     "modelled_share": 0,
+     "facades": [
+      {
+       "normal_az": 90.558,
+       "share": 0.5104,
+       "offset_deg": 134.442,
+       "state": "behind"
+      },
+      {
+       "normal_az": 1.207,
+       "share": 0.4896,
+       "offset_deg": 136.207,
+       "state": "behind"
+      }
+     ],
+     "dominant": null,
+     "ok": false,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.5714,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 92.732,
+       "elevation_deg": 32.798,
+       "hour": 9.0,
+       "clock": "09:00",
+       "compass_azimuth_deg": 122.732,
+       "behind_deg": 39.878
+      },
+      "hour": {
+       "hour": 9.0,
+       "clock": "09:00",
+       "azimuth_deg": 92.732,
+       "compass_azimuth_deg": 122.732,
+       "elevation_deg": 32.798,
+       "behind_deg": 39.878,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 0.0,
+       "in_l5_band": true,
+       "rule": "09:00 solar time: the sun 39.878 degrees off straight behind the camera (at most 60), 32.798 degrees up, models 0% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 232.854,
+       "fov_h_deg": 74.784,
+       "fov_v_deg": 46.529,
+       "pitch_deg": -15.663,
+       "top_deg": 7.602,
+       "band_deg": [
+        6.0,
+        7.602
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 92.732,
+       "elevation_deg": 32.798,
+       "offset_deg": 140.12,
+       "building_rays": 119,
+       "facing_share": 0.605,
+       "shadowed_share": 0.0556,
+       "sunlit_share": 0.5714,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 7.835141,
+       "elevation_deg": 32.798,
+       "sun_intensity": 0.12763
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "autumn_field_puresky",
+         "class": "clear",
+         "sun_deg": 29.0,
+         "sun_offset_deg": -3.798,
+         "rotation_deg": -33.567,
+         "score": 0.6554,
+         "consistent": true,
+         "consistent_score": 0.6554,
+         "consistent_rotation_deg": -33.567,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -33.5668); blue score 0.66; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 13.452686,
+         "clip": 4.323237,
+         "file": "/workspace/assets/hdris/autumn_field_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": -4.798,
+         "rotation_deg": -33.215,
+         "score": 0.6373,
+         "consistent": true,
+         "consistent_score": 0.6373,
+         "consistent_rotation_deg": -33.215,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -33.2154); blue score 0.64; no allowed turn gains 0.02 or more",
+         "sun_u": 0.599854,
+         "gain": 24.490533,
+         "clip": 2.224381,
+         "file": "/workspace/assets/hdris/qwantani_puresky_2k.hdr"
+        },
+        {
+         "hdri": "rustig_koppie_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": -4.798,
+         "rotation_deg": -32.336,
+         "score": 0.7167,
+         "consistent": true,
+         "consistent_score": 0.7167,
+         "consistent_rotation_deg": -32.336,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -32.3363); blue score 0.72",
+         "sun_u": 0.597412,
+         "gain": 15.972253,
+         "clip": 2.896956,
+         "file": "/workspace/assets/hdris/rustig_koppie_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": 8.202,
+         "rotation_deg": -33.391,
+         "score": 0.4828,
+         "consistent": true,
+         "consistent_score": 0.4828,
+         "consistent_rotation_deg": -33.391,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -33.3911); blue score 0.48; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 27.545348,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_43d_clear_puresky",
+         "class": "clear",
+         "sun_deg": 43.0,
+         "sun_offset_deg": 10.202,
+         "rotation_deg": -33.391,
+         "score": 0.5692,
+         "consistent": true,
+         "consistent_score": 0.5692,
+         "consistent_rotation_deg": -33.391,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -33.3911); blue score 0.57; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 13.317306,
+         "clip": 4.656475,
+         "file": "/workspace/assets/hdris/kloofendal_43d_clear_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_mid_morning_puresky",
+         "class": "clear",
+         "sun_deg": 40.0,
+         "sun_offset_deg": 7.202,
+         "rotation_deg": -33.391,
+         "score": 0.3969,
+         "consistent": true,
+         "consistent_score": 0.3969,
+         "consistent_rotation_deg": -33.391,
+         "hdri_sun_azimuth_deg": 92.732,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn -33.3911); blue score 0.40; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 21.012655,
+         "clip": 3.469981,
+         "file": "/workspace/assets/hdris/qwantani_mid_morning_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 32.8 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 0,
+     "hdri": "autumn_field_puresky",
+     "rotation_deg": -33.567,
+     "measured": {
+      "azimuth_deg": 92.732,
+      "elevation_deg": 32.798,
+      "hdri": "autumn_field_puresky",
+      "rotation_node_deg": -33.567,
+      "hdri_sun_azimuth_deg": 92.732
+     },
+     "meter": {
+      "median": 0.5626,
+      "saturation": 0.1687,
+      "share": 0.1625,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": false,
+      "ok": true,
+      "reason": "the sky is 16% of the frame, under 20%: not judged"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "autumn_field_puresky",
+       "rotation_deg": -33.567,
+       "meter": {
+        "median": 0.5626,
+        "saturation": 0.1687,
+        "share": 0.1625,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": false,
+        "ok": true,
+        "reason": "the sky is 16% of the frame, under 20%: not judged"
+       },
+       "score": 1.0544,
+       "measured": {
+        "azimuth_deg": 92.732,
+        "elevation_deg": 32.798,
+        "hdri": "autumn_field_puresky",
+        "rotation_node_deg": -33.567,
+        "hdri_sun_azimuth_deg": 92.732
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 1,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  },
+  {
+   "camera": "ext_6",
+   "room_id": null,
+   "level_id": null,
+   "lens_mm": 36.28,
+   "sensor_mm": 36.0,
+   "lighting_dark": null,
+   "sun_hidden": false,
+   "room_type": null,
+   "open_air": false,
+   "sky_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "sky_ev": -8.166667,
+    "sky_px": 1314803,
+    "sky_share": 0.6341,
+    "haze_px": 238892,
+    "full_weight_share": 0.6214,
+    "ring_px": 735532,
+    "sun_offset_deg": 146.12,
+    "into_sun": false,
+    "median_before": 0.2792,
+    "saturation_before": 0.4324,
+    "median_after": 0.2792,
+    "saturation_after": 0.4324,
+    "rule": "the sky is under the shoulder and saturated as rendered: no pull",
+    "targets": {
+     "median_max": 0.8,
+     "saturation_min": 0.12,
+     "median_target": 0.6,
+     "saturation_near": 0.1,
+     "ring_px": 2,
+     "median_min": 0.4
+    },
+    "tried": [],
+    "seconds": 0.853
+   },
+   "clip": {
+    "start_m": 0.1,
+    "end_m": 3000.0,
+    "built_end_m": 3000.0,
+    "rule": null
+   },
+   "haze_hidden": false,
+   "vram_mib": 9105,
+   "png": "ext_6.png",
+   "exr": "ext_6_passes.exr",
+   "preview": "ext_6_preview.jpg",
+   "depth_png": "ext_6_depth.png",
+   "index_png": "ext_6_index.png",
+   "files": {
+    "index": "ext_6_index.png",
+    "depth_mm": "ext_6_depth_mm.png",
+    "normal": "ext_6_normal.png",
+    "depth": "ext_6_depth.png"
+   },
+   "preview_bytes": 231480,
+   "seconds": 12.02,
+   "samples": 256,
+   "resolution": [
+    1920,
+    1080
+   ],
+   "depth": {
+    "min": 4.489662170410156,
+    "max": 2650.61376953125,
+    "mean": 52.899532318115234,
+    "coverage": 0.481138599537037
+   },
+   "index_values": [
+    1,
+    5,
+    11,
+    13,
+    14,
+    15,
+    20,
+    35,
+    36,
+    38,
+    59,
+    60,
+    62,
+    82,
+    83,
+    85
+   ],
+   "index_stats": {
+    "1": {
+     "pixels": 45,
+     "box": [
+      862,
+      982,
+      898,
+      984
+     ]
+    },
+    "5": {
+     "pixels": 157,
+     "box": [
+      816,
+      976,
+      833,
+      992
+     ]
+    },
+    "11": {
+     "pixels": 3742,
+     "box": [
+      857,
+      802,
+      913,
+      916
+     ]
+    },
+    "13": {
+     "pixels": 2650,
+     "box": [
+      692,
+      798,
+      753,
+      871
+     ]
+    },
+    "14": {
+     "pixels": 16594,
+     "box": [
+      926,
+      797,
+      1290,
+      871
+     ]
+    },
+    "15": {
+     "pixels": 2868,
+     "box": [
+      760,
+      798,
+      826,
+      871
+     ]
+    },
+    "20": {
+     "pixels": 2038,
+     "box": [
+      599,
+      804,
+      630,
+      916
+     ]
+    },
+    "35": {
+     "pixels": 8266,
+     "box": [
+      644,
+      579,
+      751,
+      708
+     ]
+    },
+    "36": {
+     "pixels": 8272,
+     "box": [
+      1131,
+      577,
+      1240,
+      713
+     ]
+    },
+    "38": {
+     "pixels": 4627,
+     "box": [
+      905,
+      578,
+      996,
+      660
+     ]
+    },
+    "59": {
+     "pixels": 7955,
+     "box": [
+      644,
+      400,
+      751,
+      529
+     ]
+    },
+    "60": {
+     "pixels": 8324,
+     "box": [
+      1131,
+      396,
+      1240,
+      526
+     ]
+    },
+    "62": {
+     "pixels": 4662,
+     "box": [
+      905,
+      398,
+      996,
+      480
+     ]
+    },
+    "82": {
+     "pixels": 8144,
+     "box": [
+      644,
+      221,
+      751,
+      349
+     ]
+    },
+    "83": {
+     "pixels": 8336,
+     "box": [
+      1131,
+      216,
+      1239,
+      345
+     ]
+    },
+    "85": {
+     "pixels": 4559,
+     "box": [
+      905,
+      219,
+      996,
+      301
+     ]
+    }
+   },
+   "skipped": false,
+   "scene_sha256": "1f794e9c8b413823d842d88536674ca71489ac5eb04adf07954cfeea45f19555",
+   "render_key": "d02ac13095be98eb",
+   "exposure": {
+    "mode": "auto",
+    "ev": -8.166667,
+    "ev_raw": -8.1465,
+    "at_limit": false,
+    "target": 0.9,
+    "limits": [
+     -10.3808,
+     3.0
+    ],
+    "incident_p50": 255.0234,
+    "whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_mode": "project",
+    "wb_temperature": 5958.4,
+    "wb_tint": 4.15,
+    "residual": 0.35,
+    "window_clip_frac": 0.0,
+    "meter_seconds": 2.245,
+    "meter": {
+     "resolution": [
+      240,
+      135
+     ],
+     "samples": 16,
+     "blocks": 880,
+     "blocks_used": 7,
+     "block_px": 6,
+     "interior_frac": 0.1346,
+     "metered": "facade",
+     "facade_scope": "own building",
+     "ground_blocks_used": 0
+    },
+    "mood": "warm daylight",
+    "source": null,
+    "notes": [],
+    "lighting_dark": null,
+    "floor_shift_stops": 8.3808,
+    "ground_basis": {
+     "flat_px": 733,
+     "lawn_bank_px": 64
+    },
+    "facade_basis": "median of the facade blocks, the interior target (7 facade blocks, under the 8 the sunlit wall needs)",
+    "ev_facade": -8.166667,
+    "ev_ground": null,
+    "ground_p50": null,
+    "ground_headroom_stops": 1.5,
+    "ground_cap": false,
+    "ground_rule": "no ground in front of the haze to meter: the facade exposure",
+    "wb_source": "previous manifest (metered on cam_r_L-1_dukkan_a_ait_eklenti_3 (daylight only: 58 rig objects hidden; the most incident light of 3 candidates))",
+    "wb_from_camera": "cam_r_L-1_dukkan_a_ait_eklenti_3",
+    "wb_project_whitepoint": [
+     1.135584,
+     0.974457,
+     0.853786
+    ],
+    "wb_rig_share": null,
+    "wb_rig_kelvin": null,
+    "wb_rig_whitepoint": null,
+    "wb_daylight_whitepoint": [
+     1.076216,
+     0.984341,
+     0.930687
+    ],
+    "wb_view_rule": "under the exterior sky: the white point of the scene's own daylight (the light of 6 exterior view(s) (the sun and the sky on the facades), residual 0.35)",
+    "ev_offset": 0.0,
+    "wb_view_shift_mired": -14.0
+   },
+   "hidden": [],
+   "plugged": [],
+   "window_pull": {
+    "ev": 0.0,
+    "k": 0,
+    "pane_ev": -8.166667,
+    "clip_before": 0.0,
+    "clip_after": 0.0,
+    "pane_px": 82229,
+    "pane_median": 0.0188,
+    "pane_p90": 0.0827,
+    "pane_saturation": 0.4,
+    "wall_median": 0.3035,
+    "rule": "no k keeps the panes brighter than the walls: no pull",
+    "interior_pane_px": 0,
+    "targets": {
+     "p90_max": 0.85,
+     "median_target": 0.65,
+     "max_clip": 0.01,
+     "wall_ratio_min": 0.8
+    },
+    "tried": [
+     {
+      "k": 1,
+      "clip": 0.0,
+      "median": 0.007,
+      "p90": 0.0252
+     }
+    ],
+    "seconds": 0.261
+   },
+   "interior_glazing": null,
+   "lawn": {
+    "px_share": 0.0035,
+    "saturation": 0.7692,
+    "median": 0.1335
+   },
+   "alt_preview": null,
+   "alt_preview_bytes": null,
+   "world": "wenart_world_exterior",
+   "exterior_sky": "kloofendal_48d_partly_cloudy_puresky",
+   "exterior_light": {
+    "sky": {
+     "hdri": "kloofendal_48d_partly_cloudy_puresky",
+     "shown": "kloofendal_48d_partly_cloudy_puresky",
+     "class": "few_clouds",
+     "classes": [
+      "few_clouds",
+      "clear"
+     ],
+     "sun_deg": 48.0,
+     "sun_offset_deg": 13.0,
+     "used": true,
+     "reason": "the warm daylight mood's sunny-day sky (few_clouds/clear): kloofendal_48d_partly_cloudy_puresky (few clouds, midday, sun 48 degrees, +13 from the lamp's; Poly Haven pure sky, CC0): on camera rays over the physical sky, turned 100.8 degrees to the sun's azimuth, its sun clipped at 5.42, scaled x18.5 to the physical sky's mean 2-30 degrees above the horizon; every other ray keeps the physical sky (lighting unchanged)",
+     "azimuth_error_deg": 0.0006
+    },
+    "sun": {
+     "azimuth_deg": 213.746,
+     "elevation_deg": 27.797,
+     "elevation_step": "the sun stands 35 degrees up, inside 30-50 (a sun that models a facade)",
+     "turn": {
+      "turned": false,
+      "accepted": false,
+      "from_deg": 225.0,
+      "reason": "4 of 6 view(s) show a facade the sun models (30-60 degrees off its normal, on the camera's side): the sun stays",
+      "max_turn_deg": 90.0,
+      "refused": []
+     },
+     "north_drawn": false,
+     "inferred": true,
+     "hour": 15.5,
+     "clock": "15:30",
+     "source": "daylight (looks round L7): the sun this view is rendered under",
+     "project_sun": {
+      "azimuth_deg": 225.0,
+      "elevation_deg": 35.0
+     }
+    },
+    "daylight": {
+     "enabled": true,
+     "applied": true,
+     "inferred": true,
+     "decided_by": "code",
+     "config": {
+      "hour_range": [
+       9.0,
+       17.0
+      ],
+      "hour_step": 0.5,
+      "declination_deg": 0.0,
+      "sun_behind_camera_max_deg": 60.0,
+      "sun_elevation_min_deg": 25.0,
+      "sun_elevation_max_deg": 50.0,
+      "retime_north_drawn": false
+     },
+     "reason": "6 of 6 view(s) have an hour with the sun behind the camera; 6 took the hour the exterior view planner chose (round L9); sun path of latitude 40 (the mediterranean climate's latitude band), design day declination 0",
+     "retimed": true,
+     "latitude_deg": 40.0,
+     "latitude_source": "the mediterranean climate's latitude band",
+     "climate": "mediterranean",
+     "declination_deg": 0.0,
+     "north_deg": 0.0,
+     "north_drawn": false,
+     "north_turn_deg": -30.0,
+     "frame_offset_deg": 330.0,
+     "feasible_views": [
+      "ext_1",
+      "ext_2",
+      "ext_3",
+      "ext_4",
+      "ext_5",
+      "ext_6"
+     ],
+     "held_views": []
+    },
+    "haze": {
+     "density_per_m": 0.0004981975006296837,
+     "reach_m": 1200.0,
+     "transmittance_over_reach": 0.55
+    },
+    "inferred": true,
+    "view": {
+     "sun_azimuth_deg": 225.0,
+     "view_azimuth_deg": 359.87,
+     "sun_offset_from_view_deg": 134.87,
+     "camera_side": true,
+     "modelled_share": 1.0,
+     "facades": [
+      {
+       "normal_az": 181.266,
+       "share": 0.9497,
+       "offset_deg": 43.734,
+       "state": "modelled"
+      },
+      {
+       "normal_az": 270.0,
+       "share": 0.0503,
+       "offset_deg": 45.0,
+       "state": "modelled"
+      }
+     ],
+     "dominant": {
+      "normal_az": 181.266,
+      "share": 0.9497,
+      "offset_deg": 43.734,
+      "state": "modelled"
+     },
+     "ok": true,
+     "inferred": true,
+     "status": "sunlit",
+     "sunlit_share": 0.8878,
+     "daylight": {
+      "sun": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "hour": 15.5,
+       "clock": "15:30",
+       "compass_azimuth_deg": 243.746,
+       "behind_deg": 33.876
+      },
+      "hour": {
+       "hour": 15.5,
+       "clock": "15:30",
+       "azimuth_deg": 213.746,
+       "compass_azimuth_deg": 243.746,
+       "elevation_deg": 27.797,
+       "behind_deg": 33.876,
+       "feasible": true,
+       "elevation_ok": true,
+       "modelled_share": 1.0,
+       "in_l5_band": false,
+       "rule": "15:30 solar time: the sun 33.876 degrees off straight behind the camera (at most 60), 27.797 degrees up, models 100% of the seen facades; the hour the exterior view planner chose with the sunlit share of the model (round L9), taken as the first try",
+       "note": null,
+       "refused": [],
+       "decided_by": "code",
+       "inferred": true,
+       "candidates": 17,
+       "behind_max_deg": 60.0,
+       "fallback": null,
+       "planned": true,
+       "planned_note": null
+      },
+      "window": {
+       "view_az": 359.87,
+       "fov_h_deg": 52.776,
+       "fov_v_deg": 31.187,
+       "pitch_deg": 0.0,
+       "top_deg": 24.879,
+       "band_deg": [
+        6.0,
+        24.879
+       ]
+      },
+      "sunlit": {
+       "azimuth_deg": 213.746,
+       "elevation_deg": 27.797,
+       "offset_deg": 146.12,
+       "building_rays": 196,
+       "facing_share": 1.0,
+       "shadowed_share": 0.1122,
+       "sunlit_share": 0.8878,
+       "status": "sunlit"
+      },
+      "feasible": true,
+      "decided_by": "code",
+      "inferred": true,
+      "world": {
+       "strength": 8.181684,
+       "elevation_deg": 27.797,
+       "sun_intensity": 0.122224
+      },
+      "sky": {
+       "candidates": [
+        {
+         "hdri": "qwantani_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 87.799,
+         "score": 0.7236,
+         "consistent": true,
+         "consistent_score": 0.7236,
+         "consistent_rotation_deg": 87.799,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.7986); blue score 0.72; no allowed turn gains 0.02 or more",
+         "sun_u": 0.599854,
+         "gain": 24.522869,
+         "clip": 2.224381,
+         "file": "/workspace/assets/hdris/qwantani_puresky_2k.hdr"
+        },
+        {
+         "hdri": "rustig_koppie_puresky",
+         "class": "clear",
+         "sun_deg": 28.0,
+         "sun_offset_deg": 0.203,
+         "rotation_deg": 88.678,
+         "score": 0.8013,
+         "consistent": true,
+         "consistent_score": 0.8013,
+         "consistent_rotation_deg": 88.678,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +88.6777); blue score 0.80; no allowed turn gains 0.02 or more",
+         "sun_u": 0.597412,
+         "gain": 15.993342,
+         "clip": 2.896956,
+         "file": "/workspace/assets/hdris/rustig_koppie_puresky_2k.hdr"
+        },
+        {
+         "hdri": "autumn_field_puresky",
+         "class": "clear",
+         "sun_deg": 29.0,
+         "sun_offset_deg": 1.203,
+         "rotation_deg": 87.447,
+         "score": 0.741,
+         "consistent": true,
+         "consistent_score": 0.741,
+         "consistent_rotation_deg": 87.447,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.4472); blue score 0.74; no allowed turn gains 0.02 or more",
+         "sun_u": 0.60083,
+         "gain": 13.470449,
+         "clip": 4.323237,
+         "file": "/workspace/assets/hdris/autumn_field_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_mid_morning_puresky",
+         "class": "clear",
+         "sun_deg": 40.0,
+         "sun_offset_deg": 12.203,
+         "rotation_deg": 87.623,
+         "score": 0.5438,
+         "consistent": true,
+         "consistent_score": 0.5438,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.54; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 21.040399,
+         "clip": 3.469981,
+         "file": "/workspace/assets/hdris/qwantani_mid_morning_puresky_2k.hdr"
+        },
+        {
+         "hdri": "qwantani_afternoon_puresky",
+         "class": "clear",
+         "sun_deg": 41.0,
+         "sun_offset_deg": 13.203,
+         "rotation_deg": 87.623,
+         "score": 0.6238,
+         "consistent": true,
+         "consistent_score": 0.6238,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.62; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 27.581717,
+         "clip": 2.6056,
+         "file": "/workspace/assets/hdris/qwantani_afternoon_puresky_2k.hdr"
+        },
+        {
+         "hdri": "kloofendal_43d_clear_puresky",
+         "class": "clear",
+         "sun_deg": 43.0,
+         "sun_offset_deg": 15.203,
+         "rotation_deg": 87.623,
+         "score": 0.6518,
+         "consistent": true,
+         "consistent_score": 0.6518,
+         "consistent_rotation_deg": 87.623,
+         "hdri_sun_azimuth_deg": 213.746,
+         "rule": "the HDRI's sun at the lamp's azimuth (the consistent turn +87.6229); blue score 0.65; no allowed turn gains 0.02 or more",
+         "sun_u": 0.600342,
+         "gain": 13.33489,
+         "clip": 4.656475,
+         "file": "/workspace/assets/hdris/kloofendal_43d_clear_puresky_2k.hdr"
+        }
+       ],
+       "reason": "6 candidate(s) of classes few_clouds/clear within 16 degrees of the sun's 27.8 degrees elevation"
+      }
+     }
+    },
+    "daylight_applied": {
+     "candidate": 1,
+     "hdri": "rustig_koppie_puresky",
+     "rotation_deg": 88.678,
+     "measured": {
+      "azimuth_deg": 213.746,
+      "elevation_deg": 27.797,
+      "hdri": "rustig_koppie_puresky",
+      "rotation_node_deg": 88.678,
+      "hdri_sun_azimuth_deg": 213.746
+     },
+     "meter": {
+      "median": 0.2792,
+      "saturation": 0.4324,
+      "share": 0.6341,
+      "targets": {
+       "saturation_min": 0.16,
+       "median_min": 0.5,
+       "median_max": 0.68,
+       "min_share": 0.2,
+       "median_miss_weight": 4.0
+      },
+      "applies": true,
+      "ok": false,
+      "reason": "median 0.2792 under 0.5 (a dark sky)"
+     },
+     "tries": [
+      {
+       "try": 1,
+       "candidate": 0,
+       "hdri": "qwantani_puresky",
+       "rotation_deg": 87.799,
+       "meter": {
+        "median": 0.2929,
+        "saturation": 0.3853,
+        "share": 0.6341,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.2929 under 0.5 (a dark sky)"
+       },
+       "score": 1.5797,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "qwantani_puresky",
+        "rotation_node_deg": 87.799,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 2,
+       "candidate": 1,
+       "hdri": "rustig_koppie_puresky",
+       "rotation_deg": 88.678,
+       "meter": {
+        "median": 0.2792,
+        "saturation": 0.4324,
+        "share": 0.6341,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.2792 under 0.5 (a dark sky)"
+       },
+       "score": 1.8193,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "rustig_koppie_puresky",
+        "rotation_node_deg": 88.678,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      },
+      {
+       "try": 3,
+       "candidate": 2,
+       "hdri": "autumn_field_puresky",
+       "rotation_deg": 87.447,
+       "meter": {
+        "median": 0.3156,
+        "saturation": 0.4,
+        "share": 0.6341,
+        "targets": {
+         "saturation_min": 0.16,
+         "median_min": 0.5,
+         "median_max": 0.68,
+         "min_share": 0.2,
+         "median_miss_weight": 4.0
+        },
+        "applies": true,
+        "ok": false,
+        "reason": "median 0.3156 under 0.5 (a dark sky)"
+       },
+       "score": 1.7624,
+       "measured": {
+        "azimuth_deg": 213.746,
+        "elevation_deg": 27.797,
+        "hdri": "autumn_field_puresky",
+        "rotation_node_deg": 87.447,
+        "hdri_sun_azimuth_deg": 213.746
+       },
+       "decided_by": "code"
+      }
+     ],
+     "chosen_try": 2,
+     "max_tries": 3,
+     "decided_by": "code",
+     "inferred": true
+    }
+   }
+  }
+ ],
+ "carried_from_earlier_build": [],
+ "dropped_stale": [],
+ "incomplete": false,
+ "not_rendered": [],
+ "deadline": 1797586581.0,
+ "warnings": []
+}

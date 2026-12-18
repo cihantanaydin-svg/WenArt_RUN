@@ -1,0 +1,31 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real26",
+ "stage": "pipeline",
+ "rc": 4,
+ "status": "pending",
+ "seconds": 145.64,
+ "fingerprint": "bfe319be5d43f4ec20a1c99b05f4f6c8fb6fe0a68b9e659caec40ca3bcf15015",
+ "inputs": {
+  "projects/real26": "d4774f8fe00e48b9b037fcc048bc8330642b7b449b2033310250aff17f85c30b",
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "building.json",
+  "report.md"
+ ],
+ "started_utc": "2026-12-18T08:12:08Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/pipeline.log",
+ "note": "83 recognition question(s) written (recognition/requests.json)",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "pipeline",
+   "rc": 4,
+   "seconds": 145.64
+  }
+ ],
+ "written": {}
+}

@@ -1,0 +1,35 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "decor_ask",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 7.45,
+ "fingerprint": "6afc8e1141f564e5987200725de755f1bd2f0056bc000f7a38001695b2716b1c",
+ "inputs": {
+  "outputs/real19/building_furnished.json": "8be7f73dc574f078eb801ce60031bc9780cec7109234b0133e4b9df37929215a",
+  "outputs/real19/style.json": "6edd456b19d71200d1b311833ca1023cf3495949c686b4baa6dda736322c2f09"
+ },
+ "outputs": [
+  "decor_ai_answers.json"
+ ],
+ "started_utc": "2026-12-18T08:50:57Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/decor_ask.log",
+ "note": null,
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "recipes",
+   "rc": 0,
+   "seconds": 2.12
+  },
+  {
+   "name": "decor_ask",
+   "rc": 0,
+   "seconds": 5.33
+  }
+ ],
+ "written": {}
+}

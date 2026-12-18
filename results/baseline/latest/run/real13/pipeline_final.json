@@ -1,0 +1,50 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real13",
+ "stage": "pipeline_final",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 345.87,
+ "fingerprint": "a5b91eca8cc5a3de89cc406f5681cbd9898a2e5fe029c667bc0cd84e667a4219",
+ "inputs": {
+  "projects/real13": "0002359195fda4f0e76f62ca91755f89c7248044faf127c47ba54239e4770914",
+  "outputs/real13/sheets/answers_qwen3-vl-8b.json": null,
+  "outputs/real13/sheets/answers_glm-4.6v-flash.json": null,
+  "outputs/real13/sheets/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real13/sheets/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real13/sheets/answers_bakeoff.json": null,
+  "outputs/real13/recognition/answers_qwen3-vl-8b.json": "d70cf03262a55205a759119d535f1ef7ee75329c3a6bcf17447207bac8ec20ec",
+  "outputs/real13/recognition/answers_glm-4.6v-flash.json": "610659f44e26ea7f2bc2a56fa07d00e7bf388c9903277cf8ff33fa3707c2f98d",
+  "outputs/real13/recognition/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real13/recognition/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real13/recognition/answers_bakeoff.json": null,
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "sheets.json",
+  "building.json",
+  "report.md"
+ ],
+ "started_utc": "2026-12-18T08:28:37Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/pipeline_final.log",
+ "note": "answers applied",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "pipeline_final",
+   "rc": 0,
+   "seconds": 342.38
+  },
+  {
+   "name": "site platforms",
+   "rc": 0,
+   "seconds": 3.49
+  }
+ ],
+ "written": {
+  "building.json": "06a29daffcdf91db4a097909859b2ff599d77a94c35a98e2a140dbdffd209c0c",
+  "sheets.json": "d6cd30913f8fb25cc1e05ed1b64c5512ee96cf0a358f7364b233a4f6d6eba109"
+ }
+}

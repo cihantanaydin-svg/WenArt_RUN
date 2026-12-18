@@ -1,0 +1,50 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real26",
+ "stage": "pipeline_final",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 135.42,
+ "fingerprint": "22747da7a0cbff5e646b8c916c03ca786e1214889e0255b30e3ed52ec06730c3",
+ "inputs": {
+  "projects/real26": "d4774f8fe00e48b9b037fcc048bc8330642b7b449b2033310250aff17f85c30b",
+  "outputs/real26/sheets/answers_qwen3-vl-8b.json": null,
+  "outputs/real26/sheets/answers_glm-4.6v-flash.json": null,
+  "outputs/real26/sheets/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real26/sheets/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real26/sheets/answers_bakeoff.json": null,
+  "outputs/real26/recognition/answers_qwen3-vl-8b.json": "a61d9102f0f35c8d6a7b629fdf2699aed4fa553bbbc267071f375c49b59ee816",
+  "outputs/real26/recognition/answers_glm-4.6v-flash.json": "431c7038056db77d8f611df73d0815fdbc4e22e98f9a1c4b36c5d9a0ed7ea675",
+  "outputs/real26/recognition/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real26/recognition/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real26/recognition/answers_bakeoff.json": null,
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "sheets.json",
+  "building.json",
+  "report.md"
+ ],
+ "started_utc": "2026-12-18T08:34:41Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/pipeline_final.log",
+ "note": "answers applied",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "pipeline_final",
+   "rc": 0,
+   "seconds": 132.5
+  },
+  {
+   "name": "site platforms",
+   "rc": 0,
+   "seconds": 2.92
+  }
+ ],
+ "written": {
+  "building.json": "f7eec1abf601ae47f2392a0ccdc397e4a2bda62016b914ce2fb46dd0ff88eabe",
+  "sheets.json": "cb0325780da5973ba084f9053e955d4cf385229cba185cd10e8dd52cb7add7cc"
+ }
+}

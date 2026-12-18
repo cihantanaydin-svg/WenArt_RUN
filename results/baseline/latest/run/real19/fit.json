@@ -1,0 +1,32 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "fit",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 7.6,
+ "fingerprint": "f77cf2fe48ba00af842688bbf21b6b37b5d1668b0ed3fd33f91f145d0e70119b",
+ "inputs": {
+  "outputs/real19/building.json": "f1552c0a404ce9cf9871849d3d669fbd6239441236a25938e8aa63434ea98d79",
+  "wenart/furniture/catalog.json": "0299caac439e903f3eb7d1231ba9cc9bdd60f6aebed15ab46dcff0850d536c77",
+  "wenart/furniture/catalog_objaverse.json": null,
+  "wenart/furniture/catalog_library.json": "661f7244f5b095f12f9db2a250b46db578e4e4d6ef771bf7506088a2a79517b1"
+ },
+ "outputs": [
+  "building_fitted.json"
+ ],
+ "started_utc": "2026-12-18T08:30:37Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/fit.log",
+ "note": null,
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "fit",
+   "rc": 0,
+   "seconds": 7.6
+  }
+ ],
+ "written": {}
+}

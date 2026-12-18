@@ -1,0 +1,31 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "pipeline",
+ "rc": 4,
+ "status": "pending",
+ "seconds": 31.71,
+ "fingerprint": "70627e9746f338fb88ba885cfb1e59dc97e63df1087b7148a0d44f5ebd457470",
+ "inputs": {
+  "projects/real19": "b32a36d2ceb55df91d4e40ef3ec823a40d3c841eaaa9b2bc9ab528ed3c1fe386",
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "building.json",
+  "report.md"
+ ],
+ "started_utc": "2026-12-18T08:19:16Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/pipeline.log",
+ "note": "7 recognition question(s) written (recognition/requests.json); 2 sheet question(s) (sheets/requests.json)",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "pipeline",
+   "rc": 4,
+   "seconds": 31.71
+  }
+ ],
+ "written": {}
+}

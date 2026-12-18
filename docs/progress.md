@@ -16679,3 +16679,17 @@ Lesson UL884 (text for lessons add, numbered by the coordinator): a strip betwee
 outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a
 balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all `inferred` with the line ids; a strip
 with no furniture and no label is listed for the reader, never built; the thresholds are named in defaults.yaml and read through one accessor.
+
+## 18 Dec 2026, pod 1 after the structure rounds S12-S15, T1, S17, S18, S19, S21 (user: "run the pods and start showing me the improved renders")
+
+Pod nrw68onyw9go04 (RTX PRO 6000, 93 min, $4.15, commit c69de682, profile structure) on real26, real13, real19; before / after
+sheets against each project's latest run (real26: 20261207-084447; real13, real19: 20261217-061333) in the session's scratchpad.
+real26: the attic storey L4 (+12.18) and the hipped tiled roof with its chimney are built (S17), the two 3 m stairs behind the
+shopfront are gone and the entrances are 7-step flights (S18), the basement band stands at grade with the brick base; the
+inspector's criticals are balconies no door opens onto (os_L1_balkon_1/2, os_L2_balkon_1: an opening round, not structure).
+real13: nine views now (ext_1, 7, 8, 9 new), the glazed bays and balconies of the elevations (S13, S14) on the long faces, the vault
+kept; criticals: hung kitchen counters over a door (furniture). real19: columns and openings on the cut ground facade (S12), the
+block B building (S15); the rest as before; criticals: bathrooms without a shower (furniture). The run is the latest baseline
+of the three projects (`results/baseline/latest`). Pre-flights of real02, real13, real19, real26 at c69de682 ready
+(`results/preflight/latest.md`). Open: S16 (title split, the real26 roof form from the roof plan: two planes from the tower,
+ridge not +15.76) and S20 (basement openings, light wells) in review for pod 2.

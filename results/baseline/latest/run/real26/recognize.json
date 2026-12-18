@@ -1,0 +1,33 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real26",
+ "stage": "recognize",
+ "rc": 0,
+ "status": "warning",
+ "seconds": 30.72,
+ "fingerprint": null,
+ "inputs": {},
+ "outputs": [
+  "recognition/answers_qwen3-vl-8b.json",
+  "recognition/answers_glm-4.6v-flash.json"
+ ],
+ "started_utc": "2026-12-18T08:22:40Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/recognize.log",
+ "note": "10 late recognition question(s) left unanswered (the M10 chain asks no late GLM session): their pieces stay unknown and are listed for review",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "ask glm",
+   "rc": 0,
+   "seconds": 16.17
+  },
+  {
+   "name": "ask qwen",
+   "rc": 0,
+   "seconds": 14.55
+  }
+ ],
+ "written": {}
+}

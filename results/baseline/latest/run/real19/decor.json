@@ -1,0 +1,32 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "decor",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 21.53,
+ "fingerprint": "127b9cbec295bdb24b1427c196b5ef25915d85c0b1d3409d84196964b015d73d",
+ "inputs": {
+  "outputs/real19/building_furnished.json": "8be7f73dc574f078eb801ce60031bc9780cec7109234b0133e4b9df37929215a",
+  "outputs/real19/style.json": "6edd456b19d71200d1b311833ca1023cf3495949c686b4baa6dda736322c2f09",
+  "outputs/real19/decor_ai_answers.json": "eaffa451f7556eb4e075fe3b567371ec8f185529dc735c04a3dcfa835cc9060e",
+  "outputs/real19/recipes.json": "ef6b9b3859320d462bfc33019ab08f2f8c8cd77702a873c35dcd997a1c286d83"
+ },
+ "outputs": [
+  "building_decor.json"
+ ],
+ "started_utc": "2026-12-18T08:57:48Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/decor.log",
+ "note": null,
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "decor",
+   "rc": 0,
+   "seconds": 21.53
+  }
+ ],
+ "written": {}
+}

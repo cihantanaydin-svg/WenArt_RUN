@@ -1,0 +1,55 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "pipeline_final",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 52.73,
+ "fingerprint": "1ec883d0765a7a8696251904d812c5fd51864ed862a76e4e1f255d66f04f9a28",
+ "inputs": {
+  "projects/real19": "b32a36d2ceb55df91d4e40ef3ec823a40d3c841eaaa9b2bc9ab528ed3c1fe386",
+  "outputs/real19/sheets/answers_qwen3-vl-8b.json": "04e79414d10e65d2a87027bdfa760944134c30433b3d4f622b4ec0a5698d6256",
+  "outputs/real19/sheets/answers_glm-4.6v-flash.json": "84eb224db86a3e41c4af6ce1b8cc7b575e1e6e09ab49b5f8e1832f5f84fbddd2",
+  "outputs/real19/sheets/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real19/sheets/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real19/sheets/answers_bakeoff.json": null,
+  "outputs/real19/recognition/answers_qwen3-vl-8b.json": "2c56e7457a9c88e482852cbcba6c06e681668904157cfde4db8be02729333be5",
+  "outputs/real19/recognition/answers_glm-4.6v-flash.json": "df66e13c5dec1ad77a191252ce2292db6f26457e22c286f5dc3a461481653cef",
+  "outputs/real19/recognition/answers_qwen3.8-27b-fp8.json": null,
+  "outputs/real19/recognition/answers_qwen3.6-35b-a3b-fp8.json": null,
+  "outputs/real19/recognition/answers_bakeoff.json": null,
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "sheets.json",
+  "building.json",
+  "report.md"
+ ],
+ "started_utc": "2026-12-18T08:30:28Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/pipeline_final.log",
+ "note": "answers applied",
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "sheets --answers",
+   "rc": 0,
+   "seconds": 19.63
+  },
+  {
+   "name": "pipeline_final",
+   "rc": 0,
+   "seconds": 30.48
+  },
+  {
+   "name": "site platforms",
+   "rc": 0,
+   "seconds": 2.62
+  }
+ ],
+ "written": {
+  "building.json": "f1552c0a404ce9cf9871849d3d669fbd6239441236a25938e8aa63434ea98d79",
+  "sheets.json": "ba9eb951d63ff2405ce3445efb7cd7af56be906ffefa10b1bd54ad47ce5a5e62"
+ }
+}

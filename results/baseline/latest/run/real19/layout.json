@@ -1,0 +1,34 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real19",
+ "stage": "layout",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 49.57,
+ "fingerprint": "1cfb73dad0a4ac0d9ae57b3a4038d170f4d2463221dd48d906a0bcf23509c0ab",
+ "inputs": {
+  "outputs/real19/building_fitted.json": "567c844450b32f7d1c574134e60d5cc1b0440e5ab2fe2123b540f4a2d498d297",
+  "outputs/real19/style.json": "6edd456b19d71200d1b311833ca1023cf3495949c686b4baa6dda736322c2f09",
+  "projects/real19/brief.yaml": "db74db6e97bef6ab439e464f4e2d79faa0b630128317fddd1c78fe32575db6d2"
+ },
+ "outputs": [
+  "building_furnished.json",
+  "layout.json",
+  "completion.json",
+  "completion_report.md"
+ ],
+ "started_utc": "2026-12-18T08:50:49Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/layout.log",
+ "note": null,
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "layout",
+   "rc": 0,
+   "seconds": 49.57
+  }
+ ],
+ "written": {}
+}

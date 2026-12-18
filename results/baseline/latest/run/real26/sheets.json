@@ -1,0 +1,31 @@
+{
+ "schema_version": "0.1",
+ "kind": "stage_record",
+ "project": "real26",
+ "stage": "sheets",
+ "rc": 0,
+ "status": "ok",
+ "seconds": 53.04,
+ "fingerprint": "8b32a16a622b11419ed5fe0d94d93b87476d5a811d3432955941bf1db080c6fa",
+ "inputs": {
+  "projects/real26": "d4774f8fe00e48b9b037fcc048bc8330642b7b449b2033310250aff17f85c30b",
+  "<LibreDWG VERSION>": "0.14 d9468ae p1"
+ },
+ "outputs": [
+  "sheets.json",
+  "sheets_report.md"
+ ],
+ "started_utc": "2026-12-18T08:09:30Z",
+ "git_commit": "c69de68263972cc8a523c4e3d46b24542a218a8b",
+ "log": "logs/sheets.log",
+ "note": null,
+ "run_id": "20261218-080021-full-20261218T080816Z",
+ "steps": [
+  {
+   "name": "sheets",
+   "rc": 0,
+   "seconds": 53.04
+  }
+ ],
+ "written": {}
+}
