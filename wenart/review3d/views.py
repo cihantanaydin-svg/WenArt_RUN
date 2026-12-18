@@ -24,6 +24,7 @@ SAMPLES = 16
 CUT_M = 1.2               # a plan is cut 1.2 m over the floor (through the window openings, over the sills)
 SIDES = ("north", "east", "south", "west")
 BIRD_AZIMUTHS = (45.0, 225.0)
+ROOF_ALLOW_M = 4.0
 LABEL_RGB = (200, 30, 120)
 LEVEL_RGB = (0, 140, 200)
 
@@ -362,6 +363,9 @@ def frame_for(built: dict, rec: Optional[dict], datum: Optional[float], u_extent
     rows = built["rows"]
     z_lo = min(r["floor"] for r in rows) - 1.0
     z_hi = max([built.get("top") or 0.0] + [r["ceiling"] for r in rows]) + 1.0
+    roof = built.get("roof") or {}
+    if roof.get("type") not in (None, "flat") and not isinstance(roof.get("ridge_height"), (dict, int, float)):
+        z_hi += ROOF_ALLOW_M          # a pitched roof whose ridge the reading does not give: room for it over the top ceiling
     u0, u1 = u_extent
     cu = (u0 + u1) / 2.0
     width = (u1 - u0)
