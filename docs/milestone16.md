@@ -39,6 +39,9 @@ day cap. Track B uses no pod.
 
 | date | pod | purpose | minutes | cost |
 |---|---|---|---|---|
+| 18 Dec 2026 | `xnbb9u27c744r7` (RTX PRO 6000) | first look 1A: 15 views x 6 rungs repainted, no Blender | 17 | $0.76 |
+
+Spent of the $40: $0.76.
 
 ## 5. Track A candidates (researcher, 18 Dec 2026)
 
@@ -81,6 +84,35 @@ Existence of the names the user gave: Qwen-Image-2.1 exists; "FLUX 3 Image Klein
 2. Qwen-Image-2512 + Fun-Controlnet-Union (2602): Apache, depth/canny/HED, higher-capacity 20B-class base for realism; risk: card shows only VideoX-Fun code, no diffusers loader confirmed, no steps/VRAM on the card, so it needs own-code work.
 3. FLUX.2-dev + Fun-Controlnet-Union-2602: card says several conditions at once and a CFG-distilled 2602 file, scale 0.65-0.80; but non-commercial licence, VideoX-Fun only, bf16 only, slow with several images, 96 GB GPU needed. Fallback instead: Qwen-Image-2.1 / Qwen-Image-Edit-2511 (multi-ref edit, Cycles render as input image) but no depth/edge control on their cards, so structure hold is unproven (prompt only).
 
-## 6. First looks
+## 6. First looks (18 Dec 2026)
 
-(filled in when the sheets are made: `results/first_look/`)
+### 6.1 Track A: the AI paints the photograph
+
+Sheets: `results/first_look/track_a/` (`compare/`: Cycles, strength 1.0 and 0.875 with line control; `sheets/`: all six rungs).
+Job: `scripts/jobs/polish.sh` with `POLISH_LADDER=first_look`, phase `polish` only, on renders already on the volume
+(`wenart/polish/first_look.py`, `ladder_first_look` in `wenart/polish/polish.yaml`). The pipeline takes one control image
+per call (diffusers 0.40.0 `ZImageControlNetPipeline`), so each strength was made once with the lines (`geometry`) and once
+with the depth. Pod: 17 min, $0.76, 7 to 9 s an image, peak VRAM 22.6 GB.
+
+| rung | strength | control | gate's kept lines, 10 exteriors (mean, lowest) | 5 interiors | what the picture shows |
+|---|---|---|---|---|---|
+| a1 | 1.0 | lines | 0.86, 0.67 | 0.71, 0.35 | a photograph: real street, planting, light, materials; the building kept, materials replaced |
+| a3 | 0.875 | lines | 0.89, 0.66 | 0.87, 0.70 | the model's own colours and materials, clearly more real than Cycles |
+| a5 | 0.75 | lines | 0.90, 0.77 | 0.89, 0.76 | a mild change |
+| a2 | 1.0 | depth | 0.27, 0.11 | 0.54, 0.42 | fails: a sepia depth picture on every view |
+| a4 | 0.875 | depth | 0.54, 0.26 | 0.62, 0.45 | windows lost, facade parts invented |
+| a6 | 0.75 | depth | 0.79, 0.60 | 0.79, 0.64 | windows partly lost |
+
+Findings: line control holds the building, depth control alone does not; at strength 1.0 the AI replaces the materials the
+model chose (an accent wall, the balcony rails), so one style per project needs the style in the prompt and a reference
+image (A3); the stored passes of two real13 views have about 37 % empty pixels, which speckle their control images.
+The volume holds renders with passes of 14 projects (`results/first_look/track_a/volume_inventory.json`).
+
+### 6.2 Track B: the AI reviews the built 3D model
+
+Tools: `wenart/review3d/` (`views`, `inspect-pack`, `reconcile-pack`, `collect`, `round`, `settle`, `sheet`) and
+`wenart/judging/` (`pairs`, `tally`). One inspector per storey and facade reads a pack (the built model beside the
+drawing at the same scale, the ids an edit may point at, the building's context); one building-level inspector settles
+contradictions; `python -m wenart.reading_agent verify` and `apply` check and pin the edits; the model is rebuilt; blind
+judges compare before and after with the drawing. Results: `results/first_look/track_b/`.
+
