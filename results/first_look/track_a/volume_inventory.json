@@ -1,0 +1,488 @@
+{
+ "outputs": "outputs",
+ "projects": {
+  "real02": {
+   "cameras": [
+    "cam_r_L-1_banyo_1",
+    "cam_r_L-1_banyo_2",
+    "cam_r_L-1_koridor_2_1",
+    "cam_r_L-1_mutfak_1",
+    "cam_r_L-1_mutfak_2",
+    "cam_r_L-1_mutfak_3",
+    "cam_r_L-1_salon_1",
+    "cam_r_L0_banyo_1",
+    "cam_r_L0_banyo_2",
+    "cam_r_L0_e_banyo_1",
+    "cam_r_L0_e_yatak_odasi_1",
+    "cam_r_L0_koridor_1",
+    "cam_r_L0_yatak_odasi_1",
+    "cam_r_L0_yatak_odasi_3_1",
+    "cam_r_L1_banyo_1",
+    "cam_r_L1_koridor_1",
+    "cam_r_L1_oyun_aktivite_ve_dinlenme_odasi_1",
+    "cam_r_L1_teras_1",
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 24,
+    "depth_mm": 24,
+    "index": 24,
+    "normal": 24
+   },
+   "newest": {
+    "png": "2026-12-18T12:02:11Z",
+    "depth_mm": "2026-12-18T12:02:12Z",
+    "index": "2026-12-18T12:02:12Z",
+    "normal": "2026-12-18T12:02:12Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real03": {
+   "cameras": [
+    "cam_r_L0_banyo_1",
+    "cam_r_L0_banyo_3_1",
+    "cam_r_L0_banyo_4_1",
+    "cam_r_L0_banyo_5_1",
+    "cam_r_L0_banyo_6_1",
+    "cam_r_L0_ebeveyn_odasi_1",
+    "cam_r_L0_ebeveyn_odasi_2_1",
+    "cam_r_L0_ebeveyn_odasi_4_1",
+    "cam_r_L0_ebeveyn_odasi_6_1",
+    "cam_r_L0_ebeveyn_odasi_m_k_a_1",
+    "cam_r_L0_giris_holu_2_1",
+    "cam_r_L0_kat_holu_1",
+    "cam_r_L0_kat_merdiveni_1",
+    "cam_r_L0_oda_01_1",
+    "cam_r_L0_ruzgarlik_1",
+    "cam_r_L0_yangin_merdiveni_1",
+    "cam_r_L0_yangin_merdiveni_2",
+    "cam_r_L0_yangin_merdiveni_3",
+    "cam_r_L0_yasama_1",
+    "cam_r_L0_yasama_2",
+    "cam_r_L0_yasama_2_1",
+    "cam_r_L0_yasama_2_2",
+    "cam_r_L0_yasama_2_3",
+    "cam_r_L0_yasama_3",
+    "cam_r_L0_yasama_3_1",
+    "cam_r_L0_yasama_3_2",
+    "cam_r_L0_yasama_3_3",
+    "cam_r_L0_yasama_4_1",
+    "cam_r_L0_yasama_4_2",
+    "cam_r_L0_yasama_4_3",
+    "cam_r_L0_yasama_5_1",
+    "cam_r_L0_yasama_5_2",
+    "cam_r_L0_yasama_5_3",
+    "cam_r_L0_yasama_6_1",
+    "cam_r_L0_yasama_6_2",
+    "cam_r_L0_yasama_6_3",
+    "cam_r_L0_yasama_7_1",
+    "cam_r_L0_yasama_7_2",
+    "cam_r_L0_yasama_7_3",
+    "cam_r_L0_yasama_8_1",
+    "cam_r_L0_yasama_8_2",
+    "cam_r_L0_yasama_8_3",
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 48,
+    "depth_mm": 48,
+    "index": 48,
+    "normal": 48
+   },
+   "newest": {
+    "png": "2026-12-18T12:28:19Z",
+    "depth_mm": "2026-12-18T12:28:20Z",
+    "index": "2026-12-18T12:28:20Z",
+    "normal": "2026-12-18T12:28:21Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real04": {
+   "cameras": [
+    "cam_r_L-1_banyo_1",
+    "cam_r_L-1_koridor_2_1",
+    "cam_r_L-1_mutfak_1",
+    "cam_r_L-1_mutfak_2",
+    "cam_r_L-1_mutfak_3",
+    "cam_r_L-1_salon_1",
+    "cam_r_L0_banyo_1",
+    "cam_r_L0_banyo_2",
+    "cam_r_L0_e_banyo_1",
+    "cam_r_L0_e_yatak_odasi_1",
+    "cam_r_L0_koridor_1",
+    "cam_r_L0_yatak_odasi_1",
+    "cam_r_L0_yatak_odasi_3_1",
+    "cam_r_L1_banyo_1",
+    "cam_r_L1_banyo_2",
+    "cam_r_L1_koridor_1",
+    "cam_r_L1_oyun_aktivite_ve_dinlenme_odasi_1",
+    "cam_r_L1_teras_1",
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 24,
+    "depth_mm": 24,
+    "index": 24,
+    "normal": 24
+   },
+   "newest": {
+    "png": "2026-12-18T12:09:09Z",
+    "depth_mm": "2026-12-18T12:09:11Z",
+    "index": "2026-12-18T12:09:10Z",
+    "normal": "2026-12-18T12:09:11Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real06": {
+   "cameras": [
+    "cam_r_L0_banyo_1",
+    "cam_r_L0_mutfak_1",
+    "cam_r_L0_mutfak_2",
+    "cam_r_L0_mutfak_3",
+    "cam_r_L0_salon_1",
+    "cam_r_L1_banyo_1",
+    "cam_r_L1_cocuk_odasi_1",
+    "cam_r_L1_dus_1",
+    "cam_r_L1_dus_2",
+    "cam_r_L1_ebeveyn_y_odasi_1",
+    "cam_r_L1_hol_1",
+    "cam_r_L1_oda_1",
+    "cam_r_L1_oda_2_1",
+    "cam_r_L1_soyunma_odasi_1",
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 36,
+    "depth_mm": 36,
+    "index": 36,
+    "normal": 36
+   },
+   "newest": {
+    "png": "2026-12-09T01:03:29Z",
+    "depth_mm": "2026-12-09T01:03:30Z",
+    "index": "2026-12-09T01:03:30Z",
+    "normal": "2026-12-09T01:03:31Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real07": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_7",
+    "ext_8",
+    "ext_9"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 9,
+    "depth_mm": 9,
+    "index": 9,
+    "normal": 9
+   },
+   "newest": {
+    "png": "2026-11-04T15:00:04Z",
+    "depth_mm": "2026-11-04T15:00:07Z",
+    "index": "2026-11-04T15:00:07Z",
+    "normal": "2026-11-04T15:00:08Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real09": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_8"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 8,
+    "depth_mm": 8,
+    "index": 8,
+    "normal": 8
+   },
+   "newest": {
+    "png": "2026-11-20T08:58:24Z",
+    "depth_mm": "2026-11-20T08:58:25Z",
+    "index": "2026-11-20T08:58:25Z",
+    "normal": "2026-11-20T08:58:25Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real10": {
+   "cameras": [
+    "cam_r_L-1_banyo_1",
+    "cam_r_L-1_cocuk_yatak_od_1",
+    "cam_r_L-1_e_yatak_od_1",
+    "cam_r_L-1_gunluk_oda_1",
+    "cam_r_L-1_lav_w_c_1",
+    "cam_r_L-1_mutfak_1",
+    "cam_r_L-1_mutfak_2",
+    "cam_r_L-1_oda_2_1",
+    "cam_r_L-1_oda_3_1",
+    "cam_r_L-1_oda_5_1",
+    "cam_r_L-1_oda_6_1",
+    "cam_r_L-1_salon_1",
+    "cam_r_L0_banyo_1",
+    "cam_r_L0_banyo_2",
+    "cam_r_L0_cocuk_yatak_od_1",
+    "cam_r_L0_dus_1",
+    "cam_r_L0_e_yatak_od_1",
+    "cam_r_L0_gunluk_oda_1",
+    "cam_r_L0_lav_w_c_1",
+    "cam_r_L0_mutfak_1",
+    "cam_r_L0_mutfak_2",
+    "cam_r_L0_mutfak_3",
+    "cam_r_L0_oda_2_1",
+    "cam_r_L0_oda_4_1",
+    "cam_r_L0_salon_1",
+    "cam_r_L7_asansor_mahali_1",
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_7",
+    "ext_8",
+    "ext_9"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 74,
+    "depth_mm": 74,
+    "index": 74,
+    "normal": 74
+   },
+   "newest": {
+    "png": "2026-12-05T11:02:09Z",
+    "depth_mm": "2026-12-05T11:02:11Z",
+    "index": "2026-12-05T11:02:11Z",
+    "normal": "2026-12-05T11:02:11Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real13": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_7",
+    "ext_8",
+    "ext_9"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 9,
+    "depth_mm": 9,
+    "index": 9,
+    "normal": 9
+   },
+   "newest": {
+    "png": "2026-12-18T09:16:20Z",
+    "depth_mm": "2026-12-18T09:16:23Z",
+    "index": "2026-12-18T09:16:23Z",
+    "normal": "2026-12-18T09:16:23Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real15": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_8",
+    "ext_9"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 9,
+    "depth_mm": 9,
+    "index": 9,
+    "normal": 9
+   },
+   "newest": {
+    "png": "2026-12-05T11:05:29Z",
+    "depth_mm": "2026-12-05T11:05:31Z",
+    "index": "2026-12-05T11:05:31Z",
+    "normal": "2026-12-05T11:05:31Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real17": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6",
+    "ext_7",
+    "ext_8",
+    "ext_9"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 9,
+    "depth_mm": 9,
+    "index": 9,
+    "normal": 9
+   },
+   "newest": {
+    "png": "2026-12-09T01:12:43Z",
+    "depth_mm": "2026-12-09T01:12:44Z",
+    "index": "2026-12-09T01:12:44Z",
+    "normal": "2026-12-09T01:12:45Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real19": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 5,
+    "depth_mm": 5,
+    "index": 5,
+    "normal": 5
+   },
+   "newest": {
+    "png": "2026-12-18T09:22:41Z",
+    "depth_mm": "2026-12-18T09:22:43Z",
+    "index": "2026-12-18T09:22:43Z",
+    "normal": "2026-12-18T09:22:43Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real20": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 6,
+    "depth_mm": 6,
+    "index": 6,
+    "normal": 6
+   },
+   "newest": {
+    "png": "2026-11-20T13:57:59Z",
+    "depth_mm": "2026-11-20T13:58:01Z",
+    "index": "2026-11-20T13:58:01Z",
+    "normal": "2026-11-20T13:58:01Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real21": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 6,
+    "depth_mm": 6,
+    "index": 6,
+    "normal": 6
+   },
+   "newest": {
+    "png": "2026-11-20T13:49:11Z",
+    "depth_mm": "2026-11-20T13:50:17Z",
+    "index": "2026-11-20T13:50:17Z",
+    "normal": "2026-11-20T13:50:18Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  },
+  "real26": {
+   "cameras": [
+    "ext_1",
+    "ext_2",
+    "ext_3",
+    "ext_4",
+    "ext_5",
+    "ext_6"
+   ],
+   "render_manifest": true,
+   "counts": {
+    "png": 6,
+    "depth_mm": 6,
+    "index": 6,
+    "normal": 6
+   },
+   "newest": {
+    "png": "2026-12-18T09:06:53Z",
+    "depth_mm": "2026-12-18T09:06:55Z",
+    "index": "2026-12-18T09:06:55Z",
+    "normal": "2026-12-18T09:06:56Z"
+   },
+   "scene_manifest": true,
+   "building_final": true
+  }
+ },
+ "generated_utc": "2026-12-18T12:50:44Z"
+}
