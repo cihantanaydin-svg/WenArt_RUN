@@ -12,6 +12,10 @@
 [--debug out.jpg] [--json out.json]``
     one comparison of an image with a rendered view (prints the decision and
     the reasons; exit 0 for accept, 1 for reject).
+``python -m wenart.gate fidelity --render-dir DIR --image AI.png --cam CAM [--kind exterior|interior] [--debug out.jpg]
+[--json out.json] [--min X]``
+    the fidelity of an AI image to the model's building (Milestone 16 A1, ``wenart.gate.fidelity``): one number 0..1 from
+    the model's render passes, CPU only; exit 0 (1 when ``--min`` is given and the number is under it).
 ``python -m wenart.gate detect <out> --manifest <out>/polish/polish_manifest.json --out <out>/detect/
 [--no-controls] [--force] [--deadline S] [--device cuda]``
     OWLv2 boxes of the Cycles render and the chosen polish attempt of every
@@ -129,8 +133,13 @@ def main(argv=None, gate=None, expected_api=None, detector=None) -> int:
     dcal.add_argument("--cache", default=None, help="box cache per image (default DIR/boxes; outside the results "
                                                     "folder on the pod, e.g. /workspace/cache/detect)")
     dcal.add_argument("--device", default="cuda")
+    fid = sub.add_parser("fidelity", help="how much of the model's building an AI image kept (M16 A1, wenart.gate.fidelity)")
+    from wenart.gate import fidelity as _fidelity
+    _fidelity.add_arguments(fid)
     args = parser.parse_args(argv)
 
+    if args.command == "fidelity":
+        return _fidelity.run_from_args(args)
     if args.command == "calibrate":
         return calibrate.run_from_args(args, gate=gate, expected_api=expected_api)
     if args.command == "validate":
