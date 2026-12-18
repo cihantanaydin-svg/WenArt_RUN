@@ -126,7 +126,7 @@ def test_exterior_unchanged_render_scores_high(base):
     assert base["silhouette_method"] == "grabcut"
     assert base["px"]["lines_ref"] > 1500 and base["px"]["lines_hit"] <= base["px"]["lines_ref"]
     assert base["radius_px"] == 1.5 and base["kind"] == "exterior"
-    assert 0.0 <= base["chance"] < base["components"]["lines"]
+    assert 0.0 <= base["chance"]["lines"] < 0.3 and base["raw"]["lines"] == 1.0 and base["unreliable"] == []
 
 
 def test_exterior_free_things_do_not_lower_it(house):
@@ -174,6 +174,91 @@ def test_exterior_mask_fn_path_and_resize(house):
     small = cv2.resize(rgb, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
     got = F.measure(passes, small, kind="exterior")
     assert any("image_resized" in n for n in got["notes"]) and got["fidelity"] > 0.8
+
+
+# --------------------------------------------------------------------------
+# 1920 px with a dense texture on the building (review of 18 Dec 2026: texture hits most lines by chance; the number is
+# scored above chance and a line must be a run)
+# --------------------------------------------------------------------------
+
+def _up(passes, k=2):
+    out = dict(passes)
+    for key in ("rgb", "index", "depth_mm", "normal"):
+        a = passes[key]
+        out[key] = cv2.resize(a, (a.shape[1] * k, a.shape[0] * k), interpolation=cv2.INTER_NEAREST)
+    return out
+
+
+@pytest.fixture(scope="module")
+def hd():
+    passes, _ = build_house()
+    passes = _up(passes)
+    nrm = V.decode_normal(passes["normal"])
+    building = (passes["depth_mm"] > 0) & ~((passes["index"] == 0) & (nrm[:, :, 2] > 0.9))
+    return passes, building
+
+
+def _noise(shape, seed=1):
+    rng = np.random.default_rng(seed)
+    return cv2.GaussianBlur(rng.normal(0, 1, shape).astype(np.float32), (0, 0), 0.7)[..., None] * 60
+
+
+def _textured(img, building, seed=1):
+    a = img.astype(np.float32)
+    a[building] += _noise(img.shape[:2], seed)[building]
+    return a.clip(0, 255).astype(np.uint8)
+
+
+def _hd_measure(passes, img):
+    got = F.measure(passes, img, kind="exterior")
+    assert got["image"] == [1920, 1080] and got["radius_px"] == 3.0
+    return got
+
+
+def test_hd_texture_on_the_kept_building_keeps_the_number(hd):
+    passes, building = hd
+    flat = _hd_measure(passes, passes["rgb"])
+    got = _hd_measure(passes, _textured(passes["rgb"], building))
+    assert flat["fidelity"] >= 0.97 and got["fidelity"] >= 0.9, got
+    assert got["chance"]["lines"] > flat["chance"]["lines"] and got["raw"]["lines"] >= 0.98   # the texture hits more by itself; the lines are there
+
+
+def test_hd_texture_hides_nothing_removed(hd):
+    passes, building = hd
+    wall = np.array([196, 176, 152], np.uint8)
+    no_win = passes["rgb"].copy()
+    no_win[passes["index"] > 0] = wall                                       # all windows and the door gone
+    got = _hd_measure(passes, _textured(no_win, building))
+    assert got["fidelity"] < 0.9 and got["raw"]["lines"] > got["components"]["lines"], got   # raw alone would be higher
+    _p, fewer = build_house(win_rows=2)
+    fewer = cv2.resize(fewer, (1920, 1080), interpolation=cv2.INTER_NEAREST)
+    got = _hd_measure(passes, _textured(fewer, building))
+    assert got["fidelity"] < 0.9, got
+    got = _hd_measure(passes, _textured(fewer, building, seed=2))
+    assert got["fidelity"] < 0.9, got
+
+
+def test_hd_building_painted_over_with_foliage_drops(hd):
+    passes, building = hd
+    rng = np.random.default_rng(3)
+    g = cv2.GaussianBlur(rng.normal(0, 1, (1080, 1920)).astype(np.float32), (0, 0), 1.5) * 60
+    leaves = (np.stack([40 + g] * 3, axis=2) * np.array([0.6, 1.4, 0.4])).clip(0, 255).astype(np.uint8)
+    img = passes["rgb"].copy()
+    img[building] = leaves[building]
+    got = _hd_measure(passes, img)
+    assert got["fidelity"] < 0.9, got
+
+
+def test_chance_correction_and_unreliable_flag():
+    assert F.corrected(1.0, 0.76) == 1.0 and F.corrected(0.76, 0.76) == 0.0 and F.corrected(0.5, 0.76) == 0.0
+    assert F.corrected(0.88, 0.0) == 0.88 and F.corrected(None, 0.3) is None
+    assert F.corrected(0.9, 0.5) == 0.8
+
+
+def test_other_aspect_ratio_is_refused(house):
+    passes, rgb = house
+    with pytest.raises(ValueError, match="aspect"):
+        F.measure(passes, cv2.resize(rgb, (W, H * 2)), kind="exterior")
 
 
 def test_kind_is_inferred_from_the_sky(house):

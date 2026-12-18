@@ -7,7 +7,7 @@ neighbours, people and decor are free: they are not in the model's structure, so
 Exterior view, ``fidelity = min(lines, silhouette)``:
 
 - ``lines``: the share of the model's structural line pixels that the AI image has within ``radius_px`` (3 px at 1920 px
-  width, scaled with the width, at least 1) and with a matching direction (``angle_tol_deg``, 30). The model's lines are the
+  width, scaled with the width, at least 1) and with a matching direction (``angle_tol_deg``, 15). The model's lines are the
   geometry edges of the view (``wenart.views.geometry_edges``: index changes, depth jumps, normal turns) inside the building
   region (``wenart.gate.region.structure_region``: planar walls, roof planes, soffits, doors and windows and the building's
   own objects; foliage is not planar and so is dropped, furniture, decor, site parts, terrain and neighbours are dropped by
@@ -30,15 +30,24 @@ Interior view, ``fidelity = min(shell, furniture)`` (``shell`` alone when no pie
   outline (the geometry edges on the piece's own rim, which the render shows) that the AI image has within ``loose_factor`` x
   ``radius_px`` (2 x), averaged over the pieces. Inside lines of a piece (seams, cushions) are not asked: a new fabric is free.
 
-Everything in one dict (``fidelity``, ``components``, ``px``, ``radius_px``, ``kind``, ``pieces``, ``chance``...); the
-``chance`` entry is the line share when the same lines are laid 7 radii aside (what clutter alone hits; for calibration, not
-part of the number). ``write_debug``: kept lines green, lost lines red over the AI image.
+Chance correction (review of 18 Dec 2026): a dense texture hits most model lines by itself (radius 3 px, AI Canny x 0.5,
++-30 degrees and no run rule: 0.6 to 0.76 on a textured facade at 1920 px). So every line share is scored above chance,
+``max(0, (raw - chance) / (1 - chance))``, with ``chance`` = the share of the same lines laid 7 radii aside in four diagonal
+directions (mean; wrapping round the image), measured per component (per piece for the furniture). The dict keeps ``raw``,
+``chance`` and the corrected ``components``; a component whose chance is over ``chance_unreliable`` (0.6) is listed in
+``unreliable`` and in the notes (the number is then a weak test). A hit also counts only inside a run (``run_radii`` x radius each side, ``run_min`` of the line there hit) and the direction
+tolerance is 15 degrees: both cut chance on dense texture (0.6 to 0.76 down to 0.25 on the review's textured house).
+The silhouette is an IoU and needs no correction.
+
+Everything in one dict (``fidelity``, ``components``, ``raw``, ``chance``, ``unreliable``, ``px``, ``radius_px``, ``kind``,
+``pieces``...). An AI image of another aspect ratio than the render is refused (ValueError). ``write_debug``: kept lines green, lost lines red over the AI image.
 
 CPU only (numpy, OpenCV). Existing gate code is only imported, never changed.
 """
 from __future__ import annotations
 
 import json
+import sys
 import types
 from pathlib import Path
 from typing import Callable, Optional
@@ -57,7 +66,7 @@ DEFAULTS = {
     "loose_factor": 2.0,         # the furniture outline radius = loose_factor x radius
     "big_piece_frac": 0.015,     # a piece is big when its mask is at least this share of the view
     "min_piece_px": 20,          # fewer outline pixels than this: the piece is skipped
-    "angle_tol_deg": 30.0,       # the AI edge must run within this angle of the model line (None: any direction)
+    "angle_tol_deg": 15.0,       # the AI edge must run within this angle of the model line (None: any direction)
     "canny_factor": 0.5,         # the AI image's Canny thresholds are the gate's x this (as wenart.gate.edges.TEST_FACTOR)
     "canny_low": 25.0,
     "canny_high": 75.0,
@@ -67,6 +76,10 @@ DEFAULTS = {
     "grabcut_iters": 5,
     "min_silhouette_frac": 0.01, # a building under this share of the view has no silhouette number
     "chance_shift_radii": 7.0,
+    "run_radii": 2.5,            # a hit counts only inside a run: the box over the line is 2 x run_radii x radius + 1 px (0: off)
+    "run_min": 0.9,              # ... and that share of the line in the box must be hit
+    "chance_unreliable": 0.6,    # above this chance the number is flagged unreliable (a dense texture hits most lines)
+    "aspect_tol": 0.01,          # the AI image must have the render's aspect ratio (within this share), else it is refused
 }
 # Object kinds that are not the building of an exterior view: free (the AI repaints them).
 EXTERIOR_FREE_KINDS = ("furniture", "decor", "terrain", "atmosphere", "building_copy", "site_hedge", "site_grass",
@@ -151,21 +164,47 @@ def _bins(angle) -> np.ndarray:
     return np.where(a == E.NO_ANGLE, -1, (a % 180) // ANGLE_BIN_DEG)
 
 
-def match_lines(ref_yx, ref_bin, test_edge, test_bin, radii: dict, tol_deg: Optional[float],
-                shape: tuple) -> dict:
-    """``{name: bool hit array over the ref pixels}`` for each ``name -> radius`` of ``radii``.
+def _continuous(hit, sy, sx, shape, win: int, tau: float) -> np.ndarray:
+    """``hit`` kept only where the stretch of reference line around the pixel (a ``win`` x ``win`` box over the reference
+    pixels) is hit for at least ``tau`` of its pixels: a line is a run, a texture hits a pixel here and there."""
+    import cv2
+    h, w = shape
+    ref = np.zeros((h, w), np.float32)
+    got = np.zeros((h, w), np.float32)
+    ref[sy, sx] = 1.0
+    got[sy[hit], sx[hit]] = 1.0
+    k = (int(win), int(win))
+    support = cv2.blur(got, k) / np.maximum(cv2.blur(ref, k), 1e-6)
+    return hit & (support[sy, sx] >= float(tau))
+
+
+def match_lines(ref_yx, ref_bin, test_edge, test_bin, radii: dict, tol_deg: Optional[float], shape: tuple,
+                offsets=((0, 0),), run_win: int = 0, run_tau: float = 0.8) -> dict:
+    """``{name: [bool hit array over the ref pixels, one per offset]}`` for each ``name -> radius`` of ``radii``.
 
     A reference pixel (``ref_yx`` = (ys, xs), ``ref_bin`` its direction bin) is hit when a test edge pixel with a
-    direction within ``tol_deg`` lies within the radius. ``tol_deg`` None: any direction."""
+    direction within ``tol_deg`` lies within the radius. ``tol_deg`` None: any direction. ``offsets`` are (dy, dx) shifts
+    of the reference pixels (the first, (0, 0), is the real match; the others measure chance); a shifted pixel wraps round the image.
+    ``run_win`` > 0: a hit counts only inside a run (``_continuous``: ``run_tau`` of the reference line within a box of
+    ``run_win`` px is hit); it is applied to the shifted sets the same way, so chance is measured with the same rule."""
     ys, xs = ref_yx
-    out = {name: np.zeros(len(ys), dtype=bool) for name in radii}
-    if len(ys) == 0 or not np.asarray(test_edge).any():
+    h, w = shape
+    n = len(ys)
+    out = {name: [np.zeros(n, dtype=bool) for _ in offsets] for name in radii}
+    if n == 0 or not np.asarray(test_edge).any():
         return out
+    sy = [(ys + int(dy)) % h for dy, _dx in offsets]            # a shifted pixel wraps round the image (the texture
+    sx = [(xs + int(dx)) % w for _dy, dx in offsets]            # statistics stay those of the image; no edge bias)
+
+    def gather(dist, sel):
+        for j in range(len(offsets)):
+            d = dist[sy[j][sel], sx[j][sel]]
+            for name, r in radii.items():
+                out[name][j][sel] = d <= float(r)
+
     if tol_deg is None:
-        dist = E.distance_to(test_edge)
-        for name, r in radii.items():
-            out[name] = dist[ys, xs] <= float(r)
-        return out
+        gather(E.distance_to(test_edge), np.arange(n))
+        return _runs(out, sy, sx, shape, run_win, run_tau)
     reach = int(np.ceil(float(tol_deg) / ANGLE_BIN_DEG))
     for k in np.unique(ref_bin):
         sel = np.flatnonzero(ref_bin == k)
@@ -174,11 +213,30 @@ def match_lines(ref_yx, ref_bin, test_edge, test_bin, radii: dict, tol_deg: Opti
         else:
             near = {(int(k) + d) % N_BINS for d in range(-reach, reach + 1)}
             allowed = np.isin(test_bin, list(near))
-        dist = E.distance_to(allowed)
-        d = dist[ys[sel], xs[sel]]
-        for name, r in radii.items():
-            out[name][sel] = d <= float(r)
+        gather(E.distance_to(allowed), sel)
+    return _runs(out, sy, sx, shape, run_win, run_tau)
+
+
+def _runs(out, sy, sx, shape, run_win, run_tau):
+    if run_win and run_win > 1:
+        for name in out:
+            out[name] = [_continuous(hit, sy[j], sx[j], shape, run_win, run_tau) for j, hit in enumerate(out[name])]
     return out
+
+
+def chance_offsets(radius: float, p: dict) -> tuple:
+    """The shifts that measure chance: the lines laid ``chance_shift_radii`` radii aside in four diagonal directions."""
+    s = int(round(float(p["chance_shift_radii"]) * radius))
+    t = max(1, int(round(0.6 * s)))
+    return ((0, 0), (t, s), (t, -s), (-t, s), (-t, -s))
+
+
+def corrected(raw: Optional[float], chance: Optional[float]) -> Optional[float]:
+    """``max(0, (raw - chance) / (1 - chance))``: the share above what a dense texture hits by chance."""
+    if raw is None:
+        return None
+    c = 0.0 if chance is None else float(chance)
+    return round(max(0.0, (float(raw) - c) / max(1.0 - c, 0.02)), 4)
 
 
 def _grow(mask, r: int) -> np.ndarray:
@@ -321,6 +379,9 @@ def measure(passes: dict, ai_rgb, kind: Optional[str] = None, params: Optional[d
     if ai.ndim == 2:
         ai = np.stack([ai] * 3, axis=2)
     ai = ai[:, :, :3].astype(np.uint8, copy=False)
+    if abs(ai.shape[1] / ai.shape[0] - w / h) > float(p["aspect_tol"]) * (w / h):
+        raise ValueError(f"the AI image is {ai.shape[1]}x{ai.shape[0]} and the render {w}x{h}: another aspect ratio "
+                         f"is refused (a stretch would move every line)")
     if ai.shape[:2] != (h, w):
         notes.append(f"image_resized from {ai.shape[1]}x{ai.shape[0]} to {w}x{h}")
         ai = cv2.resize(ai, (w, h), interpolation=cv2.INTER_CUBIC if ai.shape[1] < w else cv2.INTER_AREA)
@@ -343,26 +404,38 @@ def measure(passes: dict, ai_rgb, kind: Optional[str] = None, params: Optional[d
     ai_edge, ai_ang = _canny_with_angles(ai, float(p["canny_low"]) * f, float(p["canny_high"]) * f)
     ai_bin = _bins(ai_ang)
     tol = p["angle_tol_deg"]
-    shift = int(round(float(p["chance_shift_radii"]) * radius))
+    offsets = chance_offsets(radius, p)
 
     out: dict = {"cam": cam, "kind": kind, "kind_source": kind_source, "radius_px": round(radius, 3),
                  "loose_radius_px": round(loose, 3), "image": [w, h], "params": {k: p[k] for k in sorted(p)},
-                 "components": {}, "px": {}, "notes": notes, "ai_edge_share": round(float(ai_edge.mean()), 4)}
+                 "components": {}, "raw": {}, "chance": {}, "px": {}, "notes": notes,
+                 "ai_edge_share": round(float(ai_edge.mean()), 4)}
 
-    def chance_of(ys, xs, bins, radius_):
-        yy, xx = np.clip(ys + shift, 0, h - 1), np.clip(xs - shift, 0, w - 1)
-        return _share(match_lines((yy, xx), bins, ai_edge, ai_bin, {"r": radius_}, tol, (h, w))["r"])
+    def share_above_chance(ys, xs, bins, radius_):
+        """``(raw share, chance share, corrected, hit array)`` of the lines (ys, xs) at ``radius_``."""
+        win = 0 if not p["run_radii"] else 2 * max(3, int(round(float(p["run_radii"]) * radius_))) + 1
+        got = match_lines((ys, xs), bins, ai_edge, ai_bin, {"r": radius_}, tol, (h, w), offsets, win, float(p["run_min"]))["r"]
+        raw = _share(got[0])
+        chance = _share(np.concatenate(got[1:])) if len(ys) else None
+        return raw, chance, corrected(raw, chance), got[0]
+
+    def finish() -> None:
+        """The reliability record: a component whose chance is over ``chance_unreliable`` is flagged."""
+        bad = [n for n, c in out["chance"].items() if c is not None and c > float(p["chance_unreliable"])]
+        out["unreliable"] = bad
+        if bad:
+            notes.append(f"unreliable: chance is over {p['chance_unreliable']} for {', '.join(bad)} (a dense texture hits "
+                         f"most lines by itself); the number is corrected for it but is a weak test here")
 
     if kind == KIND_EXTERIOR:
         reg = exterior_region(passes, regs)
         lines = gfe & reg["grown"]
         ys, xs, bins, ref_mask = _ref_lines(lines, render_dist, render_near, radius)
-        hit = match_lines((ys, xs), bins, ai_edge, ai_bin, {"r": radius}, tol, (h, w))["r"]
-        lines_share = _share(hit)
+        raw, chance, lines_share, hit = share_above_chance(ys, xs, bins, radius)
+        out["raw"]["lines"], out["chance"]["lines"] = raw, chance
         out["px"].update(model_lines=int(lines.sum()), lines_ref=int(len(ys)), lines_hit=int(hit.sum()),
                          lines_lost=int(len(ys) - hit.sum()), region=int(reg["mask"].sum()))
         out["components"]["lines"] = lines_share
-        out["chance"] = chance_of(ys, xs, bins, radius)
         if lines_share is None:
             notes.append("no model line pixel: the exterior has no structure to compare")
         close = max(3, int(round(0.004 * w)))
@@ -392,6 +465,7 @@ def measure(passes: dict, ai_rgb, kind: Optional[str] = None, params: Optional[d
         out["components"]["silhouette"] = None if sil is None else round(float(sil), 4)
         vals = [v for v in (lines_share, out["components"]["silhouette"]) if v is not None]
         out["fidelity"] = None if not vals else round(float(min(vals)), 4)
+        finish()
         out["_debug"] = {"ref_mask": ref_mask, "hit_yx": (ys, xs), "hit": hit, "model_sil": model_sil, "ai_sil": ai_sil}
         return out
 
@@ -405,12 +479,11 @@ def measure(passes: dict, ai_rgb, kind: Optional[str] = None, params: Optional[d
         pieces_mask |= regs.masks[rid]
     shell_lines = gfe & ~E.grow(pieces_mask, 1) & ~regs.background
     ys, xs, bins, ref_mask = _ref_lines(shell_lines, render_dist, render_near, radius)
-    hit = match_lines((ys, xs), bins, ai_edge, ai_bin, {"r": radius}, tol, (h, w))["r"]
-    shell = _share(hit)
+    raw, chance, shell, hit = share_above_chance(ys, xs, bins, radius)
+    out["raw"]["shell"], out["chance"]["shell"] = raw, chance
     out["components"]["shell"] = shell
     out["px"].update(model_lines=int(shell_lines.sum()), shell_ref=int(len(ys)), shell_hit=int(hit.sum()),
                      shell_lost=int(len(ys) - hit.sum()))
-    out["chance"] = chance_of(ys, xs, bins, radius)
     if shell is None:
         notes.append("no shell line pixel the render shows")
     big_kinds = {"furniture"} if table is not None else free
@@ -428,17 +501,22 @@ def measure(passes: dict, ai_rgb, kind: Optional[str] = None, params: Optional[d
         if len(py) < int(p["min_piece_px"]):
             skipped[rid] = "no_outline_px"
             continue
-        ph = match_lines((py, px_), pb, ai_edge, ai_bin, {"r": loose}, tol, (h, w))["r"]
-        pieces[rid] = {"share": _share(ph), "ref_px": int(len(py)), "area_share": round(float(m.mean()), 4)}
+        praw, pchance, pshare, ph = share_above_chance(py, px_, pb, loose)
+        pieces[rid] = {"share": pshare, "raw": praw, "chance": pchance, "ref_px": int(len(py)),
+                       "area_share": round(float(m.mean()), 4)}
         dbg_pieces.append((py, px_, ph))
     out["pieces"] = pieces
     out["pieces_skipped"] = skipped
     furniture = None if not pieces else round(float(np.mean([v["share"] for v in pieces.values()])), 4)
     out["components"]["furniture"] = furniture
+    if pieces:
+        out["raw"]["furniture"] = round(float(np.mean([v["raw"] for v in pieces.values()])), 4)
+        out["chance"]["furniture"] = round(float(np.mean([v["chance"] for v in pieces.values()])), 4)
     vals = [v for v in (shell, furniture) if v is not None]
     out["fidelity"] = None if not vals else round(float(min(vals)), 4)
     if furniture is None and pieces == {} and shell is not None:
         notes.append("no big piece: the shell decides")
+    finish()
     out["_debug"] = {"ref_mask": ref_mask, "hit_yx": (ys, xs), "hit": hit, "pieces": dbg_pieces}
     return out
 
@@ -512,13 +590,18 @@ def add_arguments(parser) -> None:
 
 
 def run_from_args(args) -> int:
-    result = run(args.render_dir, args.image, args.cam, kind=args.kind, debug=args.debug)
+    try:
+        result = run(args.render_dir, args.image, args.cam, kind=args.kind, debug=args.debug)
+    except ValueError as exc:
+        print(f"gate fidelity: {exc}", file=sys.stderr)
+        return 2
     doc = public(result)
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8")
     comps = " ".join(f"{k} {v}" for k, v in doc["components"].items())
-    print(f"FIDELITY {args.cam} {doc['kind']} {doc['fidelity']} ({comps}; radius {doc['radius_px']} px)")
+    chance = " ".join(f"{k} {v}" for k, v in doc["chance"].items())
+    print(f"FIDELITY {args.cam} {doc['kind']} {doc['fidelity']} ({comps}; chance {chance}; radius {doc['radius_px']} px)")
     for n in doc["notes"]:
         print(f"  note {n}")
     if args.min is not None and (doc["fidelity"] is None or doc["fidelity"] < args.min):
