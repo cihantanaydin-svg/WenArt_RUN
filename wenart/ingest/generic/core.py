@@ -396,13 +396,20 @@ def _shift_site(site: dict, sh: _Shift) -> None:
                 steps["edge"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(steps["edge"])]
     for d in site.get("decor", []):
         d["center"] = list(sh.p(d["center"]))
+    moved: set = set()                                  # review pass 2 (R4): a record two rows share moves once
     for key in ("outdoor_strips", "outdoor_strips_listed"):          # round S21: the strips' bays move with the page
         for r in site.get(key) or []:
-            r["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(r["polygon"])]
+            if id(r) not in moved:
+                moved.add(id(r))
+                r["polygon"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(r["polygon"])]
             for g in (r["glazing"], r["outer_line"]):
-                g["line"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(g["line"])]
+                if id(g) not in moved:
+                    moved.add(id(g))
+                    g["line"] = [[round(x, 4), round(y, 4)] for x, y in sh.pts(g["line"])]
             for f in list(r.get("furniture") or []) + list(r.get("strip_furniture") or []):
-                f["center"] = [round(v, 4) for v in sh.p(f["center"])]
+                if id(f) not in moved:
+                    moved.add(id(f))
+                    f["center"] = [round(v, 4) for v in sh.p(f["center"])]
     for o in site.get("openings", []):
         o["center"] = list(sh.p(o["center"]))
     for r in site.get("ramp_outlines") or []:           # 12 Nov 2026 (A2-FC9): the drawn ramp symbols

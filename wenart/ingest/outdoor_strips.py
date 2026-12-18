@@ -22,6 +22,7 @@ Every record carries the evidence (the lines, the symbols, the windows) and the 
 """
 from __future__ import annotations
 
+import copy
 import math
 from typing import Optional, Sequence
 
@@ -335,8 +336,10 @@ def read_strips(walls: Sequence, openings: Sequence, strokes: Sequence, decor: S
                     own = [s for s in sym if cell.contains(Point(s["center"]))]
                     seq += 1
                     poly = [[round(p[0], 4), round(p[1], 4)] for p in list(cell.exterior.coords)[:-1]]
-                    rec = dict(base, id=f"ss_{seq:03d}", polygon=poly, area_m2=round(area, 3), cell=k + 1, cells=len(cells),
-                               furniture=own, evidence=[{"method": "vector", "confidence": P["strip_confidence"], "rule": RULE,
+                    # review pass 2, R4: every bay owns its records (a record shared by the bays of a strip, or by ``furniture`` and
+                    # ``strip_furniture``, would be moved once per owner when the page is shifted into the building frame)
+                    rec = dict(copy.deepcopy(base), id=f"ss_{seq:03d}", polygon=poly, area_m2=round(area, 3), cell=k + 1, cells=len(cells),
+                               furniture=copy.deepcopy(own), evidence=[{"method": "vector", "confidence": P["strip_confidence"], "rule": RULE,
                                                          "entity": ",".join(outer["entities"][:4] + glazing["wall"][:2]),
                                                          "text": "the glazing wall, the outer line and the furniture symbols"}])
                     if keep:
