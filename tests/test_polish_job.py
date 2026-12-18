@@ -519,6 +519,11 @@ elif mod == "wenart.polish":
             write(d / "first_look_manifest.json")
             write(d / "real13__ext_1_a1_preview.jpg", size=3000)
             write(d / "real13__ext_1_a1.png", size=9000)
+            write(d / "real13__ext_1_a1_full.jpg", size=900_000)
+            for name in ("ext_1.png", "ext_1_index.png", "ext_1_depth_mm.png", "ext_1_normal.png"):
+                write(d / "real13" / "passes" / name, size=2_000_000)
+            write(d / "real13" / "passes" / "scene_manifest.json")
+            write(d / "real19" / "passes" / "huge.png", size=20_000_000)       # over the runner's 20 MB file cap: not copied
         sys.exit(0)
     if sub == "sheets":
         write(Path(argv[3]).parent / "cam_a_ab_preview.jpg", size=3000)
@@ -1207,6 +1212,25 @@ def test_first_look_job_runs_polish_alone_and_copies_its_folder(tmp_path):
     assert (done / "first_look_manifest.json").is_file() and (done / "inventory.json").is_file()
     assert (done / "real13__ext_1_a1_preview.jpg").is_file() and not (done / "real13__ext_1_a1.png").exists()
     assert "projects: real10 real13 real19" in box.output
+    assert "--no-copy-passes" not in run["argv"]
+    # Full-size rung JPEG, the render PNG, the three passes and the scene manifest come home (each under the 20 MB file cap).
+    assert (done / "real13__ext_1_a1_full.jpg").stat().st_size == 900_000
+    passes = done / "real13" / "passes"
+    assert sorted(f.name for f in passes.iterdir()) == ["ext_1.png", "ext_1_depth_mm.png", "ext_1_index.png",
+                                                        "ext_1_normal.png", "scene_manifest.json"]
+    assert not (done / "real19" / "passes" / "huge.png").exists()
+
+
+def test_first_look_job_copy_passes_switch(tmp_path):
+    box = Sandbox(tmp_path)
+    proc = box.run(POLISH_MODE="final", POLISH_PHASES="polish", POLISH_LADDER="first_look",
+                   POLISH_VIEW_LIST="real13:ext_1", POLISH_COPY_PASSES="0")
+    assert proc.returncode == 0, box.output
+    (_inv, run) = _find(box.calls(), "wenart.polish", "first_look")
+    assert "--no-copy-passes" in run["argv"]
+    done = box.results / "first_look"
+    assert (done / "real13__ext_1_a1_full.jpg").is_file()           # the rung images always come home
+    assert not (done / "real13").exists()                           # the passes only with POLISH_COPY_PASSES != 0
 
 
 def test_first_look_job_refuses_other_phases_and_odd_characters(tmp_path):

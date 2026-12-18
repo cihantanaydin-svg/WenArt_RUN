@@ -49,7 +49,9 @@
 # project:camera list, made round-robin over the projects; POLISH_LADDER=first_look alone uses the default list of 15 views),
 # POLISH_LADDER (named ladder of polish.yaml, default first_look: strengths 1.0 / 0.875 / 0.75, each with the lines control and
 # with the depth control, the pipeline takes one control image per call), POLISH_RUNGS (only these rungs, e.g. "1,2"),
-# POLISH_EXTRA_RUNG=1 (one more rung: strength 1.0, depth, 1536x864, the ControlNet's trained range). The gate only measures
+# POLISH_EXTRA_RUNG=1 (one more rung: strength 1.0, depth, 1536x864, the ControlNet's trained range), POLISH_COPY_PASSES=0 (default 1:
+# the results also hold every rung's full-size JPEG and, per passes view, <p>/passes/ with its PNG, index / depth / normal passes
+# and scene manifest, for calibrating the fidelity number on the CPU). The gate only measures
 # (no rung is rejected, none is "the final"). A view whose passes are gone is polished from its committed preview JPEG with
 # controls made from the render itself. Results: first_look/ (inventory.json of the volume, first_look_manifest.json, JPEG
 # previews of the Cycles render, every rung and every control) in the job's results; the sheets are made on the CPU:
@@ -172,6 +174,7 @@ POLISH_VIEW_LIST="${POLISH_VIEW_LIST:-}"
 POLISH_LADDER="${POLISH_LADDER:-}"
 POLISH_RUNGS="${POLISH_RUNGS:-}"
 POLISH_EXTRA_RUNG="${POLISH_EXTRA_RUNG:-0}"
+POLISH_COPY_PASSES="${POLISH_COPY_PASSES:-1}"     # first look: bring home each passes view's PNG, passes and scene manifest
 FIRST_LOOK=0
 FL_OUT=outputs/_first_look/first_look
 case "$POLISH_VIEW_LIST$POLISH_LADDER$POLISH_RUNGS" in
@@ -273,6 +276,34 @@ copy_files() {
   return 0
 }
 
+# copy_first_look_full: the first look's full-size files, which copy_files (small JPEGs and JSON only) does not take:
+# every rung's full-size JPEG (<p>__<cam>_a<k>_full.jpg, quality 95, about 1 MB) and, unless POLISH_COPY_PASSES=0, each passes
+# view's render PNG, index / depth / normal passes and scene manifest (<p>/passes/). Each file stays under gpu_run's
+# COLLECT_MAX_FILE (20 MB; -size -19000k); the whole first_look/ folder is about 250 MB of the 400 MB COLLECT_MAX_TOTAL.
+copy_first_look_full() {
+  local src="$REPO/$FL_OUT" dst="$RESULTS/first_look" d p
+  [ -d "$src" ] || return 0
+  local -a newer=() files=()
+  if [ -n "${COPY_SINCE:-}" ]; then newer=(-newer "$COPY_SINCE"); fi
+  mapfile -d '' files < <(find "$src" -maxdepth 1 -type f -name '*_full.jpg' -size -19000k "${newer[@]}" -print0 2>/dev/null) || true
+  if [ "${#files[@]}" -gt 0 ]; then
+    mkdir -p "$dst" 2>/dev/null || return 0
+    if cp -f -t "$dst/" "${files[@]}" 2>/dev/null; then COPIED=$(( COPIED + ${#files[@]} )); fi
+  fi
+  [ "$POLISH_COPY_PASSES" = "0" ] && return 0
+  for d in "$src"/*/passes; do
+    [ -d "$d" ] || continue
+    p=$(basename "$(dirname "$d")")
+    files=()
+    mapfile -d '' files < <(find "$d" -maxdepth 1 -type f \( -name '*.png' -o -name '*.json' \) -size -19000k "${newer[@]}" -print0 2>/dev/null) || true
+    if [ "${#files[@]}" -gt 0 ]; then
+      mkdir -p "$dst/$p/passes" 2>/dev/null || continue
+      if cp -f -t "$dst/$p/passes/" "${files[@]}" 2>/dev/null; then COPIED=$(( COPIED + ${#files[@]} )); fi
+    fi
+  done
+  return 0
+}
+
 # copy_results [full]: small files only, in the layout of the committed results/<area>/<p>/ folders
 # (full-size PNGs, EXR passes and model files stay on the volume / container disk). Only the files
 # changed since the last finished copy; the job's first copy and 'full' (EXIT trap) copy all of them.
@@ -310,6 +341,7 @@ copy_results() {
   done
   if [ "$FIRST_LOOK" = "1" ]; then       # first look 1A: one folder for all projects (previews end in _preview.jpg)
     copy_files "$REPO/$FL_OUT" "$RESULTS/first_look"
+    copy_first_look_full
   fi
   mkdir -p "$RESULTS/logs" 2>/dev/null || true
   for f in "$LOGS"/vllm-*.log "$LOGS"/setup-polish-*.log "$LOGS"/hf-download-*.log "$LOGS/setup_polish.json"; do
@@ -643,6 +675,7 @@ phase_first_look() {
   if [ -n "$POLISH_LADDER" ]; then args+=(--ladder "$POLISH_LADDER"); fi
   if [ -n "$POLISH_RUNGS" ]; then args+=(--rungs "$POLISH_RUNGS"); fi
   if [ "$POLISH_EXTRA_RUNG" = "1" ]; then args+=(--extra-rung); fi
+  if [ "$POLISH_COPY_PASSES" = "0" ]; then args+=(--no-copy-passes); fi
   run_stage first-look-inventory "$POLISH_PY" -m wenart.polish first_look --outputs outputs --out "$FL_OUT" --inventory-only
   heavy "first-look" env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "$POLISH_PY" -m wenart.polish "${args[@]}"
 }

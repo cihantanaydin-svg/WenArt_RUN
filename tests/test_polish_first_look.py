@@ -283,7 +283,27 @@ def test_run_makes_every_rung_measures_only_and_writes_results(tmp_path):
                  "toy__cam_a_a1_preview.jpg", "ghost__ext_1_control_depth_preview.jpg", "toy__cam_a_a1.png"):
         assert (folder / name).is_file(), name
     assert json.loads((folder / FL.INVENTORY_NAME).read_text())["projects"]["toy"]["counts"]["png"] == 3
+    # Full-size rung JPEGs (quality 95) and, for a passes view, the render, the passes and the scene manifest.
+    from PIL import Image
+    with Image.open(folder / "toy__cam_a_a1_full.jpg") as im:
+        assert im.size == (W, H) and im.format == "JPEG"
+        assert im.info.get("progressive") is None
+    assert toy["attempts"][0]["full_jpg"] == "toy__cam_a_a1_full.jpg"
+    passes = folder / "toy" / "passes"
+    assert sorted(f.name for f in passes.iterdir()) == [
+        "cam_a.png", "cam_a_depth_mm.png", "cam_a_index.png", "cam_a_normal.png", "cam_c.png", "cam_c_depth_mm.png",
+        "cam_c_index.png", "cam_c_normal.png", "scene_manifest.json"]
+    assert (passes / "cam_a.png").read_bytes() == (tmp_path / "outputs" / "toy" / "renders" / "cam_a.png").read_bytes()
+    assert json.loads((passes / "scene_manifest.json").read_text())["project"] == "toy"
+    assert not (folder / "ghost").exists() and "passes_copy" not in ghost
     assert json.loads((folder / FL.MANIFEST_NAME).read_text())["decision"] == "measured_only"
+
+
+def test_copy_passes_can_be_switched_off(tmp_path):
+    run = _run(tmp_path, "toy:cam_a", rungs="1", copy_passes=False)
+    m = run.execute()
+    assert not (tmp_path / "fl" / "toy").exists() and "passes_copy" not in m["views"][0]
+    assert (tmp_path / "fl" / "toy__cam_a_a1_full.jpg").is_file()
 
 
 def test_first_rung_failure_stops_the_run_before_the_other_views(tmp_path):

@@ -246,6 +246,7 @@ class Context:
     committed_entries: dict            # camera -> entry of the committed render manifest
     sources: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
+    scene_path: Optional[Path] = None   # the scene manifest file the kinds (index -> element) come from
 
     @property
     def style_profile(self) -> dict:
@@ -266,13 +267,15 @@ def load_context(project: str, outputs_root, repo_root) -> Context:
     committed = repo_root / COMMITTED
     warnings: list[str] = []
     sources: dict = {}
-    scene = _read_json(out / "scene" / "scene_manifest.json")
+    scene_path = out / "scene" / "scene_manifest.json"
+    scene = _read_json(scene_path)
     sources["scene"] = "volume"
     if scene is None:
-        scene = _read_json(committed / "renders" / project / "scene_manifest.json")
+        scene_path = committed / "renders" / project / "scene_manifest.json"
+        scene = _read_json(scene_path)
         sources["scene"] = "committed"
     if scene is None:
-        scene, sources["scene"] = {}, "none"
+        scene, sources["scene"], scene_path = {}, "none", None
         warnings.append(f"{project}: no scene manifest (volume or committed): prompt words fall back to 'room' / no style")
     building = None
     bpath = V.scene_building_path(scene, out) if scene else None
@@ -292,7 +295,7 @@ def load_context(project: str, outputs_root, repo_root) -> Context:
     cm = _read_json(committed / "renders" / project / "render_manifest.json")
     cmap = {e["camera"]: e for e in (cm or {}).get("renders", []) if e.get("camera")}
     return Context(project=project, out=out, render_dir=out / "renders", scene=scene, building=building, entries=entries,
-                   manifest=manifest, committed_entries=cmap, sources=sources, warnings=warnings)
+                   manifest=manifest, committed_entries=cmap, sources=sources, warnings=warnings, scene_path=scene_path)
 
 
 @dataclass
@@ -376,6 +379,38 @@ def resolve_view(ctx: Context, camera: str, work_dir, repo_root, depth_fn: Optio
                     scene_cam=scene_cam)
 
 
+FULL_JPG_QUALITY = 95        # full-size rung images come back as JPEG at this quality (edges are measured on them)
+PASS_FILES = ("{cam}.png", "{cam}_index.png", "{cam}_depth_mm.png", "{cam}_normal.png")
+
+
+def write_full_jpg(rgb, path, quality: int = FULL_JPG_QUALITY) -> Path:
+    """The image at its full size as a JPEG of ``quality`` (95: about 1 MB at 1920x1080)."""
+    from PIL import Image
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.ascontiguousarray(np.asarray(rgb, dtype=np.uint8)[:, :, :3])).save(path, "JPEG", quality=int(quality))
+    return path
+
+
+def export_passes(res: "Resolved", ctx: Context, out_dir) -> dict:
+    """Copy a passes view's render PNG and its three passes, and the project's scene manifest (the file the gate and
+    ``views.index_table`` read the element kinds from), to ``<out_dir>/<project>/passes/`` (the job takes that folder
+    home so the fidelity measure can be calibrated on the CPU). Returns ``{"dir", "files": {name: bytes}}``."""
+    import shutil
+    dest = Path(out_dir) / ctx.project / "passes"
+    dest.mkdir(parents=True, exist_ok=True)
+    cam = res.view.camera
+    files: dict = {}
+    for tmpl, src in zip(PASS_FILES, (res.view.png, res.view.index, res.view.depth_mm, res.view.normal)):
+        target = dest / tmpl.format(cam=cam)
+        shutil.copyfile(src, target)
+        files[target.name] = target.stat().st_size
+    if ctx.scene_path is not None and Path(ctx.scene_path).is_file() and not (dest / "scene_manifest.json").is_file():
+        shutil.copyfile(ctx.scene_path, dest / "scene_manifest.json")
+        files["scene_manifest.json"] = (dest / "scene_manifest.json").stat().st_size
+    return {"dir": f"{ctx.project}/passes", "files": files, "scene_source": ctx.sources.get("scene")}
+
+
 # --------------------------------------------------------------------------
 # The gate for a view without passes
 # --------------------------------------------------------------------------
@@ -453,7 +488,7 @@ class FirstLookRun:
     def __init__(self, specs: list[ViewSpec], *, outputs_root="outputs", repo_root=None, out_dir=None,
                  cfg: Optional[dict] = None, ladder: str = PC.FIRST_LOOK, extra_rung: bool = False,
                  rungs: Optional[str] = None, device: str = "cuda", deadline: Optional[float] = None,
-                 deps: Optional[Deps] = None) -> None:
+                 deps: Optional[Deps] = None, copy_passes: bool = True) -> None:
         self.specs = interleave(specs)
         self.outputs_root = Path(outputs_root).resolve()
         self.repo_root = Path(repo_root).resolve() if repo_root else V.REPO_ROOT
@@ -462,6 +497,7 @@ class FirstLookRun:
         self.fl_cfg = self.cfg.get("first_look") or {}
         self.device = device
         self.deadline = deadline
+        self.copy_passes = bool(copy_passes)
         d = deps or Deps()
         self.deps = Deps(d.backend_factory or _default_backend, d.gates_factory or default_gates, d.depth_fn, d.clock, d.log)
         self.log = self.deps.log
@@ -618,6 +654,12 @@ class FirstLookRun:
         view = res.view
         rgb = view.read_rgb()
         rec["size"] = list(view.size)
+        if res.controls_from == "passes" and self.copy_passes:
+            try:
+                rec["passes_copy"] = export_passes(res, item["ctx"], self.out_dir)
+            except OSError as exc:
+                rec["notes"].append(f"passes not copied: {exc}")
+                self._warn(f"{spec.tag}: passes not copied ({exc})")
         rec["cycles_preview"] = R.write_preview(rgb, self.out_dir / f"{spec.tag}_cycles_preview.jpg").name
         controls = self._controls(res, item, rgb)
         rec["controls"] = {}
@@ -692,6 +734,7 @@ class FirstLookRun:
             png, _sha = R.write_attempt_png(self.out_dir / f"{spec.tag}_a{k}.png", out)
             a["png"] = png.name
             a["preview"] = R.write_preview(out, self.out_dir / f"{spec.tag}_a{k}_preview.jpg").name
+            a["full_jpg"] = write_full_jpg(out, self.out_dir / f"{spec.tag}_a{k}_full.jpg").name
         except Exception as exc:  # noqa: BLE001 - recorded; the next rung goes on
             a["error"] = f"{type(exc).__name__}: {exc}"
             self._warn(f"{spec.tag} a{k}: polish failed ({a['error']})")

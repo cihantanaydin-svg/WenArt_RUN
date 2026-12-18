@@ -100,7 +100,8 @@ def run_first_look(args, deps=None) -> int:
         extra = args.extra_rung or env.get("POLISH_EXTRA_RUNG", "").strip() in ("1", "true", "yes", "on")
         run = FL.FirstLookRun(specs, outputs_root=args.outputs, out_dir=args.out, cfg=cfg, ladder=ladder, extra_rung=extra,
                               rungs=args.rungs or env.get("POLISH_RUNGS", "").strip() or None, device=args.device,
-                              deadline=deadline, deps=deps)
+                              deadline=deadline, deps=deps,
+                              copy_passes=not (args.no_copy_passes or env.get("POLISH_COPY_PASSES", "1").strip() == "0"))
     except (ValueError, FL.FirstLookError) as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2
@@ -157,6 +158,9 @@ def main(argv=None, deps: Optional[Deps] = None) -> int:
     fp.add_argument("--rungs", default=None, help="only these rungs, 1-based: 1,2,5 (default $POLISH_RUNGS, else all)")
     fp.add_argument("--extra-rung", action="store_true",
                     help="add the optional rung strength 1.0, depth, 1536x864 (default $POLISH_EXTRA_RUNG=1)")
+    fp.add_argument("--no-copy-passes", action="store_true",
+                    help="do not copy the passes views' PNG, passes and scene manifest to <out>/<p>/passes/ "
+                         "(default: copy; env POLISH_COPY_PASSES=0 does the same)")
     fp.add_argument("--inventory-only", action="store_true", help="write inventory.json of the volume and stop")
     fp.add_argument("--deadline", type=float, default=None, help="epoch seconds (default: $WENART_DEADLINE)")
     fp.add_argument("--device", default="cuda", help="torch device (default cuda)")
