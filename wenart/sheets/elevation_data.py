@@ -380,7 +380,7 @@ def attic_eaves(b: dict) -> Optional[dict]:
         zs = sorted(float(m["z"]) for _e, m in unnamed)
         zmid = zs[len(zs) // 2]
         agree = [(e, m) for e, m in unnamed if abs(float(m["z"]) - zmid) <= 0.1]
-        if len({e.get("region_id") for e, _m in agree}) >= 2:
+        if len({(e.get("region_id"), e.get("view")) for e, _m in agree}) >= 2:
             found = [(e, dict(m, kind="eaves_or_parapet")) for e, m in agree]
     if not found:
         return None
@@ -389,7 +389,7 @@ def attic_eaves(b: dict) -> Optional[dict]:
     e, m = min(found, key=lambda em: abs(float(em[1]["z"]) - z))
     sides = sorted({str(x.get("side")) for x, _m in found})
     return {"value": round(z, 3), "mark": m.get("text"), "kind": m.get("kind"), "region_id": e.get("region_id"),
-            "elevations": len({x.get("region_id") for x, _m in found}), "sides": sides,
+            "elevations": len({(x.get("region_id"), x.get("view")) for x, _m in found}), "sides": sides,
             "section_value": round(float(eaves), 3), "level_id": top, "rule": RULE_ATTIC, "method": "vector",
             "reason": (f"the section's eaves ({float(eaves):.2f}) stand at the attic {top}'s floor ({floor:.2f}); "
                        f"{len(found)} {m.get('kind')} mark(s) of the elevations ({', '.join(sides)}) print "

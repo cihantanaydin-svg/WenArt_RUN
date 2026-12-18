@@ -73,7 +73,7 @@ GROUND_KINDS = ("ground_natural", "ground_finished", "slope_top")
 # the keys of ``level_inference`` the levels model writes (13 Nov 2026): every other key is kept on a run again
 MODEL_KEYS = ("version", "ground_floor", "ground_source", "inferred", "conflicts", "warnings", "inner_steps", "basements",
               "params", "params_from_brief", "flagged", "single_level_whole", "edits", "conflicts_copied", "frame",
-              "level_frames", "ground_gate", "stage_failed", "street_storey", "kind_adjusted", "level_marks_refused")
+              "level_frames", "ground_gate", "stage_failed", "street_storey", "kind_adjusted", "level_marks_refused", "stair_rise")
 FLOOR_KINDS = ("floor", "entrance")
 NO_FLOOR_ROOMS = ("stair", "shaft")
 FLAT_THICKNESS = 0.30                       # the flat_cut roof slab (roof.DEFAULTS["flat_thickness"])
@@ -325,6 +325,11 @@ def stair_rise_range(lines: int) -> Optional[tuple[float, float]]:
             round((lines + STAIR_RISERS_EXTRA[1]) * STAIR_RISER_M[1], 3))
 
 
+def _steps(f: dict) -> bool:
+    from wenart.levels import stair_rise as SR
+    return SR.is_steps(f)
+
+
 def storey_stairs(b: dict, level_id: str) -> list[tuple[dict, tuple[float, float]]]:
     """The stair pieces of a level with the storey heights each can climb up (``stair_rise_range``; its formula's
     range, ``stair_formula_range``, only when the formula is a flight up: 27 Nov 2026, audit fix round 4b, defect 12:
@@ -332,7 +337,7 @@ def storey_stairs(b: dict, level_id: str) -> list[tuple[dict, tuple[float, float
     mismatch; a formula that fits the storey below and not the one above is the flight down) (pure)."""
     out = []
     for f in b.get("furniture") or []:
-        if ST.is_stair(f) and f.get("level_id") == level_id:
+        if ST.is_stair(f) and f.get("level_id") == level_id and not _steps(f):    # a flight of steps climbs no storey (round S18)
             rng = stair_formula_range(f) if not formula_goes_down(b, f) else None
             rng = rng or stair_rise_range(stair_lines(f))
             if rng is not None:
@@ -393,6 +398,49 @@ def stair_formula_range(f: dict) -> Optional[tuple[float, float]]:
         return None
     rise = int(rec["risers"]) * float(rec["riser_m"])
     return (round(rise * (1.0 - SF.STOREY_TOL), 3), round(rise * (1.0 + SF.STOREY_TOL), 3))
+
+
+def _stair_rises(b: dict, marks: list, log: Optional[tuple], changed: Optional[set] = None) -> set:
+    """17 Dec 2026 (round S18, diagnosis D21 row 26-3; ``stair_rise``): every stair piece's rise from the drawn evidence (the level marks at
+    its ends, its numbered treads) before the storey height; a flight that never reaches the storey above is a flight of steps (its slab
+    openings and "does not stack" records go). With ``log`` = (inferred, warnings, record): each flight that became steps is labelled
+    ``adjusted_by_ai`` (code, with the reason), listed under the inferences and the warnings, and kept in ``level_inference["stair_rise"]``."""
+    from wenart.levels import stair_rise as SR
+    levels = [lv for lv in base_levels(b) if isinstance(lv.get("elevation"), (int, float))]
+    rows = SR.annotate(b, levels, marks)
+    if log is None:
+        return {r["id"] for r in rows if r["changed"]}      # the flights that were storey stairs before
+    inferred, warnings, record = log
+    changed = changed or set()
+    kept = []
+    for r in rows:
+        f = next((x for x in b.get("furniture") or [] if x.get("id") == r["id"]), None)
+        if f is None:
+            continue
+        rec = r["rise"]
+        kept.append({"stair": r["id"], "level_id": r["level_id"], "kind": rec["kind"], "rise_m": rec["rise_m"],
+                     "risers": rec["risers"], "riser_m": rec["riser_m"], "rise_source": rec["rise_source"],
+                     "storey_m": rec["storey_m"], "reason": rec["reason"]})
+        if not (r["changed"] or r["id"] in changed) or int(SR.stair_data(f).get("short_steps") or 0) > 0:
+            continue
+        why = (f"stair {r['id']} on {r['level_id']} is a flight of {rec['risers']} steps of {rec['riser_m']:.3f} m "
+               f"({rec['rise_m']:.2f} m), not a stair to the storey above: {rec['reason']}")
+        change = {"kind": [rec.get("previous_kind") or "storey", "steps"], "rise_m": rec["rise_m"], "retired": rec.get("retired")}
+        prior = f.get("adjusted_by_ai")
+        if not isinstance(prior, dict):
+            f["adjusted_by_ai"] = {"by": "code", "rule": SR.RULE, "reason": why, "changed": change}
+        elif prior.get("rule") != SR.RULE:
+            # an earlier label stays; this change is added to it, the earlier record kept in ``previous`` (review M4: never skipped)
+            f["adjusted_by_ai"] = {**prior, "changed": {**(prior.get("changed") or {}), "stair_rise": change},
+                                   "reason": f"{prior.get('reason')}; {why}",
+                                   "previous": list(prior.get("previous") or []) + [{k: v for k, v in prior.items() if k != "previous"}]}
+        f.setdefault("evidence", []).append(_evidence(_file_of(b), SR.RULE, why,
+                                                      confidence=0.8 if rec["rise_source"] == "marks" else 0.6))
+        inferred.append({"item": f"stair {r['id']} kind", "value": "steps", "reason": why})
+        warnings.append(why + " (round S18)")
+    if kept:
+        record["stair_rise"] = kept
+    return {r["id"] for r in rows}
 
 
 def _stair_formulas(b: dict, conflicts: list, warnings: list) -> None:
@@ -2345,13 +2393,39 @@ def _entrances(b: dict, marks: list, params: dict, levels: list, outline, outlin
                 rec["drawn"] = True
                 rec["reason"] += "; a drawn ramp in front of the door"
         else:
-            st = steps_for(rise, width + float(params["landing_extra_width"]), params)
-            rec["steps"] = st
-            rec["landing"] = {"width": _r(width + float(params["landing_extra_width"])),
-                              "depth": _r(params["landing_depth"]), "z": _r(top)}
-            rec["solution"] = "steps"
-            rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): a landing and {st['count']} riser(s) of "
-                             f"{st['riser']:.3f} m, tread {st['tread']:.2f} m (inferred)")
+            # 17 Dec 2026 (round S18, D21 row 26-3): a drawn flight of steps at the door (``levels.stair_rise``) is the entrance's way
+            # up: its risers, its drawn tread and its width, the top tread the landing; the stair piece is built as these steps
+            from wenart.levels import stair_rise as SR
+            flight = SR.flight_at_door(b, lv["id"], face, outward)
+            drawn = SR.entrance_numbers(flight, rise, width, float(params["handrail_from"]),
+                                        float(params["cheek_wall_from"])) if flight is not None else None
+            if drawn is not None:
+                st = drawn["steps"]
+                rec["steps"] = st
+                rec["landing"] = dict(drawn["landing"], z=_r(top))
+                rec["solution"] = "steps"
+                rec.update(drawn=True, inferred=False, drawn_piece=flight["id"])
+                rec["evidence"] += [dict(e) for e in (flight.get("evidence") or [])[:1]]
+                rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): the drawn flight {flight['id']} of {st['count']} "
+                                 f"steps of {st['riser']:.3f} m, tread {st['tread']:.2f} m is its way up, its top tread the "
+                                 f"landing (from documents)")
+                SR.stair_data(flight)["rise"]["entrance"] = {"door_id": o["id"], "reason": rec["reason"]}
+                drawn_rise = SR.steps_rise(flight)
+                if drawn_rise is not None and abs(drawn_rise - rise) > float(SR.params()["storey_tol_m"]):
+                    # review M7: the flight's own rise (marks / numbered treads) and the door's rise above the ground are two readings of one climb
+                    what = (f"the drawn flight {flight['id']} climbs {drawn_rise:.2f} m but the door {o['id']} stands {rise:.2f} m above the ground "
+                            f"({gsrc}): the entrance takes the door's rise, its drawn risers are kept")
+                    conflicts.append({"kind": "other", "element_ids": [flight["id"], o["id"]], "description": what,
+                                      "resolution": "the drawn flight is kept as drawn; the door's rise decides the landing"})
+                    warnings.append("levels: " + what)
+            else:
+                st = steps_for(rise, width + float(params["landing_extra_width"]), params)
+                rec["steps"] = st
+                rec["landing"] = {"width": _r(width + float(params["landing_extra_width"])),
+                                  "depth": _r(params["landing_depth"]), "z": _r(top)}
+                rec["solution"] = "steps"
+                rec["reason"] = (f"{rise:.2f} m above the ground ({gsrc}): a landing and {st['count']} riser(s) of "
+                                 f"{st['riser']:.3f} m, tread {st['tread']:.2f} m (inferred)")
             if o["id"] in ramp_doors:
                 rec["ramp"] = ramp_for(rise, params)
                 rec["solution"] = "steps_and_ramp"
@@ -2711,9 +2785,11 @@ def infer_levels(building: dict, brief: Optional[dict] = None) -> dict:
     if gl is None:
         return b
     record["ground_floor"] = gl["id"]
+    new_steps = _stair_rises(b, marks, None)                                 # 17 Dec 2026 (round S18): the rise of every stair, before the storeys are weighed
     _storey_vs_stairs(b, marks, params, conflicts, inferred, warnings)       # 23 Nov 2026 (stairs round, UL376)
     _level_elevations(b, marks, params, inferred, warnings, conflicts,
                       (old or {}).get("frame") if isinstance(old, dict) else None)
+    _stair_rises(b, marks, (inferred, warnings, record), new_steps)          # ... and again on the storeys' final elevations, with its log
     _stair_formulas(b, conflicts, warnings)                                  # 27 Nov 2026 (audit fix round 4, R24)
     record["single_level_whole"] = whole_single_level(b, params, brief, inferred)
     _room_floors(b, marks, params, conflicts, warnings)

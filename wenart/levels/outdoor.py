@@ -50,6 +50,7 @@ stay):
 """
 from __future__ import annotations
 
+import copy
 import math
 import re
 from typing import Optional, Sequence
@@ -111,6 +112,8 @@ SPACE_LAYER_RE = re.compile(r"(BALKON|BALCON|TERAS|TERRAC|VERANDA|SUNDURMA|PORCH
 
 # Layers that never close a space: hatches, texts, dimensions, doors and windows, furniture, axes, level marks,
 # sections, plants (upper-case folded words; keys of up to three letters only as a whole word).
+# Round S15 (17 Dec 2026): a drawn rectangle (``drawn_rectangle``) leans on any layer that is no annotation (``layer_annotation``) and, with a printed
+# area, on object layers too (``layer_object``); both classes come from the shared layer table (``layer_names.ROLES``), not from words of this module.
 SKIP_LAYER_WORDS = ("TARAMA", "HATCH", "YAZI", "TEXT", "ANNO", "DIM", "OLCU", "KOTA", "KOT", "LEVEL", "KAPI", "DOOR",
                     "PENCERE", "WINDOW", "TEFRIS", "MOBILYA", "FURN", "AKS", "AXIS", "GRID", "KESIT", "SECTION",
                     "AGAC", "TREE", "PLANT", "BITKI", "PEYZAJ")
@@ -153,6 +156,14 @@ SPACE = {
     # ... with no written area: the typical area (m2) of each strip kind (balcony, porch): ONE source with round R7's ``strip_area_m2``
     # (``reading_agent.BUILTIN`` = defaults.yaml ``reading_agent:``); any other kind (terrace, veranda ...) has no typical size and needs a written area
     "outer_line_unstated_m2": {k: tuple(v) for k, v in _RA_BUILTIN["strip_area_m2"].items()},
+    # round S15 (17 Dec 2026): the drawn rectangle of an outdoor space (``drawn_rectangle``) and its printed-area check (levels.rules.BUILTIN_PARAMS = defaults.yaml levels:)
+    "outdoor_area_tol": _R["outdoor_area_tol"], "rect_side_cover": _R["rect_side_cover"], "rect_ends_cover": _R["rect_ends_cover"], "rect_sides_min": _R["rect_sides_min"],
+    "rect_sides_min_candidate": _R["rect_sides_min_candidate"], "rect_finish_max": _R["rect_finish_max"], "rect_object_unstated_kinds": tuple(_R["rect_object_unstated_kinds"]), "rect_short_lines_max": _R["rect_short_lines_max"],
+    "rect_snap_m": _R["rect_snap_m"], "rect_axis_tol": _R["rect_axis_tol"], "rect_facade_overlap_max": _R["rect_facade_overlap_max"],
+    "rect_coords_max": _R["rect_coords_max"], "rect_min_side_m": _R["rect_min_side_m"], "rect_max_side_m": _R["rect_max_side_m"],
+    "rect_lean_m": _R["rect_lean_m"], "outline_candidate_band": _R["outline_candidate_band"],
+    "outline_candidates_max": _R["outline_candidates_max"],
+    "rect_unstated_m2": {k: tuple(v) for k, v in _R["rect_unstated_m2"].items()},
     "slab_box_tol_m": _R["slab_box_tol_m"],                # an inner-corner rectangle is cut to the oriented bounding box of the outline widened by this
     # round S7 (13 Dec 2026): a canopy is a roof over its door (``canopy_space``); levels.rules.BUILTIN_PARAMS = defaults.yaml levels:
     "canopy_door_reach_m": _R["canopy_door_reach_m"], "canopy_depth_m": _R["canopy_depth_m"],
@@ -234,6 +245,26 @@ def _hit(key: str, words: list[str]) -> bool:
 def layer_skipped(layer) -> bool:
     words = _words(layer)
     return any(_hit(k, words) for k in SKIP_LAYER_WORDS)
+
+
+OBJECT_ROLES = ("door", "window", "furniture", "sanitary", "site")      # layer roles (layer_names.ROLES) that draw objects, no walls or railings
+
+
+def layer_object(layer) -> bool:
+    """Round S15: a layer that draws OBJECTS (doors, windows, furniture, sanitary ware, site and plants) by the shared layer table, not annotation:
+    its lines are an edge of an outdoor space only where a printed area verifies the rectangle, or for a kind listed in
+    ``rect_object_unstated_kinds`` (an open decision, none by default). Pure."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return bool(LN.layer_roles(layer) & set(OBJECT_ROLES)) or (layer_skipped(layer) and not layer_annotation(layer))     # plants: the older skip words
+
+
+def layer_annotation(layer) -> bool:
+    """True for a layer that only annotates (hatch, text, dimension, level mark, axis, section mark in any language of the shared layer table, or a
+    layer no plotter prints, Defpoints): it draws no edge of anything. Round S15; the word classes are ``layer_names.ROLES``."""
+    from wenart.ingest.generic import layer_names as LN
+
+    return LN.is_annotation(layer)
 
 
 # --------------------------------------------------------------------------
@@ -413,6 +444,261 @@ def railing_face(name: str, group: list, faces: list, facade) -> Optional[dict]:
     return best
 
 
+# --------------------------------------------------------------------------
+# The drawn rectangle (round S15, 17 Dec 2026)
+# --------------------------------------------------------------------------
+
+def _cluster(rows: list, snap: float) -> list:
+    """``[(position, [(a, b, id, layer)])]``: line positions within ``snap`` of each other are one line (pure); the position is the
+    length-weighted mean, the spans every stroke piece that lies on it."""
+    rows = sorted(rows, key=lambda r: r[0])
+    out: list = []
+    for pos, a, b, sid, layer in rows:
+        if out and pos - out[-1]["hi"] <= snap:
+            out[-1]["items"].append((pos, a, b, sid, layer))
+            out[-1]["hi"] = pos
+        else:
+            out.append({"hi": pos, "items": [(pos, a, b, sid, layer)]})
+    res = []
+    for c in out:
+        w = sum(max(it[2] - it[1], 1e-9) for it in c["items"])
+        mean = sum(it[0] * max(it[2] - it[1], 1e-9) for it in c["items"]) / w
+        res.append((mean, [(it[1], it[2], it[3], it[4]) for it in c["items"]]))
+    return res
+
+
+def _ends_met(spans: list, lo: float, hi: float, tol: float) -> bool:
+    """True when the line's pieces reach BOTH ends of the side ``[lo, hi]`` within ``tol`` and together cover at least ``rect_ends_cover`` of it: a
+    railing or wall with a gap in its middle (a door) is still the side the two adjacent drawn sides end on. A line that reaches one end, or neither
+    (an unrelated tick), or two short stubs at the ends, is no side. Pure."""
+    if _cover(spans, lo, hi)[0] < SPACE["rect_ends_cover"]:
+        return False
+    return any(a <= lo + tol and b > lo for a, b, _i, _l in spans) and any(b >= hi - tol and a < hi for a, b, _i, _l in spans)
+
+
+def _cover(spans: list, lo: float, hi: float) -> tuple:
+    """``(share of [lo, hi] the spans cover, [ids])`` (pure)."""
+    ivs = sorted((max(a, lo), min(b, hi), sid) for a, b, sid, _layer in spans if min(b, hi) > max(a, lo))
+    total, end, ids = 0.0, lo, []
+    for a, b, sid in ivs:
+        if b > end:
+            total += b - max(a, end)
+            end = b
+        ids.append(sid)
+    return total / max(hi - lo, 1e-9), ids
+
+
+def drawn_rectangle(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
+                    outer: Sequence[dict] = (), kind: Optional[str] = None, reach: Optional[float] = None,
+                   band: Optional[float] = None, limit: int = 1):
+    """Round S15 (17 Dec 2026; real13's west balconies and entrance canopy, real19's corner balcony; pure, shapely): the rectangle the
+    drawing draws round an outdoor label. Strokes of every layer that is no annotation (``layer_annotation``), the strokes the wall mask
+    consumed (``outer``: a railing drawn on a wall layer) and the building's outline are laid in the frame of the outline's longest
+    side; the lines parallel to its axes near the label are the candidate edges; a rectangle that holds the label, has at least
+    ``rect_sides_min`` sides drawn (a side is drawn when strokes cover ``rect_side_cover`` of it or reach both its ends: a line with a gap; the fourth side is never fitted to the printed area; with ``band`` three, the open side flagged in ``open_sides``, a candidate that is never built) (strokes on at least ``rect_side_cover`` of the side within ``rect_snap_m``: a split outline, a
+    railing and a wall piece count together) and lies outdoors (at most ``rect_facade_overlap_max`` of it inside the building) is a
+    candidate. With a printed area the candidate nearest to it within ``outdoor_area_tol`` wins (a railing drawn as two lines gives two
+    rectangles: the printed area names the one the plan means); with none, only a kind that has a typical size (``rect_unstated_m2``:
+    a balcony, a porch, a canopy) is read, the smallest candidate within it, and it must lean on the building (its ring runs along
+    the outline within ``rect_lean_m`` for ``railing_facade_min_m``). The part inside the building is cut off.
+    Returns the ``close_region`` record (pass ``drawn_rectangle``, key ``drawn_rectangle``) or None. With ``band`` (a share) the printed-area
+    window is that wide instead of ``outdoor_area_tol`` and the result is a LIST of up to ``limit`` records, nearest to the printed area
+    first (the candidates the reasoning reader chooses from when the drawn outline and the printed area disagree)."""
+    from shapely.geometry import Point, Polygon
+
+    tol, snap, ax_tol = SPACE["outdoor_area_tol"], SPACE["rect_snap_m"], SPACE["rect_axis_tol"]
+    lo_side, hi_side = SPACE["rect_min_side_m"], SPACE["rect_max_side_m"]
+    typical = SPACE["rect_unstated_m2"].get(kind or "")
+    if stated:
+        w_tol = tol if band is None else band
+        a_lo, a_hi = stated * (1.0 - w_tol), stated * (1.0 + w_tol)
+    elif typical:
+        a_lo, a_hi = typical
+    else:
+        return None
+    if reach is None:
+        reach = min(SPACE["reach_max"], max(SPACE["reach_min"], 2.5 * math.sqrt(stated))) if stated else SPACE["reach_grow"][-1]
+    ax, ay = float(anchor[0]), float(anchor[1])
+    theta = 0.0
+    solid = None
+    if facade is not None and not getattr(facade, "is_empty", True):
+        solid = facade
+        rect = facade.minimum_rotated_rectangle
+        if rect.geom_type == "Polygon":
+            pts = list(rect.exterior.coords)
+            edges = sorted(((G.distance(pts[i], pts[i + 1]), pts[i], pts[i + 1]) for i in range(4)), reverse=True)
+            theta = math.atan2(edges[0][2][1] - edges[0][1][1], edges[0][2][0] - edges[0][1][0])
+    c, sn = math.cos(theta), math.sin(theta)
+
+    def to_uv(p):
+        dx, dy = p[0] - ax, p[1] - ay
+        return dx * c + dy * sn, -dx * sn + dy * c
+
+    horiz, vert = [], []
+
+    def add(p, q, sid, layer):
+        length = G.distance(p, q)
+        if length < 0.05:
+            return
+        if abs(q[1] - p[1]) <= ax_tol * length:
+            horiz.append(((p[1] + q[1]) / 2.0, min(p[0], q[0]), max(p[0], q[0]), sid, layer))
+        elif abs(q[0] - p[0]) <= ax_tol * length:
+            vert.append(((p[0] + q[0]) / 2.0, min(p[1], q[1]), max(p[1], q[1]), sid, layer))
+
+    seen = set()
+    for s in list(strokes) + list(outer):
+        sid = s.get("id")
+        pts = [tuple(p) for p in s.get("pts") or []]
+        if len(pts) < 2 or (sid, len(pts)) in seen or layer_annotation(s.get("layer")):
+            continue
+        if layer_object(s.get("layer")) and not (stated or kind in SPACE["rect_object_unstated_kinds"]):
+            continue
+        seen.add((sid, len(pts)))
+        ring = pts + [pts[0]] if s.get("closed") and pts[0] != pts[-1] else pts
+        uv = [to_uv(p) for p in ring]
+        if min(math.hypot(u, v) for u, v in uv) > reach * 2.0:
+            continue
+        for i in range(len(uv) - 1):
+            add(uv[i], uv[i + 1], sid, s.get("layer"))
+    if solid is not None:
+        for poly in getattr(solid, "geoms", [solid]):
+            ring = [to_uv(p) for p in poly.exterior.coords]
+            for i in range(len(ring) - 1):
+                add(ring[i], ring[i + 1], "facade", "facade")
+    hs = [h for h in _cluster(horiz, snap) if abs(h[0]) <= reach]
+    vs = [v for v in _cluster(vert, snap) if abs(v[0]) <= reach]
+    n = max(1, SPACE["rect_coords_max"] // 2)
+
+    def length_of(cl):
+        return sum(max(b - a, 0.0) for a, b, _i, _l in cl[1])
+
+    min_len = SPACE["rect_side_cover"] * SPACE["rect_min_side_m"]
+
+    def pick(lines, sign):
+        """The ``n`` lines on one side of the label nearest to it that are long enough to be a side (a split outline's pieces count together:
+        the line's total length), plus the ``rect_short_lines_max`` nearest shorter ones (the open side a printed area verifies is a stub of
+        line at most): on a dense plan the nearest lines alone are furniture edges and symbols that crowd the real sides out (real13's
+        canopy: 3000 strokes within the reach). Nearest first."""
+        side = sorted((x for x in lines if sign * x[0] > 0.05), key=lambda x: sign * x[0])
+        long_ = [x for x in side if length_of(x) >= min_len][:n]
+        short = [x for x in side if length_of(x) < min_len][:SPACE["rect_short_lines_max"]]
+        return sorted(long_ + short, key=lambda x: sign * x[0])
+
+    v_neg, v_pos = pick(hs, -1), pick(hs, 1)
+    u_neg, u_pos = pick(vs, -1), pick(vs, 1)
+    found = []
+    need, cover_min = SPACE["rect_sides_min" if band is None else "rect_sides_min_candidate"], SPACE["rect_side_cover"]
+
+    def _has_pair(lines, pos, lo, hi):
+        """True when another line within ``rect_lean_m`` of ``pos`` covers the side's span too and is drawn on a wall layer (a wall's two faces;
+        a canopy or railing drawn as a double line on another layer is no wall)."""
+        from wenart.ingest.generic import layer_names as LN
+
+        return any(0.03 < abs(q - pos) <= SPACE["rect_lean_m"] and sp and _cover(sp, lo, hi)[0] >= cover_min
+                   and all(LN.name_role(str(l)) in LN.WALL_ROLES for _a, _b, i, l in sp if i != "facade")
+                   and not any(i == "facade" for _a, _b, i, _l in sp) for q, sp in lines)
+
+    for u0, us0 in u_neg:
+        for u1, us1 in u_pos:
+            w = u1 - u0
+            if not lo_side <= w <= hi_side:
+                continue
+            for v0, hs0 in v_neg:
+                for v1, hs1 in v_pos:
+                    h = v1 - v0
+                    if not lo_side <= h <= hi_side or not a_lo <= w * h <= a_hi:
+                        continue
+                    cov = [_cover(hs0, u0, u1), _cover(hs1, u0, u1), _cover(us0, v0, v1), _cover(us1, v0, v1)]
+                    drawn = [x[0] >= cover_min or _ends_met(sp, lo, hi, snap)
+                             for x, sp, (lo, hi) in zip(cov, (hs0, hs1, us0, us1), ((u0, u1), (u0, u1), (v0, v1), (v0, v1)))]
+                    if sum(drawn) < need:
+                        continue
+                    if not stated and (_has_pair(hs, v0, u0, u1) or _has_pair(hs, v1, u0, u1)
+                                       or _has_pair(vs, u0, v0, v1) or _has_pair(vs, u1, v0, v1)):
+                        continue            # no printed area to tell them apart: two parallel lines a wall thick are a wall, no railing
+                    area = w * h
+                    off = abs(area - stated) / stated if stated else None
+                    key = (-sum(drawn), off if off is not None else area, -sum(x[0] for x in cov))
+                    found.append((key, (u0, u1, v0, v1), cov, area, off, (us0, us1, hs0, hs1), drawn))
+    found.sort(key=lambda f: f[0])
+
+    def from_uv(u, v):
+        return (ax + u * c - v * sn, ay + u * sn + v * c)
+
+    def finish(item):
+        _key, (u0, u1, v0, v1), cov, area, off, lines, drawn = item
+        poly = Polygon([from_uv(u0, v0), from_uv(u1, v0), from_uv(u1, v1), from_uv(u0, v1)])
+        along = 0.0
+        if solid is not None:
+            inside = poly.intersection(solid).area
+            if inside > SPACE["rect_facade_overlap_max"] * poly.area:
+                return None
+            along = poly.exterior.intersection(solid.buffer(SPACE["rect_lean_m"])).length
+            if along < SPACE["railing_facade_min_m"]:
+                return None
+            if inside > 1e-6:
+                piece = poly.difference(solid)
+                parts = [g for g in getattr(piece, "geoms", [piece]) if g.geom_type == "Polygon" and g.area > 0.05]
+                if not parts:
+                    return None
+                poly = next((g for g in parts if g.buffer(0.01).contains(Point(ax, ay))), max(parts, key=lambda g: g.area))
+        else:
+            return None
+        ids = sorted({i for x in cov for i in x[1] if i != "facade"})
+        layers = sorted({str(l) for spans in lines for _a, _b, i, l in spans if i in ids})
+        poly = poly.simplify(0.005)
+        coords = [[round(x, 4), round(y, 4)] for x, y in list(poly.exterior.coords)[:-1]]
+        area_m2 = round(poly.area, 3)
+        if stated:
+            off = abs(area_m2 - stated) / stated        # of the outline that is built (the part inside the building cut off)
+            if off > w_tol:
+                return None
+        x0, y0, x1, y1 = poly.bounds
+        margin = 1.0
+        sides = [round(x[0], 3) for x in cov]
+        said = (f"{off * 100:.1f} % off the printed {stated:.2f} m² (window {w_tol * 100:.0f} %)" if stated else
+                f"no printed area: a typical {kind} size (inferred), {typical[0]:g} to {typical[1]:g} m²")
+        reason = (f"the rectangle the drawing draws round the label: {u1 - u0:.2f} x {v1 - v0:.2f} m, "
+                  f"{sum(drawn)} of 4 sides drawn (cover {', '.join(f'{x:.2f}' for x in sides)}) by "
+                  f"{len(ids)} stroke(s) on layer(s) {', '.join(repr(l) for l in layers[:3])}"
+                  + (" and the building's outline" if any("facade" in x[1] for x in cov) else "") + f": {area_m2:.2f} m², {said}")
+        rec = {"polygon": coords, "area_m2": area_m2, "stated_m2": stated, "off": None if off is None else round(off, 4),
+               "layers": layers, "entities": ids[:40], "bridges": [], "pass": "drawn_rectangle", "method": "strokes", "reason": reason,
+               "drawn_rectangle": {"edge_ids": ids[:40], "sides": sides, "sides_drawn": sum(drawn), "open_sides": [k for k, d in enumerate(drawn) if not d], "area_check": (("confirmed" if off <= tol + 1e-9 else "differs") if stated else "no_written_area"),
+                                   "stated_m2": stated, "area_m2": area_m2, "off": None if off is None else round(off, 4),
+                                   "facade_m": round(float(along), 3),
+                                   "crop_box_m": [round(x0 - margin, 3), round(y0 - margin, 3), round(x1 + margin, 3), round(y1 + margin, 3)],
+                                   "inferred": True, "reason": reason}}
+        from wenart.schema import contracts as CT
+        CT.enforce(CT.check_drawn_rectangle(rec["drawn_rectangle"], "drawn_rectangle"), "the drawn-rectangle record of an outdoor space")
+        return rec
+
+    out = []
+    for item in found[:SPACE["rect_finish_max"]]:
+        rec = finish(item)
+        if rec is not None:
+            out.append(rec)
+            if len(out) >= max(1, limit):
+                break
+    if band is not None:
+        return out
+    return out[0] if out else None
+
+
+def drawn_candidates(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
+                     outer: Sequence[dict] = (), kind: Optional[str] = None) -> list:
+    """Round S15: the rectangles the drawing draws round a label with a printed area, within ``outline_candidate_band`` of it, nearest first
+    (at most ``outline_candidates_max``; ``candidate_id`` ``oc_1``...): what the reasoning reader chooses from where the closed outline and
+    the printed area disagree. Pure; ``[]`` for a label with no printed area."""
+    if not stated:
+        return []
+    recs = drawn_rectangle(anchor, strokes, facade, stated, outer, kind, None, band=SPACE["outline_candidate_band"],
+                           limit=SPACE["outline_candidates_max"]) or []
+    for k, r in enumerate(recs, 1):
+        r["candidate_id"] = f"oc_{k}"
+    return recs
+
+
 def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, stated: Optional[float] = None,
                  gap: float = SPACE["gap_m"], outer: Sequence[dict] = (), kind: Optional[str] = None) -> Optional[dict]:
     """The region a site label sits in, closed from the drawn strokes around it (pure, shapely; module docstring).
@@ -432,16 +718,31 @@ def close_region(anchor: Sequence[float], strokes: Sequence[dict], facade=None, 
         reaches = [min(SPACE["reach_max"], max(SPACE["reach_min"], 2.5 * math.sqrt(stated)))]
     else:
         reaches = [SPACE["reach_min"]] + [r for r in SPACE["reach_grow"] if r > SPACE["reach_min"]]
+    got = None
     for reach in reaches:
         got = _close_within(anchor, strokes, facade, stated, gap, reach)
         if got is not None:
-            return got
-    if outer:
+            break
+    if got is None and outer:
         for reach in reaches:
             got = _close_outer(anchor, strokes, outer, facade, stated, reach, kind)
             if got is not None:
-                return got
-    return None
+                break
+    # round S15 (17 Dec 2026): no pass closed the label, or the region it closed is further off the printed area than ``outdoor_area_tol``
+    # (a column or a pipe symbol cut its corner, the facade the passes lean on lacks a wing, a railing was read as a wall): the rectangle
+    # the drawing draws round the label (``drawn_rectangle``) replaces it when it is within the tolerance and nearer to the printed area
+    if got is None or (stated and got.get("off") is not None and got["off"] > SPACE["outdoor_area_tol"]):
+        rect = drawn_rectangle(anchor, strokes, facade, stated, outer, kind, reaches[-1])
+        if rect is not None and (got is None or got.get("off") is None or rect["off"] < got["off"]):
+            if got is not None:
+                rect["replaces"] = {"pass": got.get("pass"), "area_m2": got.get("area_m2"), "off": got.get("off"), "entities": list(got.get("entities") or [])[:20],
+                                    "polygon": copy.deepcopy(got.get("polygon")),
+                                    "reason": f"its area is {got.get('off') * 100:.1f} % off the printed {stated:g} m², more than {SPACE['outdoor_area_tol'] * 100:.0f} %, "
+                                              f"and the drawn rectangle is {rect['off'] * 100:.1f} % off (a drawn value is replaced by a drawn value, never deleted)"}
+                rect["reason"] += (f"; it replaces the {got.get('pass')} region of {got.get('area_m2'):.2f} m² ({got['off'] * 100:.1f} % off the "
+                                   f"printed area)")
+            return rect
+    return got
 
 
 def _close_outer(anchor, strokes, outer: Sequence[dict], facade, stated: Optional[float], reach: float,
@@ -681,6 +982,16 @@ def read_outline(area: dict, strokes: Sequence[dict], facade=None, outer: Sequen
         return None
     st = stated_area(area)
     rec = close_region(area["anchor"], strokes, facade, st["m2"] if st else None, outer=outer, kind=space_kind(label)["kind"])
+    area.pop("outline_candidates", None)
+    if st and (rec is None or rec.get("off") is None or rec["off"] > SPACE["outdoor_area_tol"]):
+        # round S15: the closed outline and the printed area disagree (or nothing closed): the drawn rectangles near the printed area are the
+        # candidates the reasoning reader chooses from (``outdoor_outline``); the rule reader's own pick stays what it is
+        cands = drawn_candidates(area["anchor"], strokes, facade, st["m2"], outer, space_kind(label)["kind"])
+        if cands:
+            from wenart.schema import contracts as CT
+
+            CT.enforce(CT.check_outline_candidates(cands), "the outline candidates of an outdoor label")
+            area["outline_candidates"] = cands
     if rec is None:
         return None
     steps = drawn_steps(rec["polygon"], [s for s in strokes if not layer_skipped(s.get("layer"))
@@ -1505,7 +1816,9 @@ def canopy_space(a: dict, level_id: str, levels: Sequence[dict], outlines: dict,
     return {"polygon": roof["polygon"], "method": method, "why": why, "z": round(bottom, 3), "z_source": z_src,
             "roof": roof, "door": door["id"], "door_level_id": door["level_id"], "doors_covered": [door["id"]],
             "label_distance_m": round(dist, 2), "building_cut": cut, "shape_read": shape_read,
-            "marks": [m.get("id") for m in at_label] if used else []}, ""
+            "marks": [m.get("id") for m in at_label] if used else [],
+            **({"outline": {k: oi[k] for k in ("layers", "entities", "bridges", "drawn_rectangle", "replaces", "outer_line") if oi.get(k) is not None}}
+               if method == "strokes" and isinstance(oi := a.get("outline_inferred"), dict) else {})}, ""
 
 
 def roof_surface(space: dict, why: str) -> dict:
@@ -1565,6 +1878,92 @@ def roof_surface_parapet(space: dict, outline: Sequence, params: Optional[dict] 
             "look": "facade"}
 
 
+STRIP_RULE = "unlabelled_strip"          # round S21 (18 Dec 2026): ``ingest.outdoor_strips``
+
+
+def strip_kind(row: dict, level_id: str, levels: Sequence[dict], outlines: dict, params: Optional[dict] = None) -> tuple[dict, dict]:
+    """``(kind record, decision)`` of an unlabelled strip's bay (round S21; pure apart from shapely): a loggia when the storey above
+    spans it (its wall outline covers at least ``strip_above_cover_min`` of the bay), else a balcony. The decision says what was measured."""
+    from wenart.ingest.outdoor_strips import strip_params
+
+    P = strip_params(params)
+    me = next((lv for lv in levels if lv.get("id") == level_id), None)
+    above = None
+    if me is not None:
+        up = [lv for lv in levels if float(lv["elevation"]) > float(me["elevation"]) + 0.5]
+        above = min(up, key=lambda lv: float(lv["elevation"])) if up else None
+    share, why = 0.0, "no storey above"
+    if above is not None:
+        out = outlines.get(above["id"]) or []
+        if len(out) >= 3:
+            sp = _shp(row["polygon"])
+            share = _shp(out).intersection(sp).area / sp.area if sp.area > 0 else 0.0
+            why = f"the wall outline of {above['id']} covers {share * 100:.0f} % of it"
+        else:
+            why = f"{above['id']} has no wall outline"
+    loggia = above is not None and share >= P["strip_above_cover_min"]
+    kind = "loggia" if loggia else "balcony"
+    sk = {"kind": kind, "cover": "building" if loggia else None, "word": "strip", "walkable": True}
+    return sk, {"kind": kind, "above": above["id"] if above is not None else None, "above_cover": round(share, 3),
+                "reason": f"{kind}: {why} (a loggia when it covers at least {P['strip_above_cover_min'] * 100:.0f} %)",
+                "decided_by": "code", "rule": STRIP_RULE}
+
+
+def strip_areas(site: dict, levels: Sequence[dict], outlines: dict, params: Optional[dict] = None) -> list[dict]:
+    """The bays of ``site.outdoor_strips`` as area records the space loop reads (round S21): ``{id, level_id, label, polygon, anchor,
+    evidence, strip}`` with ``strip`` the reading's record and the kind decision (pure apart from shapely)."""
+    out = []
+    for r in site.get("outdoor_strips") or []:
+        if not isinstance(r, dict) or len(r.get("polygon") or []) < 3 or not r.get("level_id"):
+            continue
+        if r.get("space") and r["space"].get("built") is False and r["space"].get("finding") == "answer":
+            continue                                      # the reasoning reader answered not_outdoor
+        lv = [x for x in levels if x["id"] == r["level_id"]]
+        if not lv:
+            out.append({"id": f"sa_{r['id']}", "level_id": r["level_id"], "label": None, "polygon": r["polygon"], "anchor": r["polygon"][0],
+                        "evidence": r.get("evidence") or [], "strip": r, "strip_kind": None, "strip_row": r})
+            continue
+        sk, decision = strip_kind(r, r["level_id"], levels, outlines, params)
+        ans = r.get("answer") if isinstance(r.get("answer"), dict) else None
+        if ans and ans.get("kind") == sk["kind"]:
+            # review pass 1, M3: the reasoning reader's answer equals the code's kind: the decision is the reader's, confirmed (not asked again)
+            decision = dict(decision, decided_by="agent", confirmed=True, model=ans.get("model"), round=ans.get("round"),
+                            reason=f"{decision['reason']}; confirmed by the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")
+        elif ans and ans.get("kind") in ("loggia", "balcony", "terrace"):
+            # the reasoning reader named it (``ingest.agent_outdoor.apply_kind``; code checked it against the storey above)
+            decision = dict(decision, kind=ans["kind"], decided_by="agent", was=sk["kind"], model=ans.get("model"), round=ans.get("round"),
+                            reason=f"{ans['kind']}: the reasoning reader's decision {ans.get('decision')}: {ans.get('reason')}")
+            sk = dict(sk, kind=ans["kind"], cover="building" if ans["kind"] == "loggia" else None)
+        c = _shp(r["polygon"]).representative_point()
+        out.append({"id": f"sa_{r['id']}", "level_id": r["level_id"], "label": f"unlabelled {sk['kind']}", "label_raw": None,
+                    "polygon": r["polygon"], "anchor": [round(c.x, 4), round(c.y, 4)], "evidence": [
+                        dict(e, file=e.get("file") or "") for e in (r.get("evidence") or []) if isinstance(e, dict)],
+                    "strip": r, "strip_kind": (sk, decision), "strip_row": r})
+    return out
+
+
+def strip_record(row: dict, decision: dict, params: Optional[dict] = None) -> dict:
+    """The fields a built bay of an unlabelled strip adds to its space record (round S21; contract ``check_unlabelled_strip``): ``strip``
+    (what the reading found: the glazing wall, the outer line, the symbols, the bay's place in its strip, and the kind decision), the guard on
+    the outer line (``guard``: its kind from the drawn line, parapet or railing, its height and the edge the site builder puts it on) and
+    ``decided_by: code``."""
+    from wenart.ingest.outdoor_strips import strip_params
+
+    P = strip_params(params)
+    outer = row["outer_line"]
+    kind = "parapet" if outer.get("kind") == "double" else "railing"
+    return {
+        "strip": {"rule": STRIP_RULE, "id": row["id"], "glazing": row["glazing"], "outer_line": outer, "cell": row.get("cell"),
+                  "cells": row.get("cells"), "depth_m": row.get("depth_m"), "furniture": row.get("furniture") or [],
+                  "strip_furniture": row.get("strip_furniture") or [], "decision": decision, "reason": row.get("reason")},
+        "guard": {"kind": kind, "height_m": P["strip_parapet_m"], "thickness_m": (round(max(float(outer["gap_m"]), P["strip_parapet_t_min_m"]), 3) if kind == "parapet" else None),
+                  "edge": [list(p) for p in outer["line"]], "source": "the drawn outer line",
+                  "reason": f"{'a double' if kind == 'parapet' else 'a single'} outer line is drawn: a {kind} {P['strip_parapet_m']:g} m high stands on it"},
+        "guard_edges": [[list(p) for p in outer["line"]]],
+        "decided_by": "code",
+    }
+
+
 def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks: Sequence[dict],
                    doors: Sequence[dict], gz, inferred: list, warnings: list,
                    conflicts: Optional[list] = None, params: Optional[dict] = None) -> list[dict]:
@@ -1622,11 +2021,14 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             if cand["door"] not in canopy_pick or rank > canopy_pick[cand["door"]][0]:
                 canopy_pick[cand["door"]] = (rank, a.get("id"))
 
-    for a in site.get("areas") or []:
+    strip_rows = strip_areas(site, levels, outlines, params)
+    for a in list(site.get("areas") or []) + strip_rows:
         if not isinstance(a, dict) or not a.get("anchor"):
             continue
-        sk = space_kind(a.get("label_raw") or a.get("label"))
+        sk = a["strip_kind"][0] if a.get("strip_kind") else (None if a.get("strip") else space_kind(a.get("label_raw") or a.get("label")))
         if sk is None:
+            if a.get("strip"):                          # round S21: a strip of a level that is no base level
+                a["strip_row"]["space"] = {"built": False, "reason": f"its level {a['level_id']} is no base level (an alternative)"}
             continue
         if a.get("level_id") and a["level_id"] not in by_id:
             a["space"] = {"built": False, "reason": f"its level {a['level_id']} is no base level (an alternative)"}
@@ -1680,6 +2082,7 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                                    "building_cut": part["building_cut"], "reason": part["why"],
                                    "shape_read": part["shape_read"], "marks": part["marks"]},
                         **({"decided_by": "code"} if len(canopy_rivals.get(part["door"]) or []) > 1 else {}),
+                        **({"outline": part["outline"]} if part.get("outline") else {}),        # the drawn strokes the canopy is read from (ids kept)
                         "reason": (f"canopy '{a.get('label')}' on {level_id}: a roof over {part['door']} "
                                    f"({part['door_level_id']}), {roof['area_m2']:.2f} m², {part['method']}; its top "
                                    f"{roof['top_z']:+.2f} m ({part['z_source']}); no floor, railing or steps (inferred)")})
@@ -1700,7 +2103,11 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
             inferred.append({"item": f"outdoor space {sid}", "value": part["polygon"], "reason": out[-1]["reason"]})
             continue
         poly, method, why, extra = None, None, "", {}
-        if len(a.get("polygon") or []) >= 3:
+        if a.get("strip"):
+            # round S21 (18 Dec 2026): a bay of an unlabelled strip (``ingest.outdoor_strips``), outdoors by what stands in it
+            poly, method = a["polygon"], "unlabelled strip"
+            why = a["strip"].get("reason") or "an unlabelled strip with outdoor furniture"
+        elif len(a.get("polygon") or []) >= 3:
             poly, method = a["polygon"], "drawn face"
             why = "the closed face the reading found around the label"
         elif isinstance(a.get("outline_inferred"), dict) and len(a["outline_inferred"].get("polygon") or []) >= 3:
@@ -1712,6 +2119,13 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 extra["outer_line"] = rec["outer_line"]
                 for problem in CT.check_outer_line(rec["outer_line"], f"{a.get('id')}.outer_line"):
                     warnings.append(f"outdoor space {a.get('id')}: {problem} (round S3 contract)")
+            if rec.get("drawn_rectangle"):     # round S15 (17 Dec 2026): the rectangle the drawing draws round the label (the record is a contract)
+                from wenart.schema import contracts as CT
+                extra["drawn_rectangle"] = rec["drawn_rectangle"]
+                if rec.get("replaces"):
+                    extra["replaces"] = rec["replaces"]
+                for problem in CT.check_drawn_rectangle(rec["drawn_rectangle"], f"{a.get('id')}.drawn_rectangle"):
+                    warnings.append(f"outdoor space {a.get('id')}: {problem} (round S15 contract)")
         else:
             mine = [d for d in doors if d.get("level_id") == level_id]
             rect = rectangle_space(a["anchor"], outline, st["m2"] if st else None, mine, clip_to_slab=sk["kind"] == "balcony")
@@ -1808,7 +2222,8 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
         # the ground floor's balconies stand a storey over the garden, read as ground-floor spaces they got retaining
         # walls and planted steps down 3 m): a balcony is a cantilevered slab; high over the ground under it, it has a
         # guard on whichever floor it is
-        elevated = (upper or sk["kind"] == "balcony") and z - g["min"] > SPACE["elevated_min"]
+        # round S21: a bay of an unlabelled strip stands in the building's volume (the storey above rests on it or its outer line closes it) like a balcony
+        elevated = (upper or sk["kind"] == "balcony" or bool(a.get("strip"))) and z - g["min"] > SPACE["elevated_min"]
         sid = new_id(a, level_id)
         ev = [dict(e) for e in a.get("evidence") or [] if isinstance(e, dict)][:3]
         ev.append({"file": (ev[0].get("file") if ev else "") or "", "method": "inferred", "confidence": 0.6,
@@ -1818,10 +2233,13 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                "stated_area_m2": st["m2"] if st else None, "stated_text": st["text"] if st else None,
                "method": method, "z": z, "z_source": z_src, "ground": g, "elevated": elevated,
                "doors": [d["id"] for d in on], "steps": None, "columns": [], "roof": None, "inferred": True,
-               "evidence": ev, **({"outline": extra} if extra else {})}
+               "evidence": ev, **({"outline": extra} if extra else {}),
+               **({"outline_candidates": a["outline_candidates"]} if a.get("outline_candidates") else {})}
         drawn = (a.get("outline_inferred") or {}).get("steps") if method == "strokes" else None
         if drawn and not elevated:
             rec["steps"] = dict(drawn, source="drawn")
+        if a.get("strip"):
+            rec.update(strip_record(a["strip"], a["strip_kind"][1], params))
         for m in inside:
             # 27 Nov 2026 (audit H7): the marks a space takes its floor from are marked used (the report sees them)
             used = m.setdefault("used_for", [])
@@ -1868,6 +2286,12 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 rec["finding"] = one if not had else {"rule": had[0]["rule"], "reason": "; ".join(f["reason"] for f in rec["findings"])}
         out.append(rec)
         a["space"] = {"built": True, "id": sid}
+    for r in site.get("outdoor_strips_listed") or []:      # round S21: a listed strip carries the measure the reader's question needs
+        if isinstance(r, dict) and r.get("level_id") in by_id and len(r.get("polygon") or []) >= 3:
+            r["decision"] = strip_kind(r, r["level_id"], levels, outlines, params)[1]
+    for a in strip_rows:                                 # round S21: what became of each bay is written on its reading record
+        if a.get("space") is not None:
+            a["strip_row"]["space"] = a["space"]
     if not out:
         return out
     cols = _columns(building)
@@ -1912,8 +2336,51 @@ def outdoor_spaces(building: dict, levels: Sequence[dict], outlines: dict, marks
                 + " (inferred)")
         s["reason"] = what
         inferred.append({"item": f"outdoor space {s['id']}", "value": s["polygon"], "reason": what})
+    # round S15 (17 Dec 2026): every built space with a printed area is measured against it (``area_check``); the ones off by more than
+    # ``outdoor_area_tol`` are ``outdoor_area`` findings (the self-check lists them, the agent's packet asks about them)
+    for s in out:
+        chk = area_check(s)
+        if chk is not None:
+            s["outdoor_area"] = chk
+    for f in area_findings(out):
+        warnings.append(f"outdoor space {f['id']}: {f['reason']} (outdoor_area; a finding to review)")
     if conflicts is not None:
         conflicts.extend(outer_line_conflicts(out))
+    return out
+
+
+def area_check(space: dict, tol: Optional[float] = None) -> Optional[dict]:
+    """Round S15 (17 Dec 2026): the conformance of a built outdoor space with the area its plan prints (pure): ``{"rule": "outdoor_area",
+    "state": "holds" | "off", "stated_m2", "built_m2", "off", "tol", "from"}`` or None when the plan prints no area for it. ``off`` is the
+    share the built area is away from the printed one; ``state`` is ``off`` when it is more than ``outdoor_area_tol``. A roof only
+    (a canopy, a roof surface) is measured by its roof's area; ``from`` says which outline the built area is
+    (``drawn``: strokes or a drawn face, ``inferred``: a rectangle built from the label)."""
+    stated = space.get("stated_area_m2")
+    if not (isinstance(stated, (int, float)) and not isinstance(stated, bool) and stated > 0):
+        return None
+    tol = SPACE["outdoor_area_tol"] if tol is None else tol
+    built = space.get("area_m2")
+    if not (isinstance(built, (int, float)) and not isinstance(built, bool)):
+        return None
+    off = abs(float(built) - float(stated)) / float(stated)
+    return {"rule": "outdoor_area", "state": "off" if off > tol + 1e-9 else "holds", "stated_m2": round(float(stated), 3),
+            "built_m2": round(float(built), 3), "off": round(off, 4), "tol": tol,
+            "from": "drawn" if str(space.get("method") or "") in ("strokes", "drawn face") else "inferred"}
+
+
+def area_findings(spaces: Sequence[dict], tol: Optional[float] = None) -> list[dict]:
+    """The ``outdoor_area`` findings of a list of built spaces (pure): one per space whose built area is off its printed area by more
+    than ``outdoor_area_tol``: ``{"rule", "id", "label", "level_id", "stated_m2", "built_m2", "off", "tol", "reason"}``."""
+    out = []
+    for sp in spaces:
+        chk = area_check(sp, tol)
+        if chk is None or chk["state"] != "off":
+            continue
+        out.append({"rule": chk["rule"], "id": sp.get("id"), "label": sp.get("label"), "level_id": sp.get("level_id"),
+                    "stated_m2": chk["stated_m2"], "built_m2": chk["built_m2"], "off": chk["off"], "tol": chk["tol"],
+                    "reason": (f"{sp.get('kind')} '{sp.get('label')}' on {sp.get('level_id')}: built {chk['built_m2']:.2f} m² against the "
+                               f"printed {chk['stated_m2']:.2f} m² ({chk['off'] * 100:.1f} % off, tolerance {chk['tol'] * 100:.0f} %; the outline "
+                               f"is {'drawn' if chk['from'] == 'drawn' else 'a rectangle built from the label, no drawn outline closed'})")})
     return out
 
 

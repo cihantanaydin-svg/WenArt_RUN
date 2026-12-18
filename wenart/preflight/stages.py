@@ -247,6 +247,8 @@ def stair_walk(ctx: Context) -> StageResult:
     no_reason = [str(r.get("stair")) for r in rows
                  if r.get("status") in ("fixed", "open", "arrives_on_floor") and not r.get("reason")]
     counts = {"stairs": len(rows), "stairs_reaching": reaching, "stairs_open": by.get("open", 0)}
+    if by.get("steps"):
+        counts["stairs_steps"] = by["steps"]        # round S18: entrance flights, no stair to a floor above: never open
     note = f"{len(rows)} stair(s)" + (": " + ", ".join(f"{n} {k}" for k, n in sorted(by.items(), key=lambda kv: str(kv[0])))
                                       if rows else "")
     if no_reason:

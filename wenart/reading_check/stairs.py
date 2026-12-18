@@ -27,6 +27,15 @@ NAME = "stair integrity"
 STOREY_M = 3.0                  # a storey's rise where the levels give none (the reader's own assumption)
 SLAB_M = 0.20                   # the slab under the floor above (parametric.STAIR_SLAB_M's role)
 RISER_M = (0.15, 0.22)          # 19 Nov 2026 (review A3, POD-A3-03): a walkable riser's height
+
+
+def steps_limits() -> tuple:
+    """17 Dec 2026 (round S18, review M2): a drawn flight of steps' riser limits, from ``levels.stair_rise`` and ``levels.rules`` (no copy here)."""
+    from wenart.levels import stair_rise as SR
+
+    return SR.steps_riser_limits()
+
+
 SEVERITY = {"continuous": "major", "overlap": "major", "risers": "major", "opening": "major", "walls": "minor"}
 
 
@@ -46,6 +55,7 @@ def stairs(building: dict) -> list[dict]:
     drawn flights (pure)."""
     from wenart.blender import parametric as P
     from wenart.blender import shell as SH
+    from wenart.levels import stair_rise as SR
 
     out = []
     whole = SH.whole_building(building)
@@ -68,8 +78,16 @@ def stairs(building: dict) -> list[dict]:
         rise = _rise(building, f.get("level_id"))
         walls = [w for w in building.get("walls") or [] if w.get("level_id") == f.get("level_id")]
         rec = {"id": f.get("id"), "level_id": f.get("level_id"), "risers": None, "violations": [], "error": None}
+        steps = SR.is_steps(f)
+        if steps:
+            # 17 Dec 2026 (round S18, D21 row 26-3): a flight of steps is checked as the build plans it, at its own rise
+            rec["kind"] = "steps"
         try:
-            plan = P.stair_plan(f, rise, rise - SLAB_M, rise - SLAB_M + P.STAIR_SHAFT_CAP_M, walls)
+            if steps and lv is not None and lv.get("ceiling_height") is not None:
+                plan = SH.short_run_stair(lv, f, walls)["plan"]
+                rise = float(plan.get("rise_m") or rise)
+            else:
+                plan = P.stair_plan(f, rise, rise - SLAB_M, rise - SLAB_M + P.STAIR_SHAFT_CAP_M, walls)
         except Exception as exc:  # noqa: BLE001 - a stair that cannot be planned is itself the finding
             rec["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
             out.append(rec)
@@ -79,10 +97,11 @@ def stairs(building: dict) -> list[dict]:
         # 19 Nov 2026 (review A3, POD-A3-03: real10's 7 risers of 0.43 m on a 1.2 m flight read from furnishing lines
         # passed every check): a walkable riser is ``RISER_M`` high
         riser = plan.get("riser_m")
-        if isinstance(riser, (int, float)) and not RISER_M[0] - 1e-9 <= float(riser) <= RISER_M[1] + 1e-9:
+        lim = steps_limits() if steps else RISER_M
+        if isinstance(riser, (int, float)) and not lim[0] - 1e-9 <= float(riser) <= lim[1] + 1e-9:
             rec["violations"].append({"check": "risers", "message": (
                 f"{plan.get('risers')} risers of {float(riser):.3f} m over {rise:.2f} m: a riser is "
-                f"{RISER_M[0]:.2f}-{RISER_M[1]:.2f} m high (no walkable stair: misread tread lines or flight)")})
+                f"{lim[0]:.2f}-{lim[1]:.2f} m high (no walkable stair: misread tread lines or flight)")})
         out.append(rec)
     return out
 

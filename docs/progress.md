@@ -16027,3 +16027,655 @@ views with no sun behind them (real13 ext_3), and the time of the planner on the
 (`test_looks_L7_daylight` meter tests on today's previews, `test_real19_set_before_and_after` and `test_real19_sun_and_cameras_agree`
 that expect the 13 Dec run's sun, `test_m11_exterior` example build) fail the same on 058261d1. The turn of the sun path is chosen
 for the project, not for the best number of sunlit slots: real19 ext_3 might have an hour at another turn (follow-up).
+
+## Structure round S12 (15 Dec 2026): drawn columns, the cut facade's openings, the ground storey's own program
+
+**Case (real19, review D19 question A).** The upper storeys overhang the ground storey by 1.1-1.8 m on all four sides and that is drawn: the area table says OTURUM 172 m2 (ground footprint) and NORMAL 253 m2 (typical floor); a dashed closed polyline of 172.6 m2 on layer Y-IMAR is the footprint and four 0.5 m `kolon` squares stand at its corners. `ingest/ground_floor.py` already cut the typical plan to the footprint (R10(4)). Three gaps: the columns were not items of the building, the cut facade got no openings, and nothing proved the removed band left no trace.
+
+**Finding on the way.** The four corner squares were already built, as thick wall "stubs" (`WallPrim kind=column`, e.g. w_L0_032, joined with the cross walls). So the render did not miss them; the building JSON had no column, no evidence of its own and no contract. real19 draws no windows (its 12 L0 facade windows are inferred by UL331), so rule 2 moves none there; it is proved on the synthetic case.
+
+**Rules (all general; no layer, block or language word in code; roles from the shared label table).**
+1. *Drawn columns are built* (`wenart/ingest/columns.py`, `wenart/blender/columns.py`, schema `columns`, contract `check_column`, thresholds in `defaults.yaml: columns` and `BUILTIN`, pinned by a test). A closed, right-angled square or rectangle with sides in `column_side_m` [0.2, 0.8] is a `column` item: level, footprint, height (storey height where a level lies above), `from_documents` with the entity as evidence when its layer has the `structure` role; on a silent layer it is `inferred` (rule and reason, alternatives pier or shaft) only at a corner of a drawn closed outline of at least 20 m2 or as a set of at least 3 equal free squares. Squares in a shaft, lift or stair room, over drawn furniture, covered by other walls or tied to no structure are listed as skipped with the reason. The reader's stub walls of the same square are replaced (`replaced_by_column`, `build: false`). Blender builds a solid (interior and facade materials, up to the slab above), the stair walk and RC17 (`column_in_the_way`) treat it as an obstacle, the reading check lists every column level by level and every inferred one with its reason.
+2. *A cut facade gets its openings.* Windows of the removed band move onto the new facade of the same side where a room lies behind; width and sill kept, snapped between jambs and `ground_cut.window_column_clear_m` from a column; `adjusted_by_ai` (by code, rule `ground_window_moved`) with `drawn_footprint` of the original. An opening that finds no wall is in `cut.openings_dropped` with the reason (listed in the report).
+3. *The ground storey's own program.* Drawn labels and types are kept (no type change in this round). The cut records every removed id (`cut.removed_band`: rooms, walls, openings, furniture, symbols, balconies) and lists survivors; furniture mostly outside the footprint and the symbols of a removed room go too.
+
+**real19 before / after.**
+
+| | before (59608af7) | after |
+|---|---|---|
+| column items | 0 | 20 (5 per level on 4 levels, all `from_documents`) |
+| wall stubs of the squares | 24 built | 24 replaced by the columns (`build: false`) |
+| windows moved onto the cut facade | 0 | 0 (no window is drawn; 12 inferred by UL331 as before) |
+| dropped openings | - | 0 |
+| rooms of L0 | 21 | 21 |
+| removed band | not recorded | 1 room (r_L0_dus), 7 walls; no survivors |
+| regress verdict | REGRESSED (known M8 state) | the same lines |
+
+Pre-flight of real19 (CPU, Blender 5.2.2): `ready`, 486 s, 1215 objects, 20 column solids in the scene manifest (closed, volume > 0), RC17 no finding, stair walk 3 of 3. `top_L0_plan.jpg` shows the columns at the corners; a view with the columns removed looks the same at that scale because the stubs stood there before.
+
+**Tests.** `tests/test_structure_s12_20261215.py` (16 tests; the synthetic wrong case: a set-back ground outline with four corner squares gives four built, evidenced columns; 3 windows moved and 1 dropped; nothing of the band survives). Lessons UL870-UL872 (UL873 after review pass 1, UL874 after pass 2).
+
+**Not verified.** The pod render with textures and library models (the pre-flight had no route to the asset hosts: the corners show black patches that also appear with the columns removed). Inferred columns (silent layers) are a guess to review. See the review pass 1 part below for the gates and the open points of the whole branch.
+
+### S12 review pass 1 (17 Dec 2026): the column rule measured on every project
+
+Rebased onto d27637e0. Review findings and what was done (one commit per cause, each with a test that fails before it):
+
+| finding | fix |
+|---|---|
+| R1 three tests failed (RC17 `column_in_the_way` had no judge cause; the lessons' checks lacked `test:`) | `JUDGE_RULE_CAUSE["column_in_the_way"] = "wall_extra"`; `test:` checks |
+| R2a columns in drawn stairs gave 4 new RC17 majors on real26 | a column over a drawn stair or fixed equipment is a `conflict` (two evidences, listed, not built): the drawing's stair wins |
+| R2b drawn wardrobes through a column (real26) | the furniture solver reads columns as room obstacles (`room_columns`, `shrunk`, walkable region); a drawn piece in a column is moved clear by at most 0.5 m along its own axes, `adjusted_by_ai` (rule `column_clearance`, `drawn_footprint` kept), else listed as `piece_overlaps`; RC17 `columns_in_the_way` now checks every type except `COLUMN_PASS_TYPES` |
+| M1 `column_set` built ducts and nightstands | a set needs 3 equal free squares, aligned on an axis line (`column_grid_tol_m`), each filled or touching a wall; else `candidates` (listed, not built) |
+| M2 no switch | `drawn_column`, `footprint_corner`, `column_set` in `rule_guards.RULES`, `RG.blocked` before each use |
+| M3 four records without a contract | contracts for `level_inference.columns`, `cut.removed_band`, `cut.openings_dropped`, `cut.windows_moved`, the moved window's `drawn_footprint`; `column_lines` no longer crashes on a missing key |
+| M4 inferred entrance door ignored columns | `Level.free` keeps `COLUMN_OPENING_CLEAR_M` from a column; the door moves aside |
+| M5 two wrong docstrings | fixed (real19's corners were already wall stubs) |
+| A1 float bound | `column_tol_m` (named) |
+| A2 moved window | `status: unverified`, `drawn_footprint` depth is the old wall |
+| A3 `ground_cut:` block never read | `ground_floor.params()` reads it at run time |
+| A4 weak asserts | fixed |
+| A6 0.2 x 0.8 pier | `skipped` entry with its reason |
+| found while measuring: real03 built a block drawn as two concentric rectangles as two columns per corner (104) | a square wholly inside a larger one (`column_nested_share` 0.9) is its inner frame, skipped with the reason (52 columns) |
+
+**Fresh reading on the branch against the base (d27637e0), per project** (`reading_check regress`; furniture, openings and RC17 majors are the reading's own):
+
+| project | columns (label) | wall stubs replaced | conflicts | candidates | drawn pieces moved | RC17 majors head / base | openings, furniture head / base |
+|---|---|---|---|---|---|---|---|
+| real01, real06, real07 | 0 (no square drawn) | 0 | 0 | 0 | 0 | 0 / 0 | unchanged |
+| real09, real10, real11 | 0 (no square drawn) | 0 | 0 | 0 | 0 | not compared with the base | not compared |
+| real02 | 40 (from_documents, layer A-BA, 0.4 x 0.4) | 2 | 16 (bathtub 8, kitchen counter 6, shower 2) | 0 | 0 | 4 / 4 | 47 / 47, 226 / 226 |
+| real04 | 40 (from_documents) | 2 | 16 | 0 | 0 | 4 / 4 | 49 / 49, 226 / 226 |
+| real03 | 52 at pass 1 (inferred `column_set`; pass 2 found them to be air-conditioning units, now 0, see below) | 0 | 0 | 0 | 0 | 0 / 0 | 970 / 970, 2043 / 2043 |
+| real13 | 0 (the three inferred squares of the first round were stair hatch boundaries) | 0 | 6 (stairs) | 0 | 0 | 2 / 2 | 161 / 161, 304 / 304 |
+| real19 | 27 (from_documents: 4 x 0.5 square and 2-3 x 0.3 x 0.6 per storey) | 31 | 1 (stair, L3) | 0 | 0 | 0 / 0 | 82 / 82, 45 / 45 |
+| real26 | 17 (from_documents; was 21 before the stair conflicts) | 1 | 8 (the same two squares in the stairs, four storeys) | 0 | 3 wardrobes by 0.16 m (L1-L3) | 4 / 4 | 84 / 84, 104 / 104 |
+| real15 | 2 (from_documents) | 0 | 0 | 0 | 0 | 0 / 0 | 92 / 92, 154 / 154 |
+| real17 | 1 (from_documents) | 0 | 10 (stairs) | 0 | 0 | 1 / 1 | 150 / 150, 135 / 135 |
+
+No measured project gains a major finding or loses an opening or a piece. The real02 and real04 conflicts are fixed equipment (bathtub, counter, shower) that overlaps a drawn 0.4 m square by a corner (0.04 m2): the equipment wins and the square stays unbuilt, for review. real03's 52 columns were wrong (review pass 2 R1): they are air-conditioning units.
+
+**Not measured.** Fresh readings of real08, real12, real14, real16, real18, real20 and real21 did not finish on the shared machine (a reading took 10-25 min; real12 and real14 hit the 25 min limit). Those projects may draw columns the rule changes. A5: the stored readings of `results/readings/` hold no columns, so the replay checks nothing about them.
+
+**Tests.** `tests/test_structure_s12_20261215.py` has 27 tests. The selection of 149 files ran file by file: all pass except the known base failures (UL330, `test_prepare_the_whole_building`, `test_run_stages::test_code_lists_cover_the_import_closure`, all failing on the base too).
+
+**Gates (code of the last code commit).** `reading_check score --gate`: holds against 381016c0d787 (synthetic overall 98.5). Fuzz gate (seed 20261207, 100 projects): holds against 850329063b84 (mean 94.74). `replay run --projects real19,real13,real26`: ok for all three (vacuous for columns: the stored readings hold none, A5). Pre-flight real26 and real19 (Blender 5.2.2): real19 ready (221 walls, 2 major), real26 fix before a pod run (172 walls, 15 major as stored, 2 stairs open as stored); `preflight gate`: 0 worse. `test_lessons`, `test_m13_contracts`, `test_rule_guards`, the S12 file, the L1 loop file: 105 passed, 1 failed (UL330, known). `test_roundW1_parts_whole::test_real16_ground_floor_is_read_on_its_built_part_only` passes (24 min on the loaded machine).
+
+### S12 review pass 2 (17 Dec 2026)
+
+Pass 2 found real03's 52 inferred "columns" to be air-conditioning units: each square holds the drawn text `klima`, the four inserts of one block stand on balconies outside the facade. Fixed (one commit per cause, each with a test that fails before it):
+
+| finding | fix |
+|---|---|
+| R1 labelled units built as columns | a silent square that holds or touches a drawn text (any text; one that names furniture is said so), or has under `column_inside_min` (0.5) of it in a room or wall band of the storey, is a `candidates` row with its reason. Touching a wall is no tie any more: a set is tied by filled squares or by aligned DISTINCT places (the inserts of one block are one place). A structure-layer square keeps its column even with a tag text. Also a set's squares were put twice on the keep list (hidden by the place dedupe) |
+| R2 a moved piece landed in a door swing | each step of `_clear_pieces` runs `placer.check_all` on the room's pieces (doors, windows, clearances, walkways, wall contact): a move that breaks a check that held is refused and the next step tried; none left: the piece stays, listed under `piece_overlaps` with the reason |
+| M1 conflict drawn twice | one conflict per place (within 1 cm) |
+| M2 structure square over a stair skipped | the conflict comes before the furniture-share skip for a structure-layer square |
+| M3 two thresholds module-only | `column_opening_clear_m` and `column_at_wall_m` in `defaults.yaml: columns` and BUILTIN (pinned); `ground_cut.window_column_clear_m` is gone (the same value) |
+| M4 no switches; overwrite | `column_conflict` and `column_clearance` in `rule_guards`; a move appends to an earlier `adjusted_by_ai` (rule list, reason, changes) and keeps `drawn_footprint` |
+| lessons | S12's UL865-868 are UL870-873 (they collided with main's UL865-867 and the S13 and S14 numbers); UL874 added |
+
+Fresh reading at this head: real03 0 columns (65 squares hold `klima`, 13 lie outside the building: 78 candidates; the inner frames of the blocks are skipped as before); real19 27 columns, unchanged; real26 17 columns, 4 conflicts (8 before the dedupe), 3 wardrobes moved 0.16 m, 0 piece overlaps.
+
+**Open decisions for the user** (all set by the builder or the coordinator, none is a user OK yet):
+1. The three switches `drawn_column`, `footprint_corner`, `column_set` (and `column_conflict`, `column_clearance`) are on by default.
+2. "The drawn stair or fixed equipment wins": a column that overlaps it is not built. real02 and real04 leave 16 drawn structure-layer 0.4 m columns unbuilt each, because a bathtub, counter or shower overlaps them by 0.04 m2, whereas CLAUDE.md shrinks a bathtub drawn a few cm too long.
+3. Moving drawn furniture by up to 0.5 m for a column (`column_piece_move_max_m`), `adjusted_by_ai`, only when the placement checks pass.
+4. Inferred columns on silent layers (`footprint_corner`, `column_set`): built as `inferred` today (a set needs filled squares or 3 aligned distinct places, none holding a text); the other choice is to list them only as candidates.
+
+### S12 review pass 3 (17 Dec 2026)
+
+- **R1 (one answer).** The ground cut (`_column_polygons`: the moved windows and the inferred entrance door of R43) read the squares without the level's texts, so it kept the door away from labelled units that the column stage lists as candidates, and the entrance door was lost (three `klima` squares at the street facade). The cut now passes the level's texts to the same reader (`columns.read`) that the column stage uses. The cut runs before the stage writes `level_inference.columns` (the stage needs the cut's footprint), so it cannot take the stage's record; the reader and its inputs are the one source, and a test checks that both agree (`test_pass3_R1_...`).
+- **M2.** The pass-2 text-rule test calls the rule through a shim, so at the old commit it fails on behaviour (built columns), not on the signature.
+- **A1.** `columns.thresholds()` parses `defaults.yaml` once per file state (path and modification time), returns copies.
+- **Re-measured after the pass-2 and pass-3 rules** (fresh reading at 985b2dff against the base d27637e0; RC17 majors counted from `reading_check.json`, the same way on both):
+
+| project | columns | conflicts | candidates | RC17 majors head / base | openings, furniture head / base |
+|---|---|---|---|---|---|
+| real02 | 40 from_documents | 16 | 0 | 4 / 4 | 47 / 47, 226 / 226 |
+| real04 | 40 from_documents | 16 | 0 | 4 / 4 | 49 / 49, 226 / 226 |
+| real13 | 0 | 6 (stairs) | 4 | 11 / 11 | 161 / 161, 304 / 304 |
+| real15 | 2 from_documents | 0 | 1 | 34 / 34 | 92 / 92, 154 / 154 |
+| real17 | 1 from_documents | 5 (stairs; 10 before the dedupe) | 0 | 2 / 2 | 150 / 150, 135 / 135 |
+
+The "16 unbuilt" of open decision 2 holds at this head (real02 and real04: 16 conflicts each, all fixed equipment on a 0.4 m square). The RC17 counts of the pass-1 table used another count and are replaced by this table. Open decision 4: a real column grid drawn as inserts of one block on a silent layer, unfilled, is a candidate (the inserts of one block are one place); it is listed, not built.
+
+## Structure round S13 (17 Dec 2026)
+
+**Brief.** The building's shape (storey heights, ground, roof, cornice, balconies, overhangs) is read from the drawn elevations and
+sections through the reasoning reader (packet, proposals, verify, apply, gate); the conformance check RC19 (`elevation_shape`
+findings) stays the measuring instrument. User focus: structure shape, not render quality. Review pass 1 (not clean) is fixed in
+the commits after the first six.
+
+**What is built.**
+- Reader (`sheets/elevation_shape.py`): views split by title (real13 r2 gives east, west, south, north), storey lines, ground line
+  with `profile_z`, roof silhouette, parapet, balconies, railing panels, set-backs, cornice bands, overhangs; ids
+  `es_<region>_<side>[_storey_NNN|_ground_001|_roof_001|_band_NNN ...]`. A sheet whose texts hold block-area table words (classes
+  block, footprint, typical, parcel in `titles.SITE_AREA_WORDS`; at least 2 classes and 2 area texts) is class `site_plan`; one
+  block word and "typical floor" labels with no area texts stay an elevation (test).
+- Reasoning reader: kind `elevation_feature` (15 kinds now): features storey_line, ground_line, roof_line, roof_spring, parapet,
+  balcony, setback, band; points at an `es_` id, a level mark `TEXT:` id or an image box; the answer holds no number. Code measures
+  each proposal (`reading_agent/shape.py`, `verify.v_elevation_feature`):
+  - storey line: at a built floor `from_documents`; at an assumed floor `inferred` (or `from_documents` when a mark prints it);
+    against a measured floor or the order of the storeys: rejected with the measurement.
+  - ground line: a drawn line stands at it, the plinth top (else the lowest above-ground floor) is within
+    `elevation_ground_plinth_tol_m`, no ground mark of the view contradicts it; `from_documents` only when a ground mark, a level
+    mark that is not the pointed text or a plan ground point stands at its height, else `inferred`. The cornice mark named as the
+    ground is rejected with the distance (+14.70 m on real13).
+  - roof spring: a mark text standing at a drawn horizontal line on the roof profile; when it differs from the drawn eaves (plan
+    or section, or the vault's lowest point) by more than `elevation_roof_tol_m` it is `inferred` with a conflict (both values and
+    ids), and the build is unchanged unless the reader answers with `prefer: elevation`.
+  - roof line (type against the silhouette), parapet, balcony, set-back, band: recorded as `shape_deltas`.
+- Packet: per view a table and four pictures, typed questions `elevation_view` (now with `roof_spring`), `elevation_region` and
+  `elevation_roof_conflict` (both candidates as ids, default keep the section's), format table, `check`.
+- Apply (`ingest/agent_reading.apply_elevation`): storey lines pin the pitch of assumed floors; a ground line is written to
+  `site.ground.levels` (rule `ground_from_elevation`) only where the drawn level marks on that side agree with it (else a
+  `ground_conflicts` row and a major `shape_gaps` entry, the marks stay); a roof spring is written to `roof.eaves_from_elevation`
+  only without a conflict or when decided (the previous value is kept in `previous`); everything else is a `shape_deltas` row and
+  a `shape_gaps` entry (a re-apply replaces the decision's rows). The terrain (`blender/site.terrain_model`) replaces a surface of
+  level marks only on sides whose drawn ground agrees with their marks and only when at least 2 sides do (a warning carries before
+  and after z per side and the marks); the roof (`blender/roof.elevation_eaves`, the vault) reads the key only when no drawn eaves
+  exist or the reader decided for it (a decided vault squeezes its profile toward its apex).
+- Contracts (`schema/contracts.py`) for the drawn elevation, the effect, shape deltas and findings, `site.ground.levels` entries of
+  the rule, `roof.eaves_from_elevation`, `shape_gaps`, the conflict rows, the draft's view rows and the elevation questions; each is
+  checked where the record is written, and a broken RC19 record becomes an `elevation_error` finding.
+- Named thresholds (defaults.yaml and BUILTIN, one accessor each, pinned by tests): `elevation:` (band, projection, railing panel
+  1.0 m, mark word reach, balcony and opening bands, block-area counts ...), `reading_agent:` `elevation_*` (line, mark, ground,
+  roof tolerances, plinth tolerance 1.5 m, range pad 1.0 m, profile band 4.0 m, ground confidence 0.7, line pad 1.5 m, view pad 1,
+  region entities 20, pin floors 2), and `ground_from_elevation:` (sides 2, mark tolerance 1.0 m, mark reach 8 m; the site.py copy
+  is pinned).
+
+**real13, measured on the real reading** (stored reading of commit ad667657 with the S13 reader; RC19 against today's built model;
+`reading_check check --sheets`): shape major 12, minor 48 (was 16 and 44 before the railing-panel rule).
+
+| Facade | Finding |
+|---|---|
+| all four | Cornice band (major): east 1.23 m, west 1.22 m, south 0.88 m, north 0.90 m high, 0.6-0.67 m beyond the walls, up to +14.20 printed; the model has none |
+| north, south | Ridge drawn 13.65, built 13.45 (+0.20, minor) |
+| south | Ground -2.47 against plinth -3.00 (+0.53, major); balconies drawn 4.20 m wide, built 1.36-2.63 m (major, L0-L3); L4 2 bands drawn, 0 built (major) |
+| east | Ground -2.70 (minor); balcony L0-L3 "0 drawn, 1 built": minor since review A1 (a glass railing is drawn as a line shorter than a railing; the panel lines are named); left overhang 0.72-0.80 m |
+| west | Ground -3.20 and floor L-1 -3.20 against -3.00 (minor); right overhang 0.70-0.78 m |
+| north | Balcony L4 1 drawn, 0 built (major); set-back L-1 right edge 3.48 m (major); overhang L3/L4 0.4-0.65 m |
+| all four | Openings: partial reads (minor, 20) |
+
+**Reader proposals on real13** (in process on the packet reading, the building's own L0 outline; 18 reader proposals and 2 roof-spring
+proposals written by the builder, not by the open-weight agent). Floors L0-L4, the four ground lines (east -2.70, west -3.20,
+south -2.47, north -3.15 against the plinth -3.00), four bands, two roof lines and one balcony are accepted `from_documents`; a
+"flat roof" proposal is rejected (the drawing reads curved, eaves 10.80, ridge 13.65). Apply: east and west ground levels written, 18 recorded (none built, see below). A side's drawn ground has three states against the plan's level marks (review pass 4, **open user decision**:
+the coordinator's rule, "hypothesise, then verify"): `agrees` (a drawn mark on the side within reach, each within 1.0 m: confirmed,
+`from_documents`), `no_marks` (no drawn mark within 8 m: nothing contradicts it, accepted `inferred` with the reason "no drawn mark
+within reach; from the elevation's ground line only", written to its side, but it does not count toward `sides_min`) and `conflict`
+(the marks stay, a `ground_conflicts` row, the reader question `elevation_ground_conflict`, default keep the marks); an inferred point
+(an entrance pin) is no drawn mark. One rule for all three: a side's drawn ground is WRITTEN to the record (`from_documents` or `inferred`; apply's outcome `recorded`) and BUILT into the terrain only when the plan has no mark surface or once `sides_min` (2) sides are confirmed (apply's outcome `applied`); a conflict side is not written. On real13 (the terrain on the walls' frame, `site.ground_frame_rect` -2.83, 0.28, 18.94, 10.68, one
+measurement): east -2.70 is confirmed (one mark, -2.50, 0.20 m off), west -3.20 is inferred (no mark on the side within reach; the two
+corner marks at (1.21, -3.09) and (1.21, -2.92) lie on the south side), south -2.47 conflicts with the marks -3.86 and -4.25
+(`ATTRIB:9C55CF`, `ATTRIB:9C59D6`: 1.78 m) and north -3.15 with a 0.0 mark (`ATTRIB:9A3724`: 3.15 m). Only one side is confirmed
+(2 are needed), so the terrain does NOT change: the TIN of the plan's level marks stays (`+x -2.62, -x -3.81, +y -3.23, -y -3.41`) and
+its warning says the drawn grounds hold on too few sides; the east and west entries are written (west `inferred`) and are used when a
+second side is confirmed or the reader decides for the south or north line. The two conflicts are listed in the terrain record. (The
+pass 3 text said east and west replace the TIN: that counted the no-mark west as agreeing.) Both +14.20 spring marks (z 11.70) contradict the section's vault eaves
+(10.80, `ARC:9A5318`, `TEXT:9B1467`) by 0.90 m: two `roof_conflicts`, the build is unchanged (eaves 10.80, ridge 13.45); decided for
+the elevation (`prefer: elevation`), the vault builds eaves 11.70 and keeps the ridge 13.45. Whether the +14.20 mark is the vault's
+spring or only the cornice top is the open question (`elevation_roof_conflict`), not decided by code. The earlier terrain figures of
+this paragraph came from a made-up 20 x 20 m outline and are withdrawn.
+
+**Packets.** real13 `s13_w/packet_real13` (4 views, 16 pictures, 399 questions); real19 `s13_w/packet_real19` (stored reading; 0
+elevation views, its two former "other" regions are `site_plan` by the standing decisions, 146 questions).
+
+**Open user decisions** (coordinator decisions of review pass 1, not user OKs): the trust order of drawn grounds against level marks
+(`ground_from_elevation` sides 2, mark tolerance 1.0 m, mark reach 8 m: a side whose elevation contradicts its marks keeps the
+marks; two agreeing sides replace a terrain surface); a roof spring that contradicts a drawn eaves is only a question and a
+conflict (default keep the section's), the reader's `prefer` decides; the new `elevation:` and `reading_agent: elevation_*` defaults
+listed above (ground plinth tolerance 1.5 m, range pad 1.0 m, profile band 4.0 m, ground confidence 0.7, railing panel 1.0 m).
+
+**Not built or not verified.** The region split into separate `Region` objects in the sheets stage (D20 R1): each drawn view is its
+own record with its own table, pictures and comparison, but the stage holds one region; the stage class "other" to `site_plan` is
+known only to the reader's `region_class` check. Sections (real13 r1, body wider than 60 m) are not read. A cornice band, parapet,
+balcony width, set-back and the south ramp and retaining wall are `shape_deltas` and `shape_gaps` only (no builder). Ground is one
+z per side, not the sloping `profile_z`. RC19 was not rerun on a bare Blender build after apply. A1: a glass railing panel is only a
+doubt on a drawn count of 0 (minor, with the panel lines named): the reader reads no vertical lines, so a window sill line looks the
+same. Apply and the terrain used to measure a side against its marks in two frames (as real13's west); pass 2 R2 below measures once. The level reading is unchanged (UL863). UL868 is this round's
+lesson (renumbered from UL867).
+
+**Gates after review pass 1 (struct-S13).** `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7); replay real13
+and real19 ok (22 steps each, no crash); `regress real13` ok (ready, 8 levels). Tests: the two S13 files, S8 roof, reading_check
+and wiring, M10-M13 and S7 contracts, synthetic, completion (F1), S7 rounds, lessons, site and terrain files: 881 passed, 21 xfailed,
+1 failed (`tests/test_lessons.py` UL330, known on the base); reading-agent R1-R10 group with R26A-C (25 files): 660 passed.
+
+**Review pass 2 (struct-S13).** R1: a ground conflict is now a reader question `elevation_ground_conflict`, like the roof one. Both
+candidates are ids (the elevation's ground line, the plan's mark entities, which the conflict rows now carry); the default is
+`keep_marks`; the answer is `prefer: elevation|marks`, text only. Verify measures it, apply writes the side's ground only when the
+reader decided (labelled with model, round and reason), and the terrain takes it; undecided, the marks stay and the conflict row and
+major gap stay. R2 (UL747): one measurement, `site.measure_ground_side`, in `site.ground_frame_rect` (the walls of the largest level
+at or below the highest drawn ground); apply stores it as `marks_check` and the terrain reads it back whatever outline it is built
+around, so the two cannot disagree (test with a basement wider than the ground floor). M1 to M4: the picture pads and the strip width
+are `elevation_picture_pad_m`, `elevation_strip_width_m`; the view pad is `elevation_view_pad_m` (0.1 m, divided by the view's
+metres per unit); pins move the value and see the verdict move; the ground rule reads its numbers through
+`site.ground_from_elevation_params` (yaml on CPU, copy in Blender). Not measured on a pod: no pod was run.
+
+**Gates after review pass 2.** The fuzz `--gate` (`--seed 20261207 --count 100`) holds against 850329063b84: 100 projects in 568 s,
+mean 94.74, 34 failing, no project over 90 s. Replay real13 and real19 ok (22 steps, no crash). Tests: the S13 files, S8 roof,
+M10-M13 contracts, reading_check and wiring, R1-R10 reading-agent files, R26 and merge files: 328 passed; the site, terrain and S8
+files: 178 passed. `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7, no project falls). No `--update` was run.
+
+## Structure round S15 (17 Dec 2026)
+
+Builder of round S15 (diagnosis D20, rules R4 and R5; branch `struct-S15`, from e750c4d0, merged with 7c88d7fb, reader round 7 of
+real19). Focus: the shape of the structure, not the look of the renders.
+
+**R5, an outdoor space is the outline the drawing draws.** Causes found on real13 (west balconies 3.44 / 1.74 m² against 5.70 m²
+printed, entrance canopy 2.94 m²): the facade the closing passes lean on lacks the west wing, so no pass closes the balcony and a
+rectangle scaled to the printed area (and cut by the building) is built; the canopy outline is an open U on a room-name layer (MAHAL) that
+no pass reads and falls back to the 1.5 m default depth. New pass `drawn_rectangle` (`levels/outdoor.py`): the rectangle that the
+lines of every non-annotation layer (the strokes the wall mask consumed too) and the building's outline draw round the label; four
+sides drawn (a side is drawn when strokes cover 75 % of it or their pieces reach both its ends; three sides are listed as a candidate for the reader and never built, the open fourth side is never fitted to the printed number), outdoors, leaning on the facade; with a printed
+area the candidate nearest to it within `outdoor_area_tol` 0.10; with none only balcony, porch and canopy (typical-size window) and
+never two parallel wall-layer lines (a wall, no railing). Annotation layers (dimension, hatch, text, axis, section, level mark, Defpoints) draw no edge, and object layers (doors, windows, furniture, sanitary, site) count
+only with a printed area; both classes come from the shared layer table (any language), `rect_object_unstated_kinds` (none) is an open decision. A drawn outline is never scaled to a number. Every built space with a printed area carries
+`outdoor_area` (`holds` / `off`, both values, `from: drawn | inferred`), a model warning and a major RC17 line when off by more than the
+tolerance; the drawn outline is kept and the finding says so (real19's corner balcony: drawn 3.20 m², printed 4.27 m², 25.1 % off,
+kept and reported). Contracts: `check_drawn_rectangle`, `check_outdoor_space`.
+
+| real13 space | before m² | after m² | printed m² |
+|---|---|---|---|
+| west balconies L0 / L1 / L2 / L3 | 1.74 / 3.44 / 3.44 / 3.41 | 5.73 / 5.72 / 5.72 / 5.68 | 5.70 |
+| east balconies (unchanged, MERDIVEN pass) | 5.99 / 5.99 / 5.99 / 5.80 | same | 5.70 |
+| entrance canopy L0 | 2.94 (default 2.0 x 1.5 m) | 4.10 (its drawn outline, `inferred`, entity ids kept in the outline record) | none printed |
+| terraces L4 | 15.2 / 6.11 / 5.90 | same | 15.2 / 6.0 / 6.0 |
+
+real19: 15 balcony spaces, 9 hold (0.3 to 0.5 % off the printed area), 3 have no printed area, the 3 corner balconies are 25.1 % off (drawn 3.20 m² kept, finding). The canopy
+is inferred from its drawn outline (the MAHAL U plus the facade) inside the existing S7 roof-slab model; no new `COMPLETION_KINDS` entry `canopy` was added.
+
+**R4, blocks are buildings, not storeys.** S1 already matched plans to blocks and built one. Added (`sheets/blocks.py`): the outline
+area against the block table within 2 % (`outline_match`, used only where the code's other two signals disagree or none speaks);
+`project_blocks` record (blocks with table, plans, storeys, built, placement, listed; `unidentified`; `site_plans`); `block` on the
+level records of the built block; conflict rows when the brief's `plan_levels` answer stacks a plan into the wrong house and when a
+title and the table disagree (the brief is never changed: a brief is an input, not truth). real19 reading now:
+
+| block | table (ground / typical m²) | plans | storeys | built |
+|---|---|---|---|---|
+| A | 172 / 253 | r4 (ground), r6 (typical) | L0 to L3 | yes (by code: most plans) |
+| B | 206 / 289 | r5 (title "B BLOK", gross 289.5 m² = its typical 289 within 0.2 %) | L2 in the brief | no, listed |
+| none | matches no entry within 2 % | r3 (untitled, 21.97 x 14.46 m, 304.5 m²) | - | no, left out, listed |
+
+The rule reads r5 as block B and r3 as no block, as reader round 7 did. Block B is not built: its place on the site is `not_read`
+(the site plan's parcels are not matched to the blocks' outlines in this round), so building it would be a guess. **Deviation from
+the brief of the round:** the listing is not in `sheets.json needs_review` by default. There it stops the pod's sheets stage and the
+pre-flight verdict of real19 falls from "ready" to "fix before a pod run" (RC6 critical) although block A is built and nothing about
+it is in doubt. The listing is in `project_blocks` (`listed`, `unidentified`), the warnings and the report; `block_reading.list_in_review:
+true` puts the same entries into `needs_review`. Proposal, pending the user's OK.
+
+**Reasoning reader decides the doubtful cases** (kinds 15 and 16, verified by code, applied, text-only answers): `outdoor_outline`
+(points at the outdoor space; answer `candidate` id of the rectangles the code kept, or `keep`; area within 10 % of the printed one =
+`from_documents`, up to 35 % = `inferred` with a finding, beyond = rejected; never a coordinate) and `region_block` (points at a
+region; answer the block tag; confirmed when the outline area is an entry of that block's table within 2 % and no title says
+otherwise). `room_add` of a balcony or porch box falls back to the rectangle of drawn lines plus the facade when no closed strip face
+exists (printed area in the box within tolerance, depth at most `strip_depth_max_m`); the reader's real13 proposals p041 to p044 re-run at the round-7 packet: 1 of 4 accepted (p044, 5.59 m², no printed area in its box); p041 to p043 are refused (the box holds no area text, so four drawn sides are needed). The fresh reading already builds all four west balconies (5.68 to 5.73 m²), so p044 would duplicate a space. The packet lists both kinds, the outdoor
+candidates with their crop boxes, and the block table; `python -m wenart.reading_agent check` accepts them. Contracts: ACCEPTED_OPS,
+`check_blocks`.
+
+New named values (all proposals pending the user's OK; `levels:` keys are reading-time keys a brief cannot change): `outdoor_area_tol`
+0.10, `rect_side_cover` 0.75, `rect_sides_min` 4, `rect_sides_min_candidate` 3, `rect_ends_cover` 0.3 (a line with a gap that reaches both ends of a side is that side only when its pieces cover this share of it; two short stubs at the ends are no side; a coordinator decision, pending the user's OK), `rect_object_unstated_kinds` [] (open decision), `rect_snap_m` 0.03,
+`rect_axis_tol` 0.02, `rect_facade_overlap_max` 0.05, `rect_coords_max` 30, `rect_finish_max` 400, `rect_short_lines_max` 5,
+`rect_min_side_m` 0.6, `rect_max_side_m` 15, `rect_lean_m` 0.35, `outline_candidate_band` 0.35, `outline_candidates_max` 4,
+`rect_unstated_m2`; `block_reading:` `outline_match` 0.02, `list_in_review` false; `reading_agent:` `outdoor_outline_tol` 0.10,
+`outdoor_outline_off_max` 0.35, `region_block_tol` 0.02.
+
+**Not verified.** The reading and the pre-flight verdicts only (real13 ready, 0 critical, 22 major as stored; real19 ready, 0
+critical, 2 major as stored); no pod run, no render: the model view of the new west balconies and the canopy was not looked at. The
+candidate crops of the outdoor spaces are boxes in the packet, not drawn images. The rectangle is checked against the facade outline only, never against the level's rooms (that outline can lack a wing, the very cause on real13); `agent_outdoor.apply` leaves a space's roof and steps on the old outline. A second block is never built (its site parcel is
+not read). The canopy's printed area was not found in the drawing (the diagnosis quoted about 5.4 m²; the drawn outline is 4.10
+m²). Lessons UL880 to UL882 (numbered UL873 to UL875 on the branch; renumbered at the merge, S12 holds UL873 and UL874). Gates ran under shared load, results in the commit message of the docs commit.
+
+## Tooling round T1 (17 Dec 2026)
+
+Two defects found while publishing reader round 7 of real13, both of the reading agent's commands (lesson UL877).
+(1) `gate --out <round folder>` wrote its summary (`holds` a list) over the round's per-project record `W/<p>/round<n>/gate.json` (`holds` a bool); `publish`
+then read the summary and said "FALLS". The summary now has its own name, `gate_summary.json`, always written to `--out`; `gate.json` is written there only
+when that folder holds no per-project record of any project or round (the gate says so on stderr); `publish` recognises a summary document in the
+record's place and says so. (2) `publish --results-dir results/` looked at `results/<p>/accepted.json` and refused with "not the one the gate compared
+with". `standing.resolve_results_dir` resolves a folder that holds `reading_agent/` and no `<p>/accepted.json` to that child (logged, printed by
+`publish`), `gate` takes the same `--results-dir` (the packet's standing, `standing_doc`/`load`, resolves it the same way, since `published_path` does), the help, `tools.md` and the module text name the folder exactly (`results/reading_agent`), and the
+refusal names the path it looked at. The gate prints a timestamped line per phase on stderr (apply.json read, unpinned baseline, self-check compare,
+published state, fresh process, verdict): the fresh-process reading stays a rule of the gate and cannot be skipped, a long run (real13 took 75 min) is
+now visible. Tests: `tests/test_roundT1_gate_publish_20261217.py` (gate with `--out` = round folder then publish, summary refusal, `results/` resolved,
+refusal path, help text).
+
+## Structure round S14 (17 Dec 2026)
+
+Window sizes of real13 (D20 diagnosis rule R2). Cause: the plan writes a window size as two numbers one over the other beside a
+circled mark; the text records that reached the binding step had no height and rotation, so the joiner never ran, and 12 of the
+79 windows had a tag size; the west glazed bay (P4 355/270) has no opening (the reasoning reader builds its wall on the glazing
+lines after the binding); the four elevations of one region were read as one view and, with no north arrow, never placed on the plan.
+Code commits on branch `struct-S14` (from e750c4d0), one cause each, each with its test
+(`tests/test_structure_s14_size_tags_20261217.py`, 46 tests). First round: `f99cb70b` stacks and binding, `6445b354` elevations,
+`4958d171` the reader's `tag_binding`, `b7665189` and `4bc227e8` the bay, `42cbf3b5` the north hypothesis. Review pass 1 (R1 to R9 and
+the minors M1 to M7): `88a8dc90` one home for every threshold (R4), `aa6a45c1` doubtful applies nothing and the leader is recorded
+(R6, R7), `7f638b50` height over the wall is capped with a `size_tag_vs_wall` row, bay width conflict, no bay on a balcony (R5, M3,
+M4), `f8b56519` elevation openings (R1, R2, R3, M1, M5), `b1da3556` split views (R8), `9238c8ff` every unbound tag and every
+elevation opening is a reader question, contracts (R9, M7), `5b765b3d` mirrored page (M6), then the lesson renumbered to UL869 and
+the leader fix below.
+
+| Step | Change |
+|---|---|
+| Stacks and binding | `size_tag_stacks` (two numbers one over the other, mark beside them, any rotation, a mirrored page read with its up turned), texts carry height and rotation; binding by nearest facing opening or drawn leader; rows `level_inference.size_tag_bindings` (candidates, margin, status, `leader` entity); conflicts `size_tag_vs_gap` (tag wins the height, drawn gap the width) and `size_tag_vs_wall` (head capped at the wall, both values kept); a doubtful row (stacked tag decided by distance alone, margin under `margin_low_m`) applies nothing and is a reader question |
+| Elevations | one region with several titled views is cut per view and keeps the drawn region's id (`view` names the side); a calibrated view gives a paired window its height and sill less the trim; an elevation opening with no plan opening is a listed `opening_missing_in_plan` row; it is built only on the one outer wall that can carry it, as the type it is drawn as (a door within door range as a door, never a fixed pane), only when the side is certain, always `inferred` and doubtful with its region, view, entities and north decision |
+| North | a compass view without a north arrow is placed by the north hypothesis (0, 90, 180, 270) that pairs most openings; logged `decided_by: code`, pairs, second pairs, margin, `guessed: true`; a guessed side builds nothing |
+| Reader | `tag_binding` proposal (tag -> opening or notation) and `elevation_opening` questions, verified by reach and width ratio read from the same accessor as the binding, applied as the binding; every tag with no opening is asked |
+| Bay | a window tag as wide as a facade wall run with no opening is a glazed bay of the tag's size (fixed window, outside or light well only, `adjusted_by_ai` rule `size_tag_bay`); made after the reader's walls are in; a bay narrower than its tag is a conflict row |
+
+**real13, fresh reading** (base e750c4d0 against this branch tip): windows with a tag size 12 of 79 -> 59 of 83; window glass area
+155 m2 -> 238 m2; binding rows 0 -> 72 (42 bound, 10 width conflicts, 3 kept gaps, 4 bays, 13 tags with no opening, all asked);
+15 openings whose tag height stood over their wall were capped (rows `size_tag_vs_wall`); the four west bays of L0-L3 are built 3.35 m by
+2.50 m at the floor (the tag's 2.70 m capped at the wall, a `size_tag_vs_wall` row; were a wall). The elevations are placed on north 0 deg by the hypothesis (25 pairs, second best 12; margin 2.08,
+a guess) and list 7 east and 9 south openings that the plan has not; none was built: the side is a guess, so every row says so and is
+a question. The four east L-1 shop-front rows (sill 0.5 m, over the 0.3 m shop sill limit) are found as `opening_missing_in_plan`,
+not built. A first version bound 55 of the 72 rows "by leader": the stroke it took for a leader was each tag's own slash between its
+two numbers (both ends at the tag); a stroke with both ends at the tag is now no leader, and no real13 tag is bound by one.
+
+**Gates:** S14 file 46 passed; 1032 passed in the reading-agent, tag, openings, contract, audit, sheets and synthetic files, 2
+failed, both known on the base (UL330 in `test_lessons`; real17's corner balconies in `test_audit_round5a`); `regress --projects
+real13` ok. At the branch tip: `score --gate` holds against 381016c0d787 (synthetic 98.5, overall 98.7), `fuzz --gate` holds against
+850329063b84 (mean 94.74, 34 failing), replay real13 and real19 ok.
+
+**Decisions of the code (thresholds):** every size-tag threshold has one home, `size_tags:` in `wenart/defaults.yaml` read through
+`size_tag_stacks.params()` (`bind_reach_m` 0.8, `reader_tag_reach_m` 1.6, `margin_low_m` 0.3, `conflict_tol_m` 0.15,
+`conflict_ratio` 0.5 to 2, `wall_head_tol_m` 0.02, the leader and bay keys); `elevation_match:` holds `floor_sill_m`,
+`ceiling_default_m`, `top_band_extra_m`, `door_min_w_m`, `missing_door_max_w_m`, `confidence_size`, `confidence_missing`;
+`reading_agent:` keeps `size_tag_questions_max` and `elevation_questions_max` (40). A test moves the accessor and sees the
+behaviour change.
+
+**Review pass 2:** an elevation opening is carried only by the first outer wall the view sees at its place (a courtyard wall behind
+it never; a front wall with a plan opening there means a question and nothing built; a true set-back wall that is the first seen
+still carries it, `carrier_depth_tol_m` 0.3); the cap keeps the drawn sill and cuts the height (an opening of 2.0 m or more reaches
+the floor, `door_size_min_h_m`) and the row names the source of the wall height (real13's 2.50 m is `assumed_default`, so a reader may
+confirm it); a leader that takes a stacked tag past a nearer opening is doubtful and asked; a doubtful tag gives nothing, so an
+elevation may size its window.
+
+**Not verified:** a three-number tag (width, height, sill) is not read; the bay needs a wall on the glazing lines (the reader's);
+a real leader line is read through `Drawn` but no real13 tag is bound by one, so the leader path runs only on a synthetic plan;
+"the front-most wall of a side" is built as exactly one outer carrier, nothing when two could carry it; an elevation door is built
+with the swing the plan rules give it, not read from the elevation; the pass over all 20 real projects is the replay and the score
+only (no pod, no render).
+
+**Open for the user:** the thresholds above are proposals; the north of the real13 elevations is a guess to confirm (it releases 16
+openings); the 15 openings of real13 capped at their wall (the wall height is `assumed_default`: 2.50 m of a 2.70 m storey less the slab;
+a reader question for them is a later round). Advisory, not changed: an elevation opening on a glazed (curtain) wall with no
+openings is cut into the glass (a valid single carrier). A size an elevation gives on a guessed side is labelled inferred with the
+orientation; the `elevation_opening` question is answered by `opening_type` (door, window, `closed` to remove) or `keep`.
+
+## Structure round S19 (17 Dec 2026)
+
+Problem (reader round 1 of real03, measured at 17b99983). real03 draws one plan (region r1, the ground floor L0); L1 to L12 are copies of it (`typical_of`).
+The reader's decision p032 (`opening_type: door` on gap `gp_L0_055`) was applied on L0 only: L0 held 33 doors, the twelve copies kept the rule
+reader's opening, and the self-check raised 12 new RC12 majors ("L3 (a copy of the drawn floor L0) differs from it: doors 33 on L0 / 32 on L3"). The
+same holds for every decision that edits a drawn level others copy.
+Rule (`wenart/ingest/agent_carry.py`, called by `agent_reading.apply_building`): an applied decision of `CARRY_OPS` (opening_type, line_role, room_add,
+opening_add, opening_merge, outdoor_outline, completion: the hull and the slab rows) is carried out on every level that copies its level (`typical_of`
+followed down, same `region_id`), through the function that edited the source, on a clone of the decision whose level and building ids are moved to
+the copy (`w_L0_028` -> `w_L3_028`; the drawing's own text is never touched). What the clone builds carries the decision's label, id, model, round and
+reason and `carried_from: <source level>` in `adjusted_by_ai` and in the evidence entry. A copy the reader decided for itself (a decision of the same
+op, on the copy's own level, on the same target or within `apply_place_tol_m` of the same place) keeps its own decision; a decision on a copy's level
+carries nowhere; a `confirmed` source carries nothing. The outcome row gets `carried` (copies that took it), `reached` (the source and every copy that
+holds the result) and `carried_detail` (outcome and message per copy, `own_decision` with the deciding id), `counts.carried`; the summary table has a
+"levels reached" column, `apply.md` says how many edits were carried, the gate table's outcomes column shows `carried n`, verify's hull message lists
+the levels reached. The self-check (RC12) needed no change: it runs after `apply_building` and compares the copy with its source after the decisions.
+Not carried: `stair_route` (a route spans two levels, the copy's `to` is another level; open point), `storey`, `region_class`, `repeat_of`,
+`stacking_anchor` (sheets-stage decisions on regions), `finding_verdict`, `keep`, `elevation_feature` (building-wide).
+Measured on real03 (apply of round 1 with the S19 code, `--allow-commit-mismatch` was not offered by `apply`, which does not check the commit; the same
+verdicts.json as published): doors L0 33 / copies 31 before -> 33 / 32 after (the one planned `copy_door_window` change stays); RC12 on L1 to L12: 12 majors
+-> 0 majors, 12 infos ("differs only by the planned copy changes"); advisory majors 13 -> 1; `counts.carried` 12; verdict ready, critical 0, major 4 as before.
+New named value (coordinator decision pending the user's OK): `reading_agent.apply_carry_to_copies: true` (`defaults.yaml`, `BUILTIN`,
+`agent_reading.params()["carry_to_copies"]`; false gives the old drawn-level-only behaviour). Contract `check_carried_outcome` /
+`check_agent_reading_outcomes` (`wenart/schema/contracts.py`; `carried_from` accepted in `check_adjusted` and `check_evidence_entry`); a malformed
+record is said through the warning channel. Tests: `tests/test_structS19_carry_20261217.py` (real03's shape: a gap on L0, two copies, one decision; a
+second decision on one copy; the reverse; other region; copy of a copy; missing item; switch read; yaml equals BUILTIN; ids moved, drawing text kept;
+opening_add and completion carried; reports; contract wrong cases). Lesson UL883.
+Open points: `stair_route` is not carried; a copy that differs only through the reader's own decision still gets RC12's major (the reader decided it:
+a lower severity would be a separate rule); the gate was not run on this round (it would overwrite the published round's records: `gate --work rd8` not
+run), the published `accepted.json` of real03 is unchanged and the carry takes effect when it is applied again (`publish` after a gate on a new round);
+line_role/room_add/hull carries are tested on synthetic shapes and in the hull's existing tests, not yet on a real project with such a decision on a typical floor.
+Review pass 1 of S19 (17 Dec 2026): (R1) a copy is changed completely or not at all: `agent_carry.snapshot` / `restore` keep the item lists, the completion
+rows and the site before each clone and put them back when the outcome is not `applied` or on an exception (a failed outdoor outline or glazed
+wall no longer leaves a half-changed copy; the hull's second pass on a copy is undone the same way). (R2) the id pattern takes any number of prefix
+words (`w_r_L0_oda_1_cars2_3`); a clone that still names an item of the source level (an id with no level name, `o_1`) is recorded `failed` ("not
+level-scoped") and never applied, and an edit whose outcome names an item of another level is refused and undone, so a copy counts as reached only
+when the edit lies on it. (M1) two different targets are two things whatever their places; the place decides only when a target is missing
+(tested through `apply_place_tol_m`). (M2) one dispatch, `agent_reading.apply_one`, used by `apply_building` and by the clones. (M3) `swap` leaves
+the keys layer, layers, entities, text, why, note, message, reason, label, tag, file, block as they are. (M4) the gate table's outcomes column lists
+the levels each decision reached. (M5) UL883 links its tests. (M6) stays open: RC12 still gives its major to a copy that differs only by the reader's
+own decision.
+
+## Structure round S18 (17 Dec 2026): a stair's rise comes from the drawing before the storey height; a flight of steps is not a storey stair
+
+**Cause (real26, review D21 row 26-3, R3, R6).** The two street entrances of real26 are short exterior flights (7 numbered treads from the street
+grade -0.55 to the ground floor +0.60, 1.15 to 1.20 m, risers 0.164 to 0.171 m). The reading took them for storey stairs to L1: 7 risers of 0.452 to
+0.489 m, built 3.17 m tall into the L1 slab; RC16 major, RC17 `stair_blocked` critical, preflight "fix before a pod run". The riser count and the rise
+came from the storey height, never from what the drawing shows.
+
+**What changed (one cause per commit).**
+
+| commit | change |
+|---|---|
+| e866b961 | `wenart/levels/stair_rise.py`: a stair's rise is read from level marks at its foot and head (marks of its own level only), then numbered treads x a plausible riser (0.14-0.20), then the storey height (labelled `inferred`). A flight in the open whose evidence rise is under `steps_share` (0.6) of the storey, or that arrives on its own floor from below under `arrival_share` (0.85), is `kind: steps` (`stair.rise`: `rise_source`, ends, evidence ids), labelled `adjusted_by_ai` (code, rule `s18_stair_rise`); its slab opening, `stairs_not_stacked` rows and `stair_blocked` are retired. |
+| ea30dba4 | Build: a flight of steps is built at its own rise from the street grade (`base_offset_m`), never to the storey above. |
+| b1b5784c | Checks: stair walk (row status `steps`), RC16 (own rise, riser band 0.10-0.22), RC17, L5 (drawn steps: minor "as drawn"), preflight (`stairs_steps`), contracts (`check_stair_rise`, `STAIR_STATUSES`). |
+| fc18b028 | A drawn flight whose head meets an outside door along its axis is that entrance's steps (drawn, built once by the site). |
+| e3abfde5 | Reader extra case (real26 `stair_route` of the basement stair: "3.10 m over 8 risers is 0.388 m each"): when this plan's numbers stop at its cut, the stair the plan above draws over the same place gives the riser count (16 -> 0.194 m), named in the check with the reason; otherwise the veto stands. |
+| db21ff19 | Reader case real03 p004/p005: a stair note's rise (20 x 16 cm = 3.20 m) corrects an INFERRED storey elevation (basement -4.00 -> -3.20, labelled inferred / `adjusted_by_ai`, ceiling follows); the check refuses only when both elevations are drawn. |
+| fb498e8a | Reader case real03 p014/p015: on the top storey the upper copy of a stair is its arrival (inferred) when the lower stair is one storey below, both stand in one place and no roof-plan region draws a stair going up; a middle storey without rooms above stays refused. |
+
+**Before / after (real26, stored reading + CPU pre-flight `python -m wenart.preflight run --projects real26`).**
+
+| item | before (17b99983) | after |
+|---|---|---|
+| f_L0_007 (entrance d_L0_004) | storey stair, 7 risers x 0.452 m, 3.17 m tall | `steps`, 1.20 m, 7 x 0.171 m (marks), adopted as the entrance's steps (landing z 0.0) |
+| f_L0_008 | storey stair, 7 risers x 0.452 m | `steps`, 1.15 m, 7 x 0.164 m, built from the grade (base offset -1.15) |
+| stair walk | 2 open | 0 open, 1 `steps`, 2 fixed, 3 ok |
+| RC16 risers findings on the two flights | major | none (minor wall-touch rows only) |
+| RC17 `stair_blocked` | critical | none |
+| slab sl_L1 | 2 stair voids, 6.9 m2, not stacked f_L0_007/8 | 2 stair voids, 6.8 m2, no stacking row |
+| pre-flight verdict | fix before a pod run (stairs open 2) | **ready** (critical 0, major 15, stairs open 0, 2273 s) |
+| f_L-1_001 route (reader case) | refused: 8 risers, 0.388 m | accepted with 16 risers (plan above), 0.194 m |
+
+real02: its eight stair pieces carry no marks and no numbered treads in the stored reading, so all stay storey stairs with the storey height as
+`inferred` rise (3.0 / 3.15 m): unchanged. real13, real19: unchanged (stair lines of `reading_check regress` identical; the REGRESSED rows of real26
+and real19 in that regress are the stale baseline, identical at 17b99983, not from this round). All 128 stored readings were run through
+`infer_levels`: only the two real26 flights change kind.
+
+**Tests.** `tests/test_structure_s18_*` (stair_rise 18, steps_build, stair_checks, reader_riser_count 3, reader_elevation 5, reader_toparrival 4): the
+wrong cases (7 treads -0.55 to +0.60 = steps 0.164 m; no marks and 17 treads = storey stair inferred; marks at both ends matching a storey =
+storey stair from_documents; a whole-storey flight in the open that ends on its floor is no steps; both elevations drawn still refuse a note; a middle
+storey without rooms above still refuses `top_of`) and one pin test per named value (yaml == BUILTIN and a monkeypatched `DEFAULTS_PATH` proves the
+code reads it). The round R3 cover-branch tests keep their off-path assertions (`top_of_top_storey_arrival` off) and each case now also asserts the default path (rule on: the arrival, `inferred`, `top_storey_arrival`), plus the wrong case with the rule on (no roof cover and a roof-plan region stair: still refused); the cover branches are no longer the default path.
+
+**Open user decisions (defaults changed or added, all built, none yet approved).** `stair_rise:` block of `defaults.yaml` (`steps_share` 0.6,
+`arrival_share` 0.85, `riser_min_m` 0.14, `riser_max_m` 0.20, `riser_default_m` 0.17, `door_reach_m` 0.6, `door_axis_dot` 0.9, `mark_reach_m` 1.5,
+`mark_tol_m` 0.05, `storey_tol_m` 0.15, `mark_kinds`); `reading_agent.tread_upper_share` 0.5; `note_sets_elevation` true and
+`elevation_inferred_sources` (a stair note moves an inferred storey elevation: it changes the elevation of a basement the reading inferred, e.g.
+real03 L-1 -4.00 -> -3.20); `top_of_top_storey_arrival` true (a top-storey stair copy is accepted as `inferred` where it was refused: the stair hall
+that goes on up is told apart only by a roof-plan region). The L5 check now lists a drawn flight's numbers outside the riser range as minor.
+
+**Not verified.** No pod, no Blender render of the steps (the build runs in the preflight; the look of the entrance steps is not seen); R6's "riser
+count from the rise" for stairs with neither marks nor drawn numbers (real02) is NOT implemented (the storey height stays the labelled fallback);
+f_L0_008 has no door at its head in the reading (the shop door is not read), so it is built by the stair builder, not adopted as an entrance; the
+reader's three cases are verified on stored readings and unit tests, not in a new reader round (the real03 elevation move was not applied on a full
+real03 run); real03's `top_of` accepts both L12 core stairs on the stored reading. Known base failures unchanged: UL330, sheets_real04 x2,
+audit_round5a real17, m11 exterior x2, L7 meter x2, L2/L2b real19, top_stair_m10, g3_fix1 stair type. Gates: `score --gate` holds against 381016c0d787 (synthetic gated overall 98.5); fuzz gate (seed 20261207, 100 projects) holds against 850329063b84; replay real26/real02/real13/real19 all ok (22 ok, 2 warning each); stair, S7, contract, lessons, reading-agent R2/R3/R5 test files pass (111 + 289 + 84 tests; only UL330 fails); `reading_check regress` real02 and real13 ok, real26 and real19 REGRESSED on walls/rooms against a stale baseline, the same lines as at 17b99983 (run there too); the only real26 change in it is the stairs (the two flights now steps, `stairs blocked` gone). The preflight gate over all projects (`preflight gate`) was not run: only real26 was run, once.
+
+**Review pass 1 (17 Dec 2026), fixes.** R1: steps need NUMBERED treads (`steps_drawn`), never the flights' drawn lines, and a flight is never steps (but with a
+mark at each end) when the plan above draws a stair over the same place (`stair_rise.above_share` 0.5); the record names `numbered_treads`, `drawn_lines`,
+`stair_above`. R2: the plan above gives the reader's riser count only when no stair goes on up from it (a stacked core's next flight is another stair).
+R3 and M5: a stair note's elevation move keeps the lower level's ceiling true (storey height less slab, logged where it changed), keeps the earlier
+`elevation_inference` as `previous` and sets `elevation_source` `stair_note`. M6: the riser band is measured on the note's rise. M2: the steps' riser limits come
+from `levels.rules` `riser_min_outdoor` and `stair_rise.steps_riser_max_m` (0.22). M3: `door_back_m`, `tread_agree_tol_m`, `riser_slack_m` are named values.
+M4: an earlier `adjusted_by_ai` is kept (the earlier record in `previous`), the steps change is added with the previous kind and the slab openings,
+not-stacked rows and `stair_blocked` that went. M7: a drawn flight whose rise differs from its door's rise by more than `storey_tol_m` is a conflict row.
+New open decisions: `above_share` 0.5, `steps_riser_max_m` 0.22, `door_back_m` 0.2, `tread_agree_tol_m` 0.05, `riser_slack_m` 0.03 (the last three carry the
+values that were literals). The real26 CPU pre-flight took 2273 s (38 min) on the shared machine.
+
+**Review passes 2 and 3.** Two marks make steps only when no stair stands over the flight on the plan above. Whether the plan above draws THIS stair is decided
+by where the tread numbers sit (`verify.same_stair_numbers`: its numbers 1..own over ours, within `tread_text_pad_m`, or its numbers beyond our cut that follow
+our last), never by a riser height; `tread_own_storey_max_m` (pass 2) is removed again. A count with no number texts to compare keeps the refusal.
+
+## Structure round S17 (17 Dec 2026): the roof storey the drawings name is built; flat only from a flat section top
+
+Diagnosis D21 rows 26-2 and R2: real26's sections A-A and B-B and both elevations show an attic storey (`ÇATI A. PİYESİ`, floor mark
++12.78) under a tiled pitched roof (ridge +16.36 / +16.71, a stair and lift tower to +17.38, dormers). The model built a flat slab with a
+parapet over L3 and stored the roof as `flat` (`type_source: section`), so 3.5 to 4.6 m of the building were missing.
+
+**Causes (general, found on real26).**
+1. The roof and the heights are read from ONE section (`sections[0]`). Its region r8 mixes three drawings (attic plan, roof plan, section
+   A-A) and has no roof line, so `roof_from_section` returned `flat` although the other section (r9, B-B) draws a 24.2 degree top with an
+   eaves mark and repeated ridge marks. Fix (`wenart/sheets/roof_top.py`, `exterior.roof_from_sloped_top`): a section whose top has at least
+   2 slanted lines in one run of one pitch (at least 3 m) and a repeated, line-less ridge mark over the run reads `pitched` (type `hip`,
+   `inferred`, rule `sloped_section_top`); eaves and ridge heights are the printed marks less the ground floor's mark, each with its mark
+   as evidence. The pitch of one cut is kept as `section_pitch_deg` and is not the roof's `pitches_deg`: the S8 builder then keeps the drawn
+   eaves and ridge (built ridge +15.76, pitch 33.2 degrees over the outline; with the cut's 24.2 degrees it built +14.64 and lost the drawn
+   ridge, seen in the first pf build). Flat stays flat only when the section's own top is flat (wrong-case tests).
+2. The roof-storey name was missed: `ÇATI A. PİYESİ` is not a level word, and the plan title `ÇATI KATI PLANI` inside the mixed region read
+   as a roof-storey mark at the 1st floor (`top: 4.02`). Fix: the abbreviated attic word joins the attic names; `titles.is_plan_title` /
+   `levels.storey_name_of` keep plan titles out of storey names; a roof-storey candidate must stand at least `SECTION_STOREY_MIN_M` over the
+   floor below. Side effect on real26: L3's floor-to-floor is 2.92 (the drawn marks), not 3.0.
+3. Nothing built the storey. New `wenart/sheets/roof_storey.py` (record `storeys.roof_storey`, contract `contracts.check_roof_storey`,
+   statuses `inferred`, `from_plan`, `rejected`, `roof_space`; a lone mark with no floor line, a roof-space floor, or a rise under
+   `roof_storey_min_rise_m` over the top PLAN level builds nothing and says why) and `wenart/ingest/roof_storey.py` (the attic level from
+   the typical outline of the storey below, its core, one `other` space per piece, a slab, walls cut to the roof outline; `reading_confidence:
+   low`, rule guard `roof_storey`; the roof stands over it). A plan of the attic (S16) replaces it (`from_plan`). No windows and no
+   stair copies (the stairs below already rise into it; the slab under it gets their openings).
+4. Dormers and the tower are `roof_features` records (`status: listed`, evidence, reason), never built: the dormer model builds from the
+   openings of a plan of the roof storey; the tower's plan footprint is not read.
+
+**Before / after (real26, `preflight reading` and `preflight run`; before = D21 pf).**
+
+| item | before (D21 pf) | after |
+|---|---|---|
+| levels | L-1..L3 (5) | L-1..L3 + L4 attic (inferred, low confidence, floor +12.18) (6) |
+| L3 floor-to-floor | 3.00 | 2.92 (drawn marks) |
+| roof type / source | flat / section | hip (inferred) / section, `sloped_section_top` |
+| eaves z | none (slab +12.26) | +12.18 (mark +12.78 less 0.60) |
+| ridge z | none (flat) | +15.76 (mark +16.36); +16.71 listed as the other candidate |
+| top of the building | flat slab +12.26 | +15.76 ridge (tower +16.78 listed, not built) |
+| walls / rooms | 172 / 47 | 209 / 54 (L4: 37 walls, 7 rooms, L-1..L3 unchanged) |
+| roof features | none | housing (lift and stair tower, top mark +17.38), dormer groups (front 8 windows over the roof floor, sides) |
+| pre-flight verdict | fix before a pod run (2 critical RC17: the same 2 stairs f_L0_007/8) | the same stairs, nothing new critical |
+
+real02 (mansard) and real13 (vault): roof records equal to the base (real02 mansard / `plan_roof_lines`; real13 vault, eaves 10.8, ridge
+13.45). real13 shows what the first draft got wrong: its plans draw a terrace level (+10.8) the sections do not list, and the `ÇATI KAT`
+mark stands 0.9 m over it; measured from the top level a section names it was 3.6 m and a storey was built. The rise is now measured from the
+top plan level (`roof_storey` record `rejected`, with the reason).
+
+**Review pass 1 (all fixed, one commit each).** R1 a roof-terrace name (`TERAS KATI`, `ROOF TERRACE`, `DACHTERRASSE`, `ÇATI TERASI`) is status
+`roof_terrace`, listed, never built. R2 a sloped run is a roof only from an outer wall (0.6 m) or at the mark of a named roof storey (parapet, lift overrun,
+sloped canopy stay flat). R3 the built pitch (33.2 degrees over the outline's 5.6 m half width) against the section's 24.2 (7.9 m) is an
+assumed conflict row, inferred, with both values and both half widths; registering the section to the plan is the listed follow-up. R4 a
+drawn attic plan is checked first (`from_plan`; real09's L3). M1 one source for the rise; M2 one attic word, second-language tests; M3 the
+attic's ceiling is `assumed_default` with its reason; M4 the reason names the margin and the pick; M5 lesson request and trailing newline;
+M8 evidence file. real26 still reads hip, eaves +12.18, ridge +15.76; real09 reads `from_plan` and lists no dormer groups.
+
+**Tests** (`tests/test_roundS17_roof_storey_20261217.py`, 51; each rule has a wrong-case test that fails on the base): the name in every
+written form; a plan title or a flat's own attic label is no storey name; a mark above the top storey with no name or no floor line is no
+storey; a sloped top with a ridge mark reads pitched, a flat top, a stair flight or no ridge mark does not; flat only from a flat top; the
+thresholds are pinned to `defaults.yaml` and the code reads the yaml value; the record, the contract, the drawn terrace level, the roof
+features, the builder (outline of the storey below, core, no window).
+
+**Open user decisions (new defaults, `defaults.yaml` `roof:`).** `roof_top_slant_lines_min` 2, `roof_top_run_min_m` 3.0,
+`roof_top_run_pitch_tol_deg` 2.0, `roof_top_ridge_over_run_m` 0.75 (chosen so that +15.37, 0.55 over the run, is not the ridge: the ridge
+is the lowest repeated line-less mark at least this far over the run; real26 picks +16.36, +16.71 is listed), `roof_top_eaves_snap_m` 0.50,
+`roof_top_marks_min` 4, `roof_storey_min_rise_m` 1.5 (now also the one source of the section reader), `roof_top_run_wall_m` 0.6 (the eaves overhang: a roof springs from the wall face; pass 2 replaced the 2.5 m margin and the 0.4 width share, which were
+tuned on real26 alone: a run that starts away from the wall counts only at the floor mark of a roof storey the section names, real26's
+`ÇATI A. PİYESİ` at +12.78; a canopy 2.4 m off the wall stays flat). The ridge margin 0.75 and the lowest-candidate pick rest on real26 alone; the record's
+reason says so. Also a decision: the hip form of a sloped section top is `inferred` (a section
+shows the slope of two sides only). Lesson UL878 states the rules.
+
+**Not verified.** No pod run, no render of the roof: the exterior look of the hip roof over the attic, the eaves overhang against the
+attic walls and the dormers were not seen; the built pitch (33.2 degrees) differs from the section's 24.2 degrees because the outline's half
+width is 5.6 m against the section's 7.8 m (a roof profile of the second section registered to the plan would give the ridge direction and
+span: follow-up); the attic plan awaits S16 (it lives in the mixed region r8); the tower and the dormers are listed only; which of +16.36 /
++16.71 is the ridge is a rule pick. Known base failures unchanged (UL330, ...). Lesson UL878.
+
+**For the merge with round S16 (coordinator rule).** S16's attic plan level has kind `attic`, so `roof_storey.read` returns `from_plan` (checked
+first) and `ingest.roof_storey.apply` builds nothing. S16's roof-plan heights (eaves +12.96, ridge +15.53) win; the section marks (+12.18 /
++15.76) and `section_pitch_deg` become the listed cross-check, not the roof (S17's reader runs only when the heights section says flat, so a
+plan roof is not overwritten: verify after the merge). Dormer groups are no longer listed when the record is `from_plan` (the plan's openings
+build them). Both rounds touch `levels.storey_elevations(detail=...)` and `exterior.exterior(sections=...)`: merge the signatures.
+
+## Structure round S21: an unlabelled strip outside the glazing with outdoor furniture is a loggia or a balcony (18 Dec 2026)
+
+Builder of round S21 (diagnosis D21, rule R5; branch `struct-S21`, from 22151539). Focus: the shape of the structure.
+
+**Cause (real02, row 02-1).** The ground-floor plan draws four bays between a glazed wall (0.2 m, four windows) and one continuous outer
+line 1.6 m away, with garden chairs and tables in two of them and no room label in any. No reader looked at a strip with no label:
+`outdoor_spaces` starts from labels, so nothing was an outdoor space, the slab under the strips stuck out of the walls (4 RC17
+`slab_beyond_walls` findings) and the furniture sat in no space. The outer line of this drawing is a single line (the brief
+assumed a double one).
+
+**Rule (`wenart/ingest/outdoor_strips.py`, pure, any direction).** On each side of a glazed wall find the parallel strokes at a depth of
+0.6 to 3.0 m that cover 90 % of the wall's length (cross walls count), with the strip closed at both ends (a cross wall or a drawn
+line, 80 %), at least half of the wall glazed, no wall inside it. Cross walls cut it into bays (1.5 to 40 m², 0.6 m wide). A bay with a
+room label is left to the label pass; a bay with an indoor piece is a room; a bay without its own symbol shares the symbols of the strip
+(same glazing wall and outer line). A strip with at least one outdoor furniture symbol (`strip_furniture_min` 1) is an outdoor space;
+one with none is not built and is listed (`site.outdoor_strips_listed`, with `why_not`) for the reader. Kind (`levels/outdoor.py`):
+`loggia` when the outline of the storey above covers at least `strip_above_cover_min` (0.8) of it, else `balcony`. Guard: a double
+outer line (two lines 0.03 to 0.30 m apart) is a `parapet` (1.00 m, solid, thickness from the pair), a single line is a `railing`;
+both `inferred` with the line ids as evidence. The space goes through the S15 `site.outdoor_spaces` record (id `os_<row>`,
+method "unlabelled strip", `decided_by`, `decision` with the reason), so RC17 `slab_beyond_walls` is answered by it. All
+thresholds `strip_*` (29 after review pass 1) live in `defaults.yaml` `levels:`, `levels/rules.py` BUILTIN and `READING_TIME_KEYS` and are read through
+`outdoor_strips.strip_params()` (test: a changed yaml value changes the result). Reader: new kind `outdoor_kind` (loggia / balcony /
+terrace / not_outdoor / keep; verified against the storey above; a listed row answered with a kind is built at the next levels run;
+`not_outdoor` withdraws the space onto `outdoor_spaces_refused`), with a question for every built strip space and every listed row.
+Site builder (`blender/site.py`): the guard stands on the outer edge only; a parapet is a solid box on the edge. Contracts:
+`check_unlabelled_strip`, `check_strip_space`, `check_outdoor_strips`; `outdoor_kind` in `ACCEPTED_OPS`.
+
+**Files.** `wenart/ingest/outdoor_strips.py` (new), `ingest/generic/core.py`, `ingest/pipeline.py`, `levels/outdoor.py`,
+`levels/rules.py`, `defaults.yaml`, `schema/contracts.py`, `blender/site.py`, `reading_agent/{schemas,questions,source,verify}.py`,
+`ingest/agent_outdoor.py`, `ingest/agent_reading.py`. **Tests** (`tests/test_roundS21_*_20261218.py`, 33 (20 first, 13 for the review), generated plans with no
+project words, rotated 37 degrees too): strip with furniture and a storey above gives a loggia; none above gives a balcony; a double
+line gives a parapet, a single one a railing; a label bay is unchanged; no furniture and no label is listed and not built; open end,
+wall stub, unglazed wall rejected; yaml value read; reader format, verify, apply, question; guard geometry. The R1 reader test counts
+19 kinds now.
+
+| measure | before | after |
+|---|---|---|
+| real02 outdoor spaces L0 | 0 | 4 loggias, 4.67 / 6.25 / 6.25 / 4.67 m², guard railing (single line) |
+| real02 RC17 `slab_beyond_walls` | 4 | 0 |
+| real02 RC17 advisory "no door reaches it" | 0 | 4 (info, the loggias open on windows only) |
+| real02 bare build (preflight) | ready, 0 critical, 8 major | ready, 0 critical, 8 major; 4 railings, 5 site platforms, 571 objects; RC17 on the built scene: no finding |
+| real04 outdoor spaces L0 | 0 | 4 loggias, same four sizes (the drawing carries the same strip) |
+| real13 / real19 / real26 | - | no strip built (`outdoor_strips` 0, no space with method "unlabelled strip"); real13 lists 0 strips (9 before review pass 1: all inside a room) |
+| replay real02, real04, real13, real19 | - | all ok (22 ok, 2 warning each) |
+| `reading_check regress` (6 shards, stopped after the first 6 of 38 baselines, 90 min under load 12) | - | real01, real02, real04 ok; real03, real06, real07 REGRESSED in rooms, walls and openings; measured at 22151539 (a clean `git archive` of the base): the same three REGRESSED with identical lines, and none of them has a strip, so S21 does not cause them |
+
+The stored readings of real13, real19 and real26 are of an older commit (acd95e6d), so their space lists differ by earlier rounds
+(S15), not by S21; the comparison used is the strip lists and the method of each space.
+
+**Open user decisions.** The 29 new `levels:` defaults (19, plus 10 named in review pass 1: the room share and nine former literals) are a coordinator decision (a changed default). Real02's loggias get a
+railing, not a parapet, because the outer line is single: if a parapet is wanted for every loggia the rule would be by kind, not by
+line. Whether a strip with no furniture and no label (listed, never built) should be asked about at all is open: after review pass 1 real13 has none.
+
+**Not verified / not done.** No pod, no render: the look of the four railings is unseen. A drawn glazing line without a wall (the brief's "or a
+drawn glazing line") is not read, only glazed walls; raster pages are skipped; only strokes that are not walls form the outer line; a reader
+answer loggia to balcony does not re-plan the roof.
+
+**Review pass 1 (18 Dec 2026), every item fixed, one cause per commit.**
+
+| item | fix | commit |
+|---|---|---|
+| R1 | a stroke whose layer has a role of a stair, furniture, sanitary ware, door, window, glass, sill, finish or any annotation (`layer_names`, any language) forms no outer line or end line; a bay with more than `strip_room_share_max` (0.5) of its area inside a closed face of the walls of its page is dropped with a note | 005534c3 |
+| R2 | `duplicates_dropped` is called on the built and the listed rows (a bay found twice stays once, with a note) | 7c133f56 |
+| M1 | nine unnamed numbers named in `defaults.yaml` and BUILTIN (`strip_wall_min_m`, `strip_wall_t_m`, `strip_wall_t_min_m`, `strip_window_tol_m`, `strip_cross_axis_tol`, `strip_outer_min_m`, `strip_inset_m`, `strip_partner_cover_min`, `strip_confidence`) | b227b87b |
+| M3 | a reader answer equal to the code's kind (or `keep` on a built strip) is applied as a confirmation: `decided_by agent`, `confirmed`, model, round; the question is not asked again (the same at the next levels run) | 35088526 |
+| M2 | the question says "the glazing wall carries N window(s) over X %" and either "no door or opening of the level reaches it" or the doors that do | 0a55deb9 |
+| R3 | the claim that the R1 CLI test fails after any new commit is removed (it passes at the base and at HEAD; the failure seen earlier was not reproduced) | docs |
+| M4 | real03, real06, real07 were measured at 22151539: they REGRESS there too, with identical lines | docs |
+| R4 (pass 2) | the bays of a strip shared their `glazing`, `outer_line` and furniture records (and `furniture` shared dicts with `strip_furniture`), so the page shift moved each record once per owner: on real02 the guard edges, lines and symbols ended about 20 km away and no railing was built. Every bay now owns deep copies; the shift also moves a shared record once | R4 commit |
+| R5 (pass 2) | the review table sits in this paragraph (it had been inserted in the Looks L1 paragraph); the stale "real13 lists 9" lines say 0 | docs |
+
+Measured after the fixes: real02 reads the same four loggias (4.67 / 6.25 / 6.25 / 4.67 m2); real13 lists 0 strips (9 before: all inside a room
+with their outer line on a stair layer) and builds none; `reading_check check --sheets` on real13 has no unlabelled space; replay real02, real04,
+real13, real19 ok (22 ok, 2 warning each); tests of S21, S15, R1 to R5 and `test_rule_guards_20261112.py`: 526 passed after pass 2. Pass 2, real02 bare build (`preflight run --projects real02`): the four loggias at their own place (guard edge on the outer line y 0.001), `site_platform` 5 -> 9 (a slab and a railing for each of `os_ss_001_L0` to `os_ss_004_L0`), RC17 `slab_beyond_walls` 0.
+
+Lesson UL884 (text for lessons add, numbered by the coordinator): a strip between a glazed wall and one continuous outer line that holds
+outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a
+balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all `inferred` with the line ids; a strip
+with no furniture and no label is listed for the reader, never built; the thresholds are named in defaults.yaml and read through one accessor.

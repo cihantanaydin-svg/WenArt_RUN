@@ -20,10 +20,11 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS
+from wenart.schema.contracts import CODE_COMPLETION_KINDS, COMPLETION_KINDS, ELEVATION_FEATURES, ELEVATION_ROOF_TYPES, ROOF_SPRING_PARTS, ELEVATION_PREFER
 
 KINDS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route", "completion",
-         "storey_from_section", "finding_verdict", "room_add", "opening_add", "question_answer", "standing_veto")
+         "storey_from_section", "finding_verdict", "room_add", "opening_add", "tag_binding", "question_answer", "standing_veto", "elevation_feature",
+         "outdoor_outline", "region_block", "outdoor_kind")
 REGION_CLASSES = ("floor_plan", "alternative_floor_plan", "furniture_plan", "roof_plan", "site_plan", "section", "elevation",
                   "detail", "title_block", "legend", "schedule", "3d_view", "other")
 LINE_ROLES = ("wall", "notation", "frame", "stair_edge", "furniture", "glazed_wall", "wall_extension")    # round R4 (cause 4): glazed_wall = a wall whose line set is drawn on a window or door layer, with its drawn size tags as its openings; round R7 (cause 1c): wall_extension = the drawn line of a wall the reading built short of it
@@ -33,6 +34,8 @@ COMPLETIONS = tuple(k for k in COMPLETION_KINDS if k not in CODE_COMPLETION_KIND
 ELEVATION_KEYS = ("from_text", "from_mark", "same_as")
 FINDING_VERDICTS = ("false", "by_design")
 ROOM_SIZES = ("small", "medium", "large")
+OUTDOOR_KINDS = ("loggia", "balcony", "terrace", "not_outdoor", "keep")   # round S21: what an unlabelled strip is (``keep``: the draft's kind stands)
+TAG_BINDS = ("opening", "notation")      # round S14: a size tag labels the opening it points at, or no opening (a notation)
 # round R3 (item 5): the room types a reader may name for a room it points at in the picture where no label is drawn (the project's vocabulary,
 # ``building.ROOM_TYPES`` without the types that say nothing)
 def _room_add_types() -> tuple:
@@ -44,6 +47,7 @@ def _room_add_types() -> tuple:
 COMMERCIAL_ROOM_TYPES = ("shop",)       # round R4 (cause 4): a commercial unit; the schema's room type is ``other``, ``room_use`` says shop (``agent_build.add_room``)
 ROOM_ADD_TYPES = _room_add_types()
 
+FACADE_SIDES = ("north", "south", "east", "west", "cut")       # round S13: the side an elevation shows (the title's word class), ``cut``: a section
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,79}$")
 IMAGE_BOX_RE = re.compile(r"^image:[A-Za-z0-9_.\-]+:\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$")
 PROPOSAL_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
@@ -120,10 +124,16 @@ SPEC = {
     "finding_verdict": ((1, 6), {"finding": _idv, "verdict": _enum(FINDING_VERDICTS), "because": _txt}),
     "room_add": ((1, 1), {}),                    # ``area_range`` (a text) or ``type`` (a picture box): exactly one, ``_answer_problems``
     "opening_add": ((1, 2), {"type": _enum(("door", "window"))}),   # two ids of openings: the merge of one wall's two leaves (``verify.v_opening_add``)
+    "tag_binding": ((1, 2), {"binds": _enum(TAG_BINDS)}),   # round S14: [the tag's row id (stag_...), the opening id] or [the tag's row id] with ``notation`` (``verify.v_tag_binding``)
     "question_answer": ((1, 6), {"question": _idv, "as": None}),
+    "outdoor_outline": ((1, 1), {"candidate": _idv}),           # round S15 (R5): a drawn candidate ``oc_<n>`` of an outdoor space, or ``keep``
+    "outdoor_kind": ((1, 1), {"kind": _enum(OUTDOOR_KINDS)}),   # round S21 (R5): the kind of an unlabelled outdoor strip (``os_...``, or a listed strip ``ss_...``)
+    "region_block": ((1, 1), {"block": _txt}),                # round S15 (R4): the block (tag) a plan region belongs to, as the block table names it
     "standing_veto": ((1, 1), {"because": _txt}),           # round R4 (cause 8): a decision of the published file the reader withdraws (``standing.json``)
+    "elevation_feature": ((1, 2), {"feature": _enum(ELEVATION_FEATURES), "level": _idv}),   # round S13: a line or band of a drawn elevation, the level it belongs to (or ``none``)
 }
-OPTIONAL = {"storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
+OPTIONAL = {"elevation_feature": {"roof_type": _enum(ELEVATION_ROOF_TYPES), "side": _enum(FACADE_SIDES), "part": _enum(ROOF_SPRING_PARTS),
+                         "prefer": _enum(ELEVATION_PREFER)}, "storey": {"elevation": _elevation}, "stair_route": {"top_of": _idv},
             "room_add": {"area_range": _enum(ROOM_SIZES), "type": _enum(ROOM_ADD_TYPES)}}
 
 EXAMPLES = {
@@ -150,14 +160,28 @@ EXAMPLES = {
                             "answer": {"level_name": "3. Kat", "repeat_plan": "r5"},
                             "reason": "the section marks a third floor that no plan draws; the typical floor repeats",
                             "confidence": 0.6},
+    "elevation_feature": {"id": "p015", "kind": "elevation_feature", "points_at": ["es_r2_north_storey_003", "TEXT:9B1191"],
+                          "answer": {"feature": "storey_line", "level": "L1"},
+                          "reason": "the drawn line at the level mark +5.20 is the floor of the first floor on the north elevation", "confidence": 0.8},
     "finding_verdict": {"id": "p011", "kind": "finding_verdict", "points_at": ["TEXT:C4A1", "TEXT:C476E"],
                         "answer": {"finding": "sc004", "verdict": "false", "because": "the wall the finding misses is built and its room text is drawn"},
                         "reason": "the finding says the wall is not built; the reading holds it at the place and the drawing names its room",
                         "confidence": 0.8},
     "room_add": {"id": "p012", "kind": "room_add", "points_at": ["TEXT:C47A"], "answer": {"area_range": "small"},
                  "reason": "the text names a room and the walls close a small face round it, but no room covers it", "confidence": 0.7},
+    "tag_binding": {"id": "p018", "kind": "tag_binding", "points_at": ["stag_L0_004", "win_L0_008"], "answer": {"binds": "opening"},
+                    "reason": "the stacked size tag 385/270 stands against this window's glazing, the other candidate is a door", "confidence": 0.8},
     "opening_add": {"id": "p013", "kind": "opening_add", "points_at": ["gp_L0_007"], "answer": {"type": "door"},
                     "reason": "a swing arc is drawn in the gap and no opening was built there", "confidence": 0.7},
+    "outdoor_outline": {"id": "p016", "kind": "outdoor_outline", "points_at": ["os_L1_balkon_1"], "answer": {"candidate": "oc_1"},
+                        "reason": "the drawn railing and the facade close a rectangle round the label and the printed area is its area; the built outline is a smaller rectangle",
+                        "confidence": 0.8},
+    "outdoor_kind": {"id": "p019", "kind": "outdoor_kind", "points_at": ["os_ss_001_L0"], "answer": {"kind": "terrace"},
+                     "reason": "the strip is open to the sky: the plan above is set back and draws no wall over it, the garden chairs stand on a deck",
+                     "confidence": 0.7},
+    "region_block": {"id": "p017", "kind": "region_block", "points_at": ["r5"], "answer": {"block": "B"},
+                     "reason": "the plan's outline is the polygon the site diagram draws for block B and its title says B; the brief stacks it with block A",
+                     "confidence": 0.8},
     "standing_veto": {"id": "p014", "kind": "standing_veto", "points_at": ["st007"], "answer": {"because": "the stair it joins is a different core on this plan"},
                       "reason": "the published decision pairs two stairs that the packet's crops show are two different cores", "confidence": 0.7},
     "question_answer": {"id": "p010", "kind": "question_answer", "points_at": ["ls_L0_020"],
@@ -417,8 +441,23 @@ def _answer_cell(kind: str) -> str:
                        'whose drawn size tags are one door: code merges them into one opening of that type and the summed width; or the id of a drawn door or '
                        'window LINE (`ls_...` on a door or window layer): every size tag within a few cm of it that has no opening at its place is cut as an '
                        'opening of the wall that hosts the line, the tag as evidence)',
+        "tag_binding": '`{"binds": "' + _alt(TAG_BINDS) + '"}` (`opening`: the size tag labels the opening you point at second; `notation`: it labels no opening)',
         "question_answer": '`{"question": "q012", "as": "<one of the kinds above, or keep>", "answer": {...that kind\'s answer...}}` '
                            '(`keep`: the draft is right)',
+        "elevation_feature": '`{"feature": "' + _alt(ELEVATION_FEATURES) + '", "level": "<level id or none>"}` (optional `"roof_type": "'
+                             + _alt(ELEVATION_ROOF_TYPES) + '"` for a roof line, `"side": "' + _alt(FACADE_SIDES) + '"`, `"part": "' + _alt(ROOF_SPRING_PARTS)
+                             + '"` for a `roof_spring`: the printed level mark of the vault\'s spring, the eaves or the cornice; `"prefer": "' + _alt(ELEVATION_PREFER)
+                             + '"` decides a roof_spring that contradicts the drawn eaves (`section`, the default, or `elevation`) or a ground_line that contradicts the plan\'s level marks (`marks`, the default, or `elevation`)); code measures the line or band against the '
+                             'drawing\'s lines and level marks',
+        "outdoor_outline": '`{"candidate": "oc_1"}` (one of the candidate ids the packet lists for the outdoor space: a rectangle the drawing draws round the label, '
+                           'four sides drawn, leaning on the facade (a candidate with an open side is listed for the record and refused by code); code checks its area against the printed area: within the tolerance it is the outline, '
+                           'within the wide band it is the outline and a finding, beyond it is refused; the candidate is never scaled to a number) or `{"candidate": "keep"}` (the built outline is right)',
+        "outdoor_kind": '`{"kind": "loggia"}` (or `balcony`, `terrace`, `not_outdoor`, `keep`: what an unlabelled strip outside a glazing wall is; the packet lists the strips the code '
+                        'built, loggia when the storey above spans it, else balcony, and the strips it listed because no furniture stands in them; code checks a loggia against the storey above '
+                        '(it must cover the strip), a balcony or terrace against the same (nothing may span it) and never changes the guard the drawn outer line gives; `not_outdoor` withdraws a built '
+                        'strip and says why; `keep` says the draft is right)',
+        "region_block": '`{"block": "A"}` (the tag of a block of the packet\'s block table; code checks the plan region\'s outline area against that block\'s '
+                        'table entry and applies it where the evidence allows; a plan of another block than the one built is listed, never stacked)',
         "standing_veto": '`{"because": "<a short text>"}` (withdraw the standing decision `st...` of the published file: it does not fit the drawing; '
                          'every standing decision you do not veto and do not answer again stays, code measures it again)',
     }[kind]
@@ -447,7 +486,19 @@ POINTS_CELL = {
                 "face that draws no label (answer `type`; a `balcony` or `porch` box on a drawn strip outside the facade counts)",
     "opening_add": "a gap id (`gp_...`) or a pixel box on the gap or its door or window symbol; or the ids of two openings side by side in one wall (a merge); "
                    "or a line-set id on a door or window layer whose size tag stands beside it with no opening",
+    "tag_binding": "the size tag's row id (`stag_...`, in the question), then, for `opening`, the id of the opening it labels (one of the question's candidates, "
+                   "or any opening of the tag's level within reach of the tag)",
     "question_answer": "the question's own ids",
+    "elevation_feature": "the elevation item's id (`es_<region>_<side>_storey_003`, `_ground_001`, `_roof_001`, `_parapet_001`, `_balcony_001`, `_sil_003`, "
+                         "`_band_001`; the packet's elevation table lists them) and, for a `storey_line`, optionally the level mark text that prints its height; "
+                         "or a pixel box on the line or band in a view's picture (code reads the drawn lines in the box); a `ground_line` (the street or ground of a facade side) "
+                         "may add the level mark text that prints its height, a `roof_spring` points at the level mark text (`TEXT:<handle>`) of the spring, eaves or cornice "
+                         "(code checks that a drawn horizontal line of the view stands at the mark's height)",
+    "outdoor_outline": "the id of the outdoor space (`os_...`) whose built outline and printed area disagree (the packet's question lists its candidates and shows "
+                       "a crop with the outline and the area text), or the id of the text that holds its area",
+    "outdoor_kind": "the id of the outdoor space (`os_...`) the code built from an unlabelled strip, or of the strip it listed (`ss_...`) (the packet's question gives the lines, the symbols and the storey above)",
+    "region_block": "the plan region's id (`r<n>`) whose outline area matches an entry of the block table (the packet's block table lists the blocks, their "
+                    "plans and areas)",
     "standing_veto": "the standing item's id (`st001`, in `standing.json` and the table of `packet.md`)",
 }
 

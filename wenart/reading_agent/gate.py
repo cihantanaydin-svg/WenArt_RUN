@@ -11,7 +11,7 @@ the pipeline's own code:
 | loop findings | the open findings of the project in the latest ``results/loop/<date>/findings.json`` | those still open | ``loop.stale_check``: a finding the new reading's facts contradict, and the packet's reading's did not, is ``stale`` (the loop's own refresh logic) |
 | phase-2 target | | | yes when the loop's open findings fall by more than half (not measured without open findings) |
 | self-check findings | the ``reading_check.json`` of the UNPINNED re-run at the same code (``<project>/unpinned/``; the packet's reading may be of older code) | the pinned re-run's ``reading_check.json`` (missing: not measured) | gone and new findings by check, level, rule and element ids; new critical or major ones fall |
-| decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found) |
+| decisions changed | | | the accepted decisions, those that change the draft, and what the pipeline did with each (applied, confirmed, recorded, failed, not_found); `carried n` counts the edits a decision made on the levels that copy its level (round S19), with the levels each decision reached |
 | published state (round R4, cause 8) | the reading the project's PUBLISHED ``accepted.json`` gives at the same commit (``<project>/published_run/``) | the pinned re-run | the self-check's critical count and verdict may not get worse and the loop's open findings may not rise; a round that drops a published decision falls here |
 | fresh-process reading (round R6, cause 1) | the pinned re-run (made inside ``apply``'s process) | the reading the POD's own path gives the same file: the pre-flight's own reading and self-check stages (``python -m wenart.preflight reading``: intake, sheets, pipeline, the committed recognition answers, ``pipeline_final``, the self-check) in a fresh process, the file found as the pipeline finds a published one (``<project>/round<n>/fresh/``) | the critical count may not be higher than the re-run's (plus ``fresh_critical_slack``), and no critical finding may be new against it; publish refuses a file this measure did not hold for |
 | corrections of the user | the truth's score of the packet's reading | of the re-run | ``score.score_project`` on both: an entry satisfied before and not after, or a synthetic total that fell by more than ``GATE_PROJECT_DROP``, falls |
@@ -33,10 +33,20 @@ from typing import Optional
 
 from wenart.reading_agent.source import read_json, read_json_or_none, write_json
 
-GATE_NAME = "gate.json"
+GATE_NAME = "gate.json"                     # the per-project record of a round: W/<project>/round<n>/gate.json (what ``apply.publish`` reads)
+SUMMARY_NAME = "gate_summary.json"          # the summary of one gate run (keys projects/holds/falls/not_measured); never a per-project record (UL877)
 SEVERE = ("critical", "major")
 STATUS_RANK = {"ok": 0, "needs_review": 1}          # the building's status: a higher rank is worse
 OFF_RULE = "p2_agent_reading"
+
+
+def say(msg: str, t0: Optional[float] = None) -> None:
+    """A progress line with a timestamp (stderr, flushed): the gate of a big project runs more than an hour (real13: 75 minutes), and a long run
+    must be visible phase by phase. ``t0`` (a ``time.monotonic()``) adds the seconds the phase took."""
+    import time
+
+    took = f" ({time.monotonic() - t0:.0f} s)" if t0 is not None else ""
+    print(f"[{time.strftime('%H:%M:%S')}] gate: {msg}{took}", file=sys.stderr, flush=True)
 
 
 def sha256_of(path: Path) -> Optional[str]:
@@ -416,13 +426,17 @@ def _status(folder: Path) -> Optional[str]:
 
 def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_dir: Optional[Path] = None,
                  truth_dir: Optional[Path] = None, tmp: Optional[Path] = None, projects_dir: Optional[Path] = None, results_dir=None) -> dict:
+    import time
+
     folder = Path(work) / project
     rounds = rounds_of(folder)
     if not rounds:
         return {"project": project, "holds": None, "why": ["no applied round (run `apply` first)"]}
     n = round_n or rounds[-1]
     rdir = folder / f"round{n}" / "apply"
+    tm = time.monotonic()
     res = read_json_or_none(rdir / "apply.json") or {}
+    say(f"{project} round {n}: packet and apply.json read; next the unpinned baseline", tm)
     row = {"project": project, "round": n, "model": res.get("model"), "counts": res.get("counts") or {}, "why": []}
     rr = res.get("rerun")
     if not rr:
@@ -431,11 +445,16 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
     rerun = rdir / "rerun"
     row["decisions"] = {"accepted": row["counts"].get("accepted"), "changes_draft": row["counts"].get("changes_draft"),
                         "outcomes": rr.get("counts") or {}}
+    reached = {o["id"]: o["reached"] for o in rr.get("outcomes") or [] if o.get("carried_detail") and o.get("reached")}
+    if reached:                    # round S19: the levels each decision reached (a decision on a drawn level carried to the levels that copy it)
+        row["decisions"]["reached"] = reached
     if not (rerun / "reading_check" / "reading_check.json").is_file():
         row.update(holds=None, why=["the re-run wrote no reading_check.json: its self-check is not measured, so the round is not judged"])
         return row
+    tm = time.monotonic()
     try:
         before, how = unpinned_reading(folder, project, rerun, projects_dir)
+        say(f"{project}: unpinned baseline ready ({how})", tm)
     except Exception as exc:  # noqa: BLE001 - no baseline, no judgement
         row.update(holds=None, why=[f"the unpinned baseline could not be made: {type(exc).__name__}: {str(exc)[:160]}"])
         return row
@@ -446,6 +465,7 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
         return row
     from wenart.reading_agent import draft as DR
 
+    tm = time.monotonic()
     row["self_check"] = _self_check({"verdict": before_check.get("verdict"), "counts": before_check.get("counts"),
                                      "findings": DR.check_rows(before_check, 10 ** 6)}, rerun)
     with tempfile.TemporaryDirectory(prefix="reading_gate_") as t:
@@ -462,19 +482,26 @@ def gate_project(work: Path, project: str, round_n: Optional[int] = None, loop_d
         row["why"].append("new critical or major self-check finding(s): " + ", ".join(map(str, row["self_check"]["new_severe"])))
     if row["truth"]["lost"]:
         row["why"].append("a correction of the user no longer holds: " + "; ".join(row["truth"]["lost"]))
+    say(f"{project}: self-check, loop and user corrections compared; next the published state (re-run of the published file)", tm)
+    tm = time.monotonic()
     row["published"] = published_compare(folder, project, rerun, loop_dir, projects_dir, results_dir)       # round R4 (cause 8)
+    say(f"{project}: published-state comparison done (evaluated {row['published'].get('evaluated')})", tm)
     if not row["published"]["evaluated"]:
         row.update(holds=None, why=row["why"] + ["the applied state was not compared with the published state: " + str(row["published"].get("note"))])
         row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
         return row
     row["why"] += row["published"]["worse"]
+    say(f"{project}: next the fresh-process reading (the pod's own path; the longest phase on a big project)")
+    tm = time.monotonic()
     row["fresh"] = fresh_compare(folder, project, rdir / "accepted.json", rerun, projects_dir, n)             # round R6 (cause 1)
+    say(f"{project}: fresh-process comparison done (evaluated {row['fresh'].get('evaluated')})", tm)
     if not row["fresh"]["evaluated"]:
         row.update(holds=None, why=row["why"] + ["the applied state was not compared with the reading of the pod's own path: " + str(row["fresh"].get("note"))])
         row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
         return row
     row["why"] += row["fresh"]["worse"]
     row["holds"] = not row["why"]
+    say(f"{project}: round {n} {'holds' if row['holds'] else 'FALLS'}")
     row["accepted_sha256"] = sha256_of(rdir / "accepted.json")
     return row
 
@@ -493,13 +520,24 @@ def gate(work, projects: Optional[list] = None, round_n: Optional[int] = None, l
             write_json(work / r["project"] / f"round{r['round']}" / GATE_NAME, r)       # what ``apply.publish`` reads
     dest = Path(out) if out else work
     dest.mkdir(parents=True, exist_ok=True)
-    write_json(dest / GATE_NAME, doc)
+    write_json(dest / SUMMARY_NAME, doc)
+    # UL877: the summary is ``gate.json`` of the out folder only where that is not a per-project record: ``--out`` pointing at a round folder
+    # (W/<p>/round<n>) once overwrote the record and ``publish`` then read the summary. The summary is always ``gate_summary.json`` too.
+    held = read_json_or_none(dest / GATE_NAME) if (dest / GATE_NAME).is_file() else None
+    if isinstance(held, dict) and "project" in held and "projects" not in held:             # ANY per-project record, whatever project or round
+        say(f"--out {dest.as_posix()} holds the gate record of {held.get('project')} round {held.get('round')}: its gate.json stays; "
+            f"the summary is {SUMMARY_NAME} (use a folder of its own for --out)")
+    else:
+        write_json(dest / GATE_NAME, doc)
     (dest / "gate.md").write_text(table_md(doc), encoding="utf-8")
     return doc
 
 
-def _counts(c: dict) -> str:
-    return ", ".join(f"{k} {v}" for k, v in (c or {}).items() if v) or "none"
+def _counts(c: dict, reached: Optional[dict] = None) -> str:
+    text = ", ".join(f"{k} {v}" for k, v in (c or {}).items() if v) or "none"
+    if reached:        # ``carried n`` alone does not say where: every decision that reached a copy lists its levels
+        text += " (reached: " + "; ".join(f"{i} {', '.join(lv)}" for i, lv in sorted(reached.items())) + ")"
+    return text
 
 
 def table_md(doc: dict) -> str:
@@ -524,7 +562,7 @@ def table_md(doc: dict) -> str:
                ) if pb.get("evaluated") else "not compared"
         fr = r.get("fresh") or {}
         pub += (f"; fresh process {fr['critical_fresh']} critical vs re-run {fr['critical_applied']}" if fr.get("evaluated") else "")
-        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'])} | {loop} | {met} | "
+        lines.append(f"| {r['project']} | {r['round']} | {d['accepted']} | {d['changes_draft']} | {_counts(d['outcomes'], d.get('reached'))} | {loop} | {met} | "
                      f"{sc['before']['findings']} -> {sc['after']['findings']} ({len(sc['new'])} / {len(sc['gone'])}) | "
                      f"{bs.get('before')} -> {bs.get('after')} | {truth} | {pub} | "
                      f"{'holds' if r['holds'] else 'FALLS: ' + '; '.join(r['why'])} |")

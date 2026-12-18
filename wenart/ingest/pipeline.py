@@ -1031,6 +1031,10 @@ def _add_site(build: ProjectBuild, level_id: str, ex: LevelExtraction) -> None:
     for d in site.get("decor", []):
         target["decor"].append({"id": d.get("id"), "level_id": level_id,
                                 **{k: v for k, v in d.items() if k not in ("id", "box")}})
+    # round S21 (18 Dec 2026): the bays of an unlabelled outdoor strip and the strips listed for the reader (``ingest.outdoor_strips``)
+    for key in ("outdoor_strips", "outdoor_strips_listed"):
+        for r in site.get(key) or []:
+            target.setdefault(key, []).append(dict(r, id=f"{r['id']}_{level_id}", level_id=level_id))
     for k, o in enumerate(site.get("openings", [])):
         index = o.get("boundary_wall")
         item = {"id": f"so_{level_id}_{k + 1:03d}", "level_id": level_id, "type": o["type"], "center": o["center"],
@@ -3769,6 +3773,8 @@ def run_project(project_dir: str | Path, out_dir: str | Path, ocr: Optional[Call
     if pins:                                          # against the drawing before they come here (``wenart.reading_agent``)
         AGR.apply_building(building, pins, ((build.sheets or sheets or {}).get("agent_reading") or {}).get("outcomes"), build.warn,
                            decisions=getattr(build, "decisions", None))
+    from wenart.ingest import tag_binding as TBN       # round S14: a size tag that labels a glazed bay the reader built as a wall
+    TBN.bay_pass(building, lambda kind, lid: build.ids.next(kind, lid), build.warn, build.conflict)
     # 14 Dec 2026 (round S10; real13's DÜKKAN 127 m2): a labelled floor area is a room, built from the walls round it once every wall is in (the
     # walls the reasoning reader built on the glazing lines came after the rooms were made); the street front's glazing lines are shop windows
     LRM.run(building, build.warn, decisions=getattr(build, "decisions", None))

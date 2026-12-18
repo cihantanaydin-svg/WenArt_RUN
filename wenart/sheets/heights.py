@@ -867,7 +867,7 @@ PITCH_RULE = "dwg_block_marks"
 
 
 def apply_pitch(out: dict, levels: list[dict], pitch: float, slab_default: float, file_rel: Optional[str],
-                source: str) -> list[str]:
+                source: str, rule: str = PITCH_RULE, evidence: Optional[list] = None) -> list[str]:
     """20 Nov 2026 (pre-pod review R03-01: real03's floors stood 3.00 m apart, the DWG's unused sections mark them every
     3.20 m): the floors the heights only assume take the storey pitch another document of the same building gives
     (``storeys.dwg_rung``): every level at and above the ground floor at its order times the pitch, its floor to floor the
@@ -876,7 +876,7 @@ def apply_pitch(out: dict, levels: list[dict], pitch: float, slab_default: float
     if not pitch or not 2.2 <= float(pitch) <= STOREY_MAX_M:
         return []
     by_id = {e["level_id"]: e for e in out.get("levels") or []}
-    ev = [_ev(file_rel or "", None, PITCH_RULE, "", text=f"{float(pitch):.2f} m a storey", confidence=0.6,
+    ev = [_ev(file_rel or "", None, rule, "", text=f"{float(pitch):.2f} m a storey", confidence=0.6,
               method="derived")]
     done = []
     for lv in levels:
@@ -886,8 +886,8 @@ def apply_pitch(out: dict, levels: list[dict], pitch: float, slab_default: float
             continue
         if any(isinstance(x, dict) and x.get("rule") == PITCH_MARKS_RULE for x in (e.get("floor_z") or {}).get("evidence") or []):
             continue            # 15 Dec 2026 (round S11): a floor the plans' title marks placed is not overwritten by the sections' pitch
-        ev = [_ev(file_rel or "", None, PITCH_RULE, "", text=f"{float(pitch):.2f} m a storey", confidence=0.6,
-                  method="derived")]
+        ev = [_ev(file_rel or "", None, rule, "", text=f"{float(pitch):.2f} m a storey", confidence=0.6,
+                  method="derived")] + [dict(x, method="derived") for x in (evidence or [])]
         e["floor_z"] = _value(order * float(pitch), "derived", ev, 0.6, note=f"order x {float(pitch):.2f} m ({source})")
         e["floor_to_floor"] = _value(float(pitch), "derived", ev, 0.6, note=source)
         ceil = e.get("ceiling_height") or {}

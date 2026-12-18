@@ -9022,6 +9022,251 @@
    "request": "Looks round L9 (17 Dec 2026): pod run 20261217-061333-full: real19 lost ext_1 (left/front, 21 % sunlit under the one project sun) and ext_3 as mostly in shade and rendered 3 views (exterior_views_short), real13 lost ext_1; round L7 then found an hour with the sun behind the camera for every surviving view.",
    "lesson": "The exterior view planner judges a candidate slot with the hour search of round L7, never with one project sun that no view is rendered with: per candidate the hours of the day are ranked as L7 ranks them (sun behind the camera within a named angle, inside the elevation band, the climate's latitude, one sun-path turn for the project where no north is drawn) and measured in turn on the model; the first hour that reaches the sunlit share is the view's, stored on the plan (sun_hour, with the view's share under the project sun for the before/after) and used for its sun record. A slot is dropped for shade only when no hour of the range reaches the share, and then its record, the finding and the build log name the best hour tried and its share. The ring and the neighbour relax measure with the slot's own sun. The daylight stage takes the planner's hour as its first try (no second search; the ranking runs on only when its check or the meters refuse it) on the planner's turn; where the set's own views name another turn and a view has no sun behind it, the set is planned once more at that turn and kept only if better. Switched off with daylight.enabled or exterior_sun.hour_search (the old one-sun test); a drawn north keeps round L5's sun (retime_north_drawn). Thresholds exterior_sun.hour_search and hour_search_max_hours in defaults.yaml and exterior.BUILTIN; contracts check_sun_hour and check_exterior_sun.daylight.",
    "question": null
+  },
+  {
+   "id": "UL870",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_four_corner_squares_of_a_structure_layer_are_four_columns_from_the_documents",
+    "test:tests/test_structure_s12_20261215.py::test_a_square_whose_layer_says_nothing_is_a_column_only_at_a_footprint_corner_and_is_inferred",
+    "test:tests/test_structure_s12_20261215.py::test_the_solid_runs_to_the_slab_above_and_the_stair_walk_and_rc17_treat_it_as_an_obstacle"
+   ],
+   "request": "Structure round S12 (case: real19, the upper storeys overhang the ground storey and four 0.5 m columns stand at its corners): a drawn column must be built.",
+   "lesson": "A small closed square or rectangle (column_side_m 0.2-0.8) on a structure layer is a `column` item from the documents; on a silent layer only at a drawn footprint corner or as a set of equal free squares, then `inferred` with rule and reason and listed in the reading check. It has level, footprint, height = storey height and the entity as evidence (contract check_column), replaces the reader's wall stub of the same square, is built as a solid with the facade's material family through every storey it is drawn on, and is an obstacle for the stair walk and RC17. Shafts, furniture, walls' own stubs and squares with no tie to a structure are skipped with the reason. No layer, block or language word in the code: roles come from the shared label table.",
+   "question": null
+  },
+  {
+   "id": "UL871",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_the_windows_of_the_removed_band_stand_on_the_new_facade_and_one_with_no_room_behind_is_dropped",
+    "test:tests/test_structure_s12_20261215.py::test_a_door_of_the_removed_band_is_dropped_with_its_reason_not_moved"
+   ],
+   "request": "Structure round S12: the facade a ground cut makes needs its openings.",
+   "lesson": "The windows of the band the ground cut removes are projected onto the new facade of the same side where a room still lies behind: width and sill kept, snapped between jambs, a named clearance from the columns, `adjusted_by_ai` (by code, rule ground_window_moved) with `drawn_footprint` of the original; an opening that finds no wall (no room behind, a door, a plan with no drawn windows) is logged in cut.openings_dropped with the reason and listed in the report.",
+   "question": null
+  },
+  {
+   "id": "UL872",
+   "date": "2026-12-15",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_nothing_of_the_removed_band_survives_and_every_removed_id_is_logged",
+    "test:tests/test_structure_s12_20261215.py::test_the_cut_storey_keeps_its_drawn_labels_and_types"
+   ],
+   "request": "Structure round S12: the ground storey must keep nothing of the removed band.",
+   "lesson": "After the ground cut no room, door, opening, furniture piece or room symbol of the removed band survives; every removed id is logged in cut.removed_band and what the cut cannot remove is listed under survivors (warned and shown in the reading check). Drawn labels and types of the kept rooms stay untouched (no type change in this round).",
+   "question": null
+  },
+  {
+   "id": "UL873",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built",
+    "test:tests/test_structure_s12_20261215.py::test_R2a_a_column_over_a_drawn_stair_is_a_conflict_the_stair_wins_and_rc17_stays_quiet",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_a_drawn_piece_in_a_column_is_moved_clear_by_at_most_half_a_metre_and_labelled",
+    "test:tests/test_structure_s12_20261215.py::test_R2b_the_furniture_solver_reads_columns_as_obstacles_of_the_room",
+    "test:tests/test_structure_s12_20261215.py::test_M2_each_kind_of_column_has_a_switch_in_rule_guards",
+    "test:tests/test_structure_s12_20261215.py::test_M3_the_records_that_cross_stages_have_contracts_and_the_report_survives_a_missing_key",
+    "test:tests/test_structure_s12_20261215.py::test_M4_a_door_or_window_the_rules_infer_keeps_clear_of_a_drawn_column"
+   ],
+   "request": "Structure round S12, review pass 1 (the reviewer, 17 Dec 2026): a rule that builds new solids must be measured on every project, and must not make a new defect where the drawings differ from its case.",
+   "lesson": "The column rule changed real26 (21 columns, 4 in drawn stairs, 3 wardrobes through columns) and real13 (3 inferred columns from hatch boundaries) unmeasured. General rules: (1) a set of equal silent squares is a column grid only with a structural tie (aligned on an axis line and filled or touching a wall), else it is listed as a candidate; (2) a column over a drawn stair or fixed equipment is a conflict, the drawing's own stair wins; (3) a drawn piece a column stands in is moved clear by at most 0.5 m or listed, and the furniture placer reads the room's columns as obstacles; (4) every kind of the rule has a switch in rule_guards; (5) the records that cross stages have contracts; (6) inferred doors and windows keep clear of columns; (7) every round that adds a rule measures it on every real project before it ships (columns, conflicts, findings before and after).",
+   "question": null
+  },
+  {
+   "id": "UL874",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s12_20261215.py::test_pass2_R1_a_square_that_holds_a_text_or_lies_outside_the_building_is_a_candidate_never_a_column",
+    "test:tests/test_structure_s12_20261215.py::test_M1_a_set_of_equal_silent_squares_needs_a_structural_tie_else_it_is_listed_not_built",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_R2_a_piece_moved_clear_of_a_column_passes_the_placement_checks_door_swings_included",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M1_a_conflict_square_drawn_twice_is_one_conflict",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M2_a_structure_square_mostly_over_a_stair_is_a_conflict_not_a_skip",
+    "test:tests/test_structure_s12_20261215.py::test_A3_the_ground_cut_block_is_read_at_run_time",
+    "test:tests/test_structure_s12_20261215.py::test_pass2_M4_the_move_and_the_conflict_have_switches_and_a_move_keeps_an_earlier_adjustment"
+   ],
+   "request": "Structure round S12, review pass 2 (the reviewer, 17 Dec 2026): a rule that builds from a drawn shape must read the drawing's own texts and the ground the shape stands on, and every move of a drawn piece passes the code checks.",
+   "lesson": "real03's 52 inferred columns were air-conditioning units (each square holds the text 'klima', four inserts of one block, on balconies outside the facade). General rules: (1) a silent square that holds or touches a drawn text, or lies mostly outside every room and wall of the storey, is a candidate, never a column; a text that names furniture is said so; (2) touching a wall ties nothing: a set is tied by filled squares or by aligned DISTINCT places (the inserts of one block are one place); (3) a drawn piece moved clear of a column runs placer.check_all (doors, windows, clearances, walkways, wall contact): a move that breaks a check is refused and the piece stays with its reason; (4) one conflict per drawn place, and a structure square over a stair is a conflict; (5) every threshold of a rule is a key of defaults.yaml and its BUILTIN; (6) the furniture move and the conflict have switches, and a move appends to an earlier adjusted_by_ai.",
+   "question": null
+  },
+  {
+   "id": "UL868",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_storey_line_against_a_measured_floor_is_rejected_with_the_measurement",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_ground_line_writes_the_drawn_ground_and_the_terrain_keeps_it",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_roof_spring_mark_at_a_drawn_line_is_accepted_and_becomes_the_eaves",
+    "test:tests/test_elevation_shape_s13_20261217.py::test_a_site_sheet_is_no_elevation",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_ground_line_that_the_building_contradicts_is_rejected_with_the_distance",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_the_terrain_keeps_the_marks_of_a_side_the_drawn_ground_contradicts",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_a_roof_spring_that_contradicts_the_drawn_eaves_is_a_conflict_and_the_build_is_unchanged",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_the_records_the_round_writes_have_contracts_and_a_broken_one_is_refused",
+    "test:tests/test_elevation_agent_s13_20261217.py::test_an_elevation_with_a_block_word_and_typical_floor_labels_stays_an_elevation",
+    "test:tests/test_elevation_shape_s13_20261217.py::test_the_cornice_band_is_read_from_the_drawing"
+   ],
+   "request": "Build the shape from the drawn elevations through the reasoning reader (user, 17 Dec 2026: focus on structure shape, general fixes, use of AI models).",
+   "lesson": "A drawn elevation or section is a source of the building's shape. The rule reader splits a sheet by its titles (one record per facade), reads storey lines, ground line, roof silhouette, parapet, balconies, set-backs and cornice bands, and RC19 compares each with the built model. The agent proposes features (kind elevation_feature) by pointing at drawn ids, level mark texts or image boxes, never with numbers; code measures every proposal against the drawing and the level marks: a line at a built floor is from_documents, one at an assumed floor is inferred, one that contradicts a measured floor or the roof profile is rejected with the measurement. Accepted storey lines pin the pitch of assumed floors, ground lines set the ground per side (winning over isolated ramp marks), a roof spring mark sets the eaves; bands, balconies, set-backs and parapets become shape deltas and gaps until the build can make them. A sheet with a block-area table is a site plan, never an elevation. Two drawn values that disagree (a ground line against the level marks, a spring mark against the section's eaves) never override each other silently: the drawn mark or section stays, a conflict finding lists both values and ids, and the reader may decide for the elevation. The level reading is not changed by this (UL863).",
+   "question": null
+  },
+  {
+   "id": "UL880",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_outdoor_20261217.py::test_a_balcony_no_pass_closes_is_the_rectangle_the_drawing_draws_when_its_area_is_the_printed_one",
+    "test:tests/test_roundS15_outdoor_20261217.py::test_a_canopy_over_the_entrance_is_built_from_its_drawn_outline_not_the_default_depth",
+    "test:tests/test_roundS15_outdoor_area_20261217.py::test_a_built_space_off_its_printed_area_by_more_than_the_tolerance_is_an_outdoor_area_finding"
+   ],
+   "request": "Round S15 (D20 R5): an outdoor space is the rectangle the drawing draws round its label, never a rectangle scaled to the printed area; every space is measured against its printed area (outdoor_area finding); a canopy is built from its drawn outline.",
+   "lesson": "Close an outdoor label from the drawn lines of every layer that is no annotation (the classes come from the shared layer table, any language, Defpoints included; object layers only with a printed area), four sides drawn (a side is drawn when strokes cover most of it or reach both its ends), pick the rectangle within 10 % of the printed area, record both values, keep a replaced drawn outline with its polygon, and never scale a drawn outline or fit its open fourth side to a number.",
+   "question": null
+  },
+  {
+   "id": "UL881",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_blocks_20261217.py::test_the_project_holds_a_block_table_with_the_storeys_of_every_block_and_what_is_built",
+    "test:tests/test_roundS15_blocks_20261217.py::test_a_block_that_is_not_built_is_listed_for_review_with_the_reason_and_is_never_built_silently"
+   ],
+   "request": "Round S15 (D20 R4): a drawing with two blocks holds a block table, not storeys; a plan is matched to a block by its outline area (2 %), the block the code does not build is listed for review, the brief is never changed.",
+   "lesson": "Resolve blocks from the title, the area table and the outline area (2 %); write project_blocks and a block on every level of the BUILT block (sheets.json and building.json); list every block that is not built and every plan no block fits in project_blocks, the warnings and the report (block_reading.list_in_review: true sends them to needs_review, which stops the project: an open user decision); a brief's plan-to-storey answer that stacks a plan into the wrong house is a conflict row, never changed.",
+   "question": null
+  },
+  {
+   "id": "UL882",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS15_reader_20261217.py::test_a_candidate_within_the_tolerance_is_the_outline_from_the_documents_and_one_within_the_band_is_inferred_never_scaled",
+    "test:tests/test_roundS15_reader_20261217.py::test_a_region_whose_outline_area_is_a_table_entry_of_the_block_is_that_blocks_from_the_documents"
+   ],
+   "request": "Round S15: the reasoning reader decides the doubtful cases of outdoor outlines and blocks by pointing at ids (candidate, block); code verifies and applies, the answer is text only.",
+   "lesson": "Proposal kinds outdoor_outline and region_block are verified against the drawn candidates and the block table; a candidate with an open side is listed and refused (four_sides_drawn blocks); room_add of a balcony box also accepts a rectangle of drawn lines and the facade.",
+   "question": null
+  },
+  {
+   "id": "UL877",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "open",
+   "checks": [
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_gate_out_equal_to_the_round_folder_keeps_the_record_and_publish_works",
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_publish_says_a_summary_in_the_records_place_is_a_summary",
+    "test:tests/test_roundT1_gate_publish_20261217.py::test_results_dir_naming_results_is_resolved_and_a_refusal_names_the_path"
+   ],
+   "request": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
+   "lesson": "UL877: a tool must never write two different documents to one path, and a folder argument must be named exactly or resolved with a logged note. The reading agent gate wrote its summary (holds as a list) over a round's per-project record (holds as a bool) when --out was the round folder, and publish then said the round FALLS; publish --results-dir results/ looked in the wrong folder and said the published file was not the one the gate compared with. The summary is now gate_summary.json, gate.json only where it is no record; publish names a summary in the record's place; results/ is resolved to results/reading_agent with a log line and a refusal names the path it looked at; the gate prints a timestamped line per phase (a big project runs more than an hour).",
+   "question": null
+  },
+  {
+   "id": "UL869",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_stacked_tags_give_the_windows_their_height_and_sill",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_window_tag_wide_as_a_wall_run_that_holds_no_opening_is_a_glazed_bay_of_its_size",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_an_elevation_opening_gives_the_plan_opening_its_height_and_sill_less_the_trim",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_a_compass_view_without_a_north_arrow_takes_the_north_that_pairs_its_openings",
+    "test:tests/test_structure_s14_size_tags_20261217.py::test_the_readers_verdict_decides_the_binding_in_the_next_reading_and_a_notation_binds_nothing"
+   ],
+   "request": "Window sizes of real13 were not read: only 1 of 33 plain windows had its tag size, the glazed bays were built as 1.2 m ribbons and every 120/150 window was 1.20 m high (structure round S14, 17 Dec 2026).",
+   "lesson": "A size tag written as two numbers one over the other beside a mark is one tag; it binds to the nearest facing opening (or the one its leader line points at) and gives the height and sill, the drawn gap keeps the width; a tag that labels no opening but is as wide as a facade wall run is a glazed bay of its size; an elevation gives the plan's openings their height and sill and its unmatched openings are findings; a compass view without a north arrow is placed by the hypothesis that pairs most openings; doubtful bindings are a question to the reasoning reader (kind tag_binding) that code verifies.",
+   "question": null
+  },
+  {
+   "id": "UL883",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structS19_carry_20261217.py::test_s19_a_decision_on_the_drawn_level_reaches_both_copies_with_label_id_and_carried_from",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_a_copy_the_reader_decided_for_keeps_its_own_decision_and_differs_the_other_follows",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_r1_a_copy_that_fails_a_check_is_left_exactly_as_it_was",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_r2_an_id_without_a_level_name_is_failed_and_the_copy_is_not_reached",
+    "test:tests/test_structS19_carry_20261217.py::test_s19_the_reports_say_which_levels_a_decision_reached"
+   ],
+   "request": "A reading decision that edits a drawn level belongs to every level that copies it: when the reader's accepted decision (an opening retyped, a line made a wall or notation, a room or opening added, a completion, an outdoor outline) is applied on a level that other levels copy (typical_of, the same drawn region), the same decision is carried out on every copy with its label, id and carried_from, unless the reader decided for that copy itself; the self-check then compares a copy with its source after the decisions, and the apply report says which levels each decision reached. Found on real03: one door retyped on the ground floor made twelve copies differ (RC12).",
+   "lesson": "A reading decision that edits a drawn level belongs to every level that copies it: when the reader's accepted decision (an opening retyped, a line made a wall or notation, a room or opening added, a completion, an outdoor outline) is applied on a level that other levels copy (typical_of, the same drawn region), the same decision is carried out on every copy with its label, id and carried_from, unless the reader decided for that copy itself; the self-check then compares a copy with its source after the decisions, and the apply report says which levels each decision reached. Found on real03: one door retyped on the ground floor made twelve copies differ (RC12).",
+   "question": null
+  },
+  {
+   "id": "UL879",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_structure_s18_stair_rise_20261217.py::test_seven_treads_from_the_grade_mark_to_the_floor_are_steps_not_a_storey_stair",
+    "test:tests/test_structure_s18_stair_rise_20261217.py::test_a_stair_with_no_marks_and_17_treads_is_a_storey_stair_from_the_storey_height_inferred",
+    "test:tests/test_structure_s18_stair_rise_20261217.py::test_a_stair_with_a_mark_at_each_end_matching_a_storey_is_a_storey_stair_from_documents",
+    "test:tests/test_structure_s18_stair_rise_20261217.py::test_real26_two_entrance_flights_are_steps_of_a_normal_riser_and_not_blocked",
+    "test:tests/test_structure_s18_steps_build_20261217.py::test_a_flight_at_an_outside_door_is_that_entrances_steps_built_once_by_the_site",
+    "test:tests/test_structure_s18_stair_checks_20261217.py::test_rc17_finds_no_blocked_stair_where_the_flights_are_steps",
+    "test:tests/test_structure_s18_reader_riser_count_20261217.py::test_a_restart_over_our_numbers_takes_the_count_of_the_plan_above_that_draws_the_stair_whole",
+    "test:tests/test_structure_s18_reader_elevation_20261217.py::test_a_stair_note_corrects_the_inferred_basement_elevation_and_the_route_is_accepted",
+    "test:tests/test_structure_s18_reader_toparrival_20261217.py::test_on_the_top_storey_the_upper_copy_of_a_stair_is_its_arrival"
+   ],
+   "request": "Structure round S18 (17 Dec 2026): real26's two street entrances are short exterior flights (7 numbered treads from street grade -0.55 to the ground floor +0.60) that the reading took for storey stairs to L1: 7 risers of 0.489 m, built 3.17 m tall into the L1 slab (RC16 major, RC17 stair_blocked critical, preflight 'fix before a pod run'). Reader rounds on real26 and real03 refused a stair route on a riser count the other plans contradict, a stair note against a default storey elevation, and a top-storey arrival.",
+   "lesson": "A stair's rise comes from what the drawing shows before the storey height: level marks at its foot and head (marks of its own level only), numbered treads times a plausible riser, an entrance threshold; the storey height is the fallback and is labelled inferred. A flight whose evidence rise is under steps_share of its storey (or that arrives on the floor it starts from in the open) is a flight of steps with its own record (stair.rise: kind steps, rise_source, ends, evidence ids), built to that rise from the street grade, never to the storey above; one drawn at an outside door is that entrance's steps and is built once. Every stair check (stair walk, RC16, RC17, L5, the structure loop, preflight, completion) knows steps: never 'arrives nowhere', never critical. The reasoning reader's checks follow the same rule: the riser count is the tread count of every plan that draws the stair (the plan above's numbers when this plan's stop at its cut, named in the check); a drawn stair note's rise corrects an inferred storey elevation and refuses only when both elevations are drawn; on the top storey the upper copy of a stair is its arrival (inferred) when the lower stair is one storey below, the two stand in one place and no roof-plan region draws a stair going on up. Thresholds in defaults.yaml stair_rise (steps_share, arrival_share, riser_min_m, riser_max_m, riser_default_m, door_reach_m, door_axis_dot, mark_reach_m, mark_tol_m, storey_tol_m, mark_kinds) and reading_agent (tread_upper_share, note_sets_elevation, elevation_inferred_sources, top_of_top_storey_arrival), each with the module BUILTIN and a pin test.",
+   "question": null
+  },
+  {
+   "id": "UL878",
+   "date": "2026-12-17",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_section_names_the_roof_storey_at_its_floor_mark",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_plan_title_in_the_section_region_is_no_storey_name",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_mark_above_the_top_storey_with_no_name_is_no_storey",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_flat_is_read_only_from_a_flat_section_top_another_section_that_slopes_gives_pitched",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_named_roof_storey_on_a_floor_line_is_inferred_with_its_floor_and_rise",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_drawn_terrace_level_under_the_mark_is_the_storey_under_it_a_small_rise_builds_nothing",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_the_code_reads_the_yaml_value",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_roof_terrace_name_is_listed_never_a_storey",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_drawn_attic_plan_is_the_storey_even_when_the_section_mark_is_a_lone_one",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_parapet_a_lift_overrun_or_a_canopy_on_a_flat_roof_is_no_sloped_top",
+    "test:tests/test_roundS17_roof_storey_20261217.py::test_a_built_pitch_that_differs_from_the_sections_is_a_listed_conflict_with_both_half_widths"
+   ],
+   "request": "Structure round S17 (17 Dec 2026), diagnosis D21 rows 26-2 and R2: real26's attic storey ('ÇATI A. PİYESİ', floor mark +12.78) under a pitched roof was never built and the roof was stored as flat. Build the roof storey the drawings name (inferred, with a contract) and read a roof flat only from a flat section top. Review pass 1: a roof terrace is no storey, a flat roof with a canopy or a lift overrun is not a hip, a drawn attic plan comes first, the built pitch against the drawn one is listed.",
+   "lesson": "Structure round S17 (17 Dec 2026, D21 R2): a roof storey the drawings name is built, never left out. A section that prints a roof-storey name (also the abbreviated 'CATI A. PIYESI') at a floor mark that stands at least 1.5 m over the top plan storey's floor, with a floor line or the mark printed in both columns, gives an inferred roof storey from the typical outline of the storey below (record storeys.roof_storey with evidence and reason; a drawn plan replaces it). A lone mark, a plan title in a mixed region, a roof-space floor or a small rise over a drawn terrace level is no storey. A roof is flat only from a flat section top: another section with two or more slanted lines of one pitch and a repeated ridge mark over them gives a pitched roof with eaves and ridge heights from the printed marks; dormers and the stair tower are listed as roof features, not built.",
+   "question": null
+  },
+  {
+   "id": "UL884",
+   "date": "2026-12-18",
+   "area": "reading",
+   "status": "built",
+   "checks": [
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_furniture_under_the_storey_above_is_a_loggia_with_a_railing_on_the_outer_line",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_no_storey_above_is_a_balcony",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_double_line_gives_a_loggia_with_a_parapet",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_with_no_furniture_and_no_label_is_listed_and_not_built",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_bay_with_a_room_label_is_a_room_and_is_left_out",
+    "test:tests/test_roundS21_strips_20261218.py::test_a_strip_whose_outer_line_is_drawn_on_a_stair_layer_is_no_candidate",
+    "test:tests/test_roundS21_strips_20261218.py::test_the_code_reads_the_defaults_file_value",
+    "test:tests/test_roundS21_guard_20261218.py::test_the_bays_of_a_shifted_strip_each_keep_their_own_records_and_the_guard_stands_on_the_outer_line",
+    "test:tests/test_roundS21_reader_20261218.py::test_the_decision_changes_the_kind_and_labels_it_agent_or_withdraws_the_space"
+   ],
+   "request": "Structure round S21 (18 Dec 2026, D21 R5): a strip between a glazed wall and one continuous outer line that holds outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all inferred with the line ids; a strip with no furniture and no label is listed for the reader (kind outdoor_kind), never built; the outer line is formed only by wall or outline lines and a bay inside a room is no strip; the thresholds are named in defaults.yaml and read through one accessor. Found on real02: four open bays with bare slab edges on the main facade.",
+   "lesson": "Structure round S21 (18 Dec 2026, D21 R5): a strip between a glazed wall and one continuous outer line that holds outdoor furniture symbols and no room label is an outdoor space, not nothing: it is a loggia when the storey above covers it, else a balcony, and its outer line is the guard (double drawn line a parapet, single line a railing), all inferred with the line ids; a strip with no furniture and no label is listed for the reader (kind outdoor_kind), never built; the outer line is formed only by wall or outline lines and a bay inside a room is no strip; the thresholds are named in defaults.yaml and read through one accessor. Found on real02: four open bays with bare slab edges on the main facade.",
+   "question": null
   }
  ]
 }

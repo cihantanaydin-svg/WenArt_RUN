@@ -20,7 +20,7 @@ import re
 from typing import Optional
 
 from wenart import building as B
-from wenart.sheets.levels import LevelWord, level_of  # noqa: F401 - re-exported
+from wenart.sheets.levels import ATTIC_PLAN_RE_TEXT, LevelWord, level_of  # noqa: F401 - re-exported
 from wenart.textfold import decode_cad_text
 
 # (class, pattern on the ASCII-folded upper-case text, language), most specific first.
@@ -63,13 +63,29 @@ CLASS_WORDS: list[tuple[str, str, str]] = [
     ("floor_plan", r"\bKAT PLANI\b", "tr"),
     # 27 Nov 2026 (audit fix round 4, R06): a habitable attic's plan ('Ç.A.P. PLANI', 'ÇATI ARASI PİYESİ PLANI') is a
     # floor plan (its level word, ``levels.ATTIC_PLAN_RE``, makes it the level above the top storey)
-    ("floor_plan", r"(?<![A-Z])C\s*\.\s*A\s*\.\s*P\b\.?\s*PLANI?\b|\bCATI\s+ARASI\s+PIYES(?:I|LERI)\s+PLANI?\b", "tr"),
+    ("floor_plan", r"(?:" + ATTIC_PLAN_RE_TEXT + r")\s*PLANI?\b", "tr"),    # one attic word (levels.ATTIC_PLAN_RE_TEXT), written once
     ("floor_plan", r"\bFLOOR PLAN\b", "en"),
     ("floor_plan", r"\bGRUNDRISS\b", "de"),
     ("floor_plan", r"\bPLAN DU\b|\bPLAN D'ETAGE\b", "fr"),
     ("floor_plan", r"\bPLAN\b", "en"),
 ]
 _CLASS_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in CLASS_WORDS]
+
+# 17 Dec 2026 (round S17): the word that makes a text the title of a PLAN, whatever precedes it ('ÇATI KATI PLANI'); a text of a
+# section's mark line that holds it names a drawing, never a storey of the section
+PLAN_TITLE_WORDS: list[tuple[str, str]] = [
+    (r"\bPLANI\b", "tr"), (r"\bPLAN\b", "en"), (r"\bGRUNDRISS\b", "de"), (r"\bPLAN\b", "fr"),
+]
+_PLAN_TITLE_RE = [(re.compile(pat), lang) for pat, lang in PLAN_TITLE_WORDS]
+
+
+def is_plan_title(text: str) -> bool:
+    """Whether a text holds a plan-title word (``PLAN_TITLE_WORDS``) or has a plan class (pure)."""
+    folded = fold(text)
+    if any(rx.search(folded) for rx, _lang in _PLAN_TITLE_RE):
+        return True
+    cls = class_of(text)
+    return cls is not None and cls[0] in ("floor_plan", "roof_plan", "site_plan", "furniture_plan")
 
 # Alternative words (§3.1 item 4).
 ALTERNATIVE_WORDS = ("ALTERNATIF", "SECENEK", "OPSIYON", "VARYANT", "ALTERNATIVE", "OPTION", "VARIANT", "VARIANTE")
@@ -90,6 +106,33 @@ GLOSS = {
     "studyo": "studio",
     "dubleks": "duplex",
 }
+
+
+# The words of a zoning sheet's block-area table (round S13, review D20: real19's block diagram "A BLOK 19581 OTURUM 172 M2 NORMAL 253 M2" and its
+# cadastral map): (word class, pattern on the ASCII-folded upper-case text, language). A sheet whose texts hold two classes and two area texts is a
+# site sheet, never an elevation. ``site_area_sheet`` counts them.
+SITE_AREA_WORDS: list[tuple[str, str, str]] = [
+    ("block", r"\bBLOK\b", "tr"), ("block", r"\bBLOCK\b", "en"), ("block", r"\bBAUKORPER\b", "de"), ("block", r"\bBLOC\b", "fr"),
+    ("footprint", r"\bOTURUM\b", "tr"), ("footprint", r"\bFOOTPRINT\b", "en"), ("footprint", r"\bGRUNDFLACHE\b", "de"),
+    ("footprint", r"\bEMPRISE\b", "fr"),
+    ("typical", r"\bNORMAL(?: KAT)?\b", "tr"), ("typical", r"\bTYPICAL FLOOR\b", "en"), ("typical", r"\bREGELGESCHOSS\b", "de"),
+    ("typical", r"\bETAGE COURANT\b", "fr"),
+    ("parcel", r"\bPARSEL\b", "tr"), ("parcel", r"\bPARCEL\b", "en"), ("parcel", r"\bGRUNDSTUCK\b", "de"), ("parcel", r"\bPARCELLE\b", "fr"),
+]
+_SITE_AREA_RE = [(cls, re.compile(pat), lang) for cls, pat, lang in SITE_AREA_WORDS]
+_AREA_TEXT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:M2|M\u00b2|SQM)\b")
+
+
+def site_area_sheet(texts, classes_min: int, areas_min: int) -> Optional[dict]:
+    """``{classes, areas}`` when the texts of a sheet hold ``classes_min`` word classes of the block-area table and ``areas_min`` area texts, else None."""
+    classes, areas = set(), 0
+    for t in texts:
+        folded = fold(t.get("text") or "" if isinstance(t, dict) else getattr(t, "text", t))
+        hit = {cls for cls, rx, _lang in _SITE_AREA_RE if rx.search(folded)}
+        classes |= hit
+        if _AREA_TEXT_RE.search(folded):
+            areas += 1
+    return {"classes": sorted(classes), "areas": areas} if len(classes) >= classes_min and areas >= areas_min else None
 
 
 def fold(text: str) -> str:

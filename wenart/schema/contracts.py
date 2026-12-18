@@ -32,7 +32,7 @@ import re
 from typing import Optional
 
 EVIDENCE_METHODS = ("vector", "raster", "ocr", "ai", "derived", "inferred")   # building.schema.json $defs/evidence
-STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged")   # arrives_on_floor: F1 review, a floor of its own
+STAIR_STATUSES = ("ok", "fixed", "open", "arrives_on_floor", "not judged", "steps")   # arrives_on_floor: F1 review, a floor of its own; steps: round S18, an entrance flight that reaches no floor above
 RECORD_LISTS = ("walls", "openings", "rooms", "furniture", "decor", "levels")   # the lists whose items may carry adjusted_by_ai
 
 
@@ -80,6 +80,8 @@ def check_stair_row(row, where: str = "stair_access") -> list:
         return out
     if not _text(row.get("level_id")):
         out.append(f"{name}: level_id is missing")
+    if status == "steps" and not _text(row.get("found")):
+        out.append(f"{name}: a steps row needs found (text), got {row.get('found')!r}")
     if status in ("fixed", "open", "arrives_on_floor"):
         if not _text(row.get("reason")):
             out.append(f"{name}: a {status} row needs a reason (text), got {row.get('reason')!r}")
@@ -101,9 +103,9 @@ def check_stair_access(result) -> list:
     out = []
     for row in result["stairs"]:
         out += check_stair_row(row)
-    for key in ("fixed", "open", "arrives_on_floor"):
+    for key in ("fixed", "open", "arrives_on_floor", "steps"):
         n = sum(1 for r in result["stairs"] if isinstance(r, dict) and r.get("status") == key)
-        if key == "arrives_on_floor" and key not in result:      # a result of an older writer has no such count
+        if key in ("arrives_on_floor", "steps") and key not in result:      # a result of an older writer has no such count
             continue
         if result.get(key) != n:
             out.append(f"stair_access: {key} is {result.get(key)!r}, the rows hold {n}")
@@ -240,6 +242,8 @@ def check_adjusted(rec, where: str) -> list:
         out.append(f"{where}: adjusted_by_ai.changed is {type(rec['changed']).__name__}, not a record")
     if rec.get("previous") is not None and not isinstance(rec["previous"], list):
         out.append(f"{where}: adjusted_by_ai.previous is {type(rec['previous']).__name__}, not a list")
+    if rec.get("carried_from") is not None and not _text(rec["carried_from"]):
+        out.append(f"{where}: adjusted_by_ai.carried_from is {rec['carried_from']!r}, not the id of the level the decision was made on")
     return out
 
 
@@ -277,6 +281,154 @@ def check_drawn_piece(piece) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- columns
+COLUMN_LABELS = ("from_documents", "inferred")
+
+
+def check_column(col, where: Optional[str] = None) -> list:
+    """A ``building.columns`` item (structure round S12, ``ingest.columns``). Consumers: the build (``blender.columns``
+    reads ``level_id``, ``footprint`` centre, size and rotation, and ``height``: a missing key is a ``KeyError`` there),
+    ``stair_access.walk_graph`` and RC17 ``column_in_the_way`` (``footprint``), the reading check's report (``label``,
+    ``inference.reason``) and the project rule that every element carries its label and its evidence: ``from_documents``
+    with an evidence entry that names the drawn entity, or ``inferred`` with the rule and the reason."""
+    if not isinstance(col, dict):
+        return [f"{where or 'column'}: a column is {type(col).__name__}, not a record"]
+    name = where or f"column {_id(col)}"
+    out = []
+    if not _text(col.get("id")):
+        out.append(f"{name}: id is {col.get('id')!r}, not a text")
+    if not _text(col.get("level_id")):
+        out.append(f"{name}: level_id is {col.get('level_id')!r}, not a text")
+    out += _footprint_problems(col.get("footprint"), f"{name}: footprint")
+    fp = col.get("footprint")
+    if isinstance(fp, dict) and isinstance(fp.get("size"), (list, tuple)) and len(fp["size"]) >= 2 \
+            and all(_num(v) for v in fp["size"][:2]) and not all(float(v) > 0 for v in fp["size"][:2]):
+        out.append(f"{name}: footprint.size {fp['size']!r} is not positive")
+    h = col.get("height")
+    if not (_num(h) and float(h) > 0):
+        out.append(f"{name}: height is {h!r}, not a positive number (the storey's floor-to-floor height)")
+    if col.get("label") not in COLUMN_LABELS:
+        out.append(f"{name}: label {col.get('label')!r} is neither from_documents nor inferred")
+    out += check_evidence_list(col, name)
+    ev = col.get("evidence")
+    if col.get("label") == "from_documents" and isinstance(ev, list) and ev and \
+            not any(isinstance(e, dict) and _text(e.get("entity")) and e.get("method") in ("vector", "raster", "ocr")
+                    for e in ev):
+        out.append(f"{name}: a from_documents column needs an evidence entry with the drawn entity and a drawn method")
+    if col.get("label") == "inferred":
+        inf = col.get("inference")
+        if not (isinstance(inf, dict) and _text(inf.get("rule")) and _text(inf.get("reason"))):
+            out.append(f"{name}: an inferred column needs inference.rule and inference.reason (text)")
+    out += check_adjusted(col.get("adjusted_by_ai"), name)
+    return out
+
+
+def _rows(rows, where: str, keys: tuple, optional: bool = True) -> list:
+    """A list of records that each hold the text keys ``keys`` (None allowed when ``optional``)."""
+    if rows is None and optional:
+        return []
+    if not isinstance(rows, list):
+        return [f"{where}: is {type(rows).__name__}, not a list of rows"]
+    out = []
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            out.append(f"{where}/{i}: a row is {type(r).__name__}, not a record")
+            continue
+        for k in keys:
+            if not _text(r.get(k)):
+                out.append(f"{where}/{i}: {k} is {r.get(k)!r}, not a text")
+    return out
+
+
+def check_columns_record(rec, where: str = "level_inference/columns") -> list:
+    """``building["level_inference"]["columns"]`` (structure round S12, review pass 1 M3; written by ``ingest.columns.apply``).
+    Consumers: the reading check's report (``reading_check.column_lines``: ``levels``, ``inferred``, ``skipped``,
+    ``candidates``, ``conflicts``, ``moved_pieces``, ``piece_overlaps``), the self-check. Every list of rows names the drawn
+    entity (or the piece) and the reason, so the report never meets a missing key."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if not _text(rec.get("rule")):
+        out.append(f"{where}.rule is {rec.get('rule')!r}, not a text")
+    if not isinstance(rec.get("items"), list):
+        out.append(f"{where}.items is not a list of column ids")
+    levels = rec.get("levels")
+    if not (isinstance(levels, dict) and all(isinstance(v, dict) and isinstance(v.get("columns"), list)
+                                             for v in levels.values())):
+        out.append(f"{where}.levels is not a record of levels with a list of columns each")
+    out += _rows(rec.get("inferred"), f"{where}.inferred", ("id", "level_id", "rule", "reason"))
+    for key in ("skipped", "candidates", "conflicts"):
+        out += _rows(rec.get(key), f"{where}.{key}", ("entity", "level_id", "reason"))
+    out += _rows(rec.get("moved_pieces"), f"{where}.moved_pieces", ("piece", "level_id"))
+    out += _rows(rec.get("piece_overlaps"), f"{where}.piece_overlaps", ("piece", "level_id", "reason"))
+    for i, row in enumerate(rec.get("conflicts") or []):
+        if isinstance(row, dict) and not (isinstance(row.get("evidence"), list) and len(row["evidence"]) >= 2):
+            out.append(f"{where}.conflicts/{i}: a conflict names the evidence of both drawn things (a list of 2)")
+    return out
+
+
+GROUND_CUT_BAND_KEYS = ("rooms", "walls", "openings", "furniture", "symbols", "balconies")
+
+
+def check_ground_cut(cut, where: str = "level_inference/storeys/ground_floor/cut") -> list:
+    """The record of ``ingest.ground_floor.cut`` (structure round S12, review pass 1 M3). Consumers: the reading check's
+    ``inferred_lines`` (``rooms_cut``, ``rooms_dropped``, ``windows_moved``, ``openings_dropped``, ``removed_band``) and the
+    warnings of ``ground_floor.apply``. ``removed_band`` lists the ids the cut removed per kind and the ``survivors`` it
+    could not (a record of lists); ``openings_dropped`` rows carry the opening's id and the reason; ``windows_moved`` rows
+    carry the original and the new id and how far it moved."""
+    if cut is None:
+        return []
+    if not isinstance(cut, dict):
+        return [f"{where}: is {type(cut).__name__}, not a record"]
+    out = []
+    band = cut.get("removed_band")
+    if band is not None:
+        if not isinstance(band, dict):
+            out.append(f"{where}.removed_band is {type(band).__name__}, not a record")
+        else:
+            for k in GROUND_CUT_BAND_KEYS:
+                v = band.get(k)
+                if not (isinstance(v, list) and all(_text(x) for x in v)):
+                    out.append(f"{where}.removed_band.{k} is {v!r}, not a list of ids")
+            sv = band.get("survivors")
+            if not (isinstance(sv, dict) and all(isinstance(v, list) for v in sv.values())):
+                out.append(f"{where}.removed_band.survivors is {sv!r}, not a record of lists")
+    out += _rows(cut.get("openings_dropped"), f"{where}.openings_dropped", ("id", "reason"))
+    moved = cut.get("windows_moved")
+    if moved is not None:
+        if not isinstance(moved, list):
+            out.append(f"{where}.windows_moved is {type(moved).__name__}, not a list")
+        else:
+            for i, m in enumerate(moved):
+                if not (isinstance(m, dict) and _text(m.get("from")) and _text(m.get("to"))):
+                    out.append(f"{where}.windows_moved/{i}: needs from, to (ids)")
+                elif "moved_m" in m and not _num(m.get("moved_m")):
+                    # S12 writes moved_m (wall_id, room_id too); a reading stored before S12 (results/readings/, round P2)
+                    # has none: the row is accepted, a present value must be a number
+                    out.append(f"{where}.windows_moved/{i}: moved_m is {m.get('moved_m')!r}, not a number")
+    return out
+
+
+def check_moved_opening(o, where: Optional[str] = None) -> list:
+    """An opening a ground cut moved onto the new facade (``adjusted_by_ai.rule`` ``ground_window_moved``; S12): it keeps the
+    drawn window as ``drawn_footprint`` (``center``, ``size``), the reason in ``adjusted_by_ai`` and the original evidence plus
+    its own entry. Consumers: the reading check (``windows_moved``), the audit's conservation check (a moved opening is not a
+    lost one), ``Level.taken`` (the centre and width)."""
+    if not isinstance(o, dict) or (o.get("adjusted_by_ai") or {}).get("rule") != "ground_window_moved":
+        return []
+    name = where or f"opening {_id(o)}"
+    out = []
+    if "drawn_footprint" not in o or o["drawn_footprint"] is None:
+        out.append(f"{name}: a moved window keeps drawn_footprint (the drawn window's centre and size)")
+    else:
+        out += _footprint_problems(o["drawn_footprint"], f"{name}: drawn_footprint")
+    if not (isinstance(o.get("evidence"), list) and len(o["evidence"]) >= 2):
+        out.append(f"{name}: a moved window keeps the drawn evidence and adds its own entry (at least 2)")
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- evidence
 def check_evidence_entry(ev, where: str) -> list:
     """One evidence entry. Consumers: the reports and the reading check (``file``, ``method``, ``confidence`` are read
@@ -291,6 +443,8 @@ def check_evidence_entry(ev, where: str) -> list:
     c = ev.get("confidence")
     if not (_num(c) and 0.0 <= float(c) <= 1.0):
         out.append(f"{where}: confidence {c!r} is not a number from 0 to 1")
+    if ev.get("carried_from") is not None and not _text(ev["carried_from"]):
+        out.append(f"{where}: carried_from is {ev['carried_from']!r}, not the id of the level the decision was made on")
     return out + check_angled_evidence(ev, where)
 
 
@@ -344,6 +498,44 @@ def check_level(level, where: Optional[str] = None) -> list:
             out.append(f"{name}: {key} is {level.get(key)!r}, not a number")
     if _num(level.get("ceiling_height")) and level["ceiling_height"] <= 0:
         out.append(f"{name}: ceiling_height {level['ceiling_height']!r} is not above 0")
+    if "block" in level and not (_text(level["block"]) and len(level["block"]) <= 4):
+        out.append(f"{name}: block is {level['block']!r}, not the tag of a block (round S15: a project holds buildings, not storeys)")
+    return out
+
+
+def check_level_blocks(levels, project_blocks, where: str = "levels") -> list:
+    """The ``block`` of the levels against the project's block table (round S15 review R4; written by ``sheets.blocks.tag_levels`` into the
+    sheets levels and copied into the building's levels by ``sheets.to_building.level_fields``): a level that names a block names a block of
+    ``project_blocks`` that is built, and every storey of the built block is tagged with it."""
+    if not isinstance(project_blocks, dict):
+        return []
+    built = {b.get("tag") for b in project_blocks.get("blocks") or [] if b.get("built")}
+    out = []
+    for lv in levels or []:
+        if isinstance(lv, dict) and "block" in lv and lv["block"] not in built:
+            out.append(f"{where}: level {lv.get('id')} names block {lv['block']!r}, which is not a built block of the table ({sorted(built)})")
+    return out
+
+
+def check_draft_blocks(rec, where: str = "draft.blocks") -> list:
+    """The ``blocks`` section of the reading agent's draft (round S15 review R4; ``reading_agent.draft`` copies ``tags``, ``built``, ``blocks`` and
+    ``project_blocks`` of the sheets record; ``packet`` prints the block table, ``questions`` offers ``tags`` as the options of ``region_block``)."""
+    if rec is None:
+        return []
+    if not isinstance(rec, dict):
+        return [f"{where}: is {type(rec).__name__}, not a record"]
+    out = []
+    if not (isinstance(rec.get("tags"), list) and all(_text(t) for t in rec["tags"])):
+        out.append(f"{where}: tags is not a list of block tags")
+    if not isinstance(rec.get("blocks"), list):
+        out.append(f"{where}: blocks is not a list")
+    else:
+        for i, b in enumerate(rec["blocks"]):
+            if not (isinstance(b, dict) and _text(b.get("tag"))):
+                out.append(f"{where}.blocks[{i}]: has no tag")
+    pb = rec.get("project_blocks")
+    if pb is not None and not (isinstance(pb, dict) and pb.get("rule") == "project_blocks"):
+        out.append(f"{where}: project_blocks is not the project_blocks record")
     return out
 
 
@@ -394,6 +586,317 @@ ROOF_SPAN_AXES = ("x", "y", None)
 
 
 REPLAY_READING_ENV = "WENART_REPLAY_READING"     # set to 1 by ``wenart.replay`` (and inherited by its stage processes): the reading is a stored one
+
+
+ELEVATION_ROOF_TYPES = ("none", "flat", "pitched", "curved")
+ELEVATION_CLASSES = ("section", "elevation")
+SHAPE_KINDS = ("total_height", "storey_height", "roof", "parapet", "balcony", "setback", "overhang", "openings", "ground", "body_width",
+               "band", "shape_gap", "elevation_missing", "elevation_view", "datum", "elevation_error")
+SHAPE_DELTA_KINDS = ("parapet", "balcony", "setback", "overhang", "openings", "roof", "ground", "band")
+# the features of a drawn elevation the reading agent's ``elevation_feature`` proposals name (round S13; ``reading_agent.schemas``)
+ELEVATION_FEATURES = ("storey_line", "ground_line", "roof_line", "roof_spring", "parapet", "balcony", "setback", "band")
+ELEVATION_PREFER = ("section", "marks", "elevation")      # review S13 pass 1 R3, pass 2 R1: what a conflict of two drawn values is decided for: a roof_spring against the section (section | elevation), a ground_line against the plan marks (marks | elevation); the default is always the drawn mark or section
+ROOF_SPRING_PARTS = ("spring", "eaves", "cornice")      # round S13: what a printed level mark at the roof profile is (``roof_spring``)
+
+
+def check_drawn_elevation(rec, where: str = "drawn_elevation") -> list:
+    """One ``drawn_elevation`` record (round S13, ``wenart.sheets.elevation_shape.read_region``; consumers: the comparison
+    ``reading_check.elevation`` (RC19), the reading agent's draft rows and its verify of the elevation kinds, the storey pitch the
+    heights take where no section gives them). Holds: ``id``, ``region``, a ``class`` section or elevation, a ``side`` (a text
+    or None), ``mpu`` a number over 0, ``frame.offset`` and ``body.width_m`` numbers (the printed frame and the body's width),
+    ``storey_lines`` rows with ``id``, ``z``, ``x0`` <= ``x1`` and evidence entities, ``floors`` ids of those rows, ``silhouette`` rows with
+    ``z0`` < ``z1`` and ``x0`` <= ``x1``, a ``roof`` with a known type (a curved or pitched roof carries eaves and ridge numbers,
+    eaves not above ridge), ``balconies`` and ``openings`` rows with an id and their numbers, every item an id that is unique in the
+    record; a record the agent wrote carries a model and a reason in its evidence."""
+    if not isinstance(rec, dict):
+        return [f"{where}: a drawn elevation is {type(rec).__name__}, not a record"]
+    name = f"{where} {rec.get('id')}"
+    out = []
+    for k in ("id", "region"):
+        if not _text(rec.get(k)):
+            out.append(f"{name}: {k} is {rec.get(k)!r}, not a text")
+    if rec.get("class") not in ELEVATION_CLASSES:
+        out.append(f"{name}: class {rec.get('class')!r} is not section or elevation")
+    if rec.get("side") is not None and not _text(rec.get("side")):
+        out.append(f"{name}: side is {rec.get('side')!r}, a text or None")
+    if not (_num(rec.get("mpu")) and rec["mpu"] > 0):
+        out.append(f"{name}: mpu is {rec.get('mpu')!r}, a number over 0")
+    if not (isinstance(rec.get("frame"), dict) and _num(rec["frame"].get("offset"))):
+        out.append(f"{name}: frame.offset is not a number")
+    if not (isinstance(rec.get("body"), dict) and _num(rec["body"].get("width_m")) and rec["body"]["width_m"] > 0):
+        out.append(f"{name}: body.width_m is not a number over 0")
+    seen = set()
+
+    def item(row, key, nums, ev_needed=True, label=""):
+        w = f"{name}/{key} {row.get('id') if isinstance(row, dict) else row!r}"
+        if not isinstance(row, dict):
+            out.append(f"{w}: a row is {type(row).__name__}")
+            return
+        if not _text(row.get("id")):
+            out.append(f"{w}: id is not a text")
+        elif row["id"] in seen:
+            out.append(f"{w}: id used twice in the record")
+        seen.add(row.get("id"))
+        for n in nums:
+            if not _num(row.get(n)):
+                out.append(f"{w}: {n} is {row.get(n)!r}, not a number")
+        if ev_needed and not isinstance(row.get("evidence"), list):
+            out.append(f"{w}: evidence is not a list")
+
+    ids = []
+    for r in rec.get("storey_lines") or []:
+        item(r, "storey_lines", ("z", "x0", "x1"))
+        if isinstance(r, dict):
+            ids.append(r.get("id"))
+            if _num(r.get("x0")) and _num(r.get("x1")) and r["x0"] > r["x1"]:
+                out.append(f"{name}/storey_lines {r.get('id')}: x0 is over x1")
+    if not isinstance(rec.get("storey_lines"), list):
+        out.append(f"{name}: storey_lines is not a list")
+    for f in rec.get("floors") or []:
+        if f not in ids:
+            out.append(f"{name}: floors names {f!r}, no storey line of the record")
+    for r in rec.get("silhouette") or []:
+        if not (isinstance(r, dict) and all(_num(r.get(k)) for k in ("z0", "z1", "x0", "x1")) and r["z0"] < r["z1"] and r["x0"] <= r["x1"]):
+            out.append(f"{name}/silhouette: a band needs numbers with z0 under z1 and x0 not over x1 ({r!r})")
+    roof = rec.get("roof")
+    if not isinstance(roof, dict) or roof.get("type") not in ELEVATION_ROOF_TYPES:
+        out.append(f"{name}: roof.type {roof.get('type') if isinstance(roof, dict) else roof!r} is none of {', '.join(ELEVATION_ROOF_TYPES)}")
+    elif roof["type"] in ("curved", "pitched"):
+        if not (_num(roof.get("eaves_z")) and _num(roof.get("ridge_z"))):
+            out.append(f"{name}: a {roof['type']} roof carries eaves_z and ridge_z numbers")
+        elif roof["eaves_z"] > roof["ridge_z"]:
+            out.append(f"{name}: roof eaves_z is above ridge_z")
+    for r in rec.get("balconies") or []:
+        item(r, "balconies", ("storey_z", "x0", "x1", "width_m"))
+    for r in rec.get("openings") or []:
+        item(r, "openings", ("x", "width", "sill", "head"), ev_needed=False)
+    par = rec.get("parapet")
+    if par is not None:
+        item(par, "parapet", ("top_z",), ev_needed=False)
+    for r in rec.get("bands") or []:
+        item(r, "bands", ("z0", "z1", "left_m", "right_m"))
+        if isinstance(r, dict) and _num(r.get("z0")) and _num(r.get("z1")) and r["z0"] >= r["z1"]:
+            out.append(f"{name}/bands {r.get('id')}: z0 is not under z1")
+    if rec.get("method") not in ("rule_reader", "agent"):
+        out.append(f"{name}: method {rec.get('method')!r} is rule_reader or agent")
+    return out
+
+
+def check_shape_findings(found, where: str = "shape findings") -> list:
+    """The ``elevation_shape`` findings of the reading check (RC19; consumers: the report, the reading agent's gate, the
+    completion's ``shape_deltas``): a ``claim`` elevation_shape, a ``kind`` of ``SHAPE_KINDS``, a ``severity`` major, minor or
+    info, a message, and for a measured kind (not ``elevation_missing``, ``elevation_view``, ``datum``, ``elevation_error``) the
+    ``drawn`` and ``built`` values, a ``delta`` (None where a count or a type is the difference) and a ``facade`` and ``region``."""
+    out = []
+    for i, f in enumerate(found or []):
+        w = f"{where}[{i}]"
+        if not isinstance(f, dict):
+            out.append(f"{w}: a finding is {type(f).__name__}")
+            continue
+        if f.get("claim") != "elevation_shape":
+            out.append(f"{w}: claim {f.get('claim')!r} is not elevation_shape")
+        if f.get("kind") not in SHAPE_KINDS:
+            out.append(f"{w}: kind {f.get('kind')!r} is none of {', '.join(SHAPE_KINDS)}")
+        if f.get("severity") not in ("major", "minor", "info"):
+            out.append(f"{w}: severity {f.get('severity')!r} is major, minor or info")
+        if not _text(f.get("message")):
+            out.append(f"{w}: message is not a text")
+        if f.get("kind") in ("total_height", "storey_height", "roof", "parapet", "balcony", "setback", "overhang", "openings", "ground", "body_width"):
+            if "drawn" not in f or "built" not in f or "delta" not in f:
+                out.append(f"{w}: a measured finding carries drawn, built and delta")
+            if not _text(f.get("facade")) or not _text(f.get("region")):
+                out.append(f"{w}: a measured finding names its facade and region")
+    return out
+
+
+def check_elevation_effect(e, where: str = "elevation_feature") -> list:
+    """The ``effect`` of an accepted ``elevation_feature`` decision (round S13; ``reading_agent.verify.v_elevation_feature`` writes it,
+    ``ingest.agent_reading`` (``elevation_pitch``, ``apply_elevation``) reads it): ``op`` ``elevation_feature``, a ``feature`` of
+    ``ELEVATION_FEATURES``, the ``view`` and ``region`` ids (texts), ``z_building`` a number or None, a storey line carries its level's
+    ``order`` and ``was`` (the reading's floor) numbers, ``evidence`` a list."""
+    if not isinstance(e, dict):
+        return [f"{where}: an effect is {type(e).__name__}, not a record"]
+    out = []
+    if e.get("op") != "elevation_feature":
+        out.append(f"{where}: op is {e.get('op')!r}, not elevation_feature")
+    if e.get("feature") not in ELEVATION_FEATURES:
+        out.append(f"{where}: feature {e.get('feature')!r} is none of {', '.join(ELEVATION_FEATURES)}")
+    for k in ("view", "region"):
+        if not _text(e.get(k)):
+            out.append(f"{where}: {k} is {e.get(k)!r}, not a text")
+    if e.get("z_building") is not None and not _num(e["z_building"]):
+        out.append(f"{where}: z_building is {e['z_building']!r}, not a number or None")
+    if e.get("feature") == "storey_line":
+        for k in ("order", "was"):
+            if not _num(e.get(k)):
+                out.append(f"{where}: a storey line carries {k} (a number), it is {e.get(k)!r}")
+    if not isinstance(e.get("evidence"), list):
+        out.append(f"{where}: evidence is not a list")
+    return out
+
+
+def check_shape_deltas(rows, where: str = "shape_deltas") -> list:
+    """The ``shape_deltas`` of a reading (what the drawn elevation gives and the model lacks; the next round's build reads them): rows
+    with a ``kind`` of ``SHAPE_DELTA_KINDS``, a ``facade``, a ``message`` and an ``evidence`` list."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or r.get("kind") not in SHAPE_DELTA_KINDS or not _text(r.get("message")) \
+                or not isinstance(r.get("evidence"), list):
+            out.append(f"{w}: a row needs a kind of {', '.join(SHAPE_DELTA_KINDS)}, a message and an evidence list ({r!r:.80})")
+    return out
+
+
+GROUND_FROM_ELEVATION_RULE_NAME = "ground_from_elevation"
+ELEVATION_QUESTION_KINDS = ("elevation_view", "elevation_roof_conflict", "elevation_ground_conflict", "elevation_region")
+
+
+def check_ground_levels(levels, where: str = "site.ground.levels") -> list:
+    """The entries of ``site.ground.levels`` the drawn elevations wrote (rule ``ground_from_elevation``; writer ``ingest.agent_reading.apply_elevation``,
+    consumer ``blender.site.terrain_model``; review S13 pass 1 R5): a compass ``side``, ``z`` a record with a numeric ``value``, a ``method`` and a
+    ``confidence`` in 0..1, the ``decision`` id, an ``evidence`` list and ``inferred`` True. Entries of other rules are not checked here."""
+    out = []
+    for i, x in enumerate(levels or []):
+        if not isinstance(x, dict) or x.get("rule") != GROUND_FROM_ELEVATION_RULE_NAME:
+            continue
+        w = f"{where}[{i}]"
+        z = x.get("z")
+        if x.get("side") not in ("north", "south", "east", "west"):
+            out.append(f"{w}: side {x.get('side')!r} is no compass side")
+        if not isinstance(z, dict) or not _num(z.get("value")) or not _text(z.get("method")) or not _num(z.get("confidence")) \
+                or not 0.0 <= z["confidence"] <= 1.0:
+            out.append(f"{w}: z is a record with a numeric value, a method and a confidence in 0..1 ({z!r:.60})")
+        state = x.get("state")
+        if not _text(x.get("decision")) or not isinstance(x.get("evidence"), list) or not isinstance(x.get("inferred"), bool) \
+                or x["inferred"] == (state == "agrees"):
+            out.append(f"{w}: a drawn ground level carries its decision id, an evidence list and inferred (True unless its marks confirm it: state agrees)")
+        if state is not None and state not in ("agrees", "no_marks", "decided", "conflict"):
+            out.append(f"{w}: state {state!r} is agrees, no_marks, decided or conflict")
+        mc = x.get("marks_check")
+        if mc is not None and (not isinstance(mc, dict) or not isinstance(mc.get("agrees"), bool) or not _num(mc.get("worst_m")) or not isinstance(mc.get("marks"), list)
+                               or not isinstance(mc.get("rect"), list)):
+            out.append(f"{w}: marks_check is the one measurement of the side against the marks (rect, marks, worst_m, agrees)")
+        if "decided" in x and not isinstance(x["decided"], bool):
+            out.append(f"{w}: decided is not a bool")
+        if x.get("decided") and (not _text(x.get("model")) or not _text(x.get("reason")) or not _num(x.get("round")) or (mc or {}).get("agrees") is not False):
+            out.append(f"{w}: a decided ground level (the reader chose it over contradicting marks) carries its model, round and reason and a marks_check that disagrees")
+    return out
+
+
+def check_eaves_from_elevation(ev, where: str = "roof.eaves_from_elevation") -> list:
+    """``roof.eaves_from_elevation`` (writers: ``sheets.elevation_data`` and ``ingest.agent_reading.apply_elevation``; readers: ``blender.roof.elevation_eaves``
+    and the vault, the audit UL592; review S13 pass 1 R5): a numeric ``value`` and a ``kind`` (a ``ROOF_SPRING_PARTS`` word or the sheets stage's own
+    word), ``decided`` a bool where present (True only when the reader decided for the elevation over drawn eaves), an ``evidence`` list; the agent's entry
+    (``decided_by`` agent) carries its ``decision`` id and ``inferred`` True, and ``previous`` (the value it replaced) a record."""
+    if not isinstance(ev, dict):
+        return [f"{where}: is {type(ev).__name__}, not a record"]
+    out = []
+    if not _num(ev.get("value")):
+        out.append(f"{where}: value is {ev.get('value')!r}, not a number")
+    if not _text(ev.get("kind")):
+        out.append(f"{where}: kind is not a text")
+    if "decided" in ev and not isinstance(ev["decided"], bool):
+        out.append(f"{where}: decided is {ev['decided']!r}, not a bool")
+    if not isinstance(ev.get("evidence", []), list):
+        out.append(f"{where}: evidence is not a list")
+    if ev.get("decided_by") == "agent":
+        if not _text(ev.get("decision")) or ev.get("inferred") is not True:
+            out.append(f"{where}: the agent's entry carries its decision id and inferred True")
+        if "previous" in ev and not isinstance(ev["previous"], dict):
+            out.append(f"{where}: previous is not a record")
+    return out
+
+
+def check_shape_gaps(rows, where: str = "shape_gaps") -> list:
+    """``building.shape_gaps`` (writer ``ingest.agent_reading.apply_elevation``, reader ``reading_check.elevation.agent_gaps``; review S13 pass 1 R5): rows
+    of kind ``shape_gap`` with a severity major or minor, a ``feature`` of ``ELEVATION_FEATURES``, the ``decision`` id and a ``message``."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or r.get("kind") != "shape_gap" or r.get("severity") not in ("major", "minor") \
+                or r.get("feature") not in ELEVATION_FEATURES or not _text(r.get("decision")) or not _text(r.get("message")):
+            out.append(f"{w}: a shape gap needs kind shape_gap, a severity of major or minor, a feature of {', '.join(ELEVATION_FEATURES)}, "
+                       f"a decision id and a message ({r!r:.80})")
+    return out
+
+
+def check_conflict_rows(rows, kind: str, where: str) -> list:
+    """The conflict rows the elevation apply writes (``building.ground_conflicts``: ``ground_conflict``; ``building.roof_conflicts``: ``roof_eaves_conflict``;
+    review S13 pass 1 R2, R3, R5): the ``kind``, a severity, the ``decision`` id, a ``message``, and both drawn values as numbers (``elevation_z`` and the
+    marks' ``worst_m`` or the section's ``section_z``)."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        ok = isinstance(r, dict) and r.get("kind") == kind and r.get("severity") in ("major", "minor") and _text(r.get("decision")) \
+            and _text(r.get("message")) and _num(r.get("elevation_z"))
+        if ok and kind == "ground_conflict":
+            ok = _num(r.get("worst_m")) and _text(r.get("facade")) and _text(r.get("elevation_id")) and r.get("default") == "keep_marks" \
+                and isinstance(r.get("decided"), bool) and isinstance(r.get("mark_ids"), list) \
+                and isinstance(r.get("marks"), list) and all(isinstance(m, dict) and _num(m.get("x")) and _num(m.get("y")) and _num(m.get("z")) for m in r["marks"])
+        if ok and kind == "roof_eaves_conflict":
+            ok = _num(r.get("section_z")) and isinstance(r.get("section_ids"), list) and r.get("default") == "keep_section"
+        if not ok:
+            out.append(f"{w}: a {kind} row carries its kind, severity, decision id, message, both values and the facts of its kind ({r!r:.80})")
+    return out
+
+
+def check_elevation_rows(rows, where: str = "draft.elevations") -> list:
+    """The draft's ``elevations`` rows (writer ``reading_agent.shape.view_table``, readers: the packet, ``questions.build``; review S13 pass 1 R5): an ``id``
+    and ``region`` text, ``storey_lines`` rows of an id, a ``floor`` bool and a ``z``, a ``roof`` with an id and a type, ``marks`` rows with an id and a
+    value, ``roof_springs`` rows with an id and a ``z`` and ``roof_eaves_drawn`` None or a record with a numeric value and an ``ids`` list."""
+    out = []
+    for i, r in enumerate(rows or []):
+        w = f"{where}[{i}]"
+        if not isinstance(r, dict) or not _text(r.get("id")) or not _text(r.get("region")):
+            out.append(f"{w}: a view row needs an id and a region")
+            continue
+        if not all(isinstance(s, dict) and _text(s.get("id")) and isinstance(s.get("floor"), bool) for s in r.get("storey_lines") or []):
+            out.append(f"{w}: storey_lines rows need an id and a floor flag")
+        if not isinstance(r.get("roof"), dict) or not _text(r["roof"].get("id")) or r["roof"].get("type") not in ELEVATION_ROOF_TYPES:
+            out.append(f"{w}: roof needs an id and a type of {', '.join(ELEVATION_ROOF_TYPES)}")
+        if not all(isinstance(m, dict) and _text(m.get("id")) and _num(m.get("value")) for m in r.get("marks") or []):
+            out.append(f"{w}: marks rows need an id and a value")
+        if not all(isinstance(m, dict) and _text(m.get("id")) and (m.get("z") is None or _num(m["z"])) for m in r.get("roof_springs") or []):
+            out.append(f"{w}: roof_springs rows need an id and a z")
+        gcf = r.get("ground_conflict")
+        if gcf is not None and not (isinstance(gcf, dict) and _text(gcf.get("elevation_id")) and _num(gcf.get("z")) and isinstance(gcf.get("marks"), list)
+                                    and isinstance(gcf.get("mark_ids"), list) and gcf.get("default") == "keep_marks"):
+            out.append(f"{w}: ground_conflict is None or a record with the elevation id, z, the marks, their ids and the default keep_marks")
+        e = r.get("roof_eaves_drawn")
+        if e is not None and not (isinstance(e, dict) and _num(e.get("value")) and isinstance(e.get("ids"), list)):
+            out.append(f"{w}: roof_eaves_drawn is None or a record with a value and an ids list")
+    return out
+
+
+def check_elevation_questions(qs, where: str = "questions") -> list:
+    """The packet questions of the elevation kinds (``reading_agent.questions.build``; readers: the packet, the reader; review S13 pass 1 R5): a ``kind`` of
+    ``ELEVATION_QUESTION_KINDS``, ``points_at`` a non-empty list of ids, an ``answer_kind``, an ``options`` list and a ``draft_answer`` record; a roof
+    conflict also carries the section's and the elevation's values and ids and ``default`` keep_section."""
+    out = []
+    for i, q in enumerate(qs or []):
+        if not isinstance(q, dict) or q.get("kind") not in ELEVATION_QUESTION_KINDS:
+            continue
+        w = f"{where}[{i}]"
+        if not q.get("points_at") or not all(_text(x) for x in q["points_at"]) or not _text(q.get("answer_kind")) \
+                or not isinstance(q.get("options"), list) or not isinstance(q.get("draft_answer"), dict):
+            out.append(f"{w}: a {q.get('kind')} question needs points_at ids, an answer_kind, an options list and a draft_answer record")
+        elif q["kind"] == "elevation_roof_conflict":
+            da = q["draft_answer"]
+            if da.get("default") != "keep_section" or not _num((da.get("section") or {}).get("z")) or not _num((da.get("elevation") or {}).get("z")) \
+                    or not isinstance((da.get("section") or {}).get("ids"), list) or not _text((da.get("elevation") or {}).get("id")):
+                out.append(f"{w}: a roof conflict question carries both heights, both ids and the default keep_section")
+            if "roof_spring" not in q["options"]:
+                out.append(f"{w}: a roof conflict question offers roof_spring")
+        elif q["kind"] == "elevation_ground_conflict":
+            da = q["draft_answer"]
+            if da.get("default") != "keep_marks" or not _num((da.get("elevation") or {}).get("z")) or not _text((da.get("elevation") or {}).get("id")) \
+                    or not isinstance(da.get("marks"), list) or not all(isinstance(m, dict) and _num(m.get("z")) for m in da["marks"]):
+                out.append(f"{w}: a ground conflict question carries the elevation's height and id, the marks' heights and ids and the default keep_marks")
+            if "ground_line" not in q["options"] or q["points_at"][0] != (da.get("elevation") or {}).get("id"):
+                out.append(f"{w}: a ground conflict question points first at the elevation's ground line and offers ground_line")
+        elif q["kind"] == "elevation_view" and "roof_spring" not in q["options"]:
+            out.append(f"{w}: an elevation_view question offers roof_spring")
+    return out
 
 
 def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
@@ -458,6 +961,44 @@ def check_roof_decision(roof, where: str = "roof", live: bool = False) -> list:
             out.append(f"{where}/vault: eaves_z {v['eaves_z']} is above apex_z {v['apex_z']}")
         elif not (_num(v.get("eaves_z")) and _num(v.get("apex_z"))):
             out.append(f"{where}/vault: eaves_z and apex_z are numbers")
+    return out
+
+
+def check_roof_storey(rec, where: str = "roof_storey") -> list:
+    """The ``roof_storey`` record of the storeys block (round S17; writer ``sheets.roof_storey.read``, consumers
+    ``ingest.roof_storey.apply`` (builds the level of an ``inferred`` one), the self-check, the report): a status
+    (inferred | from_plan | rejected | roof_space), a reason, evidence entries with a rule and a method, the printed floor mark;
+    an inferred or drawn one also its floor z, rise, level id and the level under it. Returns the problems (empty = holds)."""
+    from wenart.sheets import roof_storey as RSY
+
+    return RSY.check(rec, where)
+
+
+def check_roof_features(recs, where: str = "roof.roof_features") -> list:
+    """The ``roof_features`` list of a roof (round S17; writer ``sheets.exterior.roof_features``, consumers the report and the
+    self-check): each record has a kind (housing | dormer_group), a status (listed | built), a reason and evidence entries with
+    a rule and a method; a built one a footprint. Returns the problems (empty = holds)."""
+    if recs is None:
+        return []
+    if not isinstance(recs, list):
+        return [f"{where}: is {type(recs).__name__}, not a list"]
+    out = []
+    for k, r in enumerate(recs):
+        w = f"{where}[{k}]"
+        if not isinstance(r, dict):
+            out.append(f"{w}: is {type(r).__name__}, not a record")
+            continue
+        if r.get("kind") not in ("housing", "dormer_group"):
+            out.append(f"{w}: kind {r.get('kind')!r} is none of housing, dormer_group")
+        if r.get("status") not in ("listed", "built"):
+            out.append(f"{w}: status {r.get('status')!r} is none of listed, built")
+        if not _text(r.get("reason")):
+            out.append(f"{w}: carries a reason")
+        ev = r.get("evidence")
+        if not (isinstance(ev, list) and ev and all(isinstance(e, dict) and _text(e.get("rule")) and _text(e.get("method")) for e in ev)):
+            out.append(f"{w}: evidence is a list of entries with a rule and a method")
+        if r.get("status") == "built" and not (isinstance(r.get("footprint"), list) and len(r["footprint"]) >= 3):
+            out.append(f"{w}: a built feature carries its footprint (3 points or more)")
     return out
 
 
@@ -663,7 +1204,8 @@ def check_page_records(building) -> list:
 
 
 ACCEPTED_OPS = ("region_class", "storey", "repeat_of", "stacking_anchor", "line_role", "opening_type", "stair_route",
-                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "keep")
+                "completion", "storey_from_section", "finding_verdict", "room_add", "opening_add", "opening_merge", "tag_binding", "keep",
+                "outdoor_outline", "region_block", "outdoor_kind")
 
 
 def check_accepted(doc) -> list:
@@ -729,7 +1271,10 @@ def check_accepted(doc) -> list:
                 "finding_verdict": ("finding", "verdict", "because", "evidence"), "room_add": ("target", "level", "label", "size", "at"),
                 "opening_add": ("target", "level", "type", "place"),
                 "opening_merge": ("target", "targets", "level", "type", "width"),
-                "stacking_anchor": ("levels",), "keep": ()}[e["op"]]
+                "tag_binding": ("level", "tag", "entity", "text", "binds"),
+                "stacking_anchor": ("levels",), "keep": (),
+                "outdoor_outline": ("space", "candidate", "polygon", "area_m2", "stated_m2"),
+                "region_block": ("region", "block"), "outdoor_kind": ("space", "kind")}[e["op"]]
         out += [f"{where}: effect.{k} is missing" for k in need if e.get(k) in (None, "")]
         if e["op"] == "stacking_anchor":
             out += check_anchor_effect(e, where)
@@ -763,6 +1308,11 @@ def check_accepted(doc) -> list:
             out += check_veto_effect(e, where)
         if e["op"] == "stair_route" and e.get("top_of") and not (isinstance(e.get("top_of_measured"), dict) and e["top_of_measured"].get("stair")):
             out.append(f"{where}: effect.top_of_measured is missing (the lower stair's place the apply finds it by)")
+        if e["op"] == "stair_route" and e.get("elevation_from_note") is not None:
+            m = e["elevation_from_note"]
+            if not (isinstance(m, dict) and isinstance(m.get("note_rise_m"), (int, float)) and m.get("text")
+                    and (m.get("level") is None or (m.get("level") in (e.get("from"), e.get("to")) and all(isinstance(m.get(k), (int, float)) for k in ("was", "now"))))):
+                out.append(f"{where}: effect.elevation_from_note needs note_rise_m and text, and, when a level moves, the level (the stair's from or to), was and now")
     return out
 
 
@@ -809,6 +1359,84 @@ def check_outer_line(rec, where: str) -> list:
         out.append(f"{where}: inferred is {rec.get('inferred')!r}, not true (the region is the reading's, never a drawn face)")
     if not _text(rec.get("reason")):
         out.append(f"{where}: reason is empty (what closed it and how its area stands to the written one)")
+    return out
+
+
+DRAWN_RECTANGLE_CHECKS = ("confirmed", "differs", "no_written_area")
+
+
+def check_outline_candidates(cands, where: str = "outline_candidates") -> list:
+    """``outline_candidates`` of a site area and of an outdoor space (round S15 review R4; written by ``levels.outdoor.read_outline`` /
+    ``drawn_candidates``, shifted by ``ingest.generic.core._shift_site``, copied by ``outdoor_spaces``; read by the reading agent's question
+    (``questions``), ``verify.v_outdoor_outline`` and ``ingest.agent_outdoor.apply``): a list of at most a few records, each with a ``candidate_id``
+    ``oc_<n>`` (once each), a ``polygon`` ring of at least three points, an ``area_m2`` above 0, a ``layers`` list, ``stated_m2`` and ``off`` numbers
+    and the nested ``drawn_rectangle`` record (``check_drawn_rectangle``)."""
+    if cands is None:
+        return []
+    if not isinstance(cands, list):
+        return [f"{where}: is {type(cands).__name__}, not a list"]
+    out, seen = [], set()
+    for i, c in enumerate(cands):
+        w = f"{where}[{i}]"
+        if not isinstance(c, dict):
+            out.append(f"{w}: is not a record")
+            continue
+        cid = c.get("candidate_id")
+        if not (isinstance(cid, str) and re.fullmatch(r"oc_\d+", cid)) or cid in seen:
+            out.append(f"{w}: candidate_id is {cid!r}, not a unique oc_<n>")
+        seen.add(cid)
+        poly = c.get("polygon")
+        if not (isinstance(poly, list) and len(poly) >= 3 and all(isinstance(p, (list, tuple)) and len(p) == 2 and _num(p[0]) and _num(p[1]) for p in poly)):
+            out.append(f"{w}: polygon is not a ring of at least three points")
+        if not (_num(c.get("area_m2")) and c["area_m2"] > 0):
+            out.append(f"{w}: area_m2 is {c.get('area_m2')!r}, not above 0")
+        if not (_num(c.get("stated_m2")) and _num(c.get("off"))):
+            out.append(f"{w}: stated_m2 and off are not numbers (a candidate exists only against a printed area)")
+        if not isinstance(c.get("layers"), list):
+            out.append(f"{w}: layers is not a list")
+        out += check_drawn_rectangle(c.get("drawn_rectangle"), f"{w}.drawn_rectangle")
+    return out
+
+
+def check_drawn_rectangle(rec, where: str) -> list:
+    """The ``drawn_rectangle`` record of an outdoor region read as the rectangle the drawing draws round its label (round S15, 17 Dec 2026;
+    ``levels.outdoor.drawn_rectangle`` writes it into the reading's ``outline_inferred`` of a site area, ``levels.outdoor.outdoor_spaces``
+    copies it into the space's ``outline`` record, the reports and the reading agent's question read it): ``edge_ids`` (the ids of the drawn
+    strokes on its sides, at least one), ``sides`` (four numbers from 0 to 1: how much of each side is drawn), ``sides_drawn`` (3 or 4: a side is drawn when strokes cover enough of it or reach both its ends; 3 only for a candidate, never built) and ``open_sides`` (the indices of the sides not drawn), ``area_check`` (``confirmed``
+    within ``outdoor_area_tol`` of the printed area, ``differs`` for a candidate further off, or ``no_written_area``), ``stated_m2`` and ``off`` numbers when confirmed, ``area_m2``
+    above 0, ``facade_m`` (0 or more), ``crop_box_m`` (``[x0, y0, x1, y1]``, x1 > x0 and y1 > y0), ``inferred`` true and a ``reason``."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is not a record"]
+    out = []
+    ids = rec.get("edge_ids")
+    if not (isinstance(ids, list) and ids and all(isinstance(x, str) and x for x in ids)):
+        out.append(f"{where}: edge_ids is {ids!r}, not a list of the drawn strokes' ids (at least one)")
+    sides = rec.get("sides")
+    if not (isinstance(sides, list) and len(sides) == 4 and all(_num(v) and 0 <= v <= 1 for v in sides)):
+        out.append(f"{where}: sides is {sides!r}, not four shares from 0 to 1")
+    sd = rec.get("sides_drawn")
+    if not (isinstance(sd, int) and not isinstance(sd, bool) and 3 <= sd <= 4):
+        out.append(f"{where}: sides_drawn is {sd!r}, not 3 or 4")
+    os_ = rec.get("open_sides")
+    if not (isinstance(os_, list) and len(os_) == 4 - (sd if isinstance(sd, int) else 4) and all(isinstance(k, int) and 0 <= k < 4 for k in os_)):
+        out.append(f"{where}: open_sides is {os_!r}, not the indices of the sides that are not drawn")
+    chk = rec.get("area_check")
+    if chk not in DRAWN_RECTANGLE_CHECKS:
+        out.append(f"{where}: area_check is {chk!r}, not one of {DRAWN_RECTANGLE_CHECKS}")
+    elif chk in ("confirmed", "differs") and not (_num(rec.get("stated_m2")) and _num(rec.get("off"))):
+        out.append(f"{where}: area_check {chk} needs stated_m2 and off as numbers")
+    if not (_num(rec.get("area_m2")) and rec["area_m2"] > 0):
+        out.append(f"{where}: area_m2 is {rec.get('area_m2')!r}, not the drawn area above 0")
+    fm = rec.get("facade_m")
+    if not (_num(fm) and fm >= 0):
+        out.append(f"{where}: facade_m is {fm!r}, not a length of 0 or more")
+    box = rec.get("crop_box_m")
+    if not (isinstance(box, (list, tuple)) and len(box) == 4 and all(_num(v) for v in box) and box[2] > box[0] and box[3] > box[1]):
+        out.append(f"{where}: crop_box_m is {box!r}, not [x0, y0, x1, y1] with x1 > x0 and y1 > y0")
+    if rec.get("inferred") is not True:
+        out.append(f"{where}: inferred is {rec.get('inferred')!r}, not true (the region is the reading's, never a drawn face)")
+    if not _text(rec.get("reason")):
+        out.append(f"{where}: reason is empty (which strokes draw it and how its area stands to the printed one)")
     return out
 
 
@@ -938,6 +1566,54 @@ def check_glazed_effect(e: dict, where: str) -> list:
             out.append(f"{where}: effect.openings/{k}.fills_line is {o['fills_line']!r}, not true (a tag as wide as its line: the whole line is the opening)")
         if not _text(o.get("tag_id")) or not _text(o.get("tag")):
             out.append(f"{where}: effect.openings/{k} names no tag (tag_id, tag): the evidence of the opening")
+    return out
+
+
+CARRIED_OUTCOMES = ("applied", "confirmed", "recorded", "failed", "not_found", "own_decision")
+
+
+def check_carried_outcome(row, where: str) -> list:
+    """The outcome row of a decision that reached the levels that copy its level (round S19; writer ``ingest.agent_carry.carry``, readers
+    ``reading_agent.apply`` (report, ``counts.carried``), ``reading_agent.gate`` (table), ``reading_agent.verify.apply_check``): ``reached`` starts with the
+    decision's own level; ``carried`` is the number of ``carried_detail`` entries that were ``applied``; each entry names its ``level`` (never the source),
+    an ``outcome`` of ``CARRIED_OUTCOMES`` and a ``message`` (an ``own_decision`` entry also the ``decision`` that holds the copy). A row without
+    ``carried_detail`` carries nothing (``carried`` and ``carried_detail`` are both absent)."""
+    if not isinstance(row, dict):
+        return [f"{where}: not a record"]
+    if "carried_detail" not in row:
+        return [f"{where}: carried is set without carried_detail"] if "carried" in row else []
+    out = []
+    det, reached = row["carried_detail"], row.get("reached")
+    if not (isinstance(reached, list) and reached and all(_text(x) for x in reached)):
+        return out + [f"{where}: reached is {reached!r}, not the list of levels the decision reached (its own level first)"]
+    if not (isinstance(det, list) and det):
+        return out + [f"{where}: carried_detail is empty or not a list"]
+    seen = set()
+    for i, d in enumerate(det):
+        w = f"{where}/carried_detail/{i}"
+        if not (isinstance(d, dict) and _text(d.get("level")) and _text(d.get("message"))):
+            out.append(f"{w}: needs a level and a message")
+            continue
+        if d["level"] == reached[0] or d["level"] in seen:
+            out.append(f"{w}: level {d['level']!r} is the decision's own level or listed twice")
+        seen.add(d["level"])
+        if d.get("outcome") not in CARRIED_OUTCOMES:
+            out.append(f"{w}: outcome {d.get('outcome')!r} is none of {', '.join(CARRIED_OUTCOMES)}")
+        if d.get("outcome") == "own_decision" and not _text(d.get("decision")):
+            out.append(f"{w}: an own_decision entry names the decision that holds the copy")
+    if row.get("carried") != sum(1 for d in det if isinstance(d, dict) and d.get("outcome") == "applied"):
+        out.append(f"{where}: carried is {row.get('carried')!r}, the applied entries are {sum(1 for d in det if isinstance(d, dict) and d.get('outcome') == 'applied')}")
+    held = [d["level"] for d in det if isinstance(d, dict) and d.get("outcome") in ("applied", "confirmed")]
+    if reached[1:] != held:
+        out.append(f"{where}: reached {reached[1:]!r} is not the levels that took it {held!r}")
+    return out
+
+
+def check_agent_reading_outcomes(rows) -> list:
+    """``building["agent_reading"]["decisions"]``: every row's carried record (``check_carried_outcome``)."""
+    out = []
+    for i, r in enumerate(rows or []):
+        out += check_carried_outcome(r, f"agent_reading/decisions/{i}")
     return out
 
 
@@ -1315,6 +1991,95 @@ def _ring_ok(poly) -> bool:
     return abs(area) > 1e-9
 
 
+STRIP_KINDS = ("loggia", "balcony", "terrace")      # round S21: what an unlabelled strip may be (the code decides loggia or balcony, the reasoning reader may say terrace)
+STRIP_GUARDS = ("parapet", "railing")
+
+
+def _line2_ok(v) -> bool:
+    return isinstance(v, list) and len(v) == 2 and all(isinstance(p, (list, tuple)) and len(p) == 2 and all(_num(c) for c in p) for p in v)
+
+
+def _strip_lines_ok(rec: dict, where: str) -> list:
+    out = []
+    g, o = rec.get("glazing"), rec.get("outer_line")
+    if not (isinstance(g, dict) and isinstance(g.get("wall"), list) and g["wall"] and _line2_ok(g.get("line"))
+            and _num(g.get("window_share")) and 0 <= g["window_share"] <= 1):
+        out.append(f"{where}: glazing is not {{wall: [entity ids], line: two points, window_share: 0..1}}")
+    if not (isinstance(o, dict) and o.get("kind") in ("single", "double") and isinstance(o.get("entities"), list) and o["entities"]
+            and _line2_ok(o.get("line")) and _num(o.get("cover")) and 0 <= o["cover"] <= 1):
+        out.append(f"{where}: outer_line is not {{kind: single|double, entities, line: two points, cover: 0..1}}")
+    elif (o["kind"] == "double") != _num(o.get("gap_m")):
+        out.append(f"{where}: outer_line.gap_m is {o.get('gap_m')!r}: a number exactly for a double line")
+    return out
+
+
+def check_unlabelled_strip(rec, where: str) -> list:
+    """The reading's record of one bay of an unlabelled outdoor strip (round S21, 18 Dec 2026; ``ingest.outdoor_strips.read_strips`` writes it into
+    ``site.outdoor_strips`` (built bays) and ``site.outdoor_strips_listed`` (strips with no furniture and no label: never built); ``levels.outdoor``
+    and the reasoning reader's question ``outdoor_kind`` read it): ``id``, a ``polygon`` that is a ring, ``area_m2`` above 0, ``glazing`` (the
+    wall's entity ids, its line, ``window_share`` 0..1), ``outer_line`` (``kind`` single or double, the drawn entities, its line, ``cover`` 0..1,
+    ``gap_m`` exactly for a double line), ``guard_kind`` (parapet for a double line, railing for a single), ``furniture`` (the symbols in the bay) and
+    ``strip_furniture`` (in the whole strip) with a centre each, ``depth_m`` above 0, ``cell`` and ``cells`` (1 <= cell <= cells), a ``reason`` (a
+    listed bay: ``why_not``) and evidence."""
+    if not isinstance(rec, dict):
+        return [f"{where}: is not a record"]
+    out = []
+    if not _text(rec.get("id")):
+        out.append(f"{where}: id is missing")
+    if not _ring_ok(rec.get("polygon")):
+        out.append(f"{where}: polygon is not a ring")
+    if not (_num(rec.get("area_m2")) and rec["area_m2"] > 0):
+        out.append(f"{where}: area_m2 is {rec.get('area_m2')!r}, not above 0")
+    if not (_num(rec.get("depth_m")) and rec["depth_m"] > 0):
+        out.append(f"{where}: depth_m is {rec.get('depth_m')!r}, not above 0")
+    out += _strip_lines_ok(rec, where)
+    o = rec.get("outer_line")
+    if isinstance(o, dict) and rec.get("guard_kind") != ("parapet" if o.get("kind") == "double" else "railing"):
+        out.append(f"{where}: guard_kind {rec.get('guard_kind')!r} does not follow the outer line ({o.get('kind')!r}: double = parapet, single = railing)")
+    for key in ("furniture", "strip_furniture"):
+        v = rec.get(key)
+        if not (isinstance(v, list) and all(isinstance(f, dict) and isinstance(f.get("center"), list) and len(f["center"]) == 2 for f in v)):
+            out.append(f"{where}: {key} is not a list of symbols with a centre")
+    c, n = rec.get("cell"), rec.get("cells")
+    if not (isinstance(c, int) and isinstance(n, int) and 1 <= c <= n):
+        out.append(f"{where}: cell {c!r} of {n!r} is not a bay of the strip")
+    if not (_text(rec.get("reason")) or _text(rec.get("why_not"))):
+        out.append(f"{where}: no reason (or why_not for a listed bay)")
+    if not (isinstance(rec.get("evidence"), list) and rec["evidence"]):
+        out.append(f"{where}: no evidence")
+    return out
+
+
+def check_strip_space(rec: dict, name: str) -> list:
+    """The part of a ``site.outdoor_spaces`` record that an unlabelled strip adds (round S21): ``strip`` (rule ``unlabelled_strip``, the reading's lines, the
+    ``decision`` {kind loggia|balcony|terrace, ``above`` level or None, ``above_cover`` 0..1, reason, ``decided_by`` code or agent}), ``guard`` (``kind``
+    parapet or railing, ``height_m`` above 0, ``edge`` two points) and ``guard_edges`` (the segments the site builder puts it on); the space's ``kind`` is
+    the decision's (an answer of the reasoning reader changes both, ``adjusted_by_ai``)."""
+    out = []
+    st, g = rec.get("strip"), rec.get("guard")
+    if not (isinstance(st, dict) and st.get("rule") == "unlabelled_strip" and _text(st.get("id"))):
+        return [f"{name}: strip is not an unlabelled_strip record"]
+    out += _strip_lines_ok(st, f"{name}.strip")
+    d = st.get("decision")
+    if not (isinstance(d, dict) and d.get("kind") in STRIP_KINDS and _num(d.get("above_cover")) and 0 <= d["above_cover"] <= 1
+            and _text(d.get("reason")) and d.get("decided_by") in ("code", "agent")):
+        out.append(f"{name}: strip.decision is not {{kind, above, above_cover, reason, decided_by: code|agent}}")
+    elif d["kind"] != rec.get("kind"):
+        out.append(f"{name}: kind {rec.get('kind')!r} differs from the strip decision {d['kind']!r}")
+    if not (isinstance(g, dict) and g.get("kind") in STRIP_GUARDS and _num(g.get("height_m")) and g["height_m"] > 0
+            and _line2_ok(g.get("edge")) and _text(g.get("reason"))):
+        out.append(f"{name}: guard is not {{kind: parapet|railing, height_m, edge: two points, reason}}")
+    elif isinstance(st.get("outer_line"), dict) and g["kind"] != ("parapet" if st["outer_line"].get("kind") == "double" else "railing") \
+            and not rec.get("adjusted_by_ai"):
+        out.append(f"{name}: guard {g['kind']} does not follow the drawn outer line {st['outer_line'].get('kind')!r}")
+    ge = rec.get("guard_edges")
+    if not (isinstance(ge, list) and ge and all(_line2_ok(e) for e in ge)):
+        out.append(f"{name}: guard_edges is not a list of segments")
+    if rec.get("inferred") is not True:
+        out.append(f"{name}: a strip is inferred (the drawing does not name it)")
+    return out
+
+
 def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list:
     """One record of ``site.outdoor_spaces`` (round S7, 13 Dec 2026; written by ``wenart.levels.outdoor.outdoor_spaces``, read
     by ``blender.site`` (the platforms), ``blender.outdoor_review`` (M10), ``blender.facade`` (the entrance canopy kit),
@@ -1381,6 +2146,17 @@ def check_outdoor_space(rec, building=None, where: Optional[str] = None) -> list
         c = rec.get("canopy")
         if not (isinstance(c, dict) and _text(c.get("rule")) and _text(c.get("door"))):
             out.append(f"{name}: canopy has no rule and door")
+    if rec.get("outline_candidates") is not None:     # round S15 review R4: the candidates the reasoning reader chooses from
+        out += check_outline_candidates(rec["outline_candidates"], f"{name}.outline_candidates")
+    if "outdoor_area" in rec:                        # round S15: the conformance with the printed area (``outdoor.area_check``)
+        oa = rec["outdoor_area"]
+        if not (isinstance(oa, dict) and oa.get("rule") == "outdoor_area" and oa.get("state") in ("holds", "off")
+                and all(_num(oa.get(k)) for k in ("stated_m2", "built_m2", "off", "tol")) and oa.get("from") in ("drawn", "inferred")):
+            out.append(f"{name}: outdoor_area is not {{rule: outdoor_area, state: holds|off, stated_m2, built_m2, off, tol, from: drawn|inferred}}")
+        elif (oa["state"] == "off") != (oa["off"] > oa["tol"] + 1e-9):
+            out.append(f"{name}: outdoor_area state {oa['state']} does not match off {oa['off']} against tol {oa['tol']}")
+    if "strip" in rec or "guard" in rec:            # round S21: a bay of an unlabelled outdoor strip
+        out += check_strip_space(rec, name)
     if "not_walkable" in rec:
         nw = rec["not_walkable"]
         if not (isinstance(nw, dict) and _text(nw.get("rule")) and _text(nw.get("reason"))):
@@ -1441,6 +2217,29 @@ def _rooms_overlap(building: dict, rec: dict, level_ids) -> Optional[float]:
     if not rooms:
         return 0.0
     return Polygon(rec["polygon"]).buffer(0).intersection(unary_union(rooms)).area
+
+
+def check_outdoor_strips(building) -> list:
+    """``check_unlabelled_strip`` over ``site.outdoor_strips`` and ``site.outdoor_strips_listed`` of a building (round S21), each id once per list."""
+    site = building.get("site") if isinstance(building, dict) else None
+    if not isinstance(site, dict):
+        return []
+    out = []
+    for key in ("outdoor_strips", "outdoor_strips_listed"):
+        rows = site.get(key)
+        if not rows:
+            continue
+        if not isinstance(rows, list):
+            out.append(f"{key}: is {type(rows).__name__}, not a list")
+            continue
+        seen = set()
+        for i, r in enumerate(rows):
+            out += check_unlabelled_strip(r, f"{key}/{i} {_id(r)}")
+            if isinstance(r, dict):
+                if r.get("id") in seen:
+                    out.append(f"{key}/{i} {_id(r)}: id used twice")
+                seen.add(r.get("id"))
+    return out
 
 
 def check_outdoor_spaces(building, spaces=None) -> list:
@@ -1605,6 +2404,28 @@ def check_blocks(rec, where: str = "blocks") -> list:
     lc = rec.get("levels_count")
     if lc is not None and not (isinstance(lc, int) and not isinstance(lc, bool) and 1 <= lc <= 60):
         out.append(f"{where}: levels_count {lc!r} is not a storey count")
+    pb = rec.get("project_blocks")
+    if pb is not None:                      # round S15 (17 Dec 2026): the project's block table (``blocks.project_blocks``)
+        w = f"{where}/project_blocks"
+        if not (isinstance(pb, dict) and pb.get("rule") == "project_blocks" and pb.get("label") == "inferred" and pb.get("built") == rec.get("built")
+                and isinstance(pb.get("blocks"), list) and isinstance(pb.get("site_plans"), list) and isinstance(pb.get("unidentified"), list)):
+            out.append(f"{w}: needs rule project_blocks, label inferred, the block built, the blocks, the site plans and the unidentified plans")
+        else:
+            if [b.get("tag") for b in pb["blocks"] if isinstance(b, dict)] != list(tags):
+                out.append(f"{w}: holds one entry per block tag")
+            for i, b in enumerate(pb["blocks"]):
+                pl = b.get("placement") if isinstance(b, dict) else None
+                if not (isinstance(b, dict) and isinstance(b.get("plans"), list) and isinstance(b.get("storeys"), list)
+                        and isinstance(b.get("built"), bool) and b["built"] == (b.get("tag") == rec.get("built"))
+                        and isinstance(pl, dict) and pl.get("state") in ("not_read", "read") and _text(pl.get("reason"))
+                        and (b["built"] or _text(b.get("listed")))):
+                    out.append(f"{w}/blocks/{i}: needs plans, storeys, built (true for the one built block), a placement "
+                               f"(state and reason) and, for a block not built, the reason it is listed")
+    for i, x in enumerate(plans):
+        ot = x.get("outline_table") if isinstance(x, dict) else None
+        if ot is not None and not (isinstance(ot, dict) and ot.get("block") in tags and ot.get("role") in ("ground", "typical")
+                                   and _num(ot.get("table_m2")) and _num(ot.get("off"))):
+            out.append(f"{where}/plans/{i}/outline_table: needs a block, a role (ground or typical), the table area and the share off")
     return out
 
 
@@ -1643,7 +2464,7 @@ def check_street_storey(building) -> list:
 
 
 ELEVATION_SOURCES = ("section", "elevation_drawing", "level_mark", "assumed_default")      # ``building.schema.json`` levels/elevation_source
-ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks")
+ELEVATION_INFERENCE_RULES = ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines", "elevation_storey_lines_agent")   # S13: the drawn elevation's storey lines
 
 
 def check_elevation_inference(building) -> list:
@@ -1761,6 +2582,86 @@ def check_storey_cover(building) -> list:
     return out
 
 
+def check_stair_rise(building) -> list:
+    """Round S18 (17 Dec 2026): ``stair["rise"]`` of every stair piece (``levels.stair_rise.rise_record``; written by the levels model, read by
+    ``shell.plan_stairs`` (a flight of steps is built at ``rise_m`` from ``low``), the stair walk, RC16, the sense checks and the entrance
+    planner) and the entrance that takes a flight for its steps. A record has ``kind`` ``storey`` or ``steps``, a positive ``rise_m``, a
+    ``rise_source`` (``marks``, ``treads`` or ``storey_height``), ``inferred`` a boolean (never false with a ``storey_height`` source), a
+    ``reason`` text, ``evidence`` a list of the ids of level marks of the building. A flight of steps has integer ``risers`` >= 1, ``riser_m``
+    = ``rise_m`` / ``risers``, and ``low`` / ``high`` ends (``z`` numbers, ``high`` above ``low``, a ``mark`` that is None or a level mark's
+    id); a storey stair has none of ``risers`` / ``riser_m``. ``entrance`` (a flight an outside door's entrance takes) names a door of the
+    building whose ``site.entrances`` record has ``drawn_piece`` this piece. ``level_inference.stair_rise`` rows name stair pieces."""
+    if not isinstance(building, dict):
+        return []
+    from wenart.levels import stair_rise as SR
+    marks = {m.get("id") for m in building.get("level_marks") or [] if isinstance(m, dict)}
+    doors = {o.get("id") for o in building.get("openings") or [] if isinstance(o, dict)}
+    site = building.get("site") if isinstance(building.get("site"), dict) else {}
+    entrances = {e.get("door_id"): e for e in site.get("entrances") or [] if isinstance(e, dict)}
+    pieces = {f.get("id") for f in building.get("furniture") or [] if isinstance(f, dict)}
+    out = []
+    for f in building.get("furniture") or []:
+        if not isinstance(f, dict) or f.get("type") != "stair":
+            continue
+        rec = SR.stair_data(f).get("rise")
+        if rec is None:
+            continue
+        where = f"furniture {_id(f)} stair.rise"
+        if not isinstance(rec, dict):
+            out.append(f"{where}: is {type(rec).__name__}, not a record")
+            continue
+        kind = rec.get("kind")
+        if kind not in SR.KINDS:
+            out.append(f"{where}: kind {kind!r} is not one of {', '.join(SR.KINDS)}")
+            continue
+        if not _num(rec.get("rise_m")) or rec["rise_m"] <= 0:
+            out.append(f"{where}: rise_m {rec.get('rise_m')!r} is not a positive number")
+        if rec.get("rise_source") not in SR.RISE_SOURCES:
+            out.append(f"{where}: rise_source {rec.get('rise_source')!r} is not one of {', '.join(SR.RISE_SOURCES)}")
+        if not isinstance(rec.get("inferred"), bool):
+            out.append(f"{where}: inferred {rec.get('inferred')!r} is not a boolean")
+        elif rec.get("rise_source") == "storey_height" and rec["inferred"] is not True:
+            out.append(f"{where}: a rise from the storey height is inferred, not from documents")
+        if not _text(rec.get("reason")):
+            out.append(f"{where}: reason is missing")
+        ev = rec.get("evidence")
+        if not isinstance(ev, list) or any(i not in marks for i in ev):
+            out.append(f"{where}: evidence {ev!r} is not a list of level mark ids of the building")
+        if kind == "steps":
+            n, riser = rec.get("risers"), rec.get("riser_m")
+            if not (isinstance(n, int) and not isinstance(n, bool) and n >= 1):
+                out.append(f"{where}: a flight of steps needs risers (an integer of 1 or more), got {n!r}")
+            elif _num(riser) and _num(rec.get("rise_m")) and abs(riser * n - rec["rise_m"]) > 0.005:
+                out.append(f"{where}: riser_m {riser!r} x {n} risers is not rise_m {rec.get('rise_m')!r}")
+            lo, hi = rec.get("low"), rec.get("high")
+            if not (isinstance(lo, dict) and isinstance(hi, dict) and _num(lo.get("z")) and _num(hi.get("z"))):
+                out.append(f"{where}: a flight of steps needs low and high ends with a z each")
+            else:
+                if hi["z"] <= lo["z"]:
+                    out.append(f"{where}: its upper end {hi['z']!r} is not above its lower end {lo['z']!r}")
+                for end in (lo, hi):
+                    if end.get("mark") is not None and end.get("mark") not in marks:
+                        out.append(f"{where}: end mark {end.get('mark')!r} is no level mark of the building")
+        elif rec.get("risers") is not None or rec.get("riser_m") is not None:
+            out.append(f"{where}: a storey stair has no risers or riser_m (its build decides them)")
+        ent = rec.get("entrance")
+        if ent is not None:
+            if not (isinstance(ent, dict) and ent.get("door_id") in doors and _text(ent.get("reason"))):
+                out.append(f"{where}: entrance {ent!r} needs a door of the building and a reason")
+            elif kind != "steps":
+                out.append(f"{where}: only a flight of steps is an entrance's steps")
+            elif (entrances.get(ent["door_id"]) or {}).get("drawn_piece") != f.get("id"):
+                out.append(f"{where}: door {ent['door_id']}'s entrance record does not take this flight (drawn_piece)")
+    li = building.get("level_inference") if isinstance(building.get("level_inference"), dict) else {}
+    for k, row in enumerate(li.get("stair_rise") or []):
+        if not (isinstance(row, dict) and row.get("stair") in pieces and row.get("kind") in SR.KINDS and _text(row.get("reason"))):
+            out.append(f"level_inference/stair_rise/{k}: needs a stair of the building, a kind and a reason")
+    for door, e in entrances.items():
+        if e.get("drawn_piece") is not None and e["drawn_piece"] not in pieces:
+            out.append(f"site.entrances {door}: drawn_piece {e['drawn_piece']!r} is no piece of the building")
+    return out
+
+
 def check_building(building, live: bool = False) -> list:
     """Every contract above over a building JSON: the levels, the ``adjusted_by_ai`` of every record, the ``drawn_*`` keys
     of every piece, the evidence list of every record and the stair rows a building may carry (``stair_access``). The
@@ -1788,12 +2689,22 @@ def check_building(building, live: bool = False) -> list:
                 out += check_evidence_list(rec, f"{key}/{i}", required=key != "decor")
             if key == "furniture":
                 out += check_drawn_piece(rec)
+    for i, col in enumerate(building.get("columns") or []):
+        out += check_column(col, f"columns/{i} {_id(col)}")
+    li = building.get("level_inference") if isinstance(building.get("level_inference"), dict) else {}
+    out += check_columns_record(li.get("columns"))
+    gf = ((li.get("storeys") or {}).get("ground_floor") or {}) if isinstance(li.get("storeys"), dict) else {}
+    out += check_ground_cut(gf.get("cut") if isinstance(gf, dict) else None)
+    for i, o in enumerate(building.get("openings") or []):
+        out += check_moved_opening(o, f"openings/{i} {_id(o)}")
     out += check_street_storey(building)
+    out += check_stair_rise(building)
     out += check_level_marks_refused(building)
     out += check_elevation_inference(building)
     out += check_storey_cover(building)
     out += check_page_records(building)
     out += check_outdoor_spaces(building)
+    out += check_outdoor_strips(building)
     out += check_blocks(((building.get("level_inference") or {}).get("storeys") or {}).get("blocks"),
                         "level_inference/storeys/blocks")
     out += check_completions(building)
@@ -1808,6 +2719,9 @@ def check_building(building, live: bool = False) -> list:
     out += check_storey_labels(building)
     out += check_outline_reductions(building)
     out += check_wall_decisions(building)
+    out += check_size_tag_bindings(building)
+    out += check_elevation_openings(building)
+    out += check_elevation_views(building)
     return out
 
 
@@ -1886,6 +2800,166 @@ def check_outline_reductions(building) -> list:
     out = []
     for i, x in enumerate(rows):
         out += check_outline_row(x, f"outline_reductions/{i}", ids)
+    return out
+
+
+def check_size_tag_binding_row(x, where: str) -> list:
+    """One row of ``level_inference.size_tag_bindings`` (round S14, 17 Dec 2026; producer ``tag_binding.bind``; readers: the reading
+    agent's packet questions (``questions.size_tag_questions``), the reading check): ``id``, ``level_id``, ``text`` non-empty text;
+    ``at`` two numbers; ``stack`` a bool; ``candidates`` a list of ``{opening, distance (at least 0), width_diff (at least 0)}``;
+    ``opening`` an opening id (one of the candidates, or an agent's pin) or None; ``margin`` None or a number; ``status`` one of
+    ``bound`` | ``doubtful`` | ``width_conflict`` | ``kept_gap`` | ``bay`` (a glazed bay built from the tag) | ``no_opening`` | ``notation``; ``by`` None, ``nearest``, ``leader``
+    or ``agent``. A bound, doubtful, width_conflict or kept_gap row names its opening; a no_opening or notation row names none."""
+    if not isinstance(x, dict):
+        return [f"{where}: a row is {type(x).__name__}"]
+    out = []
+    for k in ("id", "level_id", "text"):
+        if not _text(x.get(k)):
+            out.append(f"{where}: {k} must be non-empty text")
+    at = x.get("at")
+    if not (isinstance(at, (list, tuple)) and len(at) == 2 and all(_num(v) for v in at)):
+        out.append(f"{where}: at is not two numbers")
+    if not isinstance(x.get("stack"), bool):
+        out.append(f"{where}: stack is not a bool")
+    cands = x.get("candidates")
+    if not isinstance(cands, list):
+        out.append(f"{where}: candidates is not a list")
+        cands = []
+    for j, c in enumerate(cands):
+        if not (isinstance(c, dict) and _text(c.get("opening")) and _num(c.get("distance")) and c["distance"] >= 0
+                and _num(c.get("width_diff")) and c["width_diff"] >= 0):
+            out.append(f"{where}/candidates/{j}: needs opening, distance >= 0 and width_diff >= 0")
+    status = x.get("status")
+    if status not in ("bound", "doubtful", "width_conflict", "kept_gap", "bay", "no_opening", "notation"):
+        out.append(f"{where}: status {status!r} is not one of the verdicts")
+    if x.get("margin") is not None and not _num(x.get("margin")):
+        out.append(f"{where}: margin is neither None nor a number")
+    if x.get("by") not in (None, "nearest", "leader", "agent"):
+        out.append(f"{where}: by {x.get('by')!r} is not nearest, leader or agent")
+    named = x.get("opening") is not None
+    if status in ("bound", "doubtful", "width_conflict", "kept_gap", "bay") and not (named and _text(x.get("opening"))):
+        out.append(f"{where}: a {status} row names its opening")
+    if status in ("no_opening", "notation") and named:
+        out.append(f"{where}: a {status} row names no opening")
+    if x.get("leader") is not None and not (isinstance(x["leader"], dict) and _text(x["leader"].get("entity"))):
+        out.append(f"{where}: leader names the stroke's entity")
+    if x.get("by") == "leader" and not isinstance(x.get("leader"), dict):
+        out.append(f"{where}: a leader binding records its stroke")
+    if status == "width_conflict" and not isinstance(x.get("conflict"), dict):
+        out.append(f"{where}: a width_conflict row carries its conflict record")
+    return out
+
+
+def check_agent_tag_bindings(building) -> list:
+    """``level_inference.agent_tag_bindings`` (round S14; written by ``completion`` from the reader's verdicts, read by ``tag_binding.bind``):
+    ``{"<level id>:<tag entity>": <opening id> | "notation"}``, every key and value non-empty text."""
+    v = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("agent_tag_bindings")
+    if v is None:
+        return []
+    if not isinstance(v, dict):
+        return ["level_inference/agent_tag_bindings: not a mapping"]
+    return [f"level_inference/agent_tag_bindings/{k}: needs '<level>:<entity>' and an opening id or notation"
+            for k, x in v.items() if not (_text(k) and ":" in str(k) and _text(x))]
+
+
+def check_size_tag_bindings(building) -> list:
+    """``level_inference.size_tag_bindings`` (round S14): every row passes ``check_size_tag_binding_row`` and every ``size_from_tag``
+    of an opening is a record with a text, a width and a height."""
+    out = check_agent_tag_bindings(building)
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("size_tag_bindings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            out.append("level_inference/size_tag_bindings: not a list")
+        else:
+            for j, x in enumerate(rows):
+                out += check_size_tag_binding_row(x, f"level_inference/size_tag_bindings/{j}")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sow = o.get("size_over_wall") if isinstance(o, dict) else None
+        if sow is not None and not (isinstance(sow, dict) and all(_num(sow.get(k)) for k in ("wall_height", "given_height", "built_height"))
+                                    and sow["built_height"] <= sow["wall_height"] + 1e-6):
+            out.append(f"openings/{i} {_id(o)}/size_over_wall: needs wall_height, given_height and a built_height within the wall")
+        sft = o.get("size_from_tag") if isinstance(o, dict) else None
+        if sft is None:
+            continue
+        w = f"openings/{i} {_id(o)}/size_from_tag"
+        if not (isinstance(sft, dict) and _text(sft.get("text")) and _num(sft.get("width")) and _num(sft.get("height"))
+                and sft["width"] > 0 and sft["height"] > 0):
+            out.append(f"{w}: needs text, width and height (positive numbers)")
+    return out
+
+
+def check_elevation_openings(building) -> list:
+    """``level_inference.elevation_openings`` (round S14, 17 Dec 2026; producer ``elevation_sizes.match``): one row per elevation view:
+    ``region_id``, ``side``, ``walls`` (a list), ``plan_openings`` (an int), ``calibrated`` (a bool), ``matched`` / ``missing_in_plan``
+    / ``not_drawn`` (lists); a matched entry names its ``opening``; a ``missing_in_plan`` entry has a ``kind`` of ``shopfront`` or
+    ``opening_missing_in_plan``, a width, and the ``built`` opening id when one was made (or ``removed_by``: the reader's decision that removed it or kept it from being built again). Every ``size_from_elevation`` of an opening
+    is a record with a height and a sill (numbers)."""
+    out = []
+    rows = ((building.get("level_inference") or {}) if isinstance(building, dict) else {}).get("elevation_openings")
+    if rows is not None:
+        if not isinstance(rows, list):
+            return ["level_inference/elevation_openings: not a list"]
+        for j, r in enumerate(rows):
+            w = f"level_inference/elevation_openings/{j}"
+            if not isinstance(r, dict):
+                out.append(f"{w}: a row is {type(r).__name__}")
+                continue
+            if not isinstance(r.get("walls"), list) or not isinstance(r.get("plan_openings"), int) or not isinstance(r.get("calibrated"), bool):
+                out.append(f"{w}: needs walls (a list), plan_openings (an int) and calibrated (a bool)")
+            for k in ("matched", "missing_in_plan", "not_drawn"):
+                if not isinstance(r.get(k), list):
+                    out.append(f"{w}: {k} is not a list")
+            for m in r.get("matched") if isinstance(r.get("matched"), list) else []:
+                if not (isinstance(m, dict) and _text(m.get("opening"))):
+                    out.append(f"{w}/matched: an entry names its opening")
+            for m in r.get("missing_in_plan") if isinstance(r.get("missing_in_plan"), list) else []:
+                if not (isinstance(m, dict) and m.get("kind") in ("shopfront", "opening_missing_in_plan") and _text(m.get("id"))):
+                    out.append(f"{w}/missing_in_plan: an entry has an id and the kind shopfront or opening_missing_in_plan")
+                elif m.get("built") is None and not _text(m.get("not_built")):
+                    out.append(f"{w}/missing_in_plan/{m.get('id')}: an opening not built says why (not_built)")
+                rb = m.get("removed_by") if isinstance(m, dict) else None
+                if rb is not None and not (isinstance(rb, dict) and _text(rb.get("decision")) and _text(rb.get("reason")) and m.get("built") is None):
+                    out.append(f"{w}/missing_in_plan/{m.get('id')}: removed_by is a reader's decision (decision, model, round, reason) and the row built nothing")
+    for i, o in enumerate((building.get("openings") or []) if isinstance(building, dict) else []):
+        sfe = o.get("size_from_elevation") if isinstance(o, dict) else None
+        if sfe is not None and not (isinstance(sfe, dict) and _num(sfe.get("height")) and _num(sfe.get("sill"))):
+            out.append(f"openings/{i} {_id(o)}/size_from_elevation: needs height and sill (numbers)")
+    return out
+
+
+def check_elevation_views(building) -> list:
+    """``facade.elevations`` (round S14, review R8; producer ``to_building.facade_block``): ``region_id`` is the drawn region's id of
+    ``sheets.json`` (never ``<region>.<side>``), ``view`` the side word of one titled view of that region (None for a region of one
+    view), ``view_box`` None or four numbers; entries of one region each name their ``view``; ``orientation`` (set by
+    ``elevation_sizes``) None or ``{decided_by, guessed (bool)}`` with ``margin`` None or a number."""
+    out = []
+    elevs = ((building.get("facade") or {}) if isinstance(building, dict) else {}).get("elevations")
+    if not isinstance(elevs, list):
+        return out
+    count: dict = {}
+    for e in elevs:
+        if isinstance(e, dict):
+            count[e.get("region_id")] = count.get(e.get("region_id"), 0) + 1
+    for i, e in enumerate(elevs):
+        w = f"facade/elevations/{i}"
+        if not isinstance(e, dict):
+            out.append(f"{w}: an entry is {type(e).__name__}")
+            continue
+        if not _text(e.get("region_id")):
+            out.append(f"{w}: region_id must be non-empty text")
+        if e.get("view") is not None and not _text(e.get("view")):
+            out.append(f"{w}: view is neither None nor text")
+        elif _text(e.get("view")) and str(e.get("region_id")).endswith("." + str(e["view"])):
+            out.append(f"{w}: region_id {e.get('region_id')} is a view's id, not the drawn region's")
+        if count.get(e.get("region_id"), 0) > 1 and not _text(e.get("view")):
+            out.append(f"{w}: region {e.get('region_id')} holds several views: each entry names its view")
+        vb = e.get("view_box")
+        if vb is not None and not (isinstance(vb, (list, tuple)) and len(vb) == 4 and all(_num(v) for v in vb)):
+            out.append(f"{w}: view_box is not four numbers")
+        o = e.get("orientation")
+        if o is not None and not (isinstance(o, dict) and _text(o.get("decided_by")) and isinstance(o.get("guessed"), bool)
+                                  and (o.get("margin") is None or _num(o.get("margin")))):
+            out.append(f"{w}: orientation needs decided_by, a bool guessed and a margin that is None or a number")
     return out
 
 

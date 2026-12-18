@@ -1839,6 +1839,103 @@ def _footprint_short_m(*outlines) -> Optional[float]:
     return None
 
 
+def sloped_top_of(sections: list, heights_section) -> Optional[dict]:
+    """Round S17: the sloped top of the best section of the project (``roof_top.sloped_top``), the heights section first; the record
+    plus ``geometry`` (the section's ``SectionGeometry``), or None. The longest run of one pitch wins among several sections."""
+    from wenart.sheets import roof_top as RT
+
+    geoms = [g for g in [heights_section] + [getattr(s, "_section", None) for s in sections or []] if g is not None]
+    seen, found = set(), []
+    for g in geoms:
+        if id(g) in seen:
+            continue
+        seen.add(id(g))
+        rec = RT.sloped_top(g)
+        if rec is not None:
+            found.append(dict(rec, geometry=g))
+    return max(found, key=lambda r: r["run"]["span_m"]) if found else None
+
+
+def roof_from_sloped_top(roof: dict, top_read: dict, heights: dict, warnings: list) -> None:
+    """Round S17 (in place): what a section's sloped top says about the roof record: the form is inferred (``inferred``, the rule
+    ``sloped_section_top``), the pitch is the run's, the eaves and the ridge heights are the printed marks in building z (the
+    ground floor's printed mark is z 0, ``heights.datum.relative``), each with its evidence."""
+    g = top_read["geometry"]
+    rid = top_read["region_id"]
+    datum = heights.get("datum")
+    rel = datum.get("relative") if isinstance(datum, dict) else None
+    ridge, eaves = top_read["ridge_mark"], top_read["eaves_mark"]
+    roof["inferred"] = True
+    roof["inference"] = {"rule": "sloped_section_top", "reason": top_read["reason"], "model": None, "round": "S17"}
+    # the run's pitch is a drawn fact of ONE section's cut; the building's roof rises over its own half width, so the pitch is kept
+    # as a record (``section_pitch_deg``) and not as the roof's ``pitches_deg``: the builder then keeps the drawn eaves and ridge
+    # heights and derives the pitch from them over the outline it builds (the printed heights win over a pitch read across a cut)
+    roof["section_pitch_deg"] = {"value": top_read["pitch_deg"], "method": "vector", "confidence": 0.8,
+                                 "evidence": [_ev(g.region, i, "roof_line") for i in top_read["run"]["line_ids"][:2]],
+                                 "note": f"the run of one pitch in the roof profile of section {rid}"}
+    roof["roof_top"] = {k: v for k, v in top_read.items() if k != "geometry"}
+    if rel is None:
+        roof.setdefault("assumed", []).append("eaves and ridge heights (no ground-floor mark gives the frame of the printed marks)")
+        warnings.append(f"roof: section {rid} draws a sloped top but no ground-floor mark gives its marks' frame: no heights")
+        return
+    for key, field, m in (("eaves", "eaves_height", eaves), ("ridge", "ridge_height", ridge)):
+        if m is None:
+            roof.setdefault("assumed", []).append(f"{key} height (no printed mark at it)")
+            continue
+        z = round(float(m["value"]) - float(rel), 3) + 0.0
+        roof[field] = {"value": z, "method": "vector", "confidence": 0.8,
+                       "evidence": [_ev(g.region, m["entity"], "section_roof_mark", text=m["text"])],
+                       "note": f"the printed mark {m['text']} of section {rid} ({key} of the sloped top) less the ground floor's "
+                               f"{float(rel):+.2f}"}
+    others = [m["text"] for m in top_read["marks_above"] if m["role"] == "ridge_candidate" and m is not ridge]
+    if others:
+        roof.setdefault("assumed", []).append(f"the ridge is the lowest of the marks {', '.join([ridge['text']] + others)} (the others are listed)")
+    warnings.append(f"roof: {top_read['reason']}")
+
+
+def roof_features(roof: Optional[dict], roof_hint: Optional[dict], seen: list, roof_storey: Optional[dict],
+                  file_rel: Optional[str] = None) -> list:
+    """Round S17 (17 Dec 2026, D21 row 26-2): what stands on or in the roof that the roof's own record does not carry, as listed
+    records (nothing is built from them: no footprint is read where the roof plan is not split out): a housing the drawings name
+    (the roof-housing class of ``titles.ROOF_WORDS``: a lift or stair tower), with the highest line-drawn mark over the sloped
+    top as its top when the section's roof was read; the windows an elevation draws over the roof storey's floor (the dormers
+    of the facade: their count per elevation). Each record: ``{"kind", "status": "listed", "reason", "evidence", ...}``; pure."""
+    out = []
+    top = (roof or {}).get("roof_top") or {}
+    lines = [m for m in top.get("marks_above") or [] if m.get("on_line") and m.get("repeated")]
+    for x in (roof_hint or {}).get("regions") or []:
+        words = (x.get("words") or {}).get("roof_housing")
+        if not words:
+            continue
+        top_mark = max(lines, key=lambda m: m["value"]) if lines else None
+        out.append({"kind": "housing", "status": "listed", "text": words[0], "region_id": x.get("region_id"),
+                    "top_mark": top_mark["value"] if top_mark else None, "footprint": None,
+                    "evidence": [{"file": file_rel or "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
+                                  "rule": "roof_housing_word", "region_id": x.get("region_id"), "text": words[0]}],
+                    "reason": f"'{words[0]}' names a housing on the roof"
+                              + (f"; the section draws a line at the mark {top_mark['text']}, the highest of the roof" if top_mark else "")
+                              + ": its plan footprint is not read, so it is listed and not built"})
+    floor_z = (roof_storey or {}).get("floor_z")
+    # dormers are listed only while no plan of the roof storey is read: a plan's own openings build them (``blender/dormers.py``)
+    if isinstance(floor_z, (int, float)) and (roof_storey or {}).get("status") != "from_plan":
+        for s in seen or []:
+            ws = [w for w in s.get("positions_m") or [] if w.get("kind") == "window" and isinstance(w.get("sill"), (int, float))
+                  and w["sill"] >= float(floor_z) - 0.05]
+            if ws:
+                out.append({"kind": "dormer_group", "status": "listed", "region_id": s.get("region"), "side": s.get("side"),
+                            "count": len(ws), "sill": round(min(w["sill"] for w in ws), 3),
+                            "head": round(max(w["head"] for w in ws if isinstance(w.get("head"), (int, float))), 3)
+                            if any(isinstance(w.get("head"), (int, float)) for w in ws) else None,
+                            "footprint": None,
+                            "evidence": [e for w in ws[:3] for e in w.get("evidence") or []][:3]
+                            or [{"file": file_rel or "", "page": 1, "layer": None, "entity": None, "method": "vector", "confidence": 0.8,
+                                 "rule": "elevation_opening", "region_id": s.get("region")}],
+                            "reason": f"elevation {s.get('region')} draws {len(ws)} window(s) over the roof storey's floor "
+                                      f"({float(floor_z):+.2f} m): dormers or roof windows; the dormer model builds one over an "
+                                      f"opening of the roof storey's own plan, so they are listed here and built from that plan"})
+    return out
+
+
 def exterior(top_plan, section, elevations: list, sites: list, reference_outline, conflict: Callable,
              warnings: list, reference=None, heights: Optional[dict] = None, plans: Optional[list] = None,
              outlines: Optional[dict] = None, roof_plans: Optional[list] = None, building_outline=None,
@@ -1883,10 +1980,22 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
             roof["evidence"] += [_ev(section.region, i, "roof_line") for i in section.profile_ids]
     elif sec_type is not None:
         kind, assumed = sec_type
+        evid = section
+        top_read = None
+        if kind == "flat":
+            # round S17 (17 Dec 2026, D21 row 26-2): 'flat' is read only from a section whose top is flat. The one section the
+            # heights are read from may draw no roof at all (a region that holds three drawings: real26's A-A); another section
+            # of the project that draws a sloped top (``roof_top.sloped_top``) gives a pitched roof
+            top_read = sloped_top_of(sections or [], section)
+            if top_read is not None:
+                evid = top_read["geometry"]
+                kind, assumed = "hip", [f"hip/gable choice across the section ({top_read['reason']}; no roof plan read)"]
         roof = {"type": kind, "type_source": "section", "outline": plan_roof["outline"] if plan_roof else None,
                 "break_line": None, "ridge_lines": [], "covering": None,
-                "evidence": [_ev(section.region, i, "roof_line") for i in section.profile_ids]
+                "evidence": [_ev(evid.region, i, "roof_line") for i in evid.profile_ids]
                 + (plan_roof["evidence"] if plan_roof else []), "assumed": assumed}
+        if top_read is not None:
+            roof_from_sloped_top(roof, top_read, heights, warnings)
     if roof is not None and roof["type"] == "gable" and roof["type_source"] == "section":
         ends = [(r, e) for r in elevations for e in [gable_end(r)] if e is not None]
         if ends:
@@ -2047,7 +2156,10 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
                                  elevations, cut, heights, north_deg, section, warnings, conflict,
                                  covering_of(elevations), roof_hint, _footprint_short_m(building_outline, reference_outline, outlines))
     out["roof"] = attic_over_roof(out["roof"], section, warnings)
-    for r in elevations:
+    from wenart.sheets import elevation_sizes as ESZ
+    # round S14: a region that holds several titled views (four elevations side by side) is read one view at a time
+    views = [(parent, v) for parent in elevations for v in ESZ.split_views(parent)]
+    for parent, r in views:
         zmap = elevation_z(r, datum, ground_z)
         if zmap is not None and zmap.get("warning"):
             warnings.append(zmap["warning"])
@@ -2060,6 +2172,12 @@ def exterior(top_plan, section, elevations: list, sites: list, reference_outline
         except Exception as exc:  # noqa: BLE001 - listed: the elevation keeps its openings
             warnings.append(f"elevation {r.id}: level marks not read ({type(exc).__name__}: {exc})")
         ED.with_evidence(seen, r)
+        # review R8: the record keeps the drawn region's id; the view is its own field (``view``: the side word, ``view_box``: its page box)
+        view = None if r.id == parent.id else r.id[len(parent.id) + 1:]
+        for rec in (seen, entries):
+            ESZ.to_parent(rec, r.id, parent.id, view)
+        if view is not None:
+            seen["view"], seen["view_box"] = view, [round(float(v), 3) for v in r.geometry_box]
         out["facade"].extend(entries)
         out["openings_seen"].append(seen)
     return out

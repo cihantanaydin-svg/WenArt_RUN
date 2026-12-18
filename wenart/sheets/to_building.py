@@ -60,6 +60,9 @@ def level_fields(level: dict, record, sheets: dict, warn) -> None:
     level["variant_slug"] = record.variant_slug or ("base" if not record.base_level_id else None)
     level["base_level_id"] = record.base_level_id
     level["region_id"] = record.region_id
+    block = next((lv.get("block") for lv in sheets.get("levels") or [] if lv.get("id") == base_id and lv.get("block")), None)
+    if block:
+        level["block"] = block                    # round S15: the building the level belongs to (the build and the report read it)
     if any(lv.get("id") == base_id and lv.get("roof_terrace") for lv in sheets.get("levels") or []):
         level["roof_terrace"] = True              # real10: the roof terrace floor (its stair house over a flat roof)
     h = _heights_by_level(sheets).get(base_id)
@@ -80,7 +83,7 @@ def level_fields(level: dict, record, sheets: dict, warn) -> None:
         # names, a plan's title mark): a printed storey mark is already the plans' height frame (``levels.model``)
         level["elevation_rule"] = rules[0]
     inferred_rule = next((e.get("rule") for e in floor.get("evidence") or []
-                          if isinstance(e, dict) and e.get("rule") in ("dwg_block_marks", "pitch_between_marks")), None)
+                          if isinstance(e, dict) and e.get("rule") in ("dwg_block_marks", "pitch_between_marks", "elevation_storey_lines", "elevation_storey_lines_agent")), None)
     if inferred_rule:
         # 20 Nov 2026 (R03-01): the storey pitch of the drawing's unused section blocks (``storeys.dwg_rung``): the
         # schema's source stays 'section', the inference is stated beside it. 15 Dec 2026 (round S11): the same for a
@@ -201,11 +204,10 @@ STAIR_RISER_MAX_M = 0.19
 
 def short_run(f: dict) -> bool:
     """24 Nov 2026 (the walls round's short steps, UL381): a piece read as a short run of 2-3 risers
-    (``stair.short_steps``) is never a storey's stair: no slab opening, never the stair below an arrival nor one."""
-    try:
-        return int((f.get("stair") or {}).get("short_steps") or 0) > 0
-    except (TypeError, ValueError):
-        return False
+    (``stair.short_steps``) is never a storey's stair: no slab opening, never the stair below an arrival nor one. 17 Dec 2026 (round S18): the
+    same for a flight of steps the reading's rise evidence found (``levels.stair_rise``: an entrance flight from the grade to its floor)."""
+    from wenart.levels import stair_rise as SR       # 17 Dec 2026 (round S18): and a flight the level marks and its treads call steps
+    return SR.is_steps(f)
 
 
 def stair_steps(f: dict) -> int:
@@ -1900,7 +1902,7 @@ def facade_block(sheets: dict, walls: list[dict], warn, levels: Optional[list[di
         if check is None:
             warn(f"elevation {seen['region']} ({seen['side']}): its openings are not checked against the plans "
                  f"(the side needs the north arrow)")
-        entry = {"region_id": seen["region"], "title": seen.get("title"), "side": seen["side"],
+        entry = {"region_id": seen["region"], "view": seen.get("view"), "view_box": seen.get("view_box"), "title": seen.get("title"), "side": seen["side"],
                  "view_bearing_deg": seen.get("view_bearing_deg"), "windows": seen["windows"],
                  "doors": seen["doors"], "positions_m": list(seen.get("positions_m") or []),
                  "plan_check": check}

@@ -66,10 +66,12 @@ BUILTIN = {
     "window_width_min_m": 0.3, "section_marks_min": 1, "schedule_area_texts_min": 4,
     # apply (wenart.ingest.agent_reading)
     "apply_door_height_m": 2.1, "apply_window_height_m": 1.2, "apply_window_sill_m": 0.9, "apply_place_tol_m": 0.35, "apply_pin_box_tol": 0.01,
-    "apply_reach_min_m": 1.0, "line_wall_pad_m": 0.05, "line_wall_confirm_pad_m": 0.03, "line_wall_thickness_min_m": 0.1,
+    "apply_reach_min_m": 1.0, "apply_carry_to_copies": True, "line_wall_pad_m": 0.05, "line_wall_confirm_pad_m": 0.03, "line_wall_thickness_min_m": 0.1,
     "build_wall_thickness_m": 0.2, "build_wall_height_m": 2.8, "build_opening_width_min_m": 0.6, "build_opening_margin_m": 0.2,
     "candidate_rotation_tol_deg": 0.5, "region_mpu_default": 0.01,
     "agent_storey_confidence": 0.55,
+    # round S14: the size tags' bindings the reader decides
+    "size_tag_questions_max": 40, "elevation_questions_max": 40,
     # completion (review of 9 Dec 2026)
     "slab_stair_overlap_m2": 0.25, "slab_well_room_share": 0.3,
     # round R2, item 1: stacking anchors act on the registration
@@ -77,7 +79,7 @@ BUILTIN = {
     "anchor_rotation_max_deg": 5.0, "anchor_pair_length_tol": 0.03, "anchor_confirm_m": 0.05, "anchor_candidate_m": 0.5,
     # round R2, item 2: the riser check reads the drawn treads
     "tread_text_pad_m": 0.5, "tread_note_reach_m": 4.0, "tread_note_h_cm": [10.0, 25.0], "tread_note_n": [6, 30],
-    "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2,
+    "tread_numbers_min": 5, "tread_numbers_max": 40, "tread_numbers_share": 0.75, "riser_count_below": 1, "riser_count_above": 2, "tread_upper_share": 0.5, "tread_number_match_m": 0.5, "note_sets_elevation": True, "elevation_inferred_sources": ["assumed", "assumed_default", "default"], "top_of_top_storey_arrival": True,
     "rise_note_tol_m": 0.25,
     # round R2, item 3: a stair that tops a lower stair
     "line_wall_thickness_m": [0.08, 0.6], "line_partition_max_m": 0.15, "line_partition_default_m": 0.1, "line_wall_overlap_share": 0.8, "line_notation_room_need_m": 0.15,
@@ -100,6 +102,9 @@ BUILTIN = {
     "strip_reach_m": 4.0,
     "strip_depth_max_m": 3.5,
     "strip_area_m2": {"balcony": [1.5, 12.0], "porch": [1.5, 15.0]},
+    "outdoor_outline_tol": 0.10,    # round S15 (R5): a candidate outline within this share of the printed area is the outline, from the documents (= levels outdoor_area_tol)
+    "outdoor_outline_off_max": 0.35,   # ... within this share it is the outline and a finding (inferred); beyond it refused (= levels outline_candidate_band)
+    "region_block_tol": 0.02,       # round S15 (R4): a plan's outline area within this share of an entry of the block's table confirms its block (= block_reading outline_match)
     "strip_touch_tol_m": 0.01,
     "frame_touch_tol_m": 0.001,
     "stacking_flip_tol_m": 0.15,
@@ -125,6 +130,13 @@ BUILTIN = {
     "finding_reach_size_share": 0.5,
     "finding_reach_cap_m": 4.0,
     "loop_title_reach_m": 2.5,
+    # round S13: the drawn elevation's features (verify ``elevation_feature``, measure ``elevation``, packet)
+    "elevation_line_tol_m": 0.15, "elevation_line_min_m": 1.0, "elevation_mark_reach_m": 0.25, "elevation_ground_tol_m": 0.15,
+    "elevation_roof_tol_m": 0.30, "elevation_zoom_m": 4.0, "elevation_views_max": 12, "elevation_image_px": 1800,
+    "elevation_pin_floors_min": 2,
+    # round S13, review pass 1 R1: a ground line is measured against the building
+    "elevation_ground_plinth_tol_m": 1.5, "elevation_ground_range_pad_m": 1.0, "elevation_ground_profile_band_m": 4.0, "elevation_ground_confidence": 0.7,
+    "elevation_line_pad_m": 1.5, "elevation_view_pad_m": 0.1, "elevation_picture_pad_m": 1.5, "elevation_strip_width_m": 6.0, "elevation_region_entities_min": 20,
 }
 
 

@@ -81,6 +81,8 @@ LIFT_MIN_SIDE_M = 1.0           # ... and one under this a side is a duct named 
 SAMPLE_M = 0.10                 # a wall is probed every this many metres
 PROBE_M = 0.25                  # ... this far beyond each face
 EDGE_M = 0.30                   # a window keeps this far from a corner and from another opening
+# an inferred door or window keeps ``columns.column_opening_clear_m`` from a drawn column that stands within
+# ``columns.column_at_wall_m`` of the wall's band (S12 review M4, pass 2 M3: both are keys of ``defaults.yaml: columns``)
 from wenart.levels.rules import BUILTIN_PARAMS as _LR  # noqa: E402  (round S3: the level rules, one source with defaults.yaml `levels:`)
 BALCONY_EDGE_M = _LR["balcony_door_edge_m"]   # a balcony door keeps this far from the corner its face ends in (round S3)
 MIN_FACE_M = 0.80               # a face shorter than this takes no window
@@ -257,6 +259,20 @@ def _below_ground(building: dict, level: dict) -> Optional[str]:
     return None
 
 
+def _column_polys(building: dict, lid: str) -> list:
+    """The footprints of the level's drawn columns (``building.columns``; pure; none when a record has no footprint)."""
+    out = []
+    for c in building.get("columns") or []:
+        if isinstance(c, dict) and c.get("level_id") == lid:
+            try:
+                from wenart.blender import columns as BC
+
+                out.append(Polygon(BC.footprint_polygon(c)))
+            except (KeyError, TypeError, ValueError, IndexError):
+                continue
+    return out
+
+
 class Level:
     """A level's rooms, walls, openings, outline, light wells and open-air polygons, with the probes (pure)."""
 
@@ -272,6 +288,10 @@ class Level:
         self.walls = {w["id"]: w for w in building.get("walls") or []
                       if w.get("level_id") == lid and w.get("start") and w.get("end")}
         self.openings = [o for o in building.get("openings") or [] if o.get("level_id") == lid]
+        # 17 Dec 2026 (S12 review M4): the level's drawn columns and any other polygon a caller sets in ``avoid`` take a
+        # stretch of the wall they stand at, like an opening: an inferred window or door keeps clear of them
+        self.avoid = []
+        self.columns = _column_polys(building, lid)
         try:
             self.outline = level_outline(list(self.walls.values()), self.openings)
             # every filled part (a storey of two blocks): a probe in any of them, in no room, is void (CS1-10)
@@ -363,7 +383,7 @@ class Level:
 
     def taken(self, wall: dict) -> list:
         """The stretches of ``wall`` its openings (and those of a parallel wall within 0.35 m) take."""
-        a, u, _ = _axis(wall)
+        a, u, length = _axis(wall)
         out = []
         for o in self.openings:
             if o.get("virtual") or not o.get("center"):
@@ -383,21 +403,41 @@ class Level:
             out.append((t - half, t + half))
         return out
 
+    def column_stretches(self, wall: dict) -> list:
+        """The stretches of ``wall`` that a drawn column (``building.columns``) or a polygon in ``avoid`` stands at (within
+        ``COLUMN_AT_WALL_M`` of the wall's band), as ``[(t0, t1)]`` along the wall (S12 review M4)."""
+        a, u, length = _axis(wall)
+        from wenart.ingest import columns as COL
+
+        reach = float(wall.get("thickness") or 0.2) / 2.0 + COL.thresholds()["column_at_wall_m"]
+        seg = LineString([a, (a[0] + u[0] * length, a[1] + u[1] * length)])
+        out = []
+        for p in list(self.columns) + list(self.avoid):
+            if p.distance(seg) > reach:
+                continue
+            ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in p.exterior.coords]
+            out.append((min(ts), max(ts)))
+        return out
+
     def free(self, face: dict, end_m: float = EDGE_M) -> list:
         """The free pieces ``[(t0, t1)]`` of a face (``end_m`` from its ends, ``EDGE_M`` from every opening; a balcony door passes
         ``BALCONY_EDGE_M`` for the ends: round S3)."""
         wall = self.walls[face["wall_id"]]
         pieces = [(face["t0"] + end_m, face["t1"] - end_m)]
-        for s0, s1 in self.taken(wall):
+        from wenart.ingest import columns as COL
+
+        clear = COL.thresholds()["column_opening_clear_m"]
+        for (s0, s1), gap in [(x, EDGE_M) for x in self.taken(wall)] + [(x, clear)
+                                                                       for x in self.column_stretches(wall)]:
             nxt = []
             for p0, p1 in pieces:
-                if s1 + EDGE_M <= p0 or s0 - EDGE_M >= p1:
+                if s1 + gap <= p0 or s0 - gap >= p1:
                     nxt.append((p0, p1))
                     continue
-                if s0 - EDGE_M > p0:
-                    nxt.append((p0, s0 - EDGE_M))
-                if s1 + EDGE_M < p1:
-                    nxt.append((s1 + EDGE_M, p1))
+                if s0 - gap > p0:
+                    nxt.append((p0, s0 - gap))
+                if s1 + gap < p1:
+                    nxt.append((s1 + gap, p1))
             pieces = nxt
         return [(p0, p1) for p0, p1 in pieces if p1 - p0 > 0.05]
 
@@ -872,6 +912,35 @@ def infer_partial(building: dict, lid: str, party: dict, sizes: dict, size_sourc
 
 
 # ----------------------------------------------------------------------------------------------- the pipeline hook
+def _frame_scale(m6) -> float:
+    """The length scale of an affine page-to-building transform ``[a, b, tx, c, d, ty]`` (pure): the square root of the absolute determinant."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return 1.0
+    return math.sqrt(abs(a * d - b_ * c)) or 1.0
+
+
+def _frame_mirrored(m6) -> bool:
+    """True when the page-to-building transform mirrors (a negative determinant): a text's up turns the other way (pure)."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return False
+    return a * d - b_ * c < 0
+
+
+def _frame_direction(m6, deg: float) -> float:
+    """The direction ``deg`` (degrees in the page) as the transform turns it, in degrees (pure; a mirrored page turns a text's direction
+    the way its transform does)."""
+    try:
+        a, b_, _tx, c, d, _ty = (float(x) for x in m6)
+    except (TypeError, ValueError):
+        return float(deg)
+    r = math.radians(deg)
+    return math.degrees(math.atan2(c * math.cos(r) + d * math.sin(r), a * math.cos(r) + b_ * math.sin(r))) % 360.0
+
+
 def G_centre(t) -> tuple:
     """A text's centre (its box's), page units: a label's word stands in its face (its start may lie on the wall)."""
     b = getattr(t, "box", None)
@@ -929,8 +998,13 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         drawn = Drawn.of(ex)
         if drawn is not None:
             drawn_by_level[lid] = drawn
+        scale = _frame_scale(ex.transform_to_building)
         texts_by_level[lid] = [{"text": t.text, "x": p[0], "y": p[1], "entity": t.entity,
-                                "layer": (t.evidence or {}).get("layer") if isinstance(t.evidence, dict) else None}
+                                "layer": (t.evidence or {}).get("layer") if isinstance(t.evidence, dict) else None,
+                                # round S14: the text's own height (metres) and rotation (building frame), for the stacked size tags
+                                "height": (float(t.height) * scale if getattr(t, "height", None) else None),
+                                "rotation": _frame_direction(ex.transform_to_building, float(getattr(t, "rotation_deg", 0.0) or 0.0)),
+                                "mirrored": _frame_mirrored(ex.transform_to_building)}
                                for t in ex.texts for p in [to_building(ex, G_centre(t))]]
         reg = _region_for(sheets, w.record)
         region_by_level[lid] = reg
@@ -981,6 +1055,16 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
         if made:
             b["level_inference"].setdefault("storeys", {k: v for k, v in rec.items() if k != "ladder"})
             b["level_inference"]["storeys"]["basements_built"] = made
+    if rec and isinstance(rec.get("roof_storey"), dict):
+        # 17 Dec 2026 (round S17, D21 R2): the roof storey a section names at its floor mark and no plan draws: the typical
+        # outline of the storey below with its core, no window (wenart/ingest/roof_storey.py)
+        from wenart.ingest import roof_storey as RSB
+        slab_t = next((float(s["thickness"]) for s in b.get("slabs") or [] if s.get("thickness")), 0.20)
+        made = RSB.apply(build, rec, slab_t)
+        b["level_inference"].setdefault("storeys", {k: v for k, v in rec.items() if k != "ladder"})
+        b["level_inference"]["storeys"]["roof_storey"] = rec["roof_storey"]
+        if made:
+            b["level_inference"]["storeys"]["roof_storey_built"] = made
     wells = _light_wells(build, texts_by_level)
     if wells:
         b["level_inference"]["light_wells"] = wells
@@ -1006,12 +1090,27 @@ def complete(build, sheets: Optional[dict], by_level: dict, to_building: Callabl
                 strokes_by_level.setdefault(copy["id"], strokes_by_level[lid])
             if lid in drawn_by_level:
                 drawn_by_level.setdefault(copy["id"], drawn_by_level[lid])
+    # 15 Dec 2026 (structure round S12): the drawn columns are built (wenart/ingest/columns.py), after the ground floor's cut
+    from wenart.ingest import columns as COL
+    COL.apply(build, drawn_by_level, texts_by_level)
     # 27 Nov 2026 (audit fix round 5a, R09): every size tag binds to one opening and sets its width, height and type
     # (one window split at its mullion is one opening; floor-level glass; a tag saying door), before the core rules
     from wenart.ingest import tag_binding as TBN
-    bound = TBN.bind(b, texts_by_level, build.warn)
+    # round S14: the reasoning reader's verdicts on the doubtful bindings (an opening id, or ``notation``), keyed by level and tag entity
+    from wenart.ingest import agent_reading as AGR
+    try:
+        verdicts = AGR.tag_bindings(AGR.load(b.get("project"), getattr(build, "out_dir", None), getattr(build, "agent_pins", None), b, None))
+    except Exception as exc:  # noqa: BLE001 - the reader's file never stops the reading: the binding runs on the rules alone
+        build.warn(f"the reasoning reader's tag verdicts were not read ({type(exc).__name__}: {str(exc)[:120]})")
+        verdicts = {}
+    if verdicts:
+        b["level_inference"]["agent_tag_bindings"] = verdicts
+    bound = TBN.bind(b, texts_by_level, build.warn, build.conflict, drawn_by_level, build.ids.next)
     if bound:
         b["level_inference"]["size_tags_bound"] = bound
+    # round S14: the openings the elevations draw against the plan's openings of each facade (height, sill, the missing ones)
+    from wenart.sheets import elevation_sizes as ESZ
+    ESZ.apply(build)
     # 27 Nov 2026 (audit fix round 5a, R08): a facade gap at the floor with steps, a ground mark or a small recess behind
     # it is an open entrance (a covered porch and its door, or an entrance door), before the core rules check entrances
     from wenart.ingest import porches as PCH

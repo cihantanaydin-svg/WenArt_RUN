@@ -114,7 +114,11 @@ def _l1_l2_l5(building: dict, params: dict, out: list) -> None:
                 problems.append(f"tread {t:.2f} m under {float(params['tread_min']):.2f} m")
             if int(st["count"]) > 1 and not float(rule[0]) - 1e-6 <= 2 * r + t <= float(rule[1]) + 1e-6:
                 problems.append(f"2R + T = {2 * r + t:.3f} m outside {float(rule[0]):.2f}-{float(rule[1]):.2f} m")
-            if problems:
+            if problems and st.get("source") == "drawn":
+                # 17 Dec 2026 (round S18): the drawing's own flight keeps its numbers: listed, never an error of the reading
+                out.append(_v("L5", did, f"entrance steps of {did} (as drawn: the drawing's steps are kept): " + "; ".join(problems),
+                              severity="minor", riser=r, tread=t, rule_2r_t=2 * r + t))
+            elif problems:
                 out.append(_v("L5", did, f"entrance steps of {did}: " + "; ".join(problems), riser=r, tread=t,
                               rule_2r_t=2 * r + t))
             elif low_single:

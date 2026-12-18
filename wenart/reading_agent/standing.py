@@ -18,6 +18,7 @@ No model, no HTTP. Pure code over files.
 from __future__ import annotations
 
 import hashlib
+import logging
 from pathlib import Path
 from typing import Optional
 
@@ -28,11 +29,35 @@ STANDING_NAME = "standing.json"
 STANDING_VERSION = 1
 
 
-def published_path(project: str, results_dir=None) -> Optional[Path]:
-    """The published ``accepted.json`` of ``project`` (``results/reading_agent/<project>/`` or ``results_dir/<project>/``), None when there is none."""
+def resolve_results_dir(project: str, results_dir=None) -> tuple:
+    """``(folder, note)``: the folder that holds ``<project>/accepted.json`` for ``results_dir`` (None: ``results/reading_agent``). A user who passes
+    ``results/`` (the folder that holds ``reading_agent/``) instead of ``results/reading_agent`` is resolved to the child when the given folder has no
+    ``<project>/accepted.json`` and the child folder exists; ``note`` then says so (it is logged and printed by the commands), else None (UL877)."""
     from wenart.ingest import agent_reading as AGR
 
-    p = (Path(results_dir) if results_dir else AGR.RESULTS_DIR) / project / AGR.ACCEPTED_NAME
+    if not results_dir:
+        return AGR.RESULTS_DIR, None
+    given = Path(results_dir)
+    child = given / "reading_agent"
+    if not (given / project / AGR.ACCEPTED_NAME).is_file() and child.is_dir():
+        note = (f"the results folder {given.as_posix()} holds a reading_agent/ folder and no {project}/{AGR.ACCEPTED_NAME}: "
+                f"resolved to {child.as_posix()} (name that folder, results/reading_agent, to skip this)")
+        logging.getLogger(__name__).info(note)
+        return child, note
+    return given, None
+
+
+def published_looked_at(project: str, results_dir=None) -> Path:
+    """The path ``published_path`` looks at (after the resolution), for a refusal that names it."""
+    from wenart.ingest import agent_reading as AGR
+
+    return resolve_results_dir(project, results_dir)[0] / project / AGR.ACCEPTED_NAME
+
+
+def published_path(project: str, results_dir=None) -> Optional[Path]:
+    """The published ``accepted.json`` of ``project`` (``results/reading_agent/<project>/`` or ``results_dir/<project>/``; a ``results_dir`` that
+    holds a ``reading_agent/`` folder instead is resolved to it, ``resolve_results_dir``), None when there is none."""
+    p = published_looked_at(project, results_dir)
     return p if p.is_file() else None
 
 

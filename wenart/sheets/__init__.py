@@ -318,7 +318,8 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # real10 (1 Nov 2026): the storeys the sections name tell how many floors a typical floor plan stands for.
     storeys = LV.storey_words([r for r in regions if r.cls == "section" and r.use == "heights"])
     # 3 Nov 2026 (real09): the storeys' floor elevations on the sections place the plans titled by an elevation
-    storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings)
+    roof_detail: dict = {}                    # round S17: what the section that named the roof storey says (``roof_storey.read``)
+    storey_el = LV.storey_elevations([r for r in regions if r.cls == "section"], warnings, detail=roof_detail)
     # 3 Nov 2026: the user's levels of the plans the drawing gives no level title (the brief's plan_levels)
     agent_levels = AGR.user_levels(regions, pins) if pins else []
     LV.assign_levels(plans, needs_review, warnings, storeys, storey_el,
@@ -328,7 +329,10 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
     # 13 Dec 2026 (structure round S1, real19: the plans of two blocks were stacked into one house): every plan is matched to its
     # block by the drawing's own evidence; the plans of different blocks are never stacked (wenart/sheets/blocks.py)
     from wenart.sheets import blocks as BK
-    blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir)
+    blocks_json = BK.resolve(plans, regions, docs, values, warnings, conflict, project_dir, needs_review=needs_review,
+                             decisions=AGR.block_decisions(pins, regions) if pins else None)
+    if pins:
+        agent_outcomes += AGR.block_outcomes(pins, blocks_json, warnings, regions)
     from wenart.schema import contracts as CT
     CT.enforce(CT.check_blocks(blocks_json), "sheets: the block record")
     CT.enforce([x for r in regions for x in CT.check_carried_texts(getattr(r, "carried_texts", None), f"{r.id}/carried_texts")],
@@ -346,6 +350,7 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
         agent_outcomes += AGR.storey_outcomes(pins, storeys_json, warnings, regions)
     levels_json, variants_json = VR.group(plans, values.get("variants", "all"), conflict, warnings,
                                           plan_copies=values.get("plan_copies") or None)
+    BK.tag_levels(blocks_json, levels_json)               # round S15: the block of every level (a project holds buildings, not storeys)
     read_plans = [r for r in plans if r.use == "read" and r.level is not None]
     multi = multi_region(regions) or bool((storeys_json or {}).get("inferred"))
     reference = _reference(read_plans, levels_json, warnings)
@@ -530,6 +535,38 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                "the storey pitch of the drawing's unused section blocks of the same building")
         hw += lines
         warnings.extend(lines)
+    # 17 Dec 2026 (structure round S13, "use of AI models"): the storey lines the reasoning reader pointed at (``elevation_feature``, each measured
+    # against the drawing and the datum by ``reading_agent.verify``) pin the heights that only an assumption holds; the rule reader's own pitch
+    # (the next block) is the fallback
+    pin_pitch, pin_done = None, False
+    if pins and AGR.storeys_all_assumed((e.get("floor_z") or {}).get("method") for e in heights_json.get("levels") or []):
+        pin_pitch = AGR.elevation_pitch(pins)
+        if pin_pitch:
+            lines = HT.apply_pitch(heights_json, base_levels, float(pin_pitch["pitch_m"]), float(values.get("slab_thickness", 0.20)),
+                                   read_plans[0].file if read_plans else None,
+                                   f"the storey lines the reasoning reader pointed at on the drawn elevations ({', '.join(pin_pitch['decisions'])})",
+                                   rule=AGR.ELEVATION_PITCH_RULE, evidence=pin_pitch["evidence"])
+            pin_done = bool(lines)
+            hw += lines
+            warnings.extend(lines)
+    if pins:
+        agent_outcomes += AGR.elevation_outcomes(pins, pin_pitch, pin_done, warnings)
+    # 17 Dec 2026 (structure round S13, user: "focus on structure shape"): floors that are still the assumed 3.00 m (no section, no
+    # plan marks, no block pitch) take the storey pitch the drawn elevation's storey lines measure, inferred with their evidence
+    # (``elevation_shape.storey_pitch``; the assumed pitch is the last resort)
+    if AGR.storeys_all_assumed((e.get("floor_z") or {}).get("method") for e in heights_json.get("levels") or []):
+        try:
+            from wenart.sheets import elevation_shape as ESH
+            ep = ESH.pitch_from_regions([r for r in regions if r.cls == "elevation" and r.kind != "raster"])
+            if ep:
+                lines = HT.apply_pitch(heights_json, base_levels, float(ep["pitch_m"]), float(values.get("slab_thickness", 0.20)),
+                                       read_plans[0].file if read_plans else None,
+                                       f"the storey lines of the drawn elevation {ep['view']} ({ep['floors']} floors)",
+                                       rule=ESH.RULE_PITCH, evidence=ep["evidence"])
+                hw += lines
+                warnings.extend(lines)
+        except Exception as exc:  # noqa: BLE001 - logged: the floors keep the assumed pitch
+            warnings.append(f"heights: the elevation's storey lines were not read ({type(exc).__name__}: {str(exc)[:160]})")
     # real10 (1 Nov 2026): a roof terrace floor on top: its parapet and stair house heights from the section's marks.
     if any(lv.get("roof_terrace") for lv in levels_json) and sections:
         rt = LV.roof_terrace_heights(sections)
@@ -572,6 +609,23 @@ def run(project_dir, out_dir, answers=None, no_ai: bool = False, work_dir=None, 
                                 heights=heights_json, plans=read_plans, outlines=outlines, roof_plans=roof_plans,
                                 building_outline=bld_outline, sections=sections, cut=cut, roof_hint=roof_hint_json)
     exterior_json["roof_hint"] = roof_hint_json
+    # round S17 (17 Dec 2026, D21 R2): the roof storey the sections name at its floor mark (wenart/sheets/roof_storey.py)
+    from wenart.sheets import roof_storey as RSY
+    roof_storey_json = RSY.read(roof_detail, storey_el, heights_json, levels_json, read_plans,
+                                sections[0].file if sections else None)
+    if roof_storey_json is not None:
+        CT.enforce(CT.check_roof_storey(roof_storey_json), "sheets: the roof storey record")
+        if storeys_json is None:
+            storeys_json = {"count": None, "rule": None, "inferred": [], "note": "no storey is inferred"}
+        storeys_json["roof_storey"] = roof_storey_json
+        warnings.append(f"roof storey ({roof_storey_json['status']}): {roof_storey_json['reason']}")
+    if exterior_json.get("roof") is not None:
+        feats = EX.roof_features(exterior_json["roof"], roof_hint_json, exterior_json.get("openings_seen") or [], roof_storey_json,
+                                sections[0].file if sections else None)
+        if feats:
+            CT.enforce(CT.check_roof_features(feats), "sheets: the roof features")
+            exterior_json["roof"]["roof_features"] = feats
+            warnings.append("roof features listed, not built: " + "; ".join(f"{f['kind']} {f.get('text') or f.get('region_id')}" for f in feats))
     if multi and not elevations:
         warnings.append("no elevation drawn: facade materials and outside openings are not drawn (facade empty)")
 

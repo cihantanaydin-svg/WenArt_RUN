@@ -272,7 +272,7 @@ def fit_label_has_face(cx, row: dict, t) -> Optional[str]:
 # ------------------------------------------------------------------------------------------------------ landing rooms
 def door_width(o: dict) -> float:
     """A door's width: its drawn size tag's when it has one, else the opening's."""
-    tag = o.get("size_tag") or {}
+    tag = {} if (o.get("size_from_tag") or {}).get("doubtful") else (o.get("size_tag") or {})        # a doubtful tag gave nothing
     return float(tag.get("w") or o.get("width") or 0.0)
 
 

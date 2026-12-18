@@ -289,9 +289,9 @@ def test_a_moved_window_slides_along_the_new_wall_instead_of_being_dropped():
     level = CP.Level(b, "L0")
     o = {"id": "win_old", "type": "window", "level_id": "L0", "center": [3.36, 9.9], "width": 1.4, "height": 1.4}
     build = SimpleNamespace(ids=B.IdCounter())
-    got = GF._move_window(build, b, level, dict(o, center=[3.36, 8.35]), [new], {"r_bed": P(r["polygon"])}, "cut",
-                          {"entities": [], "layer": None})
-    assert got is not None and abs(got["center"][0] - 3.2) < 1e-6 and "moved 0.16 m" in got["inference"]["reason"]
+    got, why_not = GF._move_window(build, b, level, dict(o, center=[3.36, 8.35]), [new], {"r_bed": P(r["polygon"])}, "cut",
+                                   {"entities": [], "layer": None})      # S12: (opening, None) or (None, the reason)
+    assert got is not None and why_not is None and abs(got["center"][0] - 3.2) < 1e-6 and "moved 0.16 m" in got["inference"]["reason"]
 
 
 def test_a_new_facade_wall_stops_at_the_party_walls_outer_face():

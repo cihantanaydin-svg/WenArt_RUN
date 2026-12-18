@@ -123,6 +123,47 @@ def region_images(src: Source, im: IM.Imager, p: dict) -> dict:
     return made
 
 
+def elevation_images(src: Source, im: IM.Imager, p: dict) -> dict:
+    """Round S13: the pictures of every drawn elevation or section view (at most ``elevation_views_max``): ``view`` (the whole body at a readable
+    size, the region itself may hold four views side by side), ``roof`` (a window of ``elevation_zoom_m`` m round the ridge and eaves), ``ground``
+    (the base) and ``storeys`` (a tall strip at the body's left edge with every storey line and level mark). ``{view id: {name: image name}}``."""
+    out: dict = {}
+    for rec in list(src.elevations().values())[:p["elevation_views_max"]]:
+        mpu, off = rec["mpu"], rec["frame"]["offset"]
+        y = lambda z: (z - off) / mpu
+        bx0, bx1 = rec["body"]["x0_units"], rec["body"]["x1_units"]
+        zs = [s["z"] for s in rec["storey_lines"]] + [m["value"] for m in rec.get("marks") or [] if m.get("value") is not None]
+        top = max(zs + [rec["roof"].get("ridge_z") or 0.0])
+        bottom = min(zs) if zs else 0.0
+        pad = p["elevation_picture_pad_m"] / mpu
+        names = {}
+        win = (bx0 - pad, y(bottom) - pad, bx1 + pad, y(top) + pad)
+        e = im.draw(f"elev-{rec['id']}", rec.get("file"), win, text=f"{rec['id']} | {rec['class']} {rec.get('side')} | {(rec.get('title') or {}).get('text')}"[:200],
+                    region=rec["region"], long_side=p["elevation_image_px"])
+        if e:
+            names["view"] = e["name"]
+        h = p["elevation_zoom_m"] / mpu
+        r0 = rec["roof"].get("eaves_z") if rec["roof"].get("eaves_z") is not None else top
+        win = (bx0 - pad, y(r0) - h / 2, bx1 + pad, y(max(top, r0)) + h / 2)
+        e = im.draw(f"elev-{rec['id']}-roof", rec.get("file"), win, text=f"{rec['id']} roof: {rec['roof'].get('type')}", region=rec["region"],
+                    long_side=p["elevation_image_px"])
+        if e:
+            names["roof"] = e["name"]
+        g = (rec.get("ground") or {}).get("z", bottom)
+        win = (bx0 - pad, y(g) - h, bx1 + pad, y(g) + h)
+        e = im.draw(f"elev-{rec['id']}-ground", rec.get("file"), win, text=f"{rec['id']} ground line at printed z {g}", region=rec["region"],
+                    long_side=p["elevation_image_px"])
+        if e:
+            names["ground"] = e["name"]
+        win = (bx0 - pad, y(bottom) - pad, bx0 + p["elevation_strip_width_m"] / mpu, y(top) + pad)
+        e = im.draw(f"elev-{rec['id']}-storeys", rec.get("file"), win, text=f"{rec['id']} storey lines and level marks (left edge)", region=rec["region"],
+                    long_side=p["elevation_image_px"])
+        if e:
+            names["storeys"] = e["name"]
+        out[rec["id"]] = names
+    return out
+
+
 def stair_images(src: Source, im: IM.Imager, draft: dict, p: dict) -> dict:
     made = {}
     for st in draft["stairs"]:
@@ -147,7 +188,7 @@ def stair_images(src: Source, im: IM.Imager, draft: dict, p: dict) -> dict:
     return made
 
 
-def question_images(src: Source, im: IM.Imager, qs: list, regions: dict, stairs: dict, p: dict) -> int:
+def question_images(src: Source, im: IM.Imager, qs: list, regions: dict, stairs: dict, p: dict, elevs: Optional[dict] = None) -> int:
     """Draw the crop of each question (the first ``max_question_images``); a question with no place of its own shows the image of
     its stair or its region."""
     drawn = 0
@@ -179,6 +220,8 @@ def question_images(src: Source, im: IM.Imager, qs: list, regions: dict, stairs:
                 if e:
                     name = e["name"]
                     drawn += 1
+        if q["kind"] == "elevation_view":
+            name = (elevs.get(q["points_at"][0]) or {}).get("view") if elevs else None
         if name is None:
             rid = q.get("region")
             name = regions.get(rid or "")
@@ -258,6 +301,8 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
              "| `ls_<level>_<n>` | a line set the rule reader decided wall or notation (a fresh reading only) | `draft.json` `per_level` `line_sets` |",
              "| `gp_<level>_<n>` | a gap decision (door, window, opening, closed) | `questions.json` |",
              "| `lm_<n>` | a level mark (an elevation text) | `draft.json` `level_marks` |",
+             "| `es_<region>_<side>[_storey_<nnn>\\|_ground_001\\|_roof_001\\|_parapet_001\\|_balcony_<nnn>\\|_sil_<nnn>\\|_band_<nnn>]` | a drawn elevation or section view, "
+             "or a line or band of it (round S13) | `draft.json` `elevations`, the table below |",
              "| `sc<nnn>`, `lf_<nnn>`, `q<nnn>` | a finding of the self-check, a finding of the structure loop (its own id holds `/ # |` and is "
              "never written), the question that asks about either: what a `finding_verdict` names | `draft.json` `self_check`, `loop_findings`; "
              "`questions.json` |",
@@ -269,6 +314,28 @@ def packet_md(project: str, draft: dict, qs: list, manifest: dict, round_n: int,
     for r in draft["regions"]:
         lines.append(f"| {r['id']} | {r.get('class')} ({r.get('class_method')}) | {r.get('level') or '-'} | "
                      f"{(r.get('title') or '')[:60]} | {('images/' + regions[r['id']] + '.jpg') if r['id'] in regions else '-'} |")
+    if draft.get("elevations"):
+        lines += ["", "## Drawn elevations and sections (round S13)", "",
+                  "A region of elevations holds several views side by side; each has its own table and pictures. Point an `elevation_feature` at "
+                  "the ids below (`storey_line`: the line that is the floor of the level you name, optionally with the level mark text that prints "
+                  "its height; `ground_line`; `roof_line` with `roof_type`; `parapet`; `balcony`; `setback`; `band`), or at a box on a picture "
+                  "when the rule reader found nothing there. Heights are building metres (the printed height less the view's datum).", "",
+                  "| view | side | class | width m | datum | floors (id: z) | ground | roof | bands | balconies | pictures |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for v in draft["elevations"]:
+            fl = ", ".join(f"{s['id'].split('_storey_')[1]}: {s['z']}" for s in v["storey_lines"] if s["floor"])
+            ims = (draft.get("elevation_images") or {}).get(v["id"]) or {}
+            lines.append(f"| `{v['id']}` | {v.get('side')} | {v.get('class')} | {v['width_m']} | {v['datum']} | {fl} | "
+                         f"{(v.get('ground') or {}).get('id') or '-'} {(v.get('ground') or {}).get('z')} | {v['roof'].get('type')} "
+                         f"({v['roof'].get('eaves_z')}/{v['roof'].get('ridge_z')}) | {', '.join(b['id'].split('_band_')[1] + ' ' + str(b['z0']) + '-' + str(b['z1']) for b in v.get('bands') or []) or '-'} | "
+                         f"{len(v.get('balconies') or [])} | {', '.join('images/' + n + '.jpg' for n in ims.values()) or '-'} |")
+    bl = draft.get("blocks")
+    if isinstance(bl, dict) and bl.get("blocks"):
+        lines += ["", "## Blocks of the project (a region matches a block by its outline area against this table)", "",
+                  "| block | table (ground / typical m2) | plans | built |", "|---|---|---|---|"]
+        for b in bl["blocks"]:
+            tb = b.get("table") or {}
+            lines.append(f"| {b['tag']} | {tb.get('ground')} / {tb.get('typical')} | {', '.join(b.get('plans') or [])} | "
+                         f"{'yes' if b['tag'] == bl.get('built') else 'no (listed)'} |")
     lines += ["", "## Levels of the draft", "", "| id | label | elevation (source) | region | confidence |", "|---|---|---|---|---|"]
     for lv in draft["levels"]:
         lines.append(f"| {lv['id']} | {lv.get('label')} | {lv.get('elevation')} ({lv.get('elevation_source')}) | "
@@ -302,6 +369,12 @@ a frame, the numbers). `--at` and `--to` take any id of the packet (`draft.json`
 
 Verify a proposals file (round `n`) with `python -m wenart.reading_agent verify --project {project} --packet {packet} --proposals
 <file> --out {packet}/round<n>/`; it writes `verdicts.json` and `feedback.md`, which the next `packet --round n+1` copies in.
+
+After `apply`: `python -m wenart.reading_agent gate --work <W> --projects {project} --round <n> [--out <folder of its own>] [--results-dir results/reading_agent]`
+writes the record `<W>/{project}/round<n>/gate.json` (what `publish` reads) and, in `--out`, `gate.md` and `gate_summary.json`; never give a round folder as
+`--out`. Then `publish --work <W> --project {project} --round <n> [--results-dir results/reading_agent]`: `--results-dir` is the published folder ITSELF
+(`results/reading_agent`, the folder that holds `<project>/accepted.json`), not `results/`; give the same one to `gate` and `publish`. The gate of a big
+project runs more than an hour (the fresh-process reading is a rule of the gate and cannot be skipped); it prints a timestamped line per phase on stderr.
 """
 
 
@@ -337,8 +410,11 @@ def make(project: str, out, *, round_n: int = 1, reading: Optional[Path] = None,
     sheets = sheet_images(src, im, p)
     regions = region_images(src, im, p)
     stairs = stair_images(src, im, draft, p)
-    n_q = question_images(src, im, qs, regions, stairs, p)
-    log(f"{project}: {len(sheets)} sheet, {len(regions)} region, {len(stairs)} stair and {n_q} question images, {len(qs)} questions")
+    elevs = elevation_images(src, im, p)
+    n_q = question_images(src, im, qs, regions, stairs, p, elevs)
+    log(f"{project}: {len(sheets)} sheet, {len(regions)} region, {len(stairs)} stair, {sum(len(v) for v in elevs.values())} elevation "
+        f"({len(elevs)} views) and {n_q} question images, {len(qs)} questions")
+    draft["elevation_images"] = elevs
     qs = [dict({"id": q.pop("id")}, **q) for q in qs]
     feedback = None
     if round_n > 1:
