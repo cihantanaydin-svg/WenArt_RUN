@@ -20,6 +20,7 @@ overhead lights it. ``topdown_labels`` draws the windows (blue, with their ids) 
 import argparse
 import json
 import sys
+from typing import Optional
 
 CUT_M = 2.2
 PAD_M = 1.0
@@ -507,13 +508,18 @@ def restore_meshes() -> None:
 
 
 def render_level(level_id: str, elevation: float, out: str, res: int, samples: int, device: str,
-                 tilt: float = 0.0, azimuth: float = 0.0) -> dict:
+                 tilt: float = 0.0, azimuth: float = 0.0, *, cutaway: Optional[bool] = None,
+                 wall_cut_m: Optional[float] = None, frame_m=None, res_xy=None) -> dict:
+    """One level's view. ``cutaway`` (default: ``tilt > 0``) cuts the walls at ``wall_cut_m`` over the floor (default
+    ``WALL_CUT_M``); ``frame_m`` ``(x0, y0, x1, y1)`` metres and ``res_xy`` ``(w, h)`` pixels fix the picture's frame
+    (``wenart.review3d``: the same frame and scale as a drawn plan, straight above, ``tilt`` 0, ``azimuth`` 0)."""
     import bpy
     from mathutils import Vector  # noqa: F401  (bbox)
 
     sc = bpy.context.scene
+    cutaway = tilt > 0 if cutaway is None else cutaway
     cut = elevation + CUT_M
-    wall_cut = elevation + (WALL_CUT_M if tilt > 0 else CUT_M)
+    wall_cut = elevation + ((WALL_CUT_M if wall_cut_m is None else wall_cut_m) if cutaway else CUT_M)
     restore_meshes()
     for col in bpy.data.collections:
         col.hide_render = col.name in ("building_copies", "building_instance") or col.name.startswith("veg_")
@@ -528,7 +534,7 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
         kind = str(o.get("wenart_kind"))
         hide = kind in HIDE_KINDS
         if not hide and o.type == "MESH":
-            hide = bbox(o)[0][2] >= (wall_cut if kind in CUT_KINDS | (SITE_CUT_KINDS if tilt > 0 else set())
+            hide = bbox(o)[0][2] >= (wall_cut if kind in CUT_KINDS | (SITE_CUT_KINDS if cutaway else set())
                                      else cut) - 0.01
         o.hide_render = hide
         for m in [m for m in o.modifiers if m.name in ("topdown_section", "topdown_footprint")] \
@@ -544,7 +550,7 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
     los, his = zip(*[mesh_bbox(o) for o in walls])
     x0, y0 = min(v[0] for v in los) - PAD_M, min(v[1] for v in los) - PAD_M
     x1, y1 = max(v[0] for v in his) + PAD_M, max(v[1] for v in his) + PAD_M
-    if tilt > 0:
+    if cutaway:
         section_cut(wall_cut, CUT_KINDS | SITE_CUT_KINDS)
         section_cut(elevation + STAIR_CUT_M, {"furniture"}, types=STAIR_TYPES, cutter_name="topdown_stair_cutter")
         carve_footprint((x0 + PAD_M, y0 + PAD_M, x1 - PAD_M, y1 - PAD_M), elevation - 0.05, wall_cut + 1.0)
@@ -556,16 +562,20 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
     else:
         qa = {"covers_hidden": [], "covers_left": []}
     import math
-    from mathutils import Vector
+    from mathutils import Euler, Vector
 
     # 25 Oct 2026 (user: "make the top down view a bit angled"): an axonometric view, tilted ``tilt`` degrees from
     # straight down, looking toward ``azimuth`` (0 = north); the frame covers the level's box up to the cut height
     t, az = math.radians(tilt), math.radians(azimuth)
     view = Vector((math.sin(az) * math.sin(t), math.cos(az) * math.sin(t), -math.cos(t))).normalized()
     target = Vector(((x0 + x1) / 2.0, (y0 + y1) / 2.0, elevation))
-    rot = view.to_track_quat("-Z", "Y")
+    # straight down the view direction is parallel to Z (no track axis): the camera is turned about Z only
+    rot = view.to_track_quat("-Z", "Y") if t > 0 else Euler((0.0, 0.0, -az)).to_quaternion()
     right, up = rot @ Vector((1.0, 0.0, 0.0)), rot @ Vector((0.0, 1.0, 0.0))
     corners = [Vector((x, y, z)) for x in (x0, x1) for y in (y0, y1) for z in (elevation, cut)]
+    if frame_m is not None:
+        fx0, fy0, fx1, fy1 = frame_m
+        corners = [Vector((x, y, elevation)) for x in (fx0, fx1) for y in (fy0, fy1)]
     us = [(c - target).dot(right) for c in corners]
     vs = [(c - target).dot(up) for c in corners]
     umin, umax, vmin, vmax = min(us), max(us), min(vs), max(vs)
@@ -583,6 +593,8 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
     sc.camera = cam
     sc.render.resolution_x = res if w >= h else int(res * w / h)
     sc.render.resolution_y = int(res * h / w) if w >= h else res
+    if res_xy is not None:
+        sc.render.resolution_x, sc.render.resolution_y = int(res_xy[0]), int(res_xy[1])
     sun = bpy.data.objects.get("topdown_sun")
     if sun is None:
         sun = bpy.data.objects.new("topdown_sun", bpy.data.lights.new("topdown_sun", "SUN"))
@@ -598,6 +610,8 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
     sc.view_settings.exposure = 0.0
     sc.render.filepath = out
     bpy.ops.render.render(write_still=True)
+    if frame_m is not None:
+        x0, y0, x1, y1 = frame_m
     frame = {"level_id": level_id, "elevation": elevation, "x0": x0, "y0": y0, "x1": x1, "y1": y1,
              "w": sc.render.resolution_x, "h": sc.render.resolution_y, "tilt_deg": tilt, "azimuth_deg": azimuth,
              "wall_cut_m": round(wall_cut - elevation, 3),
@@ -609,6 +623,20 @@ def render_level(level_id: str, elevation: float, out: str, res: int, samples: i
     with open(out + ".frame.json", "w", encoding="utf-8") as f:
         json.dump(frame, f)
     return frame
+
+
+def built_levels(wanted=()) -> list:
+    """``[(level_id, floor z)]`` of the levels the scene holds that have a floor, lowest first."""
+    import bpy
+
+    levels = []
+    for col in bpy.data.collections:
+        if col.name.startswith("level_"):
+            lid = col.name[len("level_"):]
+            floors = [o for o in col.all_objects if o.type == "MESH" and str(o.get("wenart_kind")) == "floor"]
+            if floors and (not wanted or lid in wanted):
+                levels.append((lid, min(bbox(o)[0][2] for o in floors)))
+    return sorted(levels, key=lambda x: x[1])
 
 
 def main(argv) -> int:
@@ -631,14 +659,7 @@ def main(argv) -> int:
         from wenart.blender.render import configure_device
         a.device = "GPU" if configure_device(bpy.context.scene, "auto") != "CPU" else "CPU"
     wanted = [x for x in a.levels.split(",") if x]
-    levels = []
-    for col in bpy.data.collections:
-        if col.name.startswith("level_"):
-            lid = col.name[len("level_"):]
-            floors = [o for o in col.all_objects if o.type == "MESH" and str(o.get("wenart_kind")) == "floor"]
-            if floors and (not wanted or lid in wanted):
-                levels.append((lid, min(bbox(o)[0][2] for o in floors)))
-    for lid, elev in sorted(levels, key=lambda x: x[1]):
+    for lid, elev in built_levels(wanted):
         frame = render_level(lid, round(elev, 3), str(Path(a.out) / f"top_{lid}.png"), a.res, a.samples, a.device,
                              a.tilt, a.azimuth)
         print(f"TOPDOWN {lid} {frame.get('w')}x{frame.get('h')}")
